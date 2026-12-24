@@ -27,11 +27,11 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
    AMOUNT WE SPEND FOR DEVELOP THIS", "WE ARE BUILDE OPENSOURCE SO COVER ALL FREE AND OPENSOURCE
    AND FREE AND BUILD"). Drics is built and tested only with free, open-source tools (Rust, Lean,
    z3, GCC/Clang, Go, Python, Node) and free services (GitHub Free, its free standard runners).
-   No paid model calls: no DricsBench model runs (`run_multi2.py`, `run_stdlib.py --model`), no
-   `claude -p` benchmarks. No paid runners, hosting, registries or other paid services. A new
-   dependency must be free and under an open-source licence compatible with Apache 2.0. The
-   unused spending approvals (the 170-task run, the stdlib-tier run) are withdrawn. DricsBench
-   stays offline (references and graders: `run_all.py`, `--dry-run`).
+   Model calls only through Claude with Hardik's own login (the `claude` CLI on his plan,
+   which is how `run_multi2.py` and `run_stdlib.py --model` call models), **never the Claude API**
+   or an API key (Hardik, Dec 24: "YOU CAN USE CLAUDE BUT NOT CLAUDE api"). No paid runners, hosting, registries or other paid services. A new
+   dependency must be free and under an open-source licence compatible with Apache 2.0. Large
+   DricsBench runs use a lot of plan usage: ask Hardik before starting one.
 1. **Git and GitHub are in use** since December 24, 2026, set up early at Hardik's request. `neodrics` is a GitHub user
    account, not an organization. Commit or push only when Hardik asks.
 2. **Blocking work first**, then independent work in parallel.
