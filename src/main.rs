@@ -49,6 +49,8 @@ usage:
   drics check <file.drc> --prove[=verbose,safety] [--timeout-ms N] [--only FN] [--json]
                                                       also prove contracts with z3 (DRICS_Z3 or PATH)
   drics capabilities <file.drc> [--json]              print the effects `main` and each test need
+  drics capabilities <file.drc> --deps [--json]       for each dependency: its grant, what its code
+                                                      uses, and the functions that use each effect
   drics fix   <file.drc> [--code CODE] [--dry-run] [--check] [--likely]
                                                       apply the checker's safe fixes, then check again;
                                                       --likely also changes other modules' `pub` signatures
@@ -57,6 +59,10 @@ usage:
   drics fmt   <file.drc | dir>... [--check] [--diff]  format files in place, the one canonical way;
                                                       --check lists files that would change (exit 1)
   drics effects                                       list the effects a function can declare with `uses`
+  drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
+                                                      then read from, checking each copy's hash
+                                                      (E275); --check fails unless vendor/ matches
+                                                      drics.lock
   drics update <file.drc> [NAME...]                   write drics.lock again, recording the effects the
                                                       named dependencies (all, with no name) came to use
                                                       (E271 otherwise); `--locked` on check, run, test,
@@ -128,6 +134,8 @@ struct Opts {
     emit_c: bool,
     /// `--locked` (RFC 0012, A.5): drics.lock must exist and not change (E276).
     locked: bool,
+    /// `drics capabilities --deps` (RFC 0012, A.6): one row per dependency.
+    deps: bool,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -173,6 +181,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             "--likely" => o.likely = true,
             "--emit-c" => o.emit_c = true,
             "--locked" => o.locked = true,
+            "--deps" => o.deps = true,
             "--release" => o.release = true,
             "--verbose" => o.verbose = true,
             "--compact" => o.compact = true,
@@ -334,6 +343,7 @@ fn cli_main() -> ExitCode {
             ("--edition", opts.edition.is_some()),
             ("--emit-c", opts.emit_c),
             ("--locked", opts.locked),
+            ("--deps", opts.deps),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
             ("--compact", opts.compact),
@@ -360,7 +370,7 @@ fn cli_main() -> ExitCode {
     if opts.json
         && matches!(
             rest.first(),
-            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update"))
+            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update" | "vendor"))
         )
     {
         eprintln!("error: `drics {}` does not take --json\n\n{USAGE}", rest[0]);
@@ -425,8 +435,10 @@ fn cli_main() -> ExitCode {
         ["fix", _] => only("fix", &["--code", "--dry-run", "--check", "--likely"]),
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
         ["build", ..] => only("build", &["--emit-c", "--release", "--locked"]),
-        [cmd @ ("check" | "capabilities"), _] => only(cmd, &["--locked"]),
+        ["check", _] => only("check", &["--locked"]),
+        ["capabilities", _] => only("capabilities", &["--locked", "--deps"]),
         ["update", ..] => only("update", &[]),
+        ["vendor", _] => only("vendor", &["--check"]),
         ["doc", ..] => only("doc", &["--format"]),
         [cmd, _] => only(cmd, &[]),
         _ => Ok(()),
@@ -512,6 +524,7 @@ fn cli_main() -> ExitCode {
             drics::native::command(args, opts.emit_c, opts.release, opts.locked, USAGE)
         }
         ["update", path, names @ ..] => update(path, names),
+        ["vendor", path] => vendor(path, opts.check),
         ["fmt", paths @ ..] if !paths.is_empty() => {
             drics::fmt::command(paths, opts.check, opts.diff)
         }
@@ -598,6 +611,62 @@ fn update(path: &str, names: &[&str]) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// `drics vendor <file.drc> [--check]` (RFC 0012, A.7 [pkg.vendor]): copies every
+/// dependency into `vendor/`, from which builds then read; with `--check`, fails (E275)
+/// unless `vendor/` matches drics.lock.
+fn vendor(path: &str, check: bool) -> ExitCode {
+    let load = if check {
+        drics::modules::load
+    } else {
+        drics::modules::load_sources
+    };
+    let loaded = match load(path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    report(&loaded.diags, &loaded.file, false, false);
+    if loaded.diags.iter().any(|d| d.is_error()) {
+        return ExitCode::FAILURE;
+    }
+    let Some(plan) = &loaded.lock else {
+        eprintln!("error: {path} has no dependencies, so there is nothing to vendor");
+        return ExitCode::from(2);
+    };
+    if check {
+        return match drics::lock::vendor_check(plan) {
+            Ok(()) => {
+                eprintln!("vendor/ matches drics.lock");
+                ExitCode::SUCCESS
+            }
+            Err(d) => {
+                report_cli(&d, false, "vendor/");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match drics::lock::settle(Some(plan), false) {
+        Ok(Some(msg)) => eprintln!("{msg}"),
+        Ok(None) => {}
+        Err(d) => {
+            report_cli(&d, false, "drics.lock");
+            return ExitCode::FAILURE;
+        }
+    }
+    match drics::lock::vendor(&loaded) {
+        Ok(msg) => {
+            eprintln!("{msg}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn report_cli(d: &Diag, json: bool, place: &str) {
@@ -749,6 +818,7 @@ fn command(
     } else {
         loaded.modules.last().map(|m| m.path.clone())
     };
+    let dep_rows = (cmd == "capabilities" && opts.deps).then(|| drics::lock::deps_report(&loaded));
     let lock = loaded.lock;
     let (file, prog, diags) = (loaded.file, loaded.prog, loaded.diags);
     let has_errors = diags.iter().any(|d| d.is_error());
@@ -787,6 +857,10 @@ fn command(
         return ExitCode::FAILURE;
     };
 
+    if let Some(rows) = &dep_rows {
+        print_deps(path, rows, json);
+        return ExitCode::SUCCESS;
+    }
     if cmd == "capabilities" {
         print_capabilities(&prog, &file, json, caps_table.as_deref());
         return ExitCode::SUCCESS;
@@ -1213,6 +1287,81 @@ fn run_tests(
         }
     }
     failed(failed_n > 0 || props_failed)
+}
+
+/// `drics capabilities FILE --deps` (RFC 0012, A.6): for each dependency, its grant,
+/// what its code uses, and the functions that use each effect.
+fn print_deps(path: &str, rows: &[drics::lock::DepRow], json: bool) {
+    let list = |v: &[String]| v.iter().map(|s| json_str(s)).collect::<Vec<_>>().join(",");
+    if json {
+        let items: Vec<String> = rows
+            .iter()
+            .map(|r| {
+                let fns: Vec<String> = r
+                    .functions
+                    .iter()
+                    .map(|f| {
+                        format!(
+                            "{{\"effect\":{},\"function\":{},\"pub\":{},\"file\":{},\"line\":{}}}",
+                            json_str(&f.effect),
+                            json_str(&f.function),
+                            f.public,
+                            json_str(&f.file.replace('\\', "/")),
+                            f.line
+                        )
+                    })
+                    .collect();
+                format!(
+                    "{{\"name\":{},\"version\":{},\"source\":{},\"via\":{},\"grant\":[{}],\"uses\":[{}],\"functions\":[{}]}}",
+                    json_str(&r.name),
+                    json_str(&r.version),
+                    json_str(&r.source),
+                    r.via.as_deref().map_or("null".to_string(), json_str),
+                    list(&r.grant),
+                    list(&r.uses),
+                    fns.join(",")
+                )
+            })
+            .collect();
+        println!("{{\"dependencies\":[{}]}}", items.join(","));
+        return;
+    }
+    if rows.is_empty() {
+        println!("{path} has no dependencies");
+        return;
+    }
+    let words = |v: &[String]| {
+        if v.is_empty() {
+            "nothing".to_string()
+        } else {
+            v.join(", ")
+        }
+    };
+    println!("dependencies of {path}:");
+    for r in rows {
+        let via = r
+            .via
+            .as_deref()
+            .map_or(String::new(), |v| format!(", through {v}"));
+        println!("  {} {}  ({}{via})", r.name, r.version, r.source);
+        let at = r
+            .grant_at
+            .as_ref()
+            .map_or(String::new(), |(f, n)| format!("  ({f}, line {n})"));
+        println!("    granted: {}{at}", words(&r.grant));
+        let pure = if r.uses.is_empty() { " (pure)" } else { "" };
+        println!("    uses:    {}{pure}", words(&r.uses));
+        for f in &r.functions {
+            let vis = if f.public { "pub fn" } else { "fn" };
+            println!(
+                "      {:<6} {vis} {} ({}:{})",
+                f.effect,
+                f.function,
+                f.file.replace('\\', "/"),
+                f.line
+            );
+        }
+    }
 }
 
 fn print_capabilities(

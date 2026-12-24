@@ -2357,6 +2357,11 @@ pub fn collect(paths: &[&str]) -> Result<Vec<String>, String> {
             .collect();
         entries.sort();
         for p in entries {
+            // `vendor/` as `drics vendor` writes it holds copies checked by their hashes
+            // (RFC 0012, A.7): formatting them would break the hashes.
+            if p.is_dir() && p.join("drics-vendor.lock").is_file() {
+                continue;
+            }
             if p.is_dir() {
                 walk(&p, out)?;
             } else if p.extension().is_some_and(|x| x == "drc") {

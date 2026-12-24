@@ -208,7 +208,7 @@ pub fn plan(out: &mut Loaded, root: &Path) -> Option<Plan> {
         lock.entries.insert(
             id(q),
             Entry {
-                source: format!("path+{}", pk.shown),
+                source: format!("path+{}", pk.source),
                 hash,
                 uses: sites[q].keys().cloned().collect(),
                 deps,
@@ -431,4 +431,216 @@ pub fn settle(plan: Option<&Plan>, locked: bool) -> Result<Option<String>, Diag>
         Some(_) if p.changes.is_empty() => "drics.lock: updated".to_string(),
         Some(_) => format!("drics.lock: updated ({})", p.changes.join("; ")),
     }))
+}
+
+/// One function of a dependency that writes an effect: for `drics capabilities --deps`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectUse {
+    pub effect: String,
+    pub function: String,
+    pub public: bool,
+    pub file: String,
+    pub line: usize,
+}
+
+/// One row of `drics capabilities --deps` (RFC 0012, A.6): a package, what it is
+/// granted and by whom, what its code uses, and the functions that use each effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepRow {
+    pub name: String,
+    pub version: String,
+    pub source: String,
+    /// The package whose manifest names it; None for the program's own.
+    pub via: Option<String>,
+    pub grant: Vec<String>,
+    /// The manifest and the line of the grant, as shown.
+    pub grant_at: Option<(String, usize)>,
+    pub uses: Vec<String>,
+    pub functions: Vec<EffectUse>,
+}
+
+/// The rows of `drics capabilities --deps`, in the order the packages were imported.
+pub fn deps_report(l: &Loaded) -> Vec<DepRow> {
+    let sites = uses_of(l);
+    l.packages
+        .iter()
+        .enumerate()
+        .map(|(q, pk)| {
+            let mut functions = vec![];
+            for m in l.modules.iter().filter(|m| m.package == Some(q)) {
+                let Some(ast) = &m.ast else { continue };
+                for f in &ast.fns {
+                    for (u, at) in &f.uses {
+                        if crate::builtins::is_effect_var(u) {
+                            continue;
+                        }
+                        functions.push(EffectUse {
+                            effect: u.clone(),
+                            function: f.name.clone(),
+                            public: f.is_pub,
+                            file: l.file.file_name(*at).to_string(),
+                            line: l.file.line_col(*at).0,
+                        });
+                    }
+                }
+            }
+            functions
+                .sort_by(|a, b| (&a.effect, &a.file, a.line).cmp(&(&b.effect, &b.file, b.line)));
+            let by = match pk.parent {
+                None => l
+                    .manifest_file
+                    .clone()
+                    .unwrap_or_else(|| "drics.toml".to_string()),
+                Some(p) => format!("{}/drics.toml", l.packages[p].shown),
+            };
+            DepRow {
+                name: pk.key.clone(),
+                version: pk.manifest.version.clone().unwrap_or_default(),
+                source: format!("path+{}", pk.source),
+                via: pk.parent.map(|p| l.packages[p].key.clone()),
+                grant: pk.grant.clone(),
+                grant_at: pk.grant_line.map(|n| (by, n)),
+                uses: sites[q].keys().cloned().collect(),
+                functions,
+            }
+        })
+        .collect()
+}
+
+/// The header of `vendor/drics-vendor.lock`.
+pub const VENDOR_HEADER: &str = "# vendor/drics-vendor.lock: written by drics vendor; do not edit";
+
+/// The hashes of `vendor/drics-vendor.lock`, by `name@version`; None if there is none.
+pub fn read_vendor(root: &Path) -> Option<Result<BTreeMap<String, String>, String>> {
+    let text = std::fs::read_to_string(root.join("vendor").join("drics-vendor.lock")).ok()?;
+    let mut out = BTreeMap::new();
+    let mut version = false;
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "vendor = 1" {
+            version = true;
+            continue;
+        }
+        let parsed = line.split_once(" = ").and_then(|(k, v)| {
+            let k = k.strip_prefix('"')?.strip_suffix('"')?;
+            let v = v.strip_prefix('"')?.strip_suffix('"')?;
+            (k.contains('@')
+                && !k.contains('/')
+                && !k.contains('\\')
+                && !k.contains("..")
+                && v.starts_with("sha256:"))
+            .then(|| (k.to_string(), v.to_string()))
+        });
+        match parsed {
+            Some((k, v)) => {
+                out.insert(k, v);
+            }
+            None => {
+                return Some(Err(format!(
+                    "line {}: expected `\"name@version\" = \"sha256:...\"`",
+                    n + 1
+                )));
+            }
+        }
+    }
+    if !version {
+        return Some(Err("there is no `vendor = 1`".to_string()));
+    }
+    Some(Ok(out))
+}
+
+/// `drics vendor` (RFC 0012, A.7 [pkg.vendor]): copies every package of the lock into
+/// `vendor/<name>@<version>/` with `vendor/drics-vendor.lock`, from a program loaded
+/// from its sources. A `vendor/` that `drics vendor` did not write is left alone.
+pub fn vendor(l: &Loaded) -> Result<String, String> {
+    let Some(plan) = &l.lock else {
+        return Err("the program has no dependencies, so there is nothing to vendor".to_string());
+    };
+    let root = plan.path.parent().unwrap_or(Path::new("."));
+    let vdir = root.join("vendor");
+    if vdir.exists() && !vdir.join("drics-vendor.lock").exists() {
+        return Err("vendor/ exists and has no drics-vendor.lock, so drics vendor did not write it: move it away first".to_string());
+    }
+    let lock = parse(&plan.new)?;
+    let mut copies = vec![];
+    for pk in &l.packages {
+        let id = format!(
+            "{}@{}",
+            pk.key,
+            pk.manifest.version.as_deref().unwrap_or("0.0.0")
+        );
+        let files = crate::drcpkg::files(&pk.root)?;
+        copies.push((id, files));
+    }
+    let _ = std::fs::remove_dir_all(&vdir);
+    let mut index = format!("{VENDOR_HEADER}\nvendor = 1\n");
+    for (id, files) in &copies {
+        let dir = vdir.join(id);
+        for (path, bytes) in files {
+            let p = dir.join(path);
+            std::fs::create_dir_all(p.parent().unwrap_or(&dir))
+                .and_then(|_| std::fs::write(&p, bytes))
+                .map_err(|e| format!("cannot write vendor/{id}/{path}: {e}"))?;
+        }
+        let hash = crate::drcpkg::hash(&crate::drcpkg::pack(files));
+        if lock.entries.get(id).map(|e| &e.hash) != Some(&hash) {
+            return Err(format!(
+                "{id} changed while it was copied: run drics vendor again"
+            ));
+        }
+        index.push_str(&format!("\"{id}\" = \"{hash}\"\n"));
+    }
+    std::fs::write(vdir.join("drics-vendor.lock"), index)
+        .map_err(|e| format!("cannot write vendor/drics-vendor.lock: {e}"))?;
+    Ok(format!(
+        "vendor/: {} package(s) copied; builds now read them from vendor/",
+        copies.len()
+    ))
+}
+
+/// `drics vendor --check`: `vendor/drics-vendor.lock` lists exactly the packages and
+/// hashes of drics.lock. (Each copy's own hash is checked whenever it is read, E275.)
+pub fn vendor_check(plan: &Plan) -> Result<(), Diag> {
+    let root = plan.path.parent().unwrap_or(Path::new("."));
+    let bad = |what: String| {
+        Diag::error(
+            "E275",
+            format!("vendor/ does not match drics.lock: {what}"),
+            0,
+        )
+        .with_fix("run `drics vendor` and commit vendor/ with drics.lock")
+    };
+    let hashes = match read_vendor(root) {
+        None => return Err(bad("there is no vendor/drics-vendor.lock".to_string())),
+        Some(Err(why)) => return Err(bad(why)),
+        Some(Ok(h)) => h,
+    };
+    let Some(Ok(lock)) = plan.old.as_deref().map(parse) else {
+        return Err(bad("there is no readable drics.lock".to_string()));
+    };
+    if plan.old.as_deref() != Some(plan.new.as_str()) {
+        return Err(bad(format!(
+            "drics.lock would change ({})",
+            plan.changes.join("; ")
+        )));
+    }
+    let want: BTreeMap<String, String> = lock
+        .entries
+        .iter()
+        .map(|(k, e)| (k.clone(), e.hash.clone()))
+        .collect();
+    if hashes != want {
+        let mut diff = vec![];
+        for k in want.keys().filter(|k| hashes.get(*k) != want.get(*k)) {
+            diff.push(format!("{k} is missing or different"));
+        }
+        for k in hashes.keys().filter(|k| !want.contains_key(*k)) {
+            diff.push(format!("{k} is not in drics.lock"));
+        }
+        return Err(bad(diff.join("; ")));
+    }
+    Ok(())
 }

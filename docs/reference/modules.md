@@ -577,8 +577,8 @@ by: log → print (line 12)", and the fix "choose another package, or, after rev
 to `"text_utils"` in [grants] yourself: no tool widens a grant". There is no edit. A dependency's
 modules have no budget from the program's `[modules]`. This is a static check: at run time
 `--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: a
-dependency's own `effects` and `[modules]`, `git` and registry sources, the cache, `drics vendor`,
-`drics add` and `remove`, and `drics capabilities --deps` (RFC 0012, C.1). Tested by
+dependency's own `effects` and `[modules]`, `git` and registry sources, the cache and `--offline`,
+and `drics add` and `remove` (RFC 0012, C.1). Tested by
 `e270_a_dependency_granted_nothing_cannot_use_an_effect`, `a_granted_effect_is_allowed_and_runs`
 and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
 
@@ -647,3 +647,43 @@ that allows an effect which neither the package nor any package under it writes 
 a grant of exactly what is used makes every new effect a grant change, and the fix "narrow the
 grant to `"text_utils" = ["Io"]`". Tested by `w279_a_grant_wider_than_what_is_used`
 (tests/lock.rs).
+
+[mod.caps.deps]
+*Proposed for Hardik's approval; RFC 0012 A.6.* `drics capabilities FILE --deps` prints, for each
+package the program imports, in the order it was first imported: its name, version and source
+(and "through `mid`" for a dependency of a dependency), what it is granted and where ("granted:
+Io (drics.toml, line 9)", or "nothing"), what its code uses ("uses: nothing (pure)" for a pure
+package), and one line for each function that declares an effect, "Io pub fn log
+(../text_utils/lib.drc:5)", by effect. With `--json` it prints `{"dependencies": [...]}`, each with
+`name`, `version`, `source`, `via` (or `null`), `grant`, `uses` and `functions` (`effect`,
+`function`, `pub`, `file`, `line`). A program with no dependencies prints "FILE has no
+dependencies". It writes nothing but the lock ([mod.lock]). Tested by
+`capabilities_deps_shows_each_dependency_its_grant_and_the_functions_that_use_effects`
+(tests/lock.rs).
+
+[mod.vendor]
+*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.vendor].* `drics vendor FILE` reads every
+dependency from its `path` (never from `vendor/`), writes drics.lock if it changed, and copies each
+package's archive files ([mod.lock.archive]) to `vendor/<name>@<version>/`, with
+`vendor/drics-vendor.lock`: `vendor = 1` and one `"name@version" = "sha256:..."` line per package,
+the hashes of drics.lock. It replaces a `vendor/` it wrote before, and refuses one without
+`drics-vendor.lock`, "vendor/ exists and has no drics-vendor.lock, so drics vendor did not write
+it: move it away first", which it leaves alone. While `vendor/drics-vendor.lock` exists, every
+command reads dependencies only from `vendor/`, so the program builds when the sources are gone;
+files are shown as `vendor/text_utils@0.1.0/lib.drc`, and the lock's `source` stays the `path`.
+Each copy is checked against its hash whenever it is read: a changed copy is E275 at the import,
+"`text_utils@0.1.0`: vendor/text_utils@0.1.0 does not match its hash in vendor/drics-vendor.lock",
+and a dependency it does not list is E280, "`text_utils` is not in vendor/, which builds read
+dependencies from", with the fix "run `drics vendor` to copy it in, or remove vendor/ to read it
+from its `path`". An unreadable `vendor/drics-vendor.lock` is E275. `drics fmt` and the search for
+a program's modules skip a directory that holds `drics-vendor.lock`. Tested by
+`vendor_copies_the_packages_and_builds_then_read_only_from_vendor` and
+`e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).
+
+[mod.vendor.check]
+*Proposed for Hardik's approval.* `drics vendor FILE --check`, for CI, reads the program as builds
+do and prints "vendor/ matches drics.lock" when every copy matches its hash, drics.lock would not
+change, and `vendor/drics-vendor.lock` lists exactly the packages and hashes of drics.lock;
+otherwise it is E275, "vendor/ does not match drics.lock: text_utils@0.1.0 is missing or
+different; text_utils@9.9.9 is not in drics.lock", and it exits 1. Tested by
+`e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).

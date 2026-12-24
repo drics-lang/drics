@@ -99,9 +99,12 @@ pub struct Module {
 pub struct Package {
     /// The name it is imported by, and the first segment of its modules' paths.
     pub key: String,
-    /// Its directory, on disk and as shown.
+    /// Its directory, on disk and as shown: its `path`, or its copy under `vendor/`.
     pub root: PathBuf,
     pub shown: String,
+    /// Its `path` from the program's root, as shown (`../text_utils`), even when it is
+    /// read from `vendor/`: the lock's `source`.
+    pub source: String,
     /// Its directory, canonical: the package's identity in this release.
     pub canon: PathBuf,
     pub manifest: Manifest,
@@ -169,6 +172,16 @@ pub fn load(entry: &str) -> Result<Loaded, String> {
 
 /// `load`, reading the files with `read`.
 pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
+    load_opts(entry, read, true)
+}
+
+/// `load`, reading every dependency from its `path` even when `vendor/` exists: for
+/// `drics vendor`, which writes `vendor/` from the sources.
+pub fn load_sources(entry: &str) -> Result<Loaded, String> {
+    load_opts(entry, &|p: &Path| std::fs::read_to_string(p), false)
+}
+
+fn load_opts(entry: &str, read: Reader, use_vendor: bool) -> Result<Loaded, String> {
     let entry_path = Path::new(entry);
     let text = read(entry_path).map_err(|e| format!("cannot read {entry}: {e}"))?;
     let dir = match entry_path.parent() {
@@ -197,9 +210,28 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
         .and_then(|mp| std::fs::read_to_string(mp).ok())
         .map(|t| crate::manifest::parse(&t, 0).0)
         .unwrap_or_default();
+    // With `vendor/drics-vendor.lock`, dependencies are read only from `vendor/` (RFC
+    // 0012, A.7 [pkg.vendor]).
+    let mut early = vec![];
+    let vendor = match crate::lock::read_vendor(&root).filter(|_| use_vendor) {
+        None => None,
+        Some(Ok(hashes)) => Some((root.join("vendor"), hashes)),
+        Some(Err(why)) => {
+            early.push(
+                Diag::error(
+                    "E275",
+                    format!("vendor/drics-vendor.lock cannot be read: {why}"),
+                    0,
+                )
+                .with_fix("run `drics vendor` again, or remove vendor/"),
+            );
+            None
+        }
+    };
     let mut st = State {
         root: root.clone(),
         root_manifest: root_deps,
+        vendor,
         packages: vec![],
         has_manifest: manifest_path.is_some(),
         all: String::new(),
@@ -208,7 +240,7 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
         by_path: HashMap::new(),
         order: vec![],
         stack: vec![],
-        diags: vec![],
+        diags: early,
         read,
         known: None,
     };
@@ -443,6 +475,8 @@ struct State<'r> {
     /// The program's own manifest, read early for its `[dependencies]` and `[grants]`.
     root_manifest: Manifest,
     packages: Vec<Package>,
+    /// `vendor/` and the hashes of `vendor/drics-vendor.lock`, when builds read from it.
+    vendor: Option<(PathBuf, std::collections::BTreeMap<String, String>)>,
     has_manifest: bool,
     all: String,
     files: Vec<(String, String)>,
@@ -542,16 +576,33 @@ impl State<'_> {
         dep: &crate::manifest::Dep,
         at: Span,
     ) -> Result<usize, Diag> {
-        let (base, base_shown, man_name) = match parent {
+        let (base, base_source, man_name) = match parent {
             None => (self.root.clone(), String::new(), "drics.toml".to_string()),
             Some(p) => (
                 self.packages[p].root.clone(),
-                format!("{}/", self.packages[p].shown),
+                format!("{}/", self.packages[p].source),
                 format!("{}/drics.toml", self.packages[p].shown),
             ),
         };
-        let dir = base.join(&dep.path);
-        let shown = tidy(&format!("{base_shown}{}", dep.path.trim_end_matches('/')));
+        let source = tidy(&format!("{base_source}{}", dep.path.trim_end_matches('/')));
+        let mut vendored = None;
+        let (dir, shown) = match &self.vendor {
+            None => (base.join(&dep.path), source.clone()),
+            Some((vdir, hashes)) => {
+                let prefix = format!("{}@", dep.key);
+                let Some((id, hash)) = hashes.iter().find(|(k, _)| k.starts_with(&prefix)) else {
+                    return Err(Diag::error(
+                        "E280",
+                        format!("`{}` is not in vendor/, which builds read dependencies from", dep.key),
+                        at,
+                    )
+                    .with_note("vendor/drics-vendor.lock does not list it")
+                    .with_fix("run `drics vendor` to copy it in, or remove vendor/ to read it from its `path`"));
+                };
+                vendored = Some((id.clone(), hash.clone()));
+                (vdir.join(id), format!("vendor/{id}"))
+            }
+        };
         let not_found = |what: String| {
             Diag::error(
                 "E600",
@@ -614,6 +665,23 @@ impl State<'_> {
             .with_note("one program has one package for each name")
             .with_fix("use the same directory for both, or rename one dependency"));
         }
+        // A vendored package is checked against its hash every time it is read (RFC
+        // 0012, A.7 [pkg.cache]).
+        if let Some((id, hash)) = &vendored {
+            let now =
+                crate::drcpkg::files(&dir).map(|f| crate::drcpkg::hash(&crate::drcpkg::pack(&f)));
+            if now.as_ref() != Ok(hash) {
+                return Err(Diag::error(
+                    "E275",
+                    format!(
+                        "`{id}`: vendor/{id} does not match its hash in vendor/drics-vendor.lock"
+                    ),
+                    at,
+                )
+                .with_note("something changed the copy after `drics vendor` wrote it")
+                .with_fix("run `drics vendor` again from the sources, and review the difference"));
+            }
+        }
         let mp = dir.join("drics.toml");
         let Ok(text) = (self.read)(&mp) else {
             return Err(not_found(format!(
@@ -647,6 +715,7 @@ impl State<'_> {
             key: dep.key.clone(),
             root: dir,
             shown,
+            source,
             canon,
             manifest: man,
             parent,
@@ -1008,7 +1077,8 @@ fn scan(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
         let p = e.path();
         if p.is_dir() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with('.') && name != "target" {
+            if !name.starts_with('.') && name != "target" && !p.join("drics-vendor.lock").is_file()
+            {
                 scan(root, &p, depth + 1, out);
             }
         } else if p.extension().is_some_and(|x| x == "drc")

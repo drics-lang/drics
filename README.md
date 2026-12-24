@@ -717,7 +717,7 @@ within the package's `effects`: a test that declares an effect the package's `ef
 is E617. A test that uses an effect without declaring it gets E610, whose fix and edit add `uses File`
 to the test when the package allows `File`; otherwise the fix says to add it to `[package] effects`,
 with no edit (without a budget, the same mistake is E003). Effect variables
-(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. Since 0.9.25 a package may use other packages on the same disk, `[dependencies]` with a `path`, and `[grants]` says what each may do: `"text_utils" = []` keeps it pure, checked against every effect its code writes (E270). `drics.lock`, written beside `drics.toml` by `check`, `run`, `test` and `build`, records each package's SHA-256 and the effects its code uses: new code that gains an effect stops the build (E271) until `drics update` records it, and `--locked` (for CI) fails if the lock is missing or would change (E276). Registry and `git` sources come later (E612).
+(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. Since 0.9.25 a package may use other packages on the same disk, `[dependencies]` with a `path`, and `[grants]` says what each may do: `"text_utils" = []` keeps it pure, checked against every effect its code writes (E270). `drics.lock`, written beside `drics.toml` by `check`, `run`, `test` and `build`, records each package's SHA-256 and the effects its code uses: new code that gains an effect stops the build (E271) until `drics update` records it, and `--locked` (for CI) fails if the lock is missing or would change (E276). `drics vendor` copies every dependency into `vendor/`, which builds then read from, checking each copy's hash (E275); `drics capabilities --deps` lists what each dependency is granted and which functions use which effects. Registry and `git` sources come later (E612).
 
 `drics capabilities` prints, after what `main` and each test need, one row per module: its budget and
 where it comes from, the effects its functions declare, and the functions that use them. `--json`
@@ -1568,7 +1568,9 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E270` | Since 0.9.25: a dependency uses an effect its grant in `[grants]` does not allow, with the function and the call path, and no edit (only a person widens a grant); or a grant wider than the package's own `effects` |
 | `E271` | Since 0.9.25: a dependency's code now uses an effect that drics.lock records it did not (inside its grant); `drics update` records it after review |
 | `E274` | Since 0.9.25: a `[grants]` entry that names no dependency, an unknown effect, a narrowed grant (`Net:host:port`, not supported yet), or a value that is not a list |
+| `E275` | Since 0.9.25: a copy under `vendor/` that does not match its hash, or a `vendor/` that does not match drics.lock (`drics vendor --check`) |
 | `E276` | Since 0.9.25: `--locked`, and drics.lock is missing or would change |
+| `E280` | Since 0.9.25: a dependency that `vendor/` does not have, while builds read from `vendor/` |
 | `E281` | Since 0.9.25: a dependency with no entry in `[grants]`; the edit adds `"name" = []`, which grants nothing |
 | `E282` | Since 0.9.25: a malformed dependency: a version that is not a full semantic version (`^1.2`), no source or two, an unknown key (such as RFC 0003's old `effects`), or a package whose `name` is not its key |
 | `E286` | Since 0.9.25: one package directory imported under two keys |

@@ -395,3 +395,170 @@ fn e276_locked_fails_when_the_lock_is_missing_or_would_change() {
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("`drics fix` does not take --locked"), "{err}");
 }
+
+/// `drics ARGS...` with stdout too: (exit code, stdout, stderr).
+fn drics_out(dir: &Path, args: &[&str]) -> (i32, String, String) {
+    let entry = dir.join("app/main.drc");
+    let out = Command::new(env!("CARGO_BIN_EXE_drics"))
+        .arg(args[0])
+        .arg(&entry)
+        .args(&args[1..])
+        .output()
+        .expect("drics runs");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).replace('\\', "/"),
+        String::from_utf8_lossy(&out.stderr).replace('\\', "/"),
+    )
+}
+
+const MAIN_LOG: &str = "import text_utils\n\nfn main() uses Io {\n    print(text_utils.shout(\"hi\"))\n    text_utils.log(\"logged\")\n}\n";
+
+#[test]
+fn capabilities_deps_shows_each_dependency_its_grant_and_the_functions_that_use_effects() {
+    let dir = simple("caps-deps", "[\"Io\"]", WITH_IO);
+    std::fs::write(dir.join("app/main.drc"), MAIN_LOG).unwrap();
+    let rows = drics::lock::deps_report(&load(&dir));
+    assert_eq!(rows.len(), 1);
+    let r = &rows[0];
+    assert_eq!(
+        (r.name.as_str(), r.version.as_str()),
+        ("text_utils", "0.1.0")
+    );
+    assert_eq!(r.source, "path+../text_utils");
+    assert_eq!(r.via, None);
+    assert_eq!(r.grant, vec!["Io"]);
+    assert_eq!(r.grant_at.as_ref().map(|g| g.1), Some(9));
+    assert_eq!(r.uses, vec!["Io"]);
+    assert_eq!(r.functions.len(), 1);
+    let f = &r.functions[0];
+    assert_eq!(
+        (f.effect.as_str(), f.function.as_str(), f.public, f.line),
+        ("Io", "log", true, 5)
+    );
+    assert_eq!(f.file.replace('\\', "/"), "../text_utils/lib.drc");
+    let (code, out, err) = drics_out(&dir, &["capabilities", "--deps"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        out.contains("  text_utils 0.1.0  (path+../text_utils)\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("    uses:    Io\n      Io     pub fn log (../text_utils/lib.drc:5)\n"),
+        "{out}"
+    );
+    let (code, out, err) = drics_out(&dir, &["capabilities", "--deps", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        out.trim(),
+        "{\"dependencies\":[{\"name\":\"text_utils\",\"version\":\"0.1.0\",\"source\":\"path+../text_utils\",\"via\":null,\"grant\":[\"Io\"],\"uses\":[\"Io\"],\"functions\":[{\"effect\":\"Io\",\"function\":\"log\",\"pub\":true,\"file\":\"../text_utils/lib.drc\",\"line\":5}]}]}"
+    );
+    // A pure package says so; `--deps` is only for `capabilities`.
+    let dir = simple("caps-pure", "[]", PURE);
+    let (_, out, _) = drics_out(&dir, &["capabilities", "--deps"]);
+    assert!(
+        out.contains("    granted: nothing") && out.contains("    uses:    nothing (pure)"),
+        "{out}"
+    );
+    let (code, _, err) = drics_out(&dir, &["check", "--deps"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("`drics check` does not take --deps"), "{err}");
+}
+
+#[test]
+fn vendor_copies_the_packages_and_builds_then_read_only_from_vendor() {
+    let dir = simple("vendor", "[\"Io\"]", WITH_IO);
+    std::fs::write(dir.join("app/main.drc"), MAIN_LOG).unwrap();
+    std::fs::write(dir.join("text_utils/notes.txt"), "not packed\n").unwrap();
+    let (code, err) = drics(&dir, &["vendor"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("drics.lock: written"), "{err}");
+    assert!(
+        err.contains("vendor/: 1 package(s) copied; builds now read them from vendor/"),
+        "{err}"
+    );
+    let v = dir.join("app/vendor");
+    assert!(v.join("text_utils@0.1.0/lib.drc").is_file());
+    assert!(!v.join("text_utils@0.1.0/notes.txt").exists());
+    let index = std::fs::read_to_string(v.join("drics-vendor.lock")).unwrap();
+    let lock = lock::parse(&lock_text(&dir).unwrap()).unwrap();
+    assert_eq!(
+        index,
+        format!(
+            "{}\nvendor = 1\n\"text_utils@0.1.0\" = \"{}\"\n",
+            lock::VENDOR_HEADER,
+            lock.entries["text_utils@0.1.0"].hash
+        )
+    );
+    // The source can go away: the build reads vendor/, and the lock is unchanged.
+    std::fs::rename(dir.join("text_utils"), dir.join("moved")).unwrap();
+    let l = load(&dir);
+    assert!(codes(&l).is_empty(), "{:?}", l.diags);
+    assert_eq!(l.packages[0].shown, "vendor/text_utils@0.1.0");
+    assert_eq!(l.packages[0].source, "../text_utils");
+    let (code, err) = drics(&dir, &["run", "--locked"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, err) = drics(&dir, &["vendor", "--check"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("vendor/ matches drics.lock"), "{err}");
+    // `drics fmt` on the program's directory leaves vendor/ alone.
+    let files = drics::fmt::collect(&[dir.join("app").to_str().unwrap()]).unwrap();
+    let files: Vec<String> = files.into_iter().map(|f| f.replace('\\', "/")).collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(files[0].ends_with("/app/main.drc"), "{files:?}");
+}
+
+#[test]
+fn e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have() {
+    let dir = simple("e275", "[]", PURE);
+    assert_eq!(drics(&dir, &["vendor"]).0, 0);
+    let copy = dir.join("app/vendor/text_utils@0.1.0/lib.drc");
+    std::fs::write(&copy, PURE.replace("\"!\"", "\"?\"")).unwrap();
+    let l = load(&dir);
+    assert_eq!(codes(&l), vec!["E275"]);
+    assert_eq!(
+        l.diags[0].msg,
+        "`text_utils@0.1.0`: vendor/text_utils@0.1.0 does not match its hash in vendor/drics-vendor.lock"
+    );
+    assert_eq!(l.file.line_col(l.diags[0].at).0, 1, "at the import");
+    let (code, err) = drics(&dir, &["vendor", "--check"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("error[E275]"), "{err}");
+    // `drics vendor` again copies from the sources.
+    assert_eq!(drics(&dir, &["vendor"]).0, 0);
+    assert!(codes(&load(&dir)).is_empty());
+    // A vendor/drics-vendor.lock that lists other packages than drics.lock.
+    let index = dir.join("app/vendor/drics-vendor.lock");
+    let text = std::fs::read_to_string(&index).unwrap();
+    std::fs::write(&index, text.replace("text_utils@0.1.0", "text_utils@9.9.9")).unwrap();
+    std::fs::rename(
+        dir.join("app/vendor/text_utils@0.1.0"),
+        dir.join("app/vendor/text_utils@9.9.9"),
+    )
+    .unwrap();
+    let (code, err) = drics(&dir, &["vendor", "--check"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("error[E275]: vendor/ does not match drics.lock: text_utils@0.1.0 is missing or different; text_utils@9.9.9 is not in drics.lock"),
+        "{err}"
+    );
+    // A dependency that vendor/ does not have: E280, at the import.
+    std::fs::write(&index, format!("{}\nvendor = 1\n", lock::VENDOR_HEADER)).unwrap();
+    let l = load(&dir);
+    assert_eq!(codes(&l), vec!["E280"]);
+    assert_eq!(
+        l.diags[0].msg,
+        "`text_utils` is not in vendor/, which builds read dependencies from"
+    );
+    // A vendor/ that drics vendor did not write is left alone.
+    let other = simple("vendor-foreign", "[]", PURE);
+    std::fs::create_dir_all(other.join("app/vendor")).unwrap();
+    std::fs::write(other.join("app/vendor/mine.txt"), "keep\n").unwrap();
+    let (code, err) = drics(&other, &["vendor"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("vendor/ exists and has no drics-vendor.lock"),
+        "{err}"
+    );
+    assert!(other.join("app/vendor/mine.txt").is_file());
+}
