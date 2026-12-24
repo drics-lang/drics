@@ -1,0 +1,25 @@
+// csvquery: the pure part of csvq as a library package (RFC 0012, A.1): a CSV text and a query
+// in, the lines to print out. Split from programs/csvq on December 25, 2026, the first exit
+// check of RFC 0012's stage 0.9.(N+4); `effects = []` in drics.toml, and csvq grants it nothing.
+import query
+import sheet
+import table
+
+// Everything between reading the text and printing the lines: pure, so the tests use it.
+pub fn answer(text: Str, q: Str, as_csv: Bool) -> Result<List<Str>, Str> {
+    let t = sheet.parse(text)?
+    let stages = query.parse_query(q).map_err(fn(e: Str) -> Str { "bad query: ${e}" })?
+    let res = query.run(t, stages)?
+    if as_csv { Ok(sheet.format(res).lines()) } else { Ok(table.render(res)) }
+}
+
+test "errors name the place" {
+    match answer("a,b\n1,\"2\n", "", false) {
+        Err(e) => expect e == "line 2, column 3: this quote is never closed",
+        Ok(_) => expect false,
+    }
+    match answer("a\n1\n", "sort b", false) {
+        Err(e) => expect e.contains("no column `b`"),
+        Ok(_) => expect false,
+    }
+}

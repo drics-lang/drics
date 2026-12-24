@@ -12,7 +12,7 @@
 // standard input (`args()` and `read_stdin()`, RFC 0011, 9.1; they came from environment
 // variables before), and invalid JSON or a duplicate key ends the run with status 1 (`exit`),
 // a bad command line with 2, so `--check` can fail CI. Only this module has effects.
-import shape
+import jsonshape
 
 pub enum Mode {
     Pretty(Int),
@@ -70,14 +70,14 @@ pub fn options(words: List<Str>) -> Result<(Mode, Str), Str> {
 
 // What to print for `source`, and whether it is valid. Pure, so the tests use it.
 pub fn run(source: Str, m: Mode, name: Str) -> (List<Str>, Bool) {
-    let v = match shape.read(source) {
+    let v = match jsonshape.read(source) {
         Ok(v) => v,
         Err(e) => return (["${name}: ${e}"], false),
     }
     match m {
-        Pretty(n) => ([shape.pretty(v, n)], true),
-        Compact => ([shape.compact(v)], true),
-        Check => (["${name}: valid JSON, depth ${shape.depth(v)}"], true),
+        Pretty(n) => ([jsonshape.pretty(v, n)], true),
+        Compact => ([jsonshape.compact(v)], true),
+        Check => (["${name}: valid JSON, depth ${jsonshape.depth(v)}"], true),
     }
 }
 
@@ -134,7 +134,7 @@ test "the sample file" uses File {
     let text = read_file("programs/jsonfmt/sample.json")?
     let (out, ok) = run(text, Pretty(2), "s")
     expect ok
-    expect shape.reformat(out[0])? == out[0]
+    expect jsonshape.reformat(out[0])? == out[0]
 }
 
 test "the command line" {

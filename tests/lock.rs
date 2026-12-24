@@ -562,3 +562,67 @@ fn e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have() {
     );
     assert!(other.join("app/vendor/mine.txt").is_file());
 }
+
+/// RFC 0012 stage 0.9.(N+4)'s exit checks: two programs of `programs/` split into a library
+/// and an application (csvq and csvquery, jsonfmt and jsonshape), and the same committed
+/// lock gives byte-identical output on every system CI runs (Linux and Windows, where git
+/// may check the files out with `\r\n`).
+#[test]
+fn the_programs_split_into_packages_check_locked_with_the_same_output_everywhere() {
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_drics"))
+            .args(args)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("drics runs");
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+            String::from_utf8_lossy(&out.stderr).to_string(),
+        )
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let locks = ["programs/csvq/drics.lock", "programs/jsonfmt/drics.lock"];
+    let before: Vec<Vec<u8>> = locks
+        .iter()
+        .map(|l| std::fs::read(root.join(l)).unwrap())
+        .collect();
+    assert_eq!(
+        run(&["check", "programs/csvq/csvq.drc", "--locked"]),
+        (0, String::new(), "programs/csvq/csvq.drc: ok\n".to_string())
+    );
+    assert_eq!(
+        run(&["check", "programs/jsonfmt/jsonfmt.drc", "--locked"]),
+        (
+            0,
+            String::new(),
+            "programs/jsonfmt/jsonfmt.drc: ok\n".to_string()
+        )
+    );
+    assert_eq!(
+        run(&["capabilities", "programs/csvq/csvq.drc", "--deps", "--locked"]),
+        (
+            0,
+            "dependencies of programs/csvq/csvq.drc:\n  csvquery 0.1.0  (path+../csvquery)\n    granted: nothing  (programs/csvq/drics.toml, line 10)\n    uses:    nothing (pure)\n".to_string(),
+            String::new()
+        )
+    );
+    assert_eq!(
+        run(&["capabilities", "programs/jsonfmt/jsonfmt.drc", "--deps", "--json", "--locked"]),
+        (
+            0,
+            "{\"dependencies\":[{\"name\":\"jsonshape\",\"version\":\"0.1.0\",\"source\":\"path+../jsonshape\",\"via\":null,\"grant\":[],\"uses\":[],\"functions\":[]}]}\n".to_string(),
+            String::new()
+        )
+    );
+    // The application's tests include its library's.
+    let (code, _, err) = run(&["test", "programs/csvq/csvq.drc", "--locked"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, out, err) = run(&["test", "programs/jsonfmt/jsonfmt.drc", "--locked"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let after: Vec<Vec<u8>> = locks
+        .iter()
+        .map(|l| std::fs::read(root.join(l)).unwrap())
+        .collect();
+    assert_eq!(before, after, "the committed locks are not rewritten");
+}

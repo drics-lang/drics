@@ -423,3 +423,31 @@ you.
 4. F4 (E652) and F5 (`m.Bool`): small, real bugs.
 5. F9 (R014's location), F10 and F11 (float exponent, `\r`), F12 (enum commas): cheap message fixes.
 6. F3: O(1) `Str.len()`, and indexing by a character offset table or byte offsets.
+
+---
+
+## 0.9.25: two programs split into a library and an application (December 25, 2026)
+
+The first exit check of RFC 0012's stage 0.9.(N+4) ("two packages of `programs/` split into a library
+and an application"). Nothing in the tools' behavior changed.
+
+| Application | Library | What moved | Tests |
+|---|---|---|---|
+| [csvq](csvq/) (`Io, File, Env`) | [csvquery](csvquery/), `effects = []` | `sheet`, `num`, `query`, `table` and `answer` (now `csvquery.answer`, in its `lib.drc`) | 18 from csvq, as before: 2 of its own and the library's 16 |
+| [jsonfmt](jsonfmt/) (`Io, File, Env`) | [jsonshape](jsonshape/), `effects = []` | `shape.drc`, now the library's `lib.drc` (`shape.x` became `jsonshape.x`) | 14 from jsonfmt, as before: 4 of its own and the library's 10 |
+
+Each application names its library in `[dependencies]` with a `path`, grants it nothing (`"csvquery" = []`),
+and commits its `drics.lock`. `drics capabilities --deps` shows each library as pure. The test
+`the_programs_split_into_packages_check_locked_with_the_same_output_everywhere` (tests/lock.rs) runs
+`check`, `capabilities --deps` and `test` with `--locked` on both, and compares their output byte for byte,
+on Linux and on Windows CI: the second exit check, one lock giving the same output on two machines.
+
+What I noticed while splitting them:
+
+- Moving a module into a package changes its name in the program (`query` became `csvquery.query`), so
+  `drics capabilities` and test names change too (`test csvquery.sheet: quoted fields`). Only the
+  importing lines and the qualified calls had to change: four lines in csvq and six in jsonfmt, besides the code that moved.
+- `drics test` on the application runs the library's tests too, which is what I wanted here; there is
+  no flag to run only the application's own tests.
+- A package without code of its own still needs a `lib.drc` for `import key`. csvquery's `lib.drc`
+  holds `answer`, so there was something natural to put there.

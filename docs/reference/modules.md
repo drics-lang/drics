@@ -691,7 +691,7 @@ different; text_utils@9.9.9 is not in drics.lock", and it exits 1. Tested by
 `e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).
 
 [mod.git]
-*Proposed for Hardik's approval; RFC 0012 A.1 [pkg.dep.source], A.7.* A dependency may come from
+*Approved December 25, 2026; RFC 0012 A.1 [pkg.dep.source], A.7.* A dependency may come from
 git: `csv = { git = "https://example.org/csv.git", rev = "<40 hex digits>" }`, the package at the
 repository's top. The URL starts with `https://`, `ssh://` or `file://` and has no spaces, quotes,
 backslashes or control characters, else E282 "drics.toml: the git URL `U` of the dependency `csv`
@@ -712,7 +712,7 @@ it did not (`drics update` records it), `vendor/`, `add` and `remove`. Tested by
 `a_git_package_can_depend_only_on_git_packages` (tests/git.rs).
 
 [mod.git.cache]
-*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.cache], [pkg.fetch].* The cache is `DRICS_HOME`,
+*Approved December 25, 2026; RFC 0012 A.7 [pkg.cache], [pkg.fetch].* The cache is `DRICS_HOME`,
 else `.drics` in the home directory (`HOME`, else `USERPROFILE`). A commit not in the cache is
 fetched with the system's `git`, run with fixed arguments, no terminal prompt
 (`GIT_TERMINAL_PROMPT=0`), only the transports `https`, `ssh` and `file` (`GIT_ALLOW_PROTOCOL`),
@@ -735,7 +735,7 @@ run the command again to fetch it; if it repeats, report it". Tested by
 `a_commit_packs_by_the_rules_of_a_checkout` (tests/git.rs).
 
 [mod.offline]
-*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.offline].* Only `check`, `run`, `test`,
+*Approved December 25, 2026; RFC 0012 A.7 [pkg.offline].* Only `check`, `run`, `test`,
 `capabilities`, `build`, `vendor`, `update`, `add` and `fetch` fetch, and none of them with
 `--offline`; `drics lsp`, `drics mcp`, every other command and the library never do. A git
 dependency not in the cache is then **E280** at the import, "`csv` (URL at 3e49fbe) is not in the
@@ -747,7 +747,7 @@ cache, 0 from a path"; it writes nothing else, not even drics.lock. Tested by
 `drics_fetch_fills_the_cache_and_a_missing_commit_is_e600` (tests/git.rs).
 
 [mod.add]
-*Proposed for Hardik's approval; RFC 0012 A.6.* `drics add FILE --path DIR` adds the package in DIR
+*Approved December 25, 2026; RFC 0012 A.6.* `drics add FILE --path DIR` adds the package in DIR
 to the program's `drics.toml`, written with its path from the program's root. It refuses, and
 changes nothing, when the program has no `drics.toml`, DIR is not a package (no directory, no
 `drics.toml`, no `name` or `version`, no `lib.drc`), the package does not check from its
@@ -776,7 +776,7 @@ as "csv 0.2.0  (git URL at 3e49fbe)", and written as `csv = { git = "URL", rev =
 `drics_add_git_adds_a_pure_package_at_a_full_commit` (tests/git.rs).
 
 [mod.remove]
-*Proposed for Hardik's approval; RFC 0012 A.6.* `drics remove FILE NAME` takes the dependency's line
+*Approved December 25, 2026; RFC 0012 A.6.* `drics remove FILE NAME` takes the dependency's line
 and its grant's line out of `drics.toml`, checks the program from its sources and writes the lock
 ("drics.lock: updated (text_utils@0.1.0: removed)"). While the program still imports it, it is
 refused and `drics.toml` is put back: "the program still imports `text_utils`: remove those imports
