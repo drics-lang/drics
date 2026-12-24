@@ -514,7 +514,7 @@ calls of them; it never lists another module's private functions.
 ## 13.9 Dependencies (0.9.25)
 
 [mod.dep]
-*Pending Hardik's approval (docs/APPROVALS.md); RFC 0012 A.1, first stage.* A package may use other
+*Approved December 24, 2026 (docs/APPROVALS.md); RFC 0012 A.1, first stage.* A package may use other
 packages on the same disk: `[dependencies]` gives each a key and a `path`, relative to the
 manifest's directory, `text_utils = { path = "../text_utils" }`. The directory must hold a
 `drics.toml` whose `name` is the key. `import text_utils` loads the package's `lib.drc`, and
@@ -536,7 +536,7 @@ not `text_utils`". Tested by `a_path_dependency_is_imported_by_its_key_with_its_
 `e286_one_package_under_two_names` (tests/packages.rs).
 
 [mod.dep.source]
-*Pending Hardik's approval.* A dependency has exactly one source. This release reads `path`; a
+*Approved December 24, 2026.* A dependency has exactly one source. This release reads `path`; a
 version string (`"1.4.2"`, the registry) and an inline table with `git`, `version`, `registry` or
 `package` are E612 "drics.toml: registry dependencies are not supported yet (`text_utils`)" (or
 "git dependencies"), with the fix "use a local copy". E282 is a malformed source: a version that
@@ -548,7 +548,7 @@ list, or an empty `path`. Tested by `e282_a_malformed_source_and_e612_for_source
 (tests/packages.rs).
 
 [mod.grant]
-*Pending Hardik's approval.* `[grants]` says what each dependency may do, as a list of effect
+*Approved December 24, 2026.* `[grants]` says what each dependency may do, as a list of effect
 labels: `"text_utils" = []` grants nothing, `"store" = ["File"]` grants `File`. Every dependency
 has an entry: one without is E281, "dependency `text_utils` has no entry in `[grants]`", at the
 dependency, with the edit `add-grant`, which adds `"text_utils" = []` right after the `[grants]`
@@ -566,7 +566,7 @@ note "the package itself may not use `Net`, so it cannot pass it on". Tested by
 `e270_a_grant_may_not_be_wider_than_the_packages_own_effects` (tests/packages.rs).
 
 [mod.grant.check]
-*Pending Hardik's approval.* Every effect label written in a dependency's modules (the labels of
+*Approved December 24, 2026.* Every effect label written in a dependency's modules (the labels of
 [mod.budget.rule], tests aside; effect variables are allowed) must be in its **effective grant**:
 what its parent's manifest grants it, and, for a dependency of a dependency, only what the parent
 was granted itself, so a package can pass on authority but never create it. Otherwise it is E270
@@ -583,7 +583,7 @@ dependency's own `effects` and `[modules]`, `git` and registry sources, the cach
 and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
 
 [mod.lock]
-*Pending Hardik's approval; RFC 0012 A.5.* A program with dependencies has a `drics.lock` beside
+*Approved December 24, 2026; RFC 0012 A.5.* A program with dependencies has a `drics.lock` beside
 its `drics.toml`, generated, sorted and stable, to be committed. It holds `lock = 1`, the
 toolchain that wrote it (`drics = "0.9.25"`), and one table per package the program imports, under
 `"name@version"`: `source` (`"path+../text_utils"`, relative to the program's root), `hash` (the
@@ -599,7 +599,7 @@ Tested by `the_lock_records_each_package_with_its_hash_uses_and_deps` and
 `e276_locked_fails_when_the_lock_is_missing_or_would_change` (tests/lock.rs).
 
 [mod.lock.archive]
-*Pending Hardik's approval; RFC 0012 A.7.* A package's archive, `.drcpkg`, is the header
+*Approved December 24, 2026; RFC 0012 A.7.* A package's archive, `.drcpkg`, is the header
 `drcpkg 1` and a newline, then its files in byte order of their paths, each as the path's length
 (4 bytes, big-endian), the path, the content's length (8 bytes, big-endian) and the content: no
 compression, timestamps, owners, modes or links. Only `drics.toml`, `.drc` files, `README.md`,
@@ -616,7 +616,7 @@ checks the same rules, and anything else is not an archive. Tested by
 (tests/lock.rs).
 
 [mod.lock.e271]
-*Pending Hardik's approval; RFC 0012 A.5 [pkg.e271].* When a package's code now writes an effect
+*Approved December 24, 2026; RFC 0012 A.5 [pkg.e271].* When a package's code now writes an effect
 that its entry in the lock does not record, and its grant allows the effect, the program is E271
 at the label, "`text_utils` 0.1.0 uses `Io`, which it did not when drics.lock was written" (or
 "`text_utils` 0.2.0 uses `Io`, which 0.1.0 did not" at a new version), with the notes "new: fn
@@ -633,7 +633,7 @@ dependency `text_util`". It never changes `drics.toml`. Tested by
 `e270_not_e271_when_the_new_effect_is_outside_the_grant_and_a_new_version_is_named` (tests/lock.rs).
 
 [mod.lock.locked]
-*Pending Hardik's approval; RFC 0012 A.5 [pkg.lock.locked].* With `--locked`, which `check`,
+*Approved December 24, 2026; RFC 0012 A.5 [pkg.lock.locked].* With `--locked`, which `check`,
 `run`, `test`, `capabilities` and `build` take, a lock that is missing or would change is E276,
 "`--locked`: drics.lock is missing" or "`--locked`: drics.lock would change (text_utils@0.1.0: new
 hash)", with the fix "run the command without `--locked`, review drics.lock and commit it", and
@@ -641,7 +641,7 @@ nothing is written or run. This is the form for CI. Tested by
 `e276_locked_fails_when_the_lock_is_missing_or_would_change` (tests/lock.rs).
 
 [mod.grant.unused]
-*Pending Hardik's approval; RFC 0012 A.5 (W279, on by default as the RFC recommends).* A grant
+*Approved December 24, 2026; RFC 0012 A.5 (W279, on by default as the RFC recommends).* A grant
 that allows an effect which neither the package nor any package under it writes is warning W279,
 "the grant of `text_utils` allows `File`, which it does not use", at the grant, with the note that
 a grant of exactly what is used makes every new effect a grant change, and the fix "narrow the
