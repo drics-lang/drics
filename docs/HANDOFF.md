@@ -52,6 +52,23 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 
 ## State at handoff
 
+**Update, December 24, 2026, about 12:00 IST.** This section below still describes 0.9.18; the
+current state is:
+- **Version 0.9.25**, all on GitHub (`drics-lang/drics` `main`); CI green on Linux (full checks)
+  and Windows (format, lints, build). macOS was removed from CI (Hardik, Dec 24); test a Mac by
+  hand with `scripts/setup-macos.sh`.
+- **Tests:** 683 (`tests/.test-count`). fmt, clippy, `shop.drc`, the reference (589/589) pass.
+- **Fixed today:** the native float fold (seed 1000050644), E107 strict positivity (F-11), the
+  `memmem` Windows build, F-19 (a checker bug found by clock (e), approved and fixed).
+- **G3 (docs/gates/G3.md, updated for 0.9.25):** rows 3 and 9a met; 12e–12h, 12k met pending
+  approval; agent work left: 11a (registry), 14 (Run 11, then more DricsBench tasks).
+- **Clocks on the old laptop (frozen 0.9.18):** the soak ends Dec 27 00:01; the week fuzz Dec 31;
+  clock (e) is stopped (F-19, fixed), to restart on the candidate with E107 classed as expected.
+- **The move:** December 27, after the soak ends. Copy `bench/timers/state`, `bench/timers/logs`
+  and `drics-core-check-0.9.18` (bench/timers/bin/SHA256SUMS) to the new laptop; the code is
+  already on GitHub. The working copy on the old laptop is `~/Desktop/hkp/drics-git`.
+
+
 - **Version 0.9.18** was being finished; read bench/HISTORY.md for the last stage row.
 - **Tests:** 504 or more.
 - **Engines:**
@@ -97,9 +114,9 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 - The repository is `drics-lang/drics` on GitHub (public; it was `neodrics/drics` until December 24; that address is now Hardik's fork of it, so it does not redirect, and work is pushed to `drics-lang/drics`). The organization `drics-lang` (GitHub Free, owned by `neodrics`, belonging to Neodrics Technologies) also holds `drics-lang/examples` and `drics-lang/website`. Its working copy is on the **new laptop**,
   `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:drics-lang/drics.git` (an SSH alias).
 - Commit `e410315` is 0.9.25, work in progress. It is not green: 670 of 673 tests pass.
-- Until the switch, work goes on here on the old laptop, which has no git, and is then synced to the
-  new laptop with rsync and committed there. Do a `--delete` dry run first, and keep `.git/`,
-  `.gitignore` and `.gitattributes` out of the sync.
+- Both laptops now commit straight to GitHub (since December 24): the old laptop from
+  `~/Desktop/hkp/drics-git` with its own deploy key. Fetch and rebase or merge before each push;
+  never force-push. The rsync step is no longer used.
 - Files over GitHub's 100 MB limit (`drics-core-check-0.9.18`, 131 MB) are gitignored. Copy them by
   hand, as bench/timers/bin/SHA256SUMS says.
 
