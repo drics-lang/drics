@@ -16,7 +16,7 @@ pub trait Solver {
     fn describe(&self) -> String;
 }
 
-/// z3, run once per query as `z3 -in -smt2`.
+/// z3, run once per query as `z3 -in -smt2 tactic.default_tactic=smt`.
 pub struct Z3 {
     pub path: PathBuf,
     /// The per-query limit, used for a hard limit on the process as well.
@@ -58,7 +58,10 @@ impl Solver for Z3 {
         // ignores it.
         let hard = self.timeout_ms / 1000 + 10;
         let mut child = Command::new(&self.path)
-            .args(["-in", "-smt2", &format!("-T:{hard}")])
+            // The SMT core for every query: the tactic z3 4.8.12 picks by itself for
+            // nonlinear integers never answers even `x * x >= 0`.
+            .args(["-in", "-smt2", "tactic.default_tactic=smt"])
+            .arg(format!("-T:{hard}"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

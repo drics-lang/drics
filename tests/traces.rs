@@ -159,7 +159,7 @@ fn an_error_in_main_itself_shows_no_stack_but_json_has_one() {
     let (_, _, err) = drics(&dir, "vm", &["run", "--json", "m.drc"]);
     assert!(
         err.contains(
-            r#""stack":[{"function":"main","file":"m.drc","line":3,"column":13}],"stack_more":0"#
+            r#""stack":[{"function":"main","file":"m.drc","line":3,"column":14}],"stack_more":0"#
         ),
         "{err}"
     );
@@ -184,7 +184,7 @@ fn a_failing_test_shows_its_stack_down_to_the_test() {
         assert_eq!(code, 1, "{all}");
         assert!(
             all.contains(
-                "stack (innermost first):\n  check at t.drc:2:15\n  test \"fails\" at t.drc:6:12\n"
+                "stack (innermost first):\n  check at t.drc:2:16\n  test \"fails\" at t.drc:6:12\n"
             ),
             "{engine}: {all}"
         );

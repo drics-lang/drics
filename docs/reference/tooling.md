@@ -613,7 +613,7 @@ output.
 Since v0.8, `drics check FILE --prove` checks the file as `drics check` does and, if it has no error,
 tries to prove its contracts with the SMT solver z3 ([fn.contract.prove]). The solver is the file
 named by the environment variable `DRICS_Z3`, if it is set, and otherwise the first `z3` on `PATH`;
-it is run once per obligation as `z3 -in -smt2`. Plain `drics check`, `run` and `test` never look for
+it is run once per obligation as `z3 -in -smt2 tactic.default_tactic=smt`. Plain `drics check`, `run` and `test` never look for
 z3. If the file has an error, its diagnostics are printed as by `drics check` (as `{"diagnostics":[...]}`
 with `--json`, with no `prove` key), nothing is proved, and the command exits with 1.
 

@@ -85,6 +85,7 @@ fn every_fs_function_works_and_the_engines_agree() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn walk_goes_on_past_a_folder_it_cannot_read() {
     // programs/DOGFOOD.md, F18 (0.9.13): the folder is listed, one `Err` stands where its
@@ -633,6 +634,7 @@ fn a_broken_link_cannot_lead_a_write_out_of_a_grant() {
 // resolved the link, so `fs.remove` deleted the outside link and `fs.rename` replaced it with
 // a file whose contents the program chose. The calls that act on the entry itself are now
 // checked where the entry is, too.
+#[cfg(unix)]
 #[cfg(unix)]
 #[test]
 fn a_link_outside_a_grant_that_points_into_it_cannot_be_removed_or_replaced() {

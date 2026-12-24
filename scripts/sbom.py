@@ -93,15 +93,33 @@ def spdx(expr):
     return re.sub(r"\s*/\s*", " OR ", expr.strip())
 
 
+def enabled(pkg, features, dep):
+    """Whether the `features` that are on turn on `pkg`'s dependency on `dep`. `cargo metadata`
+    also lists an optional crate that a weak `name?/feature` only mentions; it is not built."""
+    decls = [d for d in pkg["dependencies"] if d["name"] == dep["name"] and d["kind"] != "dev"]
+    if not decls or any(not d["optional"] for d in decls):
+        return True
+    names = {d["rename"] or d["name"] for d in decls}
+    for feat in features:
+        for item in pkg["features"].get(feat, []):
+            name = item.removeprefix("dep:").split("/")[0]
+            if name in names and (item.startswith("dep:") or "/" in item):
+                return True
+    return False
+
+
 def graph(meta):
     """The crates reachable from `drics`: {id: kind}, kind `required` when reachable by
     normal dependencies only, else `build`; and the dependency edges by id."""
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    pkgs = {p["id"]: p for p in meta["packages"]}
     root = meta["resolve"]["root"]
     edges = {}
     for nid, n in nodes.items():
         edges[nid] = []
         for dep in n["deps"]:
+            if not enabled(pkgs[nid], n["features"], pkgs[dep["pkg"]]):
+                continue
             kinds = {k["kind"] for k in dep["dep_kinds"]}
             edges[nid].append((dep["pkg"], kinds))
 
