@@ -8,12 +8,12 @@ on:
 jobs:
   check:
     runs-on: ${{ matrix.os }}
-    # macOS is optional for now: GitHub often finds no machine for it. Remove this line once its jobs run.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false # each system reports its own result
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No macOS: GitHub found no machine for its jobs, so every run failed after 15 minutes
+        # (Hardik, December 24, 2026). Macs are tested by hand with scripts/setup-macos.sh.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.97.1 # the project's Rust version; newer clippy adds new lints
