@@ -717,7 +717,7 @@ within the package's `effects`: a test that declares an effect the package's `ef
 is E617. A test that uses an effect without declaring it gets E610, whose fix and edit add `uses File`
 to the test when the package allows `File`; otherwise the fix says to add it to `[package] effects`,
 with no edit (without a budget, the same mistake is E003). Effect variables
-(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. `[dependencies]` is not supported yet (E612).
+(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. Since 0.9.25 a package may use other packages on the same disk, `[dependencies]` with a `path`, and `[grants]` says what each may do: `"text_utils" = []` keeps it pure, checked against every effect its code writes (E270). Registry and `git` sources come later (E612).
 
 `drics capabilities` prints, after what `main` and each test need, one row per module: its budget and
 where it comes from, the effects its functions declare, and the functions that use them. `--json`
@@ -1565,6 +1565,11 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E105` | A type that lacks a bound: `==` on functions, and since 0.9.8 on an enum with a variant that holds a function (decision 2A, F-05; the fix suggests `match`), `<` on records, `T: Ord` needed for `.sort()`, `K: Key` for map keys, or a call whose type argument lacks a bound, or a written type such as `Box<List<Int>>` for `type Box<T: Ord>`; since 0.9.11 a type that is not `Data` (a note names the field, as in "`Order.callback` has type `Fn() -> Unit`, which has no JSON form"). Since 0.9.17 (F-17) a bound of a record or enum is decided on its instantiated type, so `R<Int>` is not `Eq` when it holds an `R<Fn(Int) -> Int>`, and a recursive type whose type arguments grow at each level is not decided (a note says so) |
 | `E106` | Wrong number of type arguments for a generic type, as in `Pair<Int>` for `Pair<A, B>` |
 | `E107` | A record or enum type inside a function argument in its own definition, as in `type Loop { f: Fn(Loop) -> Bool }` (strict positivity, since 0.9.25): a call through such a field could loop forever without `Div`. Returning the type, and `List<Tree>`-style recursion, are allowed |
+| `E270` | Since 0.9.25: a dependency uses an effect its grant in `[grants]` does not allow, with the function and the call path, and no edit (only a person widens a grant); or a grant wider than the package's own `effects` |
+| `E274` | Since 0.9.25: a `[grants]` entry that names no dependency, an unknown effect, a narrowed grant (`Net:host:port`, not supported yet), or a value that is not a list |
+| `E281` | Since 0.9.25: a dependency with no entry in `[grants]`; the edit adds `"name" = []`, which grants nothing |
+| `E282` | Since 0.9.25: a malformed dependency: a version that is not a full semantic version (`^1.2`), no source or two, an unknown key (such as RFC 0003's old `effects`), or a package whose `name` is not its key |
+| `E286` | Since 0.9.25: one package directory imported under two keys |
 | `W001` / `W002` | A declared effect that is never used / listed twice |
 | `W003` | Retired in 0.5: static types give every function value known effects (RFC 0001). The code stays reserved. The prototype reports it only where it could not infer a function value's type at all |
 | `W004` | A value computed and never used, such as a stray line `-1`, or the last line of a function with no return type |
@@ -1590,8 +1595,8 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E609` | An import of a module that declares `main` |
 | `E610` | An effect outside the module's budget in drics.toml, with the call path; no tool ever widens a budget. In a test, which may use the effect if it declares it, the fix is "add `uses File` to the test: tests may use effects their module may not, but must declare them", with the `add-uses` edit, when the package's `effects` allow it; otherwise the fix says to add the effect to `[package] effects` in drics.toml, with no edit |
 | `E611` | A budget in `[modules]` that allows an effect the package's `effects` does not |
-| `E612` | drics.toml: a TOML syntax error, an unknown table, key or effect, a bad version or module pattern, a missing `name` or `version`, or a `[dependencies]` entry (not supported yet) |
-| `E613` | A local module named like a standard-library module (`http`, `sql`, `ui`); since 0.9.10 also a local `std` directory or `std.drc`, which the standard library's prefix reserves |
+| `E612` | drics.toml: a TOML syntax error, an unknown table, key or effect, a bad version or module pattern, or a missing `name` or `version`; since 0.9.25 also a registry or `git` dependency (not supported yet), a bad dependency name, or two directories imported under one key |
+| `E613` | A local module named like a standard-library module (`http`, `sql`, `ui`); since 0.9.10 also a local `std` directory or `std.drc`, which the standard library's prefix reserves; since 0.9.25 also a dependency key that is a local module |
 | `E614` | `pub` on a test or on `main`; `drics fix` removes it |
 | `E615` | `shop.cart.total(x)` after `import shop.cart`: the module is called `cart`; `drics fix` shortens it |
 | `E616` | In a program of modules (a file with an `import`, or with a drics.toml), `m.x` where `m` is not imported (`drics fix` adds the `import` when the module exists), or a module that names itself. A single file with neither is not a program of modules, so there `m.x` is E001 (and E015 for the method), even when `m.drc` is beside it |

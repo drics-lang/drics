@@ -88,6 +88,30 @@ pub struct Module {
     pub ast: Option<Program>,
     /// The modules it imports, by index in `Loaded::modules`.
     pub deps: Vec<usize>,
+    /// The dependency package it belongs to, by index in `Loaded::packages`; None for a
+    /// module of the program's own package or of the standard library.
+    pub package: Option<usize>,
+}
+
+/// A dependency package (RFC 0012, A.1): a directory with its own `drics.toml`, imported
+/// by its key. Its modules are `key` (its `lib.drc`) and `key.m` (its `m.drc`).
+#[derive(Debug, Clone)]
+pub struct Package {
+    /// The name it is imported by, and the first segment of its modules' paths.
+    pub key: String,
+    /// Its directory, on disk and as shown.
+    pub root: PathBuf,
+    pub shown: String,
+    /// Its directory, canonical: the package's identity in this release.
+    pub canon: PathBuf,
+    pub manifest: Manifest,
+    /// The package whose manifest names it; None for the program's own `drics.toml`.
+    pub parent: Option<usize>,
+    /// Its effective grant: what its parent grants it, within what the parent was granted
+    /// (RFC 0012, [pkg.grant.transitive]).
+    pub grant: Vec<String>,
+    /// The line of the grant in the parent's manifest, if written.
+    pub grant_line: Option<usize>,
 }
 
 /// A loaded program.
@@ -104,6 +128,8 @@ pub struct Loaded {
     pub manifest: Option<Manifest>,
     /// Where `drics.toml` is, as shown.
     pub manifest_file: Option<String>,
+    /// The dependency packages, in the order they were first imported.
+    pub packages: Vec<Package>,
 }
 
 impl Loaded {
@@ -119,8 +145,12 @@ impl Loaded {
         self.modules.iter().find(|m| m.index == i)
     }
 
-    /// The budget of a module, if `drics.toml` gives one.
+    /// The budget of a module, if `drics.toml` gives one. A dependency's modules answer to
+    /// their package's grant instead (E270).
     pub fn budget(&self, m: &Module) -> Option<Applied> {
+        if m.package.is_some() {
+            return None;
+        }
         self.manifest.as_ref().and_then(|man| man.budget(&m.path))
     }
 }
@@ -158,8 +188,17 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
     };
     let entry_rel = relative_to(entry_path, &root)
         .unwrap_or_else(|| PathBuf::from(entry_path.file_name().unwrap_or_default()));
+    // The dependencies are needed while the imports are read, before the manifest has its
+    // place among the files; its diagnostics come from the second reading, below.
+    let root_deps = manifest_path
+        .as_ref()
+        .and_then(|mp| std::fs::read_to_string(mp).ok())
+        .map(|t| crate::manifest::parse(&t, 0).0)
+        .unwrap_or_default();
     let mut st = State {
         root: root.clone(),
+        root_manifest: root_deps,
+        packages: vec![],
         has_manifest: manifest_path.is_some(),
         all: String::new(),
         files: vec![],
@@ -188,6 +227,22 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
                 let base = st.add_file(shown.clone(), t.clone());
                 let (m, ds) = crate::manifest::parse(&t, base);
                 st.diags.extend(ds);
+                // E613: a dependency key that is also a module or directory of the package.
+                for d in &m.deps {
+                    if root.join(&d.key).exists() || root.join(format!("{}.drc", d.key)).exists() {
+                        st.diags.push(
+                            Diag::error(
+                                "E613",
+                                format!("`{}` is both a dependency and a local module", d.key),
+                                d.at,
+                            )
+                            .with_fix(format!(
+                                "rename the local `{}` module or directory, so `import {}` has one meaning",
+                                d.key, d.key
+                            )),
+                        );
+                    }
+                }
                 manifest = Some(m);
                 manifest_file = Some(shown);
             }
@@ -204,6 +259,7 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
         mods,
         order,
         diags,
+        packages,
         ..
     } = st;
     // The modules in dependency order.
@@ -227,6 +283,7 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
         modules,
         manifest,
         manifest_file,
+        packages,
     };
     if out.diags.iter().any(|d| d.is_error()) {
         return Ok(out);
@@ -301,6 +358,7 @@ fn single(entry: &str, text: String) -> Loaded {
         modules: vec![],
         manifest: None,
         manifest_file: None,
+        packages: vec![],
     }
 }
 
@@ -378,6 +436,9 @@ fn line_in(all: &str, base: usize, offset: usize) -> usize {
 
 struct State<'r> {
     root: PathBuf,
+    /// The program's own manifest, read early for its `[dependencies]` and `[grants]`.
+    root_manifest: Manifest,
+    packages: Vec<Package>,
     has_manifest: bool,
     all: String,
     files: Vec<(String, String)>,
@@ -438,6 +499,7 @@ impl State<'_> {
             entry,
             ast,
             deps: vec![],
+            package: None,
         });
         let i = self.mods.len() - 1;
         self.by_path.insert(path, i);
@@ -468,16 +530,199 @@ impl State<'_> {
         self.known.as_deref().unwrap_or(&[])
     }
 
-    /// Loads the imports of module `i`, depth first.
-    fn visit(&mut self, i: usize) {
-        self.stack.push(i);
+    /// The package `p` that `dep` of package `parent` names (None: the program's own
+    /// manifest), loading its `drics.toml` the first time; or the diagnostic, at `at`.
+    fn package_for(
+        &mut self,
+        parent: Option<usize>,
+        dep: &crate::manifest::Dep,
+        at: Span,
+    ) -> Result<usize, Diag> {
+        let (base, base_shown, man_name) = match parent {
+            None => (self.root.clone(), String::new(), "drics.toml".to_string()),
+            Some(p) => (
+                self.packages[p].root.clone(),
+                format!("{}/", self.packages[p].shown),
+                format!("{}/drics.toml", self.packages[p].shown),
+            ),
+        };
+        let dir = base.join(&dep.path);
+        let shown = tidy(&format!("{base_shown}{}", dep.path.trim_end_matches('/')));
+        let not_found = |what: String| {
+            Diag::error(
+                "E600",
+                format!("cannot find the package `{}`: {what}", dep.key),
+                at,
+            )
+            .with_note(format!(
+                "{man_name}, line {}, gives `{} = {{ path = \"{}\" }}`",
+                dep.line, dep.key, dep.path
+            ))
+            .with_fix("fix the `path`, or put the package there")
+        };
+        let Ok(canon) = dir.canonicalize() else {
+            return Err(not_found(format!("there is no directory `{shown}`")));
+        };
+        let (pgrant, pline) = {
+            let man = match parent {
+                None => &self.root_manifest,
+                Some(p) => &self.packages[p].manifest,
+            };
+            match man.grant(&dep.key) {
+                Some(g) => (g.effects.clone(), Some(g.line)),
+                None => (vec![], None),
+            }
+        };
+        // Within what the parent was granted.
+        let grant: Vec<String> = match parent {
+            None => pgrant,
+            Some(p) => pgrant
+                .into_iter()
+                .filter(|e| self.packages[p].grant.contains(e))
+                .collect(),
+        };
+        if let Some(q) = self.packages.iter().position(|k| k.canon == canon) {
+            if self.packages[q].key != dep.key {
+                return Err(Diag::error(
+                    "E286",
+                    format!(
+                        "the package at `{shown}` is imported under two names, `{}` and `{}`",
+                        self.packages[q].key, dep.key
+                    ),
+                    at,
+                )
+                .with_fix("use one name for it"));
+            }
+            // Reached on another path: it gets only what every path grants it.
+            let g = &mut self.packages[q].grant;
+            g.retain(|e| grant.contains(e));
+            return Ok(q);
+        }
+        if let Some(k) = self.packages.iter().find(|k| k.key == dep.key) {
+            return Err(Diag::error(
+                "E612",
+                format!(
+                    "two different packages are imported as `{}`: `{}` and `{shown}`",
+                    dep.key, k.shown
+                ),
+                at,
+            )
+            .with_note("one program has one package for each name")
+            .with_fix("use the same directory for both, or rename one dependency"));
+        }
+        let mp = dir.join("drics.toml");
+        let Ok(text) = (self.read)(&mp) else {
+            return Err(not_found(format!(
+                "`{shown}` has no drics.toml, so it is not a package"
+            )));
+        };
+        let man_shown = format!("{shown}/drics.toml");
+        let mbase = self.add_file(man_shown, text.clone());
+        let (man, ds) = crate::manifest::parse(&text, mbase);
+        self.diags.extend(ds);
+        if let Some(name) = &man.name
+            && name != &dep.key
+        {
+            self.diags.push(
+                Diag::error(
+                    "E282",
+                    format!(
+                        "the package at `{shown}` is named `{name}`, not `{}`",
+                        dep.key
+                    ),
+                    at,
+                )
+                .with_note("a dependency is imported by its package's name")
+                .with_fix(format!(
+                    "write `{name} = {{ path = \"{}\" }}`, and import it as `{name}`",
+                    dep.path
+                )),
+            );
+        }
+        self.packages.push(Package {
+            key: dep.key.clone(),
+            root: dir,
+            shown,
+            canon,
+            manifest: man,
+            parent,
+            grant,
+            grant_line: pline,
+        });
+        Ok(self.packages.len() - 1)
+    }
+
+    /// The imports of module `i` with their paths as the program names them: a
+    /// dependency's key loads that package; inside a package, a module of its own is
+    /// `key.m`. Each with the file to read and its name as shown, and the package.
+    fn place_imports(&mut self, i: usize) -> Vec<(Import, Option<Place>)> {
+        let own = self.mods[i].package;
         let mut imports = self.mods[i]
             .ast
             .as_ref()
             .map(|p| p.imports.clone())
             .unwrap_or_default();
-        imports.sort_by_key(|imp| imp.dotted());
-        for imp in imports {
+        let deps = match own {
+            None => self.root_manifest.deps.clone(),
+            Some(p) => self.packages[p].manifest.deps.clone(),
+        };
+        let mut out = vec![];
+        for imp in imports.iter_mut() {
+            let first = imp.path[0].clone();
+            if first == "std" {
+                out.push((imp.clone(), None));
+                continue;
+            }
+            let rest: Vec<String> = imp.path[1..].to_vec();
+            if let Some(dep) = deps.iter().find(|d| d.key == first) {
+                let q = match self.package_for(own, dep, imp.at) {
+                    Ok(q) => q,
+                    Err(d) => {
+                        self.diags.push(d);
+                        continue;
+                    }
+                };
+                let pk = &self.packages[q];
+                let rel: PathBuf = if rest.is_empty() {
+                    PathBuf::from("lib.drc")
+                } else {
+                    rest.iter().collect::<PathBuf>().with_extension("drc")
+                };
+                let shown = format!("{}/{}", pk.shown, rel.to_string_lossy().replace('\\', "/"));
+                let disk = pk.root.join(&rel);
+                let alias = imp.alias.clone().or_else(|| Some(imp.name().to_string()));
+                let mut path = vec![pk.key.clone()];
+                path.extend(rest);
+                imp.path = path;
+                imp.alias = alias.filter(|a| Some(a) != imp.path.last());
+                out.push((imp.clone(), Some((disk, shown, Some(q)))));
+            } else if let Some(p) = own {
+                let pk = &self.packages[p];
+                let rel: PathBuf = imp.path.iter().collect::<PathBuf>().with_extension("drc");
+                let shown = format!("{}/{}", pk.shown, rel.to_string_lossy().replace('\\', "/"));
+                let disk = pk.root.join(&rel);
+                let alias = imp.alias.clone().or_else(|| Some(imp.name().to_string()));
+                let mut path = vec![pk.key.clone()];
+                path.extend(imp.path.iter().cloned());
+                imp.path = path;
+                imp.alias = alias.filter(|a| Some(a) != imp.path.last());
+                out.push((imp.clone(), Some((disk, shown, Some(p)))));
+            } else {
+                out.push((imp.clone(), None));
+            }
+        }
+        if let Some(ast) = self.mods[i].ast.as_mut() {
+            ast.imports = imports;
+        }
+        out
+    }
+
+    /// Loads the imports of module `i`, depth first.
+    fn visit(&mut self, i: usize) {
+        self.stack.push(i);
+        let mut imports = self.place_imports(i);
+        imports.sort_by_key(|(imp, _)| imp.dotted());
+        for (imp, place) in imports {
             let path = imp.dotted();
             if let Some(&j) = self.by_path.get(&path) {
                 if let Some(pos) = self.stack.iter().position(|k| *k == j) {
@@ -487,12 +732,39 @@ impl State<'_> {
                 }
                 continue;
             }
-            if let Some(d) = self.bad_import(&imp) {
+            if place.is_none()
+                && let Some(d) = self.bad_import(&imp)
+            {
                 self.diags.push(d);
                 continue;
             }
             let rel: PathBuf = imp.path.iter().collect::<PathBuf>().with_extension("drc");
-            let (text, shown) = if imp.path[0] == "std" {
+            let package = place.as_ref().and_then(|(_, _, q)| *q);
+            let (text, shown) = if let Some((disk, shown, _)) = &place {
+                match (self.read)(disk) {
+                    Ok(t) => (t, shown.clone()),
+                    Err(_) => {
+                        let pk = &self.packages[package.unwrap_or(0)];
+                        let what = if imp.path.len() == 1 {
+                            format!(
+                                "the package `{}` has no `lib.drc`, which `import {}` loads",
+                                pk.key, pk.key
+                            )
+                        } else {
+                            format!("there is no file `{shown}`")
+                        };
+                        self.diags.push(
+                            Diag::error(
+                                "E600",
+                                format!("cannot find module `{path}`: {what}"),
+                                imp.at,
+                            )
+                            .with_fix("fix the import, or add the file to the package"),
+                        );
+                        continue;
+                    }
+                }
+            } else if imp.path[0] == "std" {
                 match imp
                     .path
                     .get(1)
@@ -517,6 +789,7 @@ impl State<'_> {
                 }
             };
             let j = self.add_module(path.clone(), shown, text, false);
+            self.mods[j].package = package;
             self.mods[i].deps.push(j);
             let Some(ast) = &self.mods[j].ast else {
                 self.order.push(j);
@@ -692,6 +965,30 @@ impl State<'_> {
             "move {what} into a new module, such as `model`, and import it from both"
         ));
         self.diags.push(d);
+    }
+}
+
+/// Where an import of a package's module is read: the file on disk, its name as shown,
+/// and the package.
+type Place = (PathBuf, String, Option<usize>);
+
+/// A `/`-separated path as shown, with `x/..` and `.` segments taken out:
+/// `../mid/../leaf` is `../leaf`.
+fn tidy(path: &str) -> String {
+    let mut out: Vec<&str> = vec![];
+    for seg in path.split('/') {
+        match seg {
+            "" | "." if !out.is_empty() => {}
+            ".." if out.last().is_some_and(|l| *l != "..") => {
+                out.pop();
+            }
+            s => out.push(s),
+        }
+    }
+    if out.is_empty() {
+        ".".to_string()
+    } else {
+        out.join("/")
     }
 }
 
@@ -1046,6 +1343,7 @@ fn resolve(out: &mut Loaded, root: &Path) {
     out.prog = Some(merged);
     if out.manifest.is_some() {
         budgets(out);
+        dependency_grants(out);
     } else {
         e003_across(out, None);
     }
@@ -2231,7 +2529,7 @@ fn budgets(out: &mut Loaded) {
     e003_across(out, Some(&man));
     // E617: a test's `uses` goes past the package's `effects` (0.9.4, erratum E52).
     if let Some((pkg, line)) = &man.effects {
-        for m in &out.modules {
+        for m in out.modules.iter().filter(|m| m.package.is_none()) {
             let Some(ast) = &m.ast else { continue };
             for t in &ast.tests {
                 for (effect, at) in &t.uses {
@@ -2262,7 +2560,7 @@ fn budgets(out: &mut Loaded) {
     // E610 for every label written in a module, tests aside.
     let mut found = vec![];
     for m in &out.modules {
-        let (Some(ast), Some(b)) = (&m.ast, man.budget(&m.path)) else {
+        let (Some(ast), Some(b)) = (&m.ast, out.budget(m)) else {
             continue;
         };
         for (what, effect, at) in labels(ast) {
@@ -2293,6 +2591,65 @@ fn budgets(out: &mut Loaded) {
     }
 }
 
+/// E270 (RFC 0012, [pkg.check]): every effect label written in a dependency's modules is
+/// within its effective grant. The diagnostic names the function and, where the sandbox
+/// can tell, the call path, as E610 does. No edit: only a person widens a grant.
+fn dependency_grants(out: &mut Loaded) {
+    let mut found = vec![];
+    for m in &out.modules {
+        let (Some(ast), Some(q)) = (&m.ast, m.package) else {
+            continue;
+        };
+        let pk = &out.packages[q];
+        for (what, effect, at) in labels(ast) {
+            if builtins::is_effect_var(&effect) || pk.grant.contains(&effect) {
+                continue;
+            }
+            found.push((q, m.path.clone(), what, effect, at));
+        }
+    }
+    found.sort_by_key(|f| f.4);
+    let mut seen = HashSet::new();
+    for (q, path, what, effect, at) in found {
+        if !seen.insert((at, effect.clone())) {
+            continue;
+        }
+        let pk = &out.packages[q];
+        let by = match pk.parent {
+            None => "drics.toml".to_string(),
+            Some(p) => format!("`{}`'s drics.toml", out.packages[p].key),
+        };
+        let granted = if pk.grant.is_empty() {
+            "nothing".to_string()
+        } else {
+            let l: Vec<String> = pk.grant.iter().map(|e| format!("`{e}`")).collect();
+            format!("only {}", l.join(", "))
+        };
+        let mut d = Diag::error(
+            "E270",
+            format!(
+                "dependency `{}` uses `{effect}` in {what} (module `{path}`), but {by} grants it {granted}",
+                pk.key
+            ),
+            at,
+        );
+        if let Some(line) = pk.grant_line {
+            d = d.with_note(format!("the grant is on line {line} of {by}"));
+        }
+        if pk.parent.is_some() {
+            d = d.with_note("a package can pass on only what it was granted itself (RFC 0012, [pkg.grant.transitive])");
+        }
+        if let Some(chain) = chain_for(out, &what, &effect, &path) {
+            d = d.with_note(format!("`{effect}` is used by: {chain}"));
+        }
+        d = d.with_fix(format!(
+            "choose another package, or, after reviewing it, add `{effect}` to `\"{}\"` in [grants] yourself: no tool widens a grant",
+            pk.key
+        ));
+        out.diags.push(d);
+    }
+}
+
 /// E003's edit across module boundaries (RFC 0009, 7.1): with a budget that does not
 /// allow the effect, the diagnostic becomes E610, with no edit; an edit to the `pub`
 /// signature of a module other than the entry is `likely`.
@@ -2319,7 +2676,9 @@ fn e003_across(out: &mut Loaded, man: Option<&Manifest>) {
             let Some(m) = out.module_at(pos) else {
                 continue;
             };
-            if let Some(b) = man.and_then(|man| man.budget(&m.path))
+            if let Some(b) = man
+                .and_then(|man| man.budget(&m.path))
+                .filter(|_| m.package.is_none())
                 && !b.effects.contains(&effect)
             {
                 let what = d.msg.split(", but ").next().unwrap_or(&d.msg).to_string();

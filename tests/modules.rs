@@ -705,11 +705,18 @@ fn e612_what_the_manifest_cannot_say() {
             "drics.toml: unknown key `effect` in `[package]`",
             "drics.toml: unknown effect `Files`",
             "drics.toml: bad module pattern `Bad-Name`",
-            "drics.toml: dependencies are not supported yet (`stripe`)",
+            "drics.toml: unknown key `effects` in the dependency `stripe`",
             "drics.toml: unknown table `[tool]`",
         ]
     );
-    assert!(l.diags.iter().all(|d| d.code == "E612"));
+    // Since 0.9.25 dependencies are read (RFC 0012): the old RFC 0003 form, with
+    // `effects` in the dependency, is E282, which says grants go in `[grants]`.
+    let codes: Vec<&str> = l.diags.iter().map(|d| d.code).collect();
+    assert_eq!(codes, vec!["E612", "E612", "E612", "E612", "E282", "E612"]);
+    assert_eq!(
+        l.diags[4].fix.as_deref(),
+        Some("remove `effects` here, and write the grant as `\"stripe\" = [...]` under `[grants]`")
+    );
     assert_eq!(l.diags[1].fix.as_deref(), Some("did you mean `effects`?"));
     assert_eq!(l.diags[2].fix.as_deref(), Some("did you mean `File`?"));
     let (_, file, line) = find(&l, &dir, "E612");

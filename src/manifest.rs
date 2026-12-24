@@ -14,7 +14,11 @@
 //! "report.*" = []
 //! "*" = []
 //!
-//! [dependencies]           # RFC 0003: parsed, and refused by the prototype
+//! [dependencies]         # RFC 0012, A.1: local packages, by `path` (0.9.25)
+//! text_utils = { path = "../text_utils" }
+//!
+//! [grants]                 # RFC 0012, A.1: what each dependency may do
+//! "text_utils" = []
 //! ```
 //!
 //! The grammar read: `# comments`, `[table]` lines, and `key = value` lines, where a key
@@ -24,7 +28,7 @@
 //! one of the files of a `diag::SourceFile`.
 
 use crate::builtins;
-use crate::diag::{Diag, closest};
+use crate::diag::{Diag, Edit, closest};
 
 /// The manifest, as far as the prototype reads it.
 #[derive(Debug, Clone, Default)]
@@ -38,6 +42,39 @@ pub struct Manifest {
     /// The package's `edition`, and the offset in the manifest of its value's opening
     /// `"` (COMPATIBILITY.md §4.3). None means the first edition.
     pub edition: Option<(String, usize)>,
+    /// `[dependencies]` that name a source this release reads (RFC 0012, A.1).
+    pub deps: Vec<Dep>,
+    /// `[grants]`, in the order written.
+    pub grants: Vec<Grant>,
+}
+
+/// One entry of `[dependencies]`: `text_utils = { path = "../text_utils" }`.
+#[derive(Debug, Clone)]
+pub struct Dep {
+    /// The name the package is imported by.
+    pub key: String,
+    /// The `path`, as written, relative to the manifest's directory.
+    pub path: String,
+    /// The offset of the key, and its line (from 1).
+    pub at: usize,
+    pub line: usize,
+}
+
+/// One entry of `[grants]`: `"text_utils" = []`.
+#[derive(Debug, Clone)]
+pub struct Grant {
+    pub key: String,
+    /// The effects granted, as labels (`Net`); narrowed forms are refused for now.
+    pub effects: Vec<String>,
+    pub at: usize,
+    pub line: usize,
+}
+
+impl Manifest {
+    /// The grant of dependency `key`, if written.
+    pub fn grant(&self, key: &str) -> Option<&Grant> {
+        self.grants.iter().find(|g| g.key == key)
+    }
 }
 
 /// One entry of `[modules]`: `"pricing" = []`.
@@ -109,14 +146,17 @@ impl Manifest {
     }
 }
 
-const TABLES: &[&str] = &["package", "modules", "dependencies"];
+const TABLES: &[&str] = &["package", "modules", "dependencies", "grants"];
+/// The keys of a dependency's inline table (RFC 0012, A.1); this release reads `path`.
+const DEP_KEYS: &[&str] = &["path", "git", "rev", "version", "registry", "package"];
 const PACKAGE_KEYS: &[&str] = &["name", "version", "effects", "edition"];
 
 /// A value as read.
 enum Value {
     Str(String),
     List(Vec<(String, usize)>),
-    Table,
+    /// An inline table: (key, value, offset of the key).
+    Table(Vec<(String, Value, usize)>),
 }
 
 struct Reader<'a> {
@@ -145,6 +185,8 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
     let mut table: Option<String> = None;
     let mut seen_package = false;
     let mut keys_seen: Vec<(String, String)> = vec![];
+    // Where a new `[grants]` line goes: the start of the line after `[grants]`.
+    let mut grants_at: Option<usize> = None;
     loop {
         r.skip_blank();
         if r.pos >= text.len() {
@@ -173,6 +215,9 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
                 continue;
             }
             seen_package |= name == "package";
+            if name == "grants" && grants_at.is_none() {
+                grants_at = Some((r.pos + 1).min(text.len()));
+            }
             table = Some(name);
             continue;
         }
@@ -319,20 +364,36 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
                     ),
                 }
             }
-            Some(_) => {
-                // `[dependencies]`: RFC 0003, not in the prototype.
-                r.diags.push(
-                    Diag::error(
-                        "E612",
-                        format!("drics.toml: dependencies are not supported yet (`{key}`)"),
-                        base + key_at,
-                    )
-                    .with_note("the prototype loads only the modules under the program's root (RFC 0009, section 9)")
-                    .with_fix("remove the entry, or copy the module's files under the root"),
-                );
+            Some("dependencies") => {
+                if let Some(d) = r.dependency(&key, key_at, line, value) {
+                    m.deps.push(d);
+                }
             }
+            Some(_) => match value {
+                // `[grants]`
+                Value::List(items) => {
+                    let effects = r.grant_effects(&key, items);
+                    m.grants.push(Grant {
+                        key,
+                        effects,
+                        at: base + key_at,
+                        line,
+                    });
+                }
+                _ => r.diags.push(
+                    Diag::error(
+                        "E274",
+                        format!("drics.toml: the grant of `{key}` must be a list of effects"),
+                        base + value_at,
+                    )
+                    .with_fix(format!(
+                        "write `\"{key}\" = []` to grant nothing, or a list such as [\"File\"]"
+                    )),
+                ),
+            },
         }
     }
+    grant_checks(&mut m, &mut r.diags, text, base, grants_at);
     if !seen_package {
         r.diags.push(
             Diag::error("E612", "drics.toml: there is no `[package]` table", base)
@@ -357,6 +418,75 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
         }
     }
     (m, r.diags)
+}
+
+/// E281, E274 and E270, which need the whole manifest: every dependency has a grant, every
+/// grant names a dependency, and no grant is wider than the package's own `effects`.
+fn grant_checks(
+    m: &mut Manifest,
+    diags: &mut Vec<Diag>,
+    text: &str,
+    base: usize,
+    grants_at: Option<usize>,
+) {
+    for d in &m.deps {
+        if m.grant(&d.key).is_some() {
+            continue;
+        }
+        let line = format!("\"{}\" = []\n", d.key);
+        let edit = match grants_at {
+            Some(at) => Edit::insert(base + at, line),
+            None => {
+                let nl = if text.is_empty() || text.ends_with('\n') {
+                    ""
+                } else {
+                    "\n"
+                };
+                Edit::insert(base + text.len(), format!("{nl}\n[grants]\n{line}"))
+            }
+        };
+        diags.push(
+            Diag::error(
+                "E281",
+                format!("dependency `{}` has no entry in `[grants]`", d.key),
+                d.at,
+            )
+            .with_note("every dependency's grant is written down, so that a reviewer reads it; `[]` grants nothing")
+            .with_fix(format!("add `\"{}\" = []` under `[grants]` (pure: it grants nothing)", d.key))
+            .with_edit("add-grant", vec![edit]),
+        );
+    }
+    let keys: Vec<&str> = m.deps.iter().map(|d| d.key.as_str()).collect();
+    for g in &m.grants {
+        if keys.contains(&g.key.as_str()) {
+            continue;
+        }
+        let mut d = Diag::error(
+            "E274",
+            format!("drics.toml: the grant `\"{}\"` names no dependency", g.key),
+            g.at,
+        );
+        d = match closest(&g.key, keys.iter().copied()) {
+            Some(c) => d.with_fix(format!("did you mean `\"{c}\"`?")),
+            None => d.with_fix("remove the line, or add the dependency to `[dependencies]`"),
+        };
+        diags.push(d);
+    }
+    if let Some((pkg, line)) = &m.effects {
+        for g in &m.grants {
+            for e in g.effects.iter().filter(|e| !pkg.contains(e)) {
+                diags.push(
+                    Diag::error(
+                        "E270",
+                        format!("the grant of `{}` allows `{e}`, which the package's `effects` does not (drics.toml, line {line})", g.key),
+                        g.at,
+                    )
+                    .with_note(format!("the package itself may not use `{e}`, so it cannot pass it on"))
+                    .with_fix(format!("remove `{e}` from the grant, or add it to `[package] effects`")),
+                );
+            }
+        }
+    }
 }
 
 /// The text of a manifest with its package on `edition`: the value of `edition`
@@ -559,32 +689,66 @@ impl Reader<'_> {
                 }
             }
             '{' => {
-                // An inline table, as in `[dependencies]`: read to its `}`.
+                // An inline table, as in `[dependencies]`: `{ key = value, ... }` on one line.
                 let open = self.pos;
-                let mut depth = 0;
-                while let Some(c) = self.peek() {
-                    self.pos += c.len_utf8();
-                    match c {
-                        '{' => depth += 1,
-                        '}' => {
-                            depth -= 1;
-                            if depth == 0 {
-                                return Ok(Value::Table);
-                            }
+                self.pos += 1;
+                let unclosed = || {
+                    Bad::Syntax(
+                        "the inline table is not closed on its line".into(),
+                        open,
+                        "add `}` at the end of the table".into(),
+                    )
+                };
+                let mut kv = vec![];
+                loop {
+                    self.skip_spaces();
+                    match self.peek() {
+                        None | Some('\n' | '\r') => return Err(unclosed()),
+                        Some('}') => {
+                            self.pos += 1;
+                            return Ok(Value::Table(kv));
                         }
-                        '"' => {
-                            self.pos -= 1;
-                            self.string_or_bad()?;
-                        }
-                        '\n' => break,
                         _ => {}
                     }
+                    let Some((k, k_at)) = self.key() else {
+                        let at = self.pos;
+                        return Err(Bad::Syntax(
+                            "expected `key = value` in the inline table".into(),
+                            at,
+                            "write it as { path = \"../name\" }".into(),
+                        ));
+                    };
+                    self.skip_spaces();
+                    if self.peek() != Some('=') {
+                        let at = self.pos;
+                        return Err(Bad::Syntax(
+                            format!("expected `=` after `{k}`"),
+                            at,
+                            "write it as { path = \"../name\" }".into(),
+                        ));
+                    }
+                    self.pos += 1;
+                    self.skip_spaces();
+                    if self.peek() == Some('{') {
+                        return Err(Bad::Kind);
+                    }
+                    let v = self.value()?;
+                    kv.push((k, v, k_at));
+                    self.skip_spaces();
+                    match self.peek() {
+                        Some(',') => self.pos += 1,
+                        Some('}') => {}
+                        None | Some('\n' | '\r') => return Err(unclosed()),
+                        Some(c) => {
+                            let at = self.pos;
+                            return Err(Bad::Syntax(
+                                format!("expected `,` or `}}` in the inline table, found `{c}`"),
+                                at,
+                                "add `,` between the entries".into(),
+                            ));
+                        }
+                    }
                 }
-                Err(Bad::Syntax(
-                    "the inline table is not closed on its line".into(),
-                    open,
-                    "add `}` at the end of the table".into(),
-                ))
             }
             c if c.is_ascii_alphanumeric() || matches!(c, '-' | '+' | '\'') => Err(Bad::Kind),
             c => {
@@ -608,6 +772,169 @@ impl Reader<'_> {
                 "add a closing `\"`".into(),
             )
         })
+    }
+
+    /// An entry of `[dependencies]`: a `path` source, or the diagnostic for the others.
+    fn dependency(&mut self, key: &str, key_at: usize, line: usize, value: Value) -> Option<Dep> {
+        let at = self.base + key_at;
+        if !crate::modules::is_module_name(key) {
+            self.diags.push(
+                Diag::error(
+                    "E612",
+                    format!("drics.toml: bad dependency name `{key}`: it is the name the package is imported by, so lowercase letters, digits and `_`, and not a keyword"),
+                    at,
+                ),
+            );
+            return None;
+        }
+        let later = |what: &str| {
+            Diag::error(
+                "E612",
+                format!("drics.toml: {what} dependencies are not supported yet (`{key}`)"),
+                at,
+            )
+            .with_note("this release reads local dependencies, by `path` (RFC 0012, A.1); git and registry sources come in later releases")
+            .with_fix(format!("use a local copy: `{key} = {{ path = \"../{key}\" }}`"))
+        };
+        let kv = match value {
+            Value::Str(v) if is_version(&v) => {
+                self.diags.push(later("registry"));
+                return None;
+            }
+            Value::Str(v) => {
+                self.diags.push(
+                    Diag::error(
+                        "E282",
+                        format!("drics.toml: malformed version `{v}` for `{key}`"),
+                        at,
+                    )
+                    .with_note("a version is a minimum: \"1.4.2\" means at least 1.4.2, below 2.0.0; there are no `^`, `~`, `*` or ranges")
+                    .with_fix("write a full version, such as \"1.4.2\""),
+                );
+                return None;
+            }
+            Value::List(_) => {
+                self.diags.push(
+                    Diag::error(
+                        "E282",
+                        format!("drics.toml: the dependency `{key}` must be a version or an inline table"),
+                        at,
+                    )
+                    .with_fix(format!("write `{key} = {{ path = \"../{key}\" }}`")),
+                );
+                return None;
+            }
+            Value::Table(kv) => kv,
+        };
+        let mut bad = false;
+        for (k, _, k_at) in &kv {
+            if DEP_KEYS.contains(&k.as_str()) {
+                continue;
+            }
+            bad = true;
+            let mut d = Diag::error(
+                "E282",
+                format!("drics.toml: unknown key `{k}` in the dependency `{key}`"),
+                self.base + k_at,
+            );
+            d = if k == "effects" || k == "net" {
+                d.with_note("what a dependency may do is written in `[grants]` (RFC 0012, A.1)")
+                    .with_fix(format!("remove `{k}` here, and write the grant as `\"{key}\" = [...]` under `[grants]`"))
+            } else if let Some(c) = closest(k, DEP_KEYS.iter().copied()) {
+                d.with_fix(format!("did you mean `{c}`?"))
+            } else {
+                d
+            };
+            self.diags.push(d);
+        }
+        if bad {
+            return None;
+        }
+        let get = |name: &str| {
+            kv.iter().find_map(|(k, v, _)| match v {
+                Value::Str(s) if k == name => Some(s.clone()),
+                _ => None,
+            })
+        };
+        let has = |name: &str| kv.iter().any(|(k, _, _)| k == name);
+        let sources = ["path", "git", "version"].iter().filter(|s| has(s)).count();
+        if sources != 1 {
+            let what = if sources == 0 {
+                "has no source"
+            } else {
+                "has more than one source"
+            };
+            self.diags.push(
+                Diag::error("E282", format!("drics.toml: the dependency `{key}` {what}"), at)
+                    .with_note("a dependency comes from exactly one source: `path`, `git` with `rev`, or a `version` from a registry")
+                    .with_fix(format!("write `{key} = {{ path = \"../{key}\" }}`")),
+            );
+            return None;
+        }
+        if has("git") {
+            self.diags.push(later("git"));
+            return None;
+        }
+        if has("version") || has("registry") || has("package") {
+            self.diags.push(later("registry"));
+            return None;
+        }
+        match get("path").filter(|p| !p.is_empty()) {
+            Some(path) => Some(Dep {
+                key: key.to_string(),
+                path,
+                at,
+                line,
+            }),
+            None => {
+                self.diags.push(
+                    Diag::error(
+                        "E282",
+                        format!("drics.toml: the `path` of the dependency `{key}` must be a non-empty string"),
+                        at,
+                    )
+                    .with_fix(format!("write `{key} = {{ path = \"../{key}\" }}`")),
+                );
+                None
+            }
+        }
+    }
+
+    /// The effects of a grant: labels only for now (E274 for a narrowed or unknown one).
+    fn grant_effects(&mut self, key: &str, items: Vec<(String, usize)>) -> Vec<String> {
+        let known: Vec<&str> = builtins::EFFECTS.iter().map(|(n, _)| *n).collect();
+        let mut out = vec![];
+        for (e, at) in items {
+            let at = self.base + at;
+            if let Some((label, _)) = e.split_once(':') {
+                self.diags.push(
+                    Diag::error(
+                        "E274",
+                        format!("drics.toml: the grant `{e}` of `{key}` is narrowed, which is not supported yet"),
+                        at,
+                    )
+                    .with_note("this release checks a dependency's effects by label; narrowing a grant to hosts, paths or names needs the run-time narrowing of capabilities, which is not built yet")
+                    .with_fix(format!("grant `\"{label}\"` after reviewing the package, or nothing")),
+                );
+                continue;
+            }
+            if known.contains(&e.as_str()) {
+                if !out.contains(&e) {
+                    out.push(e);
+                }
+                continue;
+            }
+            let mut d = Diag::error(
+                "E274",
+                format!("drics.toml: the grant of `{key}` names an unknown effect `{e}`"),
+                at,
+            );
+            if let Some(c) = closest(&e, known.iter().copied()) {
+                d = d.with_fix(format!("did you mean `{c}`?"));
+            }
+            self.diags.push(d);
+        }
+        out
     }
 
     /// The effects of a list, each checked against the known effects.

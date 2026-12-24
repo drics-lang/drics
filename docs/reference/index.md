@@ -79,7 +79,7 @@ Int `+`, `-`, `*`, `/` and `%` are checked. ...
 **Not yet specified, because the prototype does not have them:** user-defined traits, sized
 numeric types, user-defined methods, build profiles, declared test fakes (`with Db = ...`; only
 recorded ones exist), capability passing, type invariants (RFC 0008 part B), proofs of loops,
-package dependencies (`[dependencies]` is E612), the reserved modules `sql` and `ui` (E613) and `drics context`; `drics mcp` exists but has no paragraphs yet (`Set<T>` since 0.9.10 and the `std.` modules of 0.9.10 to 0.9.21 are
+package dependencies other than `path` ones (registry and `git` sources are E612; [mod.dep] since 0.9.25), the reserved modules `sql` and `ui` (E613) and `drics context`; `drics mcp` exists but has no paragraphs yet (`Set<T>` since 0.9.10 and the `std.` modules of 0.9.10 to 0.9.21 are
 specified in [types.builtin] and builtins.md sections 7.7 to 7.18). When a feature lands, new paragraphs get new IDs, and paragraphs it changes are
 revised in place.
 

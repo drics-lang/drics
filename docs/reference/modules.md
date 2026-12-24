@@ -336,17 +336,20 @@ so since 0.9.4 an E003 in a test written after a `pub fn` is the test's, with a 
 [mod.manifest]
 `drics.toml` is read only as far as modules need it: `#` comments, `[table]` lines and `key = value`
 lines, where a key is a bare word (letters, digits, `_`, `-`) or a quoted string and a value is a
-string, a list of strings (which may span lines) or, under `[dependencies]`, an inline table. The
+string, a list of strings (which may span lines) or, under `[dependencies]`, an inline table on one
+line (`{ key = value, ... }`). The
 tables are `[package]`, with `name` (required, a module name), `version` (required, a semantic
 version `1.2.3`, with an optional `-pre` or `+build` part) and `effects` (optional, a list of effect
 labels); `[modules]`, whose keys are module patterns ([mod.budget.which]) and whose values are lists
-of effect labels; and `[dependencies]`, every entry of which is refused. Every problem is E612, with
+of effect labels; and, since 0.9.25, `[dependencies]` and `[grants]` ([mod.dep], [mod.grant]).
+Every problem of the first two tables is E612, with
 the message "drics.toml: ..." and its place in the manifest: an unknown table or key (with "did you
 mean", or a note listing what the prototype reads), a missing `[package]`, `name` or `version`, a bad
 package name, version or module pattern, an unknown effect (with "did you mean"), a key given twice,
-a key outside a table, a value of the wrong kind, text after a value, a manifest that cannot be read,
-and "dependencies are not supported yet (`stripe`)". An E612 stops the program before it is resolved
-([mod.check]). No tool ever edits `drics.toml`.
+a key outside a table, a value of the wrong kind, text after a value, and a manifest that cannot be
+read (until 0.9.25 also "dependencies are not supported yet (`stripe`)"). An E612 stops the program before it is resolved
+([mod.check]). No tool edits `drics.toml`, except the edit of E281, which adds a grant of nothing
+([mod.grant]).
 
 ```toml
 [package]
@@ -507,3 +510,74 @@ pricing.line_total ensures ...`), and `--only` takes that name (`--only pricing.
 `line_total` is "no function of that name"). A typed hole ([expr.hole]) lists the public functions of
 the file's imports, written with the import's name (`st.permille: Fn(Int) -> Int`), and may suggest
 calls of them; it never lists another module's private functions.
+
+## 13.9 Dependencies (0.9.25)
+
+[mod.dep]
+*Pending Hardik's approval (docs/APPROVALS.md); RFC 0012 A.1, first stage.* A package may use other
+packages on the same disk: `[dependencies]` gives each a key and a `path`, relative to the
+manifest's directory, `text_utils = { path = "../text_utils" }`. The directory must hold a
+`drics.toml` whose `name` is the key. `import text_utils` loads the package's `lib.drc`, and
+`import text_utils.words` its `words.drc`; inside the package, its own modules import each other by
+their paths in it (`import words` in `lib.drc`), and its own `[dependencies]` give it packages in
+turn. In the program, the package's modules are `text_utils` and `text_utils.words`, and their
+files are shown relative to the program's root (`../text_utils/lib.drc`). One package (one
+directory) is one package however often it is imported; a package imported under two keys is
+E286, "the package at `../text_utils` is imported under two names, `text_utils` and `tu`", and two
+directories imported under one key is E612. A key that is also a module or directory of the
+program is E613, "`text_utils` is both a dependency and a local module". A missing package is
+E600 at the `import`, "cannot find the package `text_utils`: there is no directory `../text_utils`"
+(or "... has no drics.toml, so it is not a package"), with the note "drics.toml, line 7, gives
+`text_utils = { path = "../text_utils" }`"; a package without `lib.drc` is E600 "cannot find module
+`text_utils`: the package `text_utils` has no `lib.drc`, which `import text_utils` loads"; and a
+package whose `name` is not its key is E282 "the package at `../text_utils` is named `textutils`,
+not `text_utils`". Tested by `a_path_dependency_is_imported_by_its_key_with_its_own_modules`,
+`a_missing_package_a_misnamed_one_and_a_key_that_is_a_local_module` and
+`e286_one_package_under_two_names` (tests/packages.rs).
+
+[mod.dep.source]
+*Pending Hardik's approval.* A dependency has exactly one source. This release reads `path`; a
+version string (`"1.4.2"`, the registry) and an inline table with `git`, `version`, `registry` or
+`package` are E612 "drics.toml: registry dependencies are not supported yet (`text_utils`)" (or
+"git dependencies"), with the fix "use a local copy". E282 is a malformed source: a version that
+is not a full semantic version, such as `"^1.2"` ("malformed version `^1.2` for `text_utils`",
+with the note that a version is a minimum and there are no `^`, `~`, `*` or ranges), no source or
+more than one, a key other than those six (`effects` in a dependency, RFC 0003's old form, gets
+the fix "remove `effects` here, and write the grant as `"stripe" = [...]` under `[grants]`"), a
+list, or an empty `path`. Tested by `e282_a_malformed_source_and_e612_for_sources_not_read_yet`
+(tests/packages.rs).
+
+[mod.grant]
+*Pending Hardik's approval.* `[grants]` says what each dependency may do, as a list of effect
+labels: `"text_utils" = []` grants nothing, `"store" = ["File"]` grants `File`. Every dependency
+has an entry: one without is E281, "dependency `text_utils` has no entry in `[grants]`", at the
+dependency, with the edit `add-grant`, which adds `"text_utils" = []` right after the `[grants]`
+line (or a `[grants]` table at the end of the file). It grants nothing, so a tool may add it. An
+entry that names no dependency is E274, "the grant `"text_util"` names no dependency", with a
+"did you mean"; so is an unknown effect ("names an unknown effect `Files`", "did you mean `File`?")
+and a value that is not a list. A narrowed grant, `"Net:api.example.com:443"`, is E274 "... is
+narrowed, which is not supported yet": this release checks a dependency by effect label, and
+narrowing to hosts, paths or names needs the run-time narrowing of capabilities, which is not
+built yet. When the package has `effects`, a grant of an effect not in them is E270, "the grant of
+`text_utils` allows `Net`, which the package's `effects` does not (drics.toml, line 4)", with the
+note "the package itself may not use `Net`, so it cannot pass it on". Tested by
+`e281_every_dependency_needs_a_grant_and_the_edit_adds_a_pure_one`,
+`e274_a_grant_that_names_no_dependency_or_an_unknown_or_narrowed_effect` and
+`e270_a_grant_may_not_be_wider_than_the_packages_own_effects` (tests/packages.rs).
+
+[mod.grant.check]
+*Pending Hardik's approval.* Every effect label written in a dependency's modules (the labels of
+[mod.budget.rule], tests aside; effect variables are allowed) must be in its **effective grant**:
+what its parent's manifest grants it, and, for a dependency of a dependency, only what the parent
+was granted itself, so a package can pass on authority but never create it. Otherwise it is E270
+at the label: "dependency `text_utils` uses `Io` in fn `log` (module `text_utils`), but drics.toml
+grants it nothing" ("grants it only `Io`"; "but `mid`'s drics.toml grants it ..." for a dependency
+of `mid`), with the notes "the grant is on line 10 of drics.toml" and the call path, "`Io` is used
+by: log → print (line 12)", and the fix "choose another package, or, after reviewing it, add `Io`
+to `"text_utils"` in [grants] yourself: no tool widens a grant". There is no edit. A dependency's
+modules have no budget from the program's `[modules]`. This is a static check: at run time
+`--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: the lock
+file with hashes, E271 on an update, a dependency's own `effects` and `[modules]`, `git` and
+registry sources, and `drics capabilities --deps` (RFC 0012, C.1). Tested by
+`e270_a_dependency_granted_nothing_cannot_use_an_effect`, `a_granted_effect_is_allowed_and_runs`
+and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
