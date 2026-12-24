@@ -22,9 +22,9 @@ Whatever has its own audience, its own release rhythm or a costly CI gets its ow
 
 | Repository | What it holds | Why it is separate |
 |---|---|---|
-| `neodrics/drics` (exists) | The language: `src/`, `tests/`, `examples/`, `programs/`, `docs/` (book, reference, api, migration, security, plans), `rfcs/`, `proofs/`, `bench/` (harness and sources), `scripts/`, `vendor/` | The source of truth. A language change, its test, its reference paragraph and its book example land in one commit, and CI checks them together (`check_reference.py`, `check_book.py`) |
-| `neodrics/drics-website` (new) | The website: the landing page, install page, blog and news, the playground page, and the **published docs** (book, reference, API) built from the tagged `docs/` of `drics`, one folder per version (`/0.9/`, `/latest/`) | A website edit or a blog post should not run the compiler's CI. It is published with GitHub Pages and has no versions of its own. Python's docs.python.org and Rust's doc.rust-lang.org are built this way, from the main repository's docs |
-| `neodrics/drics-examples` (new) | Sample projects for users: starter templates (`cli`, `web-service`, `data-tool`, `library`), complete apps with READMEs, and "how do I" recipes, each one a project with a `drics.toml` and tests | Users copy these and they grow without limit. Their CI builds and tests every project against the latest `drics`, so a change that breaks real code is seen there (the role Rust's crater plays) without slowing the main CI |
+| `drics-lang/drics` | The language: `src/`, `tests/`, `examples/`, `programs/`, `docs/` (book, reference, api, migration, security, plans), `rfcs/`, `proofs/`, `bench/` (harness and sources), `scripts/`, `vendor/` | The source of truth. A language change, its test, its reference paragraph and its book example land in one commit, and CI checks them together (`check_reference.py`, `check_book.py`) |
+| `drics-lang/website` (created Dec 24) | The website: the landing page, install page, blog and news, the playground page, and the **published docs** (book, reference, API) built from the tagged `docs/` of `drics`, one folder per version (`/0.9/`, `/latest/`) | A website edit or a blog post should not run the compiler's CI. It is published with GitHub Pages and has no versions of its own. Python's docs.python.org and Rust's doc.rust-lang.org are built this way, from the main repository's docs |
+| `drics-lang/examples` (created Dec 24) | Sample projects for users: starter templates (`cli`, `web-service`, `data-tool`, `library`), complete apps with READMEs, and "how do I" recipes, each one a project with a `drics.toml` and tests | Users copy these and they grow without limit. Their CI builds and tests every project against the latest `drics`, so a change that breaks real code is seen there (the role Rust's crater plays) without slowing the main CI |
 
 ### What stays in `drics`, and why
 
@@ -49,12 +49,13 @@ Whatever has its own audience, its own release rhythm or a costly CI gets its ow
 - `drics.github.io` cannot be had: the GitHub name `drics` belongs to an unrelated account
   (created 2017). `drics.org` is registered by someone else (its name servers are at one.com).
 - **`drics.neodrics.com` is the choice.** `neodrics.com` is Hardik's, on Cloudflare, so one
-  `CNAME drics -> neodrics.github.io` record (DNS only, not proxied) and a `CNAME` file in
+  `CNAME drics -> drics-lang.github.io` record (DNS only, not proxied) and a `CNAME` file in
   `drics-website` make GitHub Pages serve it, with HTTPS from GitHub. It costs nothing, and the
   site can move to a domain of its own later with a redirect.
-- `neodrics` is a personal GitHub account, not an organization. GitHub can convert it to an
-  organization later (Settings, "Transform account"), which allows teams and several owners. Until
-  then the Pages address is `neodrics.github.io/drics-website/`.
+- The repositories belong to the organization **`drics-lang`** (created December 24, 2026; GitHub
+  Free, $0 budgets with usage blocked, no payment method; owned by `neodrics` and belonging to
+  Neodrics Technologies), as `python` and `rust-lang` hold theirs. Without a custom domain the Pages
+  address would be `drics-lang.github.io/website/`.
 - **Nothing is published yet.** Standing rule 6: no release or announcement until Hardik says so.
   Pages stays off and the DNS record is not added until then.
 
@@ -102,7 +103,8 @@ The repository is public. These are working notes, and some may not belong in pu
 
 1. Merge the two laptops' 0.9.25 work and push it (done December 24, 2026).
 2. ~~Add the files above to `drics`, and untrack the clock logs and state.~~ Done December 24.
-3. Create `neodrics/drics-website` and `neodrics/drics-examples` (approved December 24). Branch
-   protection on `main` is Hardik's, in GitHub settings.
+3. ~~Create the organization and the two repositories~~ Done December 24: `drics-lang/drics`
+   (transferred), `drics-lang/examples`, `drics-lang/website`. Branch protection on `main` and
+   two-factor authentication (needed before the organization can require it) are Hardik's.
 4. Push the prepared skeletons. Fill `drics-examples` with four templates and the first apps, and
    build the website once the first tagged release exists.

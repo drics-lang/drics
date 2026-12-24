@@ -19,7 +19,7 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 - **Drics** is a programming language: `.drc` files, the `drics` command, Rust, Apache 2.0.
   Earlier names were Clear, Dric and Neodra.
 - **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop), in git:
-  `github-neodrics:neodrics/drics.git`, branch `main`, public since December 24, 2026.
+  `git@github.com:drics-lang/drics.git`, branch `main`, public since December 24, 2026 (moved from `neodrics/drics` to the `drics-lang` organization the same day; run `git remote set-url origin git@github.com:drics-lang/drics.git`, or keep the SSH alias with the new path).
 
 ## Standing rules (from Hardik; all still apply)
 
@@ -94,8 +94,8 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 
 ## Git and GitHub (December 24, 2026)
 
-- The private repository is `neodrics/drics` on GitHub. Its working copy is on the **new laptop**,
-  `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:neodrics/drics.git` (an SSH alias).
+- The repository is `drics-lang/drics` on GitHub (public; it was `neodrics/drics` until December 24, and the old address redirects). The organization `drics-lang` (GitHub Free, owned by `neodrics`, belonging to Neodrics Technologies) also holds `drics-lang/examples` and `drics-lang/website`. Its working copy is on the **new laptop**,
+  `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:neodrics/drics.git` (an SSH alias; point it at `drics-lang/drics`).
 - Commit `e410315` is 0.9.25, work in progress. It is not green: 670 of 673 tests pass.
 - Until the switch, work goes on here on the old laptop, which has no git, and is then synced to the
   new laptop with rsync and committed there. Do a `--delete` dry run first, and keep `.git/`,
