@@ -1563,3 +1563,74 @@ fn lsp_completion_lists_functions_whose_effects_are_not_allowed_last() {
     assert!(out.item(2, "print").get("labelDetails").is_none());
     assert!(out.labels(3).is_empty());
 }
+
+#[test]
+fn lsp_completion_at_a_hole_puts_its_suggestions_first_and_replaces_the_hole() {
+    let dir = project("complete-hole", &[]);
+    let u = uri(&dir.join("hole.drc"));
+    let src = "fn area(w: Int, h: Int) -> Int {\n    w * h\n}\n\nfn main() uses Io {\n    let width = 3\n    let name = \"box\"\n    let total: Int = ?si\n    print(total + name.len())\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 7, 24); // the end of `?si`
+    s.at(2, "textDocument/completion", &u, 7, 23); // inside it
+    s.end();
+    let out = s.run();
+    let labels = out.labels(1);
+    // E031's suggestions first, in its order; then the other names in scope.
+    assert_eq!(labels[..2], names(&["width", "area(width, width)"])[..]);
+    assert!(labels.contains(&"name".to_string()), "{labels:?}");
+    assert!(labels.contains(&"print".to_string()), "{labels:?}");
+    let w = out.item(1, "width");
+    assert_eq!(text(w, &["detail"]), "Int, for `?si`");
+    assert_eq!(text(w, &["filterText"]), "?si");
+    assert_eq!(text(w, &["textEdit", "newText"]), "width");
+    // The edit replaces the whole hole, `?` included.
+    for (k, want) in [("start", 21), ("end", 24)] {
+        assert_eq!(int(w, &["textEdit", "range", k, "line"]), 7);
+        assert_eq!(int(w, &["textEdit", "range", k, "character"]), want);
+    }
+    // Inside the hole the same list, and the edit still covers all of it.
+    assert_eq!(out.labels(2)[..2], labels[..2]);
+    let w2 = out.item(2, "width");
+    assert_eq!(int(w2, &["textEdit", "range", "end", "character"]), 24);
+}
+
+#[test]
+fn lsp_completes_after_a_call_or_an_index_from_the_type_the_checker_gives() {
+    let dir = project("complete-call", &[]);
+    let u = uri(&dir.join("call.drc"));
+    let head = "type Line { sku: Str, qty: Int }\n\nfn f(xs: List<Int>, ls: List<Line>, words: List<Str>) -> Int {\n";
+    let tail = "\n    0\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, &format!("{head}    xs.get(0).{tail}"));
+    s.at(1, "textDocument/completion", &u, 3, 14);
+    s.change(&u, 2, &format!("{head}    ls[0].{tail}"));
+    s.at(2, "textDocument/completion", &u, 3, 10);
+    s.change(&u, 3, &format!("{head}    words[1].trim().le{tail}"));
+    s.at(3, "textDocument/completion", &u, 3, 22);
+    s.change(&u, 4, &format!("{head}    ls[0].sku.trim().{tail}"));
+    s.at(4, "textDocument/completion", &u, 3, 21);
+    s.change(&u, 5, &format!("{head}    (1 + 2).{tail}"));
+    s.at(5, "textDocument/completion", &u, 3, 12);
+    s.end();
+    let out = s.run();
+    // `xs.get(0)` is an `Option<Int>`: its methods.
+    let opt = out.labels(1);
+    assert!(opt.contains(&"unwrap_or".to_string()), "{opt:?}");
+    assert!(opt.contains(&"is_some".to_string()), "{opt:?}");
+    assert!(!opt.contains(&"trim".to_string()), "{opt:?}");
+    // Away from a hole an item has no edit: the editor replaces the word.
+    assert!(out.item(1, "unwrap_or").get("textEdit").is_none());
+    // `ls[0]` is a `Line`: its fields first, then no methods of List.
+    let line = out.labels(2);
+    assert_eq!(line[..2], names(&["qty", "sku"])[..]);
+    assert!(!line.contains(&"push".to_string()), "{line:?}");
+    // A chain of an index and a call on a `Str`, with a prefix.
+    assert_eq!(out.labels(3), names(&["len"]));
+    assert!(out.labels(4).contains(&"trim".to_string()));
+    // A parenthesized expression: the checker types it too.
+    assert_eq!(
+        out.labels(5),
+        names(&["abs", "clamp", "pow", "to_float", "to_int", "to_str"])
+    );
+}

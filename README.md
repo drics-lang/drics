@@ -1336,7 +1336,7 @@ not a test, not `--props`, and never z3), never writes a file and never uses the
 the program's files, parses and checks them, and answers. Fixes and formatting are edits that the
 editor applies to its buffers.
 
-Not yet: incremental checking, and hole suggestions first in completion (RFC 0012's next stages). Local variables are found
+Completion puts a hole's E031 suggestions first (since 0.9.25). Not yet: incremental checking (RFC 0012's next stage). Local variables are found
 by name in their function, not by block scope, so a rename of a variable refuses a new name that the
 function already uses anywhere.
 

@@ -27,7 +27,7 @@ use std::process::ExitCode;
 use crate::json::Json;
 
 use analysis::{Docs, LDiag, LFix, Range, analyze, is_drics};
-use pos::{Enc, to_offset};
+use pos::{Enc, to_offset, to_pos};
 use rpc::{Frame, arr_at, at, int_at, num, obj, s, str_at};
 
 /// `drics lsp [--stdio]`.
@@ -441,6 +441,14 @@ impl Server {
             return Ok(Json::Null);
         }
         let items = complete::complete(&self.docs, &uri, off);
+        let text = self.docs.get(&uri).map_or("", |d| d.text.as_str());
+        let enc = self.enc;
+        let range = |a: usize, b: usize| {
+            range_json(Range {
+                start: to_pos(text, a, enc),
+                end: to_pos(text, b, enc),
+            })
+        };
         Ok(obj(vec![
             ("isIncomplete", Json::Bool(false)),
             (
@@ -449,7 +457,7 @@ impl Server {
                     items
                         .iter()
                         .enumerate()
-                        .map(|(k, i)| i.to_json(k))
+                        .map(|(k, i)| i.to_json(k, &range))
                         .collect(),
                 ),
             ),

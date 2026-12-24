@@ -1204,6 +1204,7 @@ alone. So a syntax error after the cursor does not stop completion. By where the
 |---|---|
 | `m.`, for an imported module `m` | its `pub` functions, types, enums and variants; a function's `detail` is its signature with its `uses`, and its `documentation` (Markdown) its `///` comment |
 | `v.`, `v.f.`, `"text".` | the fields of the record type of the value, then the built-in methods of its type, each with its signature as `detail`, such as `Str.strip_prefix(Str) -> Option<Str>` |
+| a call, an index or parentheses: `xs.get(0).`, `rows[1].`, `name.trim().`, `(a + b).` | the same, for the type the checker gives the receiver: the copy of the buffer binds it, `let lsp_probe_recv = xs.get(0)`, just before the probe hole. When the receiver does not check, the list is empty |
 | `uses`, or `uses A, ` | the effect labels not named yet, with what each means |
 | `->`, `let x: `, or `:` outside a body | the program's records and enums, the imported modules, the built-in types |
 | anything else, in a body | the variables and parameters (kind 6, `detail` their type), the module's functions, types, enums and variants, the imported modules, the built-in functions, then the keywords of a statement |
@@ -1219,8 +1220,19 @@ Tested by `lsp_advertises_completion_with_a_dot_trigger`,
 `lsp_completes_the_pub_members_of_std_and_program_modules_with_docs`,
 `lsp_completes_with_a_syntax_error_after_the_cursor`,
 `lsp_completes_from_the_tokens_when_nothing_parses`,
-`lsp_completes_effect_labels_after_uses_and_types_after_a_colon` and
-`lsp_completion_lists_functions_whose_effects_are_not_allowed_last` (tests/lsp.rs).
+`lsp_completes_effect_labels_after_uses_and_types_after_a_colon`,
+`lsp_completion_lists_functions_whose_effects_are_not_allowed_last` and
+`lsp_completes_after_a_call_or_an_index_from_the_type_the_checker_gives` (tests/lsp.rs).
+
+[tool.lsp.completion.hole]
+*Pending Hardik's approval (docs/APPROVALS.md).* With the cursor in a typed hole (`?name`, at its
+end or inside it), the list starts with the hole's own E031 `suggestions`, in E031's order (kind 6
+for a name, 3 for a call; `detail` "Int, for `?name`"). Then come the names in scope whose type is
+the hole's expected type (E031's `match: "exact"`), and then the list of a body. The scope is that
+hole's, not a probe's. Every item has a `textEdit` that replaces the whole hole, `?` included, and
+`filterText` `?name`, so the hole's name does not filter the list. When the buffer does not check
+as far as the hole, the list is that of a body, still replacing the hole. Since 0.9.25. Tested by
+`lsp_completion_at_a_hole_puts_its_suggestions_first_and_replaces_the_hole` (tests/lsp.rs).
 
 [tool.edition.manifest]
 *Pending Hardik's approval (docs/APPROVALS.md).* `[package]` in `drics.toml` may name the package's

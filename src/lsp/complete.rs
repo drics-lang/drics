@@ -8,9 +8,13 @@
 //! closed, so the part before the cursor still checks. When neither copy parses, the
 //! names come from the tokens before the cursor instead.
 //!
-//! The contexts: after `m.` for an imported module `m`, its `pub` items, with their
-//! signatures and effects and `///` docs; after `v.`, the fields of `v`'s record and the
-//! built-in methods of its type (`types::method_signatures`); after `uses`, the effect
+//! The contexts: at a typed hole (`?name`), E031's suggestions for it first, then the
+//! names of its expected type, then the rest, each replacing the whole hole; after `m.`
+//! for an imported module `m`, its `pub` items, with their signatures and effects and
+//! `///` docs; after `v.`, the fields of `v`'s record and the built-in methods of its type
+//! (`types::method_signatures`); after a call or an index (`xs.get(0).`, `rows[1].`), the
+//! same for the type the checker gives the receiver, bound to a probe variable in a copy
+//! of the buffer; after `uses`, the effect
 //! labels; after `:` or `->`, types; elsewhere the locals, the module's items, the
 //! imported modules, the built-in functions and the keywords. A function whose effects
 //! are not allowed at the cursor comes last, marked "needs `uses Net`". Nothing here
@@ -25,6 +29,8 @@ use super::nav::{self, Unit};
 
 /// The hole put in a copy of the buffer at the cursor's line.
 const PROBE: &str = "lsp_probe";
+/// The variable that a receiver expression is bound to in that copy (`xs.get(0).`).
+const RECV: &str = "lsp_probe_recv";
 
 // LSP `CompletionItemKind`.
 const METHOD: u8 = 2;
@@ -39,12 +45,14 @@ const CONSTANT: u8 = 21;
 const STRUCT: u8 = 22;
 
 /// Ranks, best first: the order of the list.
-const LOCAL: u8 = 0;
-const MEMBER: u8 = 1;
-const ITEM: u8 = 2;
-const BUILTIN: u8 = 3;
-const NEEDS: u8 = 4;
-const WORD: u8 = 5;
+const HOLE: u8 = 0;
+const HOLE_TYPE: u8 = 1;
+const LOCAL: u8 = 2;
+const MEMBER: u8 = 3;
+const ITEM: u8 = 4;
+const BUILTIN: u8 = 5;
+const NEEDS: u8 = 6;
+const WORD: u8 = 7;
 
 /// The keywords that start or continue a statement or an expression.
 const BODY_KEYWORDS: &[&str] = &[
@@ -67,6 +75,10 @@ pub struct Item {
     pub doc: Option<String>,
     /// "needs `uses Net`", for a function whose effects are not allowed here.
     pub note: Option<String>,
+    /// At a hole: the bytes the item replaces (the whole `?name`), and the text an editor
+    /// filters on, so that the hole's own name does not filter the list away.
+    pub replace: Option<(usize, usize)>,
+    pub filter: Option<String>,
     rank: u8,
 }
 
@@ -78,6 +90,8 @@ impl Item {
             detail: None,
             doc: None,
             note: None,
+            replace: None,
+            filter: None,
             rank,
         }
     }
@@ -95,13 +109,26 @@ impl Item {
     }
 
     /// The item as LSP JSON, `index` in the list: its `sortText`, so that an editor
-    /// keeps the server's order.
-    pub fn to_json(&self, index: usize) -> Json {
+    /// keeps the server's order. `range` turns the byte range of `replace` into an LSP
+    /// range.
+    pub fn to_json(&self, index: usize, range: &dyn Fn(usize, usize) -> Json) -> Json {
         let mut f = vec![
             ("label".to_string(), Json::Str(self.label.clone())),
             ("kind".to_string(), Json::Num(self.kind.to_string())),
             ("sortText".to_string(), Json::Str(format!("{index:04}"))),
         ];
+        if let Some((a, b)) = self.replace {
+            f.push((
+                "textEdit".into(),
+                Json::Obj(vec![
+                    ("range".into(), range(a, b)),
+                    ("newText".into(), Json::Str(self.label.clone())),
+                ]),
+            ));
+        }
+        if let Some(t) = &self.filter {
+            f.push(("filterText".into(), Json::Str(t.clone())));
+        }
         if let Some(d) = &self.detail {
             f.push(("detail".into(), Json::Str(d.clone())));
         }
@@ -138,6 +165,8 @@ enum Context {
     /// After `recv.`: the names of the chain before the dot (`order.customer`), or a
     /// type for a literal (`"a".`).
     Dot(Vec<String>, Option<&'static str>),
+    /// After a call or an index: the receiver's text (`xs.get(0)`).
+    DotExpr(String),
     Uses(Vec<String>),
     Type,
     Names,
@@ -174,21 +203,71 @@ pub fn complete(docs: &Docs, uri: &str, off: usize) -> Vec<Item> {
         return vec![];
     }
     let shape = Shape::of(&toks);
-    let ctx = context(&toks, word_start, &shape);
+    // At a typed hole `?name`: the whole hole, and its name.
+    let hole = (!prefix.is_empty()
+        && before.ends_with('?')
+        && toks
+            .last()
+            .is_some_and(|t| t.tok == Tok::Question && t.end == word_start))
+    .then(|| {
+        let end = off
+            + text[off..]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .map(char::len_utf8)
+                .sum::<usize>();
+        (word_start - 1, end, text[word_start..end].to_string())
+    });
+    let ctx = match &hole {
+        Some(_) => Context::Names,
+        None => context(&toks, before, word_start, &shape),
+    };
     let mut items = match &ctx {
         Context::Uses(have) => effects(have),
+        _ if hole.is_some() => {
+            let (_, _, name) = hole.as_ref().unwrap();
+            let (cx, fits) = Scope::at_hole(docs, uri, text, line_start, &shape, name);
+            let mut out = fits;
+            out.extend(names(&cx, &toks, &shape));
+            out
+        }
         _ => {
-            let cx = Scope::at(docs, uri, text, line_start, &shape);
+            let recv = match &ctx {
+                Context::DotExpr(e) => Some(e.as_str()),
+                _ => None,
+            };
+            let cx = Scope::at(docs, uri, text, line_start, &shape, recv);
             match &ctx {
                 Context::Dot(chain, lit) => dot(&cx, &toks, chain, *lit),
+                Context::DotExpr(_) => {
+                    let ty = cx.probe.as_ref().and_then(|p| {
+                        p.locals
+                            .iter()
+                            .rev()
+                            .find(|(n, _)| n == RECV)
+                            .map(|(_, t)| t.clone())
+                    });
+                    ty.map(|t| members(&cx, &t)).unwrap_or_default()
+                }
                 Context::Type => types(&cx),
                 _ => names(&cx, &toks, &shape),
             }
         }
     };
-    let low = prefix.to_lowercase();
-    items.retain(|i| i.label.to_lowercase().starts_with(&low));
-    items.sort_by_key(|i| (i.rank, i.label.to_lowercase(), i.label.clone()));
+    if let Some((a, b, name)) = &hole {
+        for i in items.iter_mut() {
+            i.replace = Some((*a, *b));
+            i.filter = Some(format!("?{name}"));
+        }
+    } else {
+        let low = prefix.to_lowercase();
+        items.retain(|i| i.label.to_lowercase().starts_with(&low));
+    }
+    // A stable sort: E031's suggestions keep its order, best first.
+    items.sort_by_key(|i| match i.rank {
+        HOLE => (HOLE, String::new(), String::new()),
+        r => (r, i.label.to_lowercase(), i.label.clone()),
+    });
     // A name once, at its best rank: a local hides an item of the same name.
     let mut seen = std::collections::HashSet::new();
     items.retain(|i| seen.insert(i.label.clone()));
@@ -242,9 +321,22 @@ impl Shape {
     }
 }
 
-fn context(toks: &[Token], word_start: usize, shape: &Shape) -> Context {
+fn context(toks: &[Token], before: &str, word_start: usize, shape: &Shape) -> Context {
     let n = toks.len();
     let tok = |i: usize| toks.get(i).map(|t| &t.tok);
+    // `call(..).` or `xs[i].`: the type checker types the receiver.
+    if n > 1
+        && toks[n - 1].tok == Tok::Dot
+        && toks[n - 1].end == word_start
+        && matches!(toks[n - 2].tok, Tok::RParen | Tok::RBracket)
+        && toks[n - 2].end == toks[n - 1].start
+        && shape.body.is_some()
+    {
+        return match receiver_start(toks, n - 1) {
+            Some(i) => Context::DotExpr(before[toks[i].start..toks[n - 1].start].to_string()),
+            None => Context::Dot(vec![], None),
+        };
+    }
     // `recv.`, with no space before the word.
     if n > 0 && toks[n - 1].tok == Tok::Dot && toks[n - 1].end == word_start {
         let mut chain = vec![];
@@ -291,6 +383,60 @@ fn context(toks: &[Token], word_start: usize, shape: &Shape) -> Context {
     Context::Names
 }
 
+/// The first token of the receiver that ends just before the dot at `dot`: a chain of
+/// names, calls and indexes with no spaces (`order.lines.get(0)`, `rows[1]`), or `None`
+/// when brackets do not match or a token does not belong to such a chain.
+fn receiver_start(toks: &[Token], dot: usize) -> Option<usize> {
+    let touch = |a: usize, b: usize| toks[a].end == toks[b].start;
+    let mut i = dot;
+    loop {
+        let k = i.checked_sub(1)?;
+        if !touch(k, i) {
+            return None;
+        }
+        i = match toks[k].tok {
+            Tok::RParen | Tok::RBracket => {
+                let mut depth = 0i32;
+                let mut j = k;
+                loop {
+                    match toks[j].tok {
+                        Tok::RParen | Tok::RBracket => depth += 1,
+                        Tok::LParen | Tok::LBracket => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    j = j.checked_sub(1)?;
+                }
+                // A call or an index: the name or the chain before it.
+                match j.checked_sub(1).map(|p| &toks[p].tok) {
+                    Some(Tok::Ident(_) | Tok::RParen | Tok::RBracket) if touch(j - 1, j) => {
+                        if matches!(toks[j - 1].tok, Tok::Ident(_)) {
+                            j - 1
+                        } else {
+                            // `f(x)(y)` or `xs[0][1]`: go on from the inner bracket.
+                            i = j;
+                            continue;
+                        }
+                    }
+                    _ => j,
+                }
+            }
+            Tok::Ident(_) | Tok::Str(_) => k,
+            _ => return None,
+        };
+        // `a.b.c(..)`: go on through the dot before.
+        if i > 0 && toks[i - 1].tok == Tok::Dot && touch(i - 1, i) {
+            i -= 1;
+            continue;
+        }
+        return Some(i);
+    }
+}
+
 // ---------- the program around the cursor ----------
 
 /// The program around the cursor.
@@ -305,7 +451,73 @@ struct Scope<'d> {
 }
 
 impl<'d> Scope<'d> {
-    fn at(docs: &'d Docs, uri: &'d str, text: &str, line_start: usize, shape: &Shape) -> Self {
+    /// At the hole `?name` of the buffer itself: the program, the hole's scope, and the
+    /// items that fit it, best first: E031's suggestions, then the names of its expected
+    /// type. When the buffer does not check as far as the hole, the scope of a probe
+    /// instead, and no fits.
+    fn at_hole(
+        docs: &'d Docs,
+        uri: &'d str,
+        text: &str,
+        line_start: usize,
+        shape: &Shape,
+        name: &str,
+    ) -> (Self, Vec<Item>) {
+        let Some(an) = analyze(docs, uri, None) else {
+            return (Scope::at(docs, uri, text, line_start, shape, None), vec![]);
+        };
+        let Some(j) = hole_json(&an, name) else {
+            return (Scope::at(docs, uri, text, line_start, shape, None), vec![]);
+        };
+        let want = j
+            .get("expected_type")
+            .and_then(|x| x.as_str())
+            .unwrap_or("?")
+            .to_string();
+        let mut fits = vec![];
+        if let Some(Json::Arr(ss)) = j.get("suggestions") {
+            for s in ss.iter().filter_map(|s| s.as_str()) {
+                let kind = if s.contains('(') { FUNCTION } else { VARIABLE };
+                fits.push(Item::new(s, kind, HOLE).detail(format!("{want}, for `?{name}`")));
+            }
+        }
+        if let Some(Json::Arr(names)) = j.get("in_scope") {
+            for n in names {
+                let exact = n.get("match").and_then(|x| x.as_str()) == Some("exact");
+                if let (true, Some(label), Some(ty)) = (
+                    exact,
+                    n.get("name").and_then(|x| x.as_str()),
+                    n.get("type").and_then(|x| x.as_str()),
+                ) {
+                    let kind = match n.get("kind").and_then(|x| x.as_str()) {
+                        Some("function") => FUNCTION,
+                        Some("variant") => VARIANT,
+                        _ => VARIABLE,
+                    };
+                    fits.push(Item::new(label, kind, HOLE_TYPE).detail(ty.to_string()));
+                }
+            }
+        }
+        let cx = Scope {
+            docs,
+            uri,
+            probe: Some(probe_of(&j)),
+            an: Some(an),
+            scanned: scan(text),
+        };
+        (cx, fits)
+    }
+
+    /// The program at the cursor's line, with the probe hole in place of that line in a
+    /// function's body; `recv`, when given, is bound to `lsp_probe_recv` just before it.
+    fn at(
+        docs: &'d Docs,
+        uri: &'d str,
+        text: &str,
+        line_start: usize,
+        shape: &Shape,
+        recv: Option<&str>,
+    ) -> Self {
         let line_end = text[line_start..]
             .find('\n')
             .map_or(text.len(), |i| line_start + i);
@@ -331,9 +543,10 @@ impl<'d> Scope<'d> {
                 .chars()
                 .take_while(|c| *c == ' ' || *c == '\t')
                 .collect();
+            let bind = recv.map_or(String::new(), |e| format!("let {RECV} = {e}\n{indent}"));
             let tries = [
-                format!("{head}{indent}?{PROBE}{}", &text[line_end..]),
-                format!("{head}{indent}?{PROBE}{}\n", head_shape.closers()),
+                format!("{head}{indent}{bind}?{PROBE}{}", &text[line_end..]),
+                format!("{head}{indent}{bind}?{PROBE}{}\n", head_shape.closers()),
             ];
             for t in &tries {
                 let Some(an) = analyze(docs, uri, Some(t)) else {
@@ -423,6 +636,11 @@ impl<'d> Scope<'d> {
 
 /// The variables and the effects at the probe, from its E031.
 fn probe(an: &Analysis) -> Option<Probe> {
+    hole_json(an, PROBE).map(|j| probe_of(&j))
+}
+
+/// The `hole` object of the E031 of the hole `?name`.
+fn hole_json(an: &Analysis, name: &str) -> Option<Json> {
     for d in &an.loaded.diags {
         let Some(("hole", json)) = d.extra().map(|(k, v)| (*k, v.as_str())) else {
             continue;
@@ -430,9 +648,16 @@ fn probe(an: &Analysis) -> Option<Probe> {
         let Ok(j) = crate::json::parse(json) else {
             continue;
         };
-        if j.get("name").and_then(|n| n.as_str()) != Some(PROBE) {
-            continue;
+        if j.get("name").and_then(|n| n.as_str()) == Some(name) {
+            return Some(j);
         }
+    }
+    None
+}
+
+/// The variables and the effects in an E031 `hole` object.
+fn probe_of(j: &Json) -> Probe {
+    {
         let mut p = Probe::default();
         if let Some(Json::Arr(names)) = j.get("in_scope") {
             for n in names {
@@ -453,9 +678,8 @@ fn probe(an: &Analysis) -> Option<Probe> {
                 .filter_map(|e| e.as_str().map(str::to_string))
                 .collect();
         }
-        return Some(p);
+        p
     }
-    None
 }
 
 /// The `import` lines and the `type` and `enum` declarations of a text, each from its
@@ -837,9 +1061,14 @@ fn dot(cx: &Scope, toks: &[Token], chain: &[String], lit: Option<&str>) -> Vec<I
         }
         (None, None) => None,
     };
-    let Some(ty) = ty else {
-        return vec![];
-    };
+    match ty {
+        Some(ty) => members(cx, &ty),
+        None => vec![],
+    }
+}
+
+/// The fields of the record type `ty` and the built-in methods of its base type.
+fn members(cx: &Scope, ty: &str) -> Vec<Item> {
     let base = ty.split('<').next().unwrap_or("").trim().to_string();
     let mut out = vec![];
     if let Some(t) = record(cx, &base) {
