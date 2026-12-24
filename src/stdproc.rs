@@ -744,7 +744,15 @@ mod tests {
 
     #[test]
     fn programs_are_absolute_paths_or_bare_names() {
+        // An absolute path in the platform's own form. On Windows `/usr/bin/env` has no drive,
+        // so it depends on the current drive and is refused like any relative path.
+        #[cfg(unix)]
         assert_eq!(program_kind("/usr/bin/env"), Ok(true));
+        #[cfg(windows)]
+        {
+            assert_eq!(program_kind(r"C:\Windows\System32\cmd.exe"), Ok(true));
+            assert!(program_kind("/usr/bin/env").is_err());
+        }
         assert_eq!(program_kind("git"), Ok(false));
         for bad in ["", "./tool", "bin/tool", ".", "..", "a\0b"] {
             assert!(program_kind(bad).is_err(), "{bad:?}");
@@ -763,10 +771,13 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let abs = std::ffi::OsString::from(format!("/nonexistent:{}", dir.join("bin").display()));
+        // The lists are joined with the platform's separator (`:`, or `;` on Windows), as
+        // `PATH` is.
+        let missing = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/stdproc-path/nonexistent");
+        let abs = std::env::join_paths([missing, dir.join("bin")]).unwrap();
         assert_eq!(find_on_path("drics-tool", Some(&abs)), Some(tool.clone()));
         // A relative entry (`bin`, `.`) or an empty one never answers.
-        let rel = std::ffi::OsString::from("bin:.::");
+        let rel = std::env::join_paths(["bin", ".", "", ""]).unwrap();
         assert_eq!(find_on_path("drics-tool", Some(&rel)), None);
         // A file that is not executable is passed over.
         #[cfg(unix)]
