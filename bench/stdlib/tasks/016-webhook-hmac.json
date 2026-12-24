@@ -1,0 +1,19 @@
+{
+  "id": "016-webhook-hmac",
+  "title": "Webhook receiver with HMAC signatures",
+  "group": "service",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nA webhook receiver. The shared secret is the value of the environment variable `WEBHOOK_SECRET`.\n\n- `POST /webhook`: the body is an event. The header `x-signature` must be `sha256=` followed by the hex\n  HMAC-SHA256 of the raw body bytes, keyed with the secret (the hex digits may be in either case).\n  Check the signature first: a missing or wrong signature is a 401. Compare it in constant time.\n  Then the body must be a JSON object with a string `id`, a string `type` and a `data` key (any value,\n  `null` included); other keys are allowed. Anything else is a 400. An event whose `id` was already\n  accepted is answered 200 {\"status\": \"duplicate\"}; any other event is accepted: 202\n  {\"status\": \"accepted\"}.\n- `GET /events`: 200 {\"events\": [{\"id\": ID, \"type\": TYPE}, ...]}, the accepted events in the order they\n  arrived. With the query `?type=T`, only the events of type T.\n\nOther paths are a 404, and other methods on these two paths a 405. Every 400, 401, 404 and 405 answers\nwith a JSON body {\"error\": MESSAGE}.\n",
+  "example": "\nWith `WEBHOOK_SECRET=s3cr3t-key`, the body `{\"id\":\"evt_1\",\"type\":\"order.paid\",\"data\":{\"amount\":1250}}` is signed\n`sha256=d8f25d2c6a08da3bb32466d47686e59bca1dcd72ac0120d60a70433ccface812`:\n\n    POST /webhook (that body and x-signature)   ->  202 {\"status\": \"accepted\"}\n    POST /webhook (the same again)               ->  200 {\"status\": \"duplicate\"}\n    POST /webhook (no x-signature)               ->  401 {\"error\": \"bad signature\"}\n    GET /events                                  ->  200 {\"events\": [{\"id\": \"evt_1\", \"type\": \"order.paid\"}]}\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "hmac",
+    "security",
+    "json"
+  ]
+}

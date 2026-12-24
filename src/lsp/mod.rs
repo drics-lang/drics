@@ -4,8 +4,9 @@
 //! It gives the diagnostics of the real checker on the editor's unsaved buffers,
 //! across the modules of a program (RFC 0009), each fix with edits as a quick fix and
 //! `source.fixAll.drics` as `drics fix` does it, formatting with `drics fmt`'s
-//! formatter, hover with types, effects, contracts and module budgets, and go to
-//! definition across modules.
+//! formatter, completion with locals first (0.9.25, `complete.rs`), hover with types, effects, contracts and module budgets, go to
+//! definition across modules, and find references and rename across the files of a
+//! program (0.9.23, `rename.rs`).
 //!
 //! It never runs program code, never writes a file and never uses the network, so a
 //! hostile folder is safe to open: it reads the files of the program under the
@@ -13,8 +14,10 @@
 //! framing and the JSON writer are in `rpc.rs`, the reader is `crate::json`.
 
 mod analysis;
+mod complete;
 pub(crate) mod nav;
 mod pos;
+mod rename;
 pub(crate) mod rpc;
 
 use std::collections::BTreeMap;
@@ -152,10 +155,18 @@ impl Server {
                 Ok(Json::Null)
             }
             "textDocument/hover" => self.hover(params),
+            "textDocument/completion" => self.completion(params),
             "textDocument/definition" => self.definition(params),
             "textDocument/formatting" => self.formatting(params),
             "textDocument/codeAction" => self.code_actions(params),
             "codeAction/resolve" => self.resolve(params),
+            "textDocument/references" => self.references(params),
+            "textDocument/prepareRename" | "textDocument/rename" => {
+                return match self.rename(method, params) {
+                    Ok(r) => rpc::response(id, r),
+                    Err((code, why)) => rpc::error(id, code, &why),
+                };
+            }
             _ => {
                 return rpc::error(
                     id,
@@ -267,7 +278,19 @@ impl Server {
                         ]),
                     ),
                     ("hoverProvider", Json::Bool(true)),
+                    (
+                        "completionProvider",
+                        obj(vec![
+                            ("triggerCharacters", Json::Arr(vec![s(".")])),
+                            ("resolveProvider", Json::Bool(false)),
+                        ]),
+                    ),
                     ("definitionProvider", Json::Bool(true)),
+                    ("referencesProvider", Json::Bool(true)),
+                    (
+                        "renameProvider",
+                        obj(vec![("prepareProvider", Json::Bool(true))]),
+                    ),
                     ("documentFormattingProvider", Json::Bool(true)),
                     (
                         "codeActionProvider",
@@ -409,6 +432,30 @@ impl Server {
         ]))
     }
 
+    /// The names that fit at the cursor, best first (`complete.rs`).
+    fn completion(&self, params: &Json) -> Result<Json, String> {
+        let Some((uri, off)) = self.position(params)? else {
+            return Ok(Json::Null);
+        };
+        if !is_drics(&uri) {
+            return Ok(Json::Null);
+        }
+        let items = complete::complete(&self.docs, &uri, off);
+        Ok(obj(vec![
+            ("isIncomplete", Json::Bool(false)),
+            (
+                "items",
+                Json::Arr(
+                    items
+                        .iter()
+                        .enumerate()
+                        .map(|(k, i)| i.to_json(k))
+                        .collect(),
+                ),
+            ),
+        ]))
+    }
+
     fn definition(&self, params: &Json) -> Result<Json, String> {
         let Some((uri, off)) = self.position(params)? else {
             return Ok(Json::Null);
@@ -424,6 +471,45 @@ impl Server {
             ("uri", s(&an.uris[file])),
             ("range", range_json(range)),
         ]))
+    }
+
+    /// Every place the name at the cursor is written, across the files of the program.
+    fn references(&self, params: &Json) -> Result<Json, String> {
+        let Some((uri, off)) = self.position(params)? else {
+            return Ok(Json::Null);
+        };
+        let with_decl = at(params, &["context", "includeDeclaration"]) == Some(&Json::Bool(true));
+        let refs = rename::references(&self.docs, &uri, off, self.enc, with_decl)?;
+        Ok(Json::Arr(
+            refs.into_iter()
+                .map(|(u, r)| obj(vec![("uri", s(&u)), ("range", range_json(r))]))
+                .collect(),
+        ))
+    }
+
+    /// `prepareRename` (the range and the name, or null) and `rename` (one
+    /// `WorkspaceEdit`). A rename that cannot be done is refused with RequestFailed and
+    /// the reason, which editors show.
+    fn rename(&self, method: &str, params: &Json) -> Result<Json, (i64, String)> {
+        let bad = |why: String| (rpc::INVALID_PARAMS, why);
+        let Some((uri, off)) = self.position(params).map_err(bad)? else {
+            return Ok(Json::Null);
+        };
+        let failed = |why: String| (rpc::REQUEST_FAILED, why);
+        if method == "textDocument/prepareRename" {
+            return match rename::prepare(&self.docs, &uri, off, self.enc).map_err(failed)? {
+                Some((r, name)) => Ok(obj(vec![
+                    ("range", range_json(r)),
+                    ("placeholder", s(&name)),
+                ])),
+                None => Ok(Json::Null),
+            };
+        }
+        let new = str_at(params, &["newName"])
+            .ok_or_else(|| bad("no `newName`".into()))?
+            .to_string();
+        let edits = rename::rename(&self.docs, &uri, off, &new, self.enc).map_err(failed)?;
+        Ok(workspace_edit(&edits))
     }
 
     /// The whole buffer formatted by `drics fmt`'s formatter, as one edit. The

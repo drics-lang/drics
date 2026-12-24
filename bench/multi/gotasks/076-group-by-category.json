@@ -1,0 +1,101 @@
+{
+  "id": "076-group-by-category",
+  "title": "Group amounts by category",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Entry struct {\n\tcategory string\n\tamount int\n}\n\nReturn a map from each category that appears in entries to the list of its amounts, in the order the entries appear. Categories are compared exactly (case matters, and \"\" is a category like any other). An empty list gives an empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func group_by_category(entries []Entry) map[string][]int"
+  ],
+  "functions": [
+    {
+      "name": "group_by_category",
+      "nparams": 1,
+      "params": [
+        "entries"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"food\", amount: 5}, Entry{category: \"rent\", amount: 900}, Entry{category: \"food\", amount: 7}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"food\": []int{5, 7}, \"rent\": []int{900}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"food\", amount: 5}, Entry{category: \"rent\", amount: 900}, Entry{category: \"food\", amount: 7}}) == map[string][]int{\"food\": []int{5, 7}, \"rent\": []int{900}}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{}"
+      },
+      "display": "group_by_category([]Entry{}) == map[string][]int{}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"a\", amount: 1}, Entry{category: \"b\", amount: -2}, Entry{category: \"a\", amount: 3}, Entry{category: \"a\", amount: 0}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"a\": []int{1, 3, 0}, \"b\": []int{-2}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"a\", amount: 1}, Entry{category: \"b\", amount: -2}, Entry{category: \"a\", amount: 3}, Entry{category: \"a\", amount: 0}}) == map[string][]int{\"a\": []int{1, 3, 0}, \"b\": []int{-2}}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"x\", amount: 3}, Entry{category: \"X\", amount: 4}, Entry{category: \"x\", amount: 3}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"x\": []int{3, 3}, \"X\": []int{4}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"x\", amount: 3}, Entry{category: \"X\", amount: 4}, Entry{category: \"x\", amount: 3}}) == map[string][]int{\"x\": []int{3, 3}, \"X\": []int{4}}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"\", amount: 1}, Entry{category: \"\", amount: 2}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"\": []int{1, 2}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"\", amount: 1}, Entry{category: \"\", amount: 2}}) == map[string][]int{\"\": []int{1, 2}}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"k0\", amount: 0}, Entry{category: \"k1\", amount: 1}, Entry{category: \"k2\", amount: 2}, Entry{category: \"k3\", amount: 3}, Entry{category: \"k4\", amount: 4}, Entry{category: \"k5\", amount: 5}, Entry{category: \"k6\", amount: 6}, Entry{category: \"k0\", amount: 7}, Entry{category: \"k1\", amount: 8}, Entry{category: \"k2\", amount: 9}, Entry{category: \"k3\", amount: 10}, Entry{category: \"k4\", amount: 11}, Entry{category: \"k5\", amount: 12}, Entry{category: \"k6\", amount: 13}, Entry{category: \"k0\", amount: 14}, Entry{category: \"k1\", amount: 15}, Entry{category: \"k2\", amount: 16}, Entry{category: \"k3\", amount: 17}, Entry{category: \"k4\", amount: 18}, Entry{category: \"k5\", amount: 19}, Entry{category: \"k6\", amount: 20}, Entry{category: \"k0\", amount: 21}, Entry{category: \"k1\", amount: 22}, Entry{category: \"k2\", amount: 23}, Entry{category: \"k3\", amount: 24}, Entry{category: \"k4\", amount: 25}, Entry{category: \"k5\", amount: 26}, Entry{category: \"k6\", amount: 27}, Entry{category: \"k0\", amount: 28}, Entry{category: \"k1\", amount: 29}, Entry{category: \"k2\", amount: 30}, Entry{category: \"k3\", amount: 31}, Entry{category: \"k4\", amount: 32}, Entry{category: \"k5\", amount: 33}, Entry{category: \"k6\", amount: 34}, Entry{category: \"k0\", amount: 35}, Entry{category: \"k1\", amount: 36}, Entry{category: \"k2\", amount: 37}, Entry{category: \"k3\", amount: 38}, Entry{category: \"k4\", amount: 39}, Entry{category: \"k5\", amount: 40}, Entry{category: \"k6\", amount: 41}, Entry{category: \"k0\", amount: 42}, Entry{category: \"k1\", amount: 43}, Entry{category: \"k2\", amount: 44}, Entry{category: \"k3\", amount: 45}, Entry{category: \"k4\", amount: 46}, Entry{category: \"k5\", amount: 47}, Entry{category: \"k6\", amount: 48}, Entry{category: \"k0\", amount: 49}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"k0\": []int{0, 7, 14, 21, 28, 35, 42, 49}, \"k1\": []int{1, 8, 15, 22, 29, 36, 43}, \"k2\": []int{2, 9, 16, 23, 30, 37, 44}, \"k3\": []int{3, 10, 17, 24, 31, 38, 45}, \"k4\": []int{4, 11, 18, 25, 32, 39, 46}, \"k5\": []int{5, 12, 19, 26, 33, 40, 47}, \"k6\": []int{6, 13, 20, 27, 34, 41, 48}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"k0\", amount: 0}, Entry{category: \"k1\", amount: 1}, Entry{category: \"k2\", amount: 2}, Entry{category: \"k3\", amount: 3}, Entry{category: \"k4\", amount: 4}, Entry{category: \"k5\", amount: 5}, Entry{category: \"k6\", amount: 6}, Entry{category: \"k0\", amount: 7}, Entry{category: \"k1\", amount: 8}, Entry{category: \"k2\", amount: 9}, Entry{category: \"k3\", amount: 10}, Entry{category: \"k4\", amount: 11}, Entry{category: \"k5\", amount: 12}, Entry{category: \"k6\", amount: 13}, Entry{category: \"k0\", amount: 14}, Entry{category: \"k1\", amount: 15}, Entry{category: \"k2\", amount: 16}, Entry{category: \"k3\", amount: 17}, Entry{category: \"k4\", amount: 18}, Entry{category: \"k5\", amount: 19}, Entry{category: \"k6\", amount: 20}, Entry{category: \"k0\", amount: 21}, Entry{category: \"k1\", amount: 22}, Entry{category: \"k2\", amount: 23}, Entry{category: \"k3\", amount: 24}, Entry{category: \"k4\", amount: 25}, Entry{category: \"k5\", amount: 26}, Entry{category: \"k6\", amount: 27}, Entry{category: \"k0\", amount: 28}, Entry{category: \"k1\", amount: 29}, Entry{category: \"k2\", amount: 30}, Entry{category: \"k3\", amount: 31}, Entry{category: \"k4\", amount: 32}, Entry{category: \"k5\", amount: 33}, Entry{category: \"k6\", amount: 34}, Entry{category: \"k0\", amount: 35}, Entry{category: \"k1\", amount: 36}, Entry{category: \"k2\", amount: 37}, Entry{category: \"k3\", amount: 38}, Entry{category: \"k4\", amount: 39}, Entry{category: \"k5\", amount: 40}, Entry{category: \"k6\", amount: 41}, Entry{category: \"k0\", amount: 42}, Entry{category: \"k1\", amount: 43}, Entry{category: \"k2\", amount: 44}, Entry{category: \"k3\", amount: 45}, Entry{category: \"k4\", amount: 46}, Entry{category: \"k5\", amount: 47}, Entry{category: \"k6\", amount: 48}, Entry{category: \"k0\", amount: 49}}) == map[string][]int{\"k0\": []int{0, 7, 14, 21, 28, 35, 42, 49}, \"k1\": []int{1, 8, 15, 22, 29, 36, 43}, \"k2\": []int{2, 9, 16, 23, 30, 37, 44}, \"k3\": []int{3, 10, 17, 24, 31, 38, 45}, \"k4\": []int{4, 11, 18, 25, 32, 39, 46}, \"k5\": []int{5, 12, 19, 26, 33, 40, 47}, \"k6\": []int{6, 13, 20, 27, 34, 41, 48}}"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "[]Entry{Entry{category: \"x\", amount: 3}, Entry{category: \"X\", amount: 4}, Entry{category: \"x\", amount: -3}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string][]int{\"x\": []int{3, -3}, \"X\": []int{4}}"
+      },
+      "display": "group_by_category([]Entry{Entry{category: \"x\", amount: 3}, Entry{category: \"X\", amount: 4}, Entry{category: \"x\", amount: -3}}) == map[string][]int{\"x\": []int{3, -3}, \"X\": []int{4}}"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,272 @@
+{
+  "id": "151-automaton-cycle",
+  "title": "First repeat of a cellular automaton",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\ntype Repeat struct {\n\tstart int\n\tperiod int\n}\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must check the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` and panic when it does not hold. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "signatures": [
+    "func find_repeat(rule int, cells string) Repeat",
+    "func next_row(rule int, cells string) string"
+  ],
+  "functions": [
+    {
+      "name": "find_repeat",
+      "nparams": 2,
+      "params": [
+        "rule",
+        "cells"
+      ],
+      "returns_error": false
+    },
+    {
+      "name": "next_row",
+      "nparams": 2,
+      "params": [
+        "rule",
+        "cells"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "next_row",
+      "args": [
+        "90",
+        "\"...#...\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"..#.#..\""
+      },
+      "display": "next_row(90, \"...#...\") == \"..#.#..\""
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "204",
+        "\"#..#\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 0, period: 1}"
+      },
+      "display": "find_repeat(204, \"#..#\") == Repeat{start: 0, period: 1}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\"#..\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 2, period: 1}"
+      },
+      "display": "find_repeat(30, \"#..\") == Repeat{start: 2, period: 1}"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "110",
+        "\"#\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\".\""
+      },
+      "display": "next_row(110, \"#\") == \".\""
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "0",
+        "\"##.#\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1, period: 1}"
+      },
+      "display": "find_repeat(0, \"##.#\") == Repeat{start: 1, period: 1}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "255",
+        "\"....\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1, period: 1}"
+      },
+      "display": "find_repeat(255, \"....\") == Repeat{start: 1, period: 1}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "51",
+        "\"#.##\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 0, period: 2}"
+      },
+      "display": "find_repeat(51, \"#.##\") == Repeat{start: 0, period: 2}"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "30",
+        "\"....#....\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"...###...\""
+      },
+      "display": "next_row(30, \"....#....\") == \"...###...\""
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "184",
+        "\"##..#.#...\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"#.#..#.#..\""
+      },
+      "display": "next_row(184, \"##..#.#...\") == \"#.#..#.#..\""
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "256",
+        "\"#\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "find_repeat(256, \"#\")  // panics: precondition broken"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "30",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "next_row(30, \"\")  // panics: precondition broken"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\"#o#\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "find_repeat(30, \"#o#\")  // panics: precondition broken"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "184",
+        "\"##..#.#...\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1, period: 5}"
+      },
+      "display": "find_repeat(184, \"##..#.#...\") == Repeat{start: 1, period: 5}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "90",
+        "\"...#...\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1, period: 7}"
+      },
+      "display": "find_repeat(90, \"...#...\") == Repeat{start: 1, period: 7}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "110",
+        "\"#.........\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 4, period: 25}"
+      },
+      "display": "find_repeat(110, \"#.........\") == Repeat{start: 4, period: 25}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\"......#...........\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 725, period: 2844}"
+      },
+      "display": "find_repeat(30, \"......#...........\") == Repeat{start: 725, period: 2844}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\"#.......#......#\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 40, period: 6016}"
+      },
+      "display": "find_repeat(30, \"#.......#......#\") == Repeat{start: 40, period: 6016}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "106",
+        "\"#..#.##.###....##\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 850, period: 2533}"
+      },
+      "display": "find_repeat(106, \"#..#.##.###....##\") == Repeat{start: 850, period: 2533}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\".#.#..######.....#.#\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1189, period: 6150}"
+      },
+      "display": "find_repeat(30, \".#.#..######.....#.#\") == Repeat{start: 1189, period: 6150}"
+    },
+    {
+      "call": "find_repeat",
+      "args": [
+        "30",
+        "\".#..##.#...#.#.....\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Repeat{start: 1017, period: 247}"
+      },
+      "display": "find_repeat(30, \".#..##.#...#.#.....\") == Repeat{start: 1017, period: 247}"
+    }
+  ],
+  "spared": []
+}

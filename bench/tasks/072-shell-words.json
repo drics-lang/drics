@@ -1,0 +1,99 @@
+{
+  "id": "072-shell-words",
+  "title": "Split a command line into words",
+  "difficulty": "hard",
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives Err(\"trailing backslash\"); a single quote that is never closed gives Err(\"unterminated single quote\"); a double quote that is never closed gives Err(\"unterminated double quote\"). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "shell_words",
+    "params": [
+      {
+        "name": "line",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"ls -la  'my file'\""
+      ],
+      "expected": "Ok([\"ls\", \"-la\", \"my file\"])"
+    },
+    {
+      "args": [
+        "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+      ],
+      "expected": "Ok([\"echo\", \"a \\\"b\\\" \\\\c\", \"\"])"
+    },
+    {
+      "args": [
+        "\"say 'hi\""
+      ],
+      "expected": "Err(\"unterminated single quote\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "\"a\\\\ b c\\\\\\\\\""
+      ],
+      "expected": "Ok([\"a b\", \"c\\\\\"])"
+    },
+    {
+      "args": [
+        "\"x\\\\\""
+      ],
+      "expected": "Err(\"trailing backslash\")"
+    },
+    {
+      "args": [
+        "\"a'b c'\\\"d\\\"\""
+      ],
+      "expected": "Ok([\"ab cd\"])"
+    },
+    {
+      "args": [
+        "\"\\\"open\""
+      ],
+      "expected": "Err(\"unterminated double quote\")"
+    },
+    {
+      "args": [
+        "\"'\\\\'\""
+      ],
+      "expected": "Ok([\"\\\\\"])"
+    },
+    {
+      "args": [
+        "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+      ],
+      "expected": "Ok([\"\\\\\\\"\"])"
+    },
+    {
+      "args": [
+        "\"\\t one\\ttwo three\\t\""
+      ],
+      "expected": "Ok([\"one\", \"two\", \"three\"])"
+    },
+    {
+      "args": [
+        "\"'a\\\"b' \\\"c'd\\\"\""
+      ],
+      "expected": "Ok([\"a\\\"b\", \"c'd\"])"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "result",
+    "strings"
+  ]
+}

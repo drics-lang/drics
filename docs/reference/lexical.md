@@ -26,11 +26,18 @@ followed by a line `-1` is two statements. This is checked at a binary `-`, at a
 or any other expression, and at an index `[`.
 
 ```drics
-let b = a
--1          // two statements: `let b = a`, then `-1` (warning W004)
-print(xs
-  [1])      // inside `(...)`: one expression, `xs[1]`
+fn main() uses Io {
+    let a = 5
+    let b = a
+    -1 // warning: W004
+    let xs = [10, 20]
+    print(xs[1])
+    print(b)
+}
 ```
+
+`let b = a` and `-1` are two statements (W004: the `-1` is thrown away), and inside `(...)` the
+`[1]` on its own line is the index `xs[1]`, so the program prints `20` and then `5`.
 
 [lex.newline.brackets]
 Inside `(...)` (call arguments, parenthesized expressions), `[...]` (list literals, index expressions)
@@ -55,6 +62,15 @@ expression that cannot end there, such as one ending in a binary operator or a c
 An identifier starts with a Unicode alphabetic character or `_`, and continues with Unicode
 alphanumeric characters or `_`. Identifiers are case-sensitive. `café` and `_x` are identifiers.
 
+```drics
+fn main() uses Io {
+    let café = 4
+    let _x = 5
+    let Café = 6
+    print(café + _x + Café) // output: 15
+}
+```
+
 [lex.ident.case]
 The case of the first character matters in three places: `Name {` starts a struct literal only when
 `Name` starts with an uppercase letter ([expr.struct]); in a pattern, a name that starts with an
@@ -74,12 +90,27 @@ These 26 words are keywords and cannot be used as identifiers:
 `in`, `let`, `match`, `mut`, `not`, `or`, `pub`, `requires`, `return`, `test`, `true`, `type`, `uses`,
 `while`. `import` and `pub` are keywords since 0.9.0 ([mod.import], [mod.pub]).
 
+```drics
+fn main() {
+    let fn = 2 // error: P001
+}
+```
+
 [lex.keyword.not-reserved]
 `loop` and `const` are not keywords; they lex as identifiers (`loop` gets P009). `as` is an identifier
 too, special only right after the module path of an `import` line ([mod.import.name]), so `as` can
 still name a variable. `Fn` is an
 identifier that names function types ([types.fn]) and cannot be the name of a declared type
 ([types.record.redefine]).
+
+```drics
+fn main() uses Io {
+    let loop = 1
+    let as = 2
+    let const = 3
+    print(loop + as + const) // output: 6
+}
+```
 
 [lex.keyword.predeclared]
 `Ok`, `Err`, `Some`, `Map`, `Heap`, `big` and `from_code` are built-in functions ([builtins.ctor],
@@ -102,6 +133,19 @@ error L001. A literal is never negative; `-5` is the negation operator applied t
 ([expr.unary.neg]), so the minimum Int, -9223372036854775808, cannot be written as a literal
 (write `-9223372036854775807 - 1`).
 
+```drics
+fn main() uses Io {
+    print(-9223372036854775807 - 1) // output: -9223372036854775808
+    print(1__0 + 1_)                // output: 11
+}
+```
+
+```drics
+fn main() {
+    let big = 9223372036854775808 // error: L001
+}
+```
+
 [lex.float]
 A float literal is an integer part, a `.`, and at least one digit, each part allowing `_`, as in
 `3.14` or `1_000.5`. `1.` and `.5` are not float literals, and there is no exponent: since 0.9.9, a
@@ -109,12 +153,38 @@ number followed directly by `e` or `E`, an optional sign and a digit (`1.5e3`, `
 whose fix writes the value without the exponent (`write 1500.0`); before, `1.5e3` lexed as `1.5`
 followed by the identifier `e3`. `2.abs()` lexes as `2`, `.`, `abs`.
 
+```drics
+fn main() uses Io {
+    print(1_000.5 + 0.25) // output: 1000.75
+}
+```
+
+```drics
+fn main() {
+    let k = 1.5e3 // error: L009
+}
+```
+
 [lex.bool]
 `true` and `false` are the Bool literals.
 
+```drics
+fn main() uses Io {
+    print(true and not false) // output: true
+}
+```
+
 [lex.unit]
-There is no literal for `Unit`; `()` is a syntax error (P001). Unit values come from expressions that
-produce no value ([types.unit]).
+`()` is the `Unit` value, written as the empty tuple (since 0.3; until then `()` was P001). Unit
+values also come from expressions that produce no value ([types.unit]).
+
+```drics
+fn main() uses Io {
+    let x: Unit = ()
+    print(x == ()) // output: true
+    print(x)       // output: ()
+}
+```
 
 ## 1.6 String literals
 
@@ -126,6 +196,18 @@ string. A string with no closing `"` before the end of the file is error L002.
 The escapes are `\n` (newline), `\r` (carriage return, U+000D; since 0.9.9), `\t` (tab), `\"`, `\\`,
 `\$`, `\{` and `\}`. Any other character after `\` is error L003, whose fix lists these escapes. `\$` gives `$` and is needed only to write `${` as text; `\{` and `\}` are
 kept from v0.2 and give `{` and `}`.
+
+```drics
+fn main() uses Io {
+    print("a\$\{\}\\\"b") // output: a${}\"b
+}
+```
+
+```drics
+fn main() {
+    let s = "a\qb" // error: L003
+}
+```
 
 [lex.str.interp]
 `${` in a string starts an interpolation: the text up to the matching `}` is parsed as an expression
@@ -145,9 +227,16 @@ its own `"`, before the end of its line (write `\n` for a newline in it). Until 
 literal there was error L004, which is retired and never reported, and the code is not reused.
 
 ```drics
-print("${"x"}")                    // x
-print("${xs.join(", ")}")          // a, b
-print("${f("}")} ${g("in ${h("a")}")}")
+fn f(s: Str) -> Str {
+    s
+}
+
+fn main() uses Io {
+    let xs = ["a", "b"]
+    print("${"x"}")                         // output: x
+    print("${xs.join(", ")}")               // output: a, b
+    print("${f("}")} ${f("in ${f("a")}")}") // output: } in a
+}
 ```
 
 [lex.str.interp.unterminated]
@@ -186,8 +275,12 @@ new statement, a hole.
 
 ```drics
 fn f(o: Option<Int>) -> Option<Int> {
-    let x = o?             // the `?` operator
-    Some(x)
+    let x = o? // the `?` operator
+    Some(x + 1)
+}
+
+fn main() uses Io {
+    print(f(Some(1))) // output: Some(2)
 }
 ```
 
@@ -200,12 +293,29 @@ before `not` after a letter, digit or `_`, and after it unless whitespace follow
 first L007, so `drics fix` fixes one per round ([tool.fix.rounds]).
 
 ```drics
-a && b     // L007: Drics uses `and`, not `&&`
+fn both(a: Bool, b: Bool) -> Bool {
+    a && b // error: L007
+}
 ```
 
 [lex.punct.unknown]
-Any other character outside a string or comment, such as `&`, `|`, `$`, `@` or `#`, is error L008.
+Any other character outside a string or comment, such as `&`, `$`, `@` or `#`, is error L008. (`|` is
+a token since 0.4, for `|` patterns ([lex.punct]); where an expression is expected it is P001.)
+
+```drics
+fn main() {
+    let a = 1 & 2 // error: L008
+}
+```
 
 [lex.error.first]
 Lexing stops at the first error, so a file reports at most one L-code, and no parse or check
 diagnostics are reported after it.
+
+```drics
+fn main() {
+    let a = 1 & 2 // error: L008
+    let b = 3 @ 4
+    let c: Int = "s"
+}
+```

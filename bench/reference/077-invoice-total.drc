@@ -1,0 +1,31 @@
+type Line {
+    sku: Str
+    qty: Int
+    unit_cents: Int
+}
+
+fn invoice_total(lines: List<Line>, coupon: Str) -> Result<Int, Str> {
+    let mut subtotal = 0
+    for (i, line) in lines.enumerate() {
+        if line.qty < 1 {
+            return Err("line ${i + 1}: bad quantity")
+        }
+        if line.unit_cents < 0 {
+            return Err("line ${i + 1}: bad price")
+        }
+        let mut t = line.qty * line.unit_cents
+        if line.qty >= 10 {
+            t = t * 9 / 10
+        }
+        subtotal += t
+    }
+    if coupon == "" {
+        Ok(subtotal)
+    } else if coupon == "SAVE5" {
+        Ok(if subtotal >= 5000 { subtotal - 500 } else { subtotal })
+    } else if coupon == "HALF" {
+        Ok(subtotal / 2)
+    } else {
+        Err("unknown coupon ${coupon}")
+    }
+}

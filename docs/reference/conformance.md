@@ -20,7 +20,19 @@ were added with this revision, to cover paragraphs that no test covered: in `tes
 `call_paths_name_another_modules_function_by_its_module_path`. Each has a comment naming the
 paragraphs it checks.*
 
-**Totals: 496 normative paragraphs; 375 covered by at least one existing test; 121 UNTESTED.** (0.9.15: `[syntax.nesting]` and `[fn.decl.reserved]` are new and covered; `[stmt.let.pattern]`, `[stmt.loop.none]` and `[expr.match.or]` specify P009, E029 and E030, and are covered; and `[lex.str.interp.no-string]` became `[lex.str.interp.nested]`.)
+**Checked by `docs/reference/check_reference.py` (December 24, 2026, drics 0.9.23).** The script lists
+every paragraph of every chapter, and counts one as tested when a test of `tests/*.rs` cites it, when
+its row below names an existing test, when its text names an existing test (of `tests/*.rs`, or a
+`#[test]` in `src/`), or when a passing example of the Reference belongs to it (index.md, "How
+paragraphs are numbered and cited"). Before that day's examples: 583 paragraphs, 387 tested, 196
+untested, and 5 of the 75 examples passing. After: **582 paragraphs (plus the retired
+`[types.dynamic]`), 580 tested, 2 untested**, and all 268 examples passing (149 expected diagnostics
+matched). The two that still need a test are `[diag.unused-codes]` (no test compares the codes of
+`src/` with the table of diagnostics.md) and `[tool.prove.budget]` (no test runs out the file's 30 s
+budget). The table below is the older, hand-kept map, as of 0.9.15; where it says UNTESTED, the
+script's answer is the current one.
+
+**Totals (hand-kept, 0.9.15): 496 normative paragraphs; 375 covered by at least one existing test; 121 UNTESTED.** (0.9.15: `[syntax.nesting]` and `[fn.decl.reserved]` are new and covered; `[stmt.let.pattern]`, `[stmt.loop.none]` and `[expr.match.or]` specify P009, E029 and E030, and are covered; and `[lex.str.interp.no-string]` became `[lex.str.interp.nested]`.)
 (0.8.1 stated 434 paragraphs, 305 covered and 129 untested, but its table had 433 rows, 304 covered:
 both totals were one too high. v0.8: 433 paragraphs, 303 covered, 130 untested. v0.6: 368, 237, 131.
 v0.5: 329, 204, 125. v0.2: 299, 168, 131. v0.1: 214, 72, 142.) The 58 paragraphs new in 0.9.x are

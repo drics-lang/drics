@@ -1,0 +1,168 @@
+{
+  "id": "120-queue-sim",
+  "title": "Customers at a bank with several tellers",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\nexport interface Customer {\n  arrive: number;\n  service: number;\n}\n\nexport interface QueueStats {\n  total_wait: number;\n  max_wait: number;\n  finish: number;\n}\n\nCustomers arrive at a bank with tellers tellers, all free at time 0. Each customer arrives at time arrive and needs service time units. Customers are served first come, first served: in order of arrive, and customers with equal arrive in their order in the list. Each in turn goes to the teller that becomes free the earliest (the lowest-numbered such teller on a tie) and starts at the later of their arrival and that teller's free time; that teller is then busy until start + service. A customer's wait is start - arrive. Return the sum of the waits (total_wait), the largest wait (max_wait), and the time the last customer finishes (finish); for no customers all three are 0. Errors: tellers < 1 gives Error(\"no tellers\"); otherwise the first customer in list order with arrive < 0 or service < 1 gives Error(\"bad customer N\"), where N is its 0-based index in the list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function simulate_queue(customers: Customer[], tellers: number): QueueStats"
+  ],
+  "functions": [
+    {
+      "name": "simulate_queue",
+      "nparams": 2,
+      "params": [
+        "customers",
+        "tellers"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 5 }, { arrive: 1, service: 3 }, { arrive: 2, service: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 10, max_wait: 6, finish: 9 }"
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 5 }, { arrive: 1, service: 3 }, { arrive: 2, service: 1 }], 1)  // returns { total_wait: 10, max_wait: 6, finish: 9 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 5 }, { arrive: 1, service: 3 }, { arrive: 2, service: 1 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 2, max_wait: 2, finish: 5 }"
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 5 }, { arrive: 1, service: 3 }, { arrive: 2, service: 1 }], 2)  // returns { total_wait: 2, max_wait: 2, finish: 5 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 2 }, { arrive: 1, service: 0 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad customer 1\""
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 2 }, { arrive: 1, service: 0 }], 1)  // throws Error(\"bad customer 1\")"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 0, max_wait: 0, finish: 0 }"
+      },
+      "display": "simulate_queue([], 3)  // returns { total_wait: 0, max_wait: 0, finish: 0 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[]",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"no tellers\""
+      },
+      "display": "simulate_queue([], 0)  // throws Error(\"no tellers\")"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: -1, service: 1 }]",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"no tellers\""
+      },
+      "display": "simulate_queue([{ arrive: -1, service: 1 }], 0)  // throws Error(\"no tellers\")"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 10, service: 2 }, { arrive: 0, service: 4 }, { arrive: 10, service: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 2, max_wait: 2, finish: 13 }"
+      },
+      "display": "simulate_queue([{ arrive: 10, service: 2 }, { arrive: 0, service: 4 }, { arrive: 10, service: 1 }], 1)  // returns { total_wait: 2, max_wait: 2, finish: 13 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 5, service: 1 }, { arrive: 5, service: 1 }, { arrive: 5, service: 1 }]",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 0, max_wait: 0, finish: 6 }"
+      },
+      "display": "simulate_queue([{ arrive: 5, service: 1 }, { arrive: 5, service: 1 }, { arrive: 5, service: 1 }], 5)  // returns { total_wait: 0, max_wait: 0, finish: 6 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 3, service: 2 }, { arrive: -4, service: 0 }, { arrive: 0, service: 0 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad customer 1\""
+      },
+      "display": "simulate_queue([{ arrive: 3, service: 2 }, { arrive: -4, service: 0 }, { arrive: 0, service: 0 }], 2)  // throws Error(\"bad customer 1\")"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 1 }, { arrive: 37, service: 3 }, { arrive: 74, service: 5 }, { arrive: 11, service: 7 }, { arrive: 48, service: 9 }, { arrive: 85, service: 2 }, { arrive: 22, service: 4 }, { arrive: 59, service: 6 }, { arrive: 96, service: 8 }, { arrive: 33, service: 1 }, { arrive: 70, service: 3 }, { arrive: 7, service: 5 }, { arrive: 44, service: 7 }, { arrive: 81, service: 9 }, { arrive: 18, service: 2 }, { arrive: 55, service: 4 }, { arrive: 92, service: 6 }, { arrive: 29, service: 8 }, { arrive: 66, service: 1 }, { arrive: 3, service: 3 }, { arrive: 40, service: 5 }, { arrive: 77, service: 7 }, { arrive: 14, service: 9 }, { arrive: 51, service: 2 }, { arrive: 88, service: 4 }, { arrive: 25, service: 6 }, { arrive: 62, service: 8 }, { arrive: 99, service: 1 }, { arrive: 36, service: 3 }, { arrive: 73, service: 5 }, { arrive: 10, service: 7 }, { arrive: 47, service: 9 }, { arrive: 84, service: 2 }, { arrive: 21, service: 4 }, { arrive: 58, service: 6 }, { arrive: 95, service: 8 }, { arrive: 32, service: 1 }, { arrive: 69, service: 3 }, { arrive: 6, service: 5 }, { arrive: 43, service: 7 }, { arrive: 80, service: 9 }, { arrive: 17, service: 2 }, { arrive: 54, service: 4 }, { arrive: 91, service: 6 }, { arrive: 28, service: 8 }, { arrive: 65, service: 1 }, { arrive: 2, service: 3 }, { arrive: 39, service: 5 }, { arrive: 76, service: 7 }, { arrive: 13, service: 9 }, { arrive: 50, service: 2 }, { arrive: 87, service: 4 }, { arrive: 24, service: 6 }, { arrive: 61, service: 8 }, { arrive: 98, service: 1 }, { arrive: 35, service: 3 }, { arrive: 72, service: 5 }, { arrive: 9, service: 7 }, { arrive: 46, service: 9 }, { arrive: 83, service: 2 }, { arrive: 20, service: 4 }, { arrive: 57, service: 6 }, { arrive: 94, service: 8 }, { arrive: 31, service: 1 }, { arrive: 68, service: 3 }, { arrive: 5, service: 5 }, { arrive: 42, service: 7 }, { arrive: 79, service: 9 }, { arrive: 16, service: 2 }, { arrive: 53, service: 4 }, { arrive: 90, service: 6 }, { arrive: 27, service: 8 }, { arrive: 64, service: 1 }, { arrive: 1, service: 3 }, { arrive: 38, service: 5 }, { arrive: 75, service: 7 }, { arrive: 12, service: 9 }, { arrive: 49, service: 2 }, { arrive: 86, service: 4 }, { arrive: 23, service: 6 }]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 1323, max_wait: 36, finish: 135 }"
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 1 }, { arrive: 37, service: 3 }, { arrive: 74, service: 5 }, { arrive: 11, service: 7 }, { arrive: 48, service: 9 }, { arrive: 85, service: 2 }, { arrive: 22, service: 4 }, { arrive: 59, service: 6 }, { arrive: 96, service: 8 }, { arrive: 33, service: 1 }, { arrive: 70, service: 3 }, { arrive: 7, service: 5 }, { arrive: 44, service: 7 }, { arrive: 81, service: 9 }, { arrive: 18, service: 2 }, { arrive: 55, service: 4 }, { arrive: 92, service: 6 }, { arrive: 29, service: 8 }, { arrive: 66, service: 1 }, { arrive: 3, service: 3 }, { arrive: 40, service: 5 }, { arrive: 77, service: 7 }, { arrive: 14, service: 9 }, { arrive: 51, service: 2 }, { arrive: 88, service: 4 }, { arrive: 25, service: 6 }, { arrive: 62, service: 8 }, { arrive: 99, service: 1 }, { arrive: 36, service: 3 }, { arrive: 73, service: 5 }, { arrive: 10, service: 7 }, { arrive: 47, service: 9 }, { arrive: 84, service: 2 }, { arrive: 21, service: 4 }, { arrive: 58, service: 6 }, { arrive: 95, service: 8 }, { arrive: 32, service: 1 }, { arrive: 69, service: 3 }, { arrive: 6, service: 5 }, { arrive: 43, service: 7 }, { arrive: 80, service: 9 }, { arrive: 17, service: 2 }, { arrive: 54, service: 4 }, { arrive: 91, service: 6 }, { arrive: 28, service: 8 }, { arrive: 65, service: 1 }, { arrive: 2, service: 3 }, { arrive: 39, service: 5 }, { arrive: 76, service: 7 }, { arrive: 13, service: 9 }, { arrive: 50, service: 2 }, { arrive: 87, service: 4 }, { arrive: 24, service: 6 }, { arrive: 61, service: 8 }, { arrive: 98, service: 1 }, { arrive: 35, service: 3 }, { arrive: 72, service: 5 }, { arrive: 9, service: 7 }, { arrive: 46, service: 9 }, { arrive: 83, service: 2 }, { arrive: 20, service: 4 }, { arrive: 57, service: 6 }, { arrive: 94, service: 8 }, { arrive: 31, service: 1 }, { arrive: 68, service: 3 }, { arrive: 5, service: 5 }, { arrive: 42, service: 7 }, { arrive: 79, service: 9 }, { arrive: 16, service: 2 }, { arrive: 53, service: 4 }, { arrive: 90, service: 6 }, { arrive: 27, service: 8 }, { arrive: 64, service: 1 }, { arrive: 1, service: 3 }, { arrive: 38, service: 5 }, { arrive: 75, service: 7 }, { arrive: 12, service: 9 }, { arrive: 49, service: 2 }, { arrive: 86, service: 4 }, { arrive: 23, service: 6 }], 3)  // returns { total_wait: 1323, max_wait: 36, finish: 135 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 1 }, { arrive: 37, service: 3 }, { arrive: 74, service: 5 }, { arrive: 11, service: 7 }, { arrive: 48, service: 9 }, { arrive: 85, service: 2 }, { arrive: 22, service: 4 }, { arrive: 59, service: 6 }, { arrive: 96, service: 8 }, { arrive: 33, service: 1 }, { arrive: 70, service: 3 }, { arrive: 7, service: 5 }, { arrive: 44, service: 7 }, { arrive: 81, service: 9 }, { arrive: 18, service: 2 }, { arrive: 55, service: 4 }, { arrive: 92, service: 6 }, { arrive: 29, service: 8 }, { arrive: 66, service: 1 }, { arrive: 3, service: 3 }, { arrive: 40, service: 5 }, { arrive: 77, service: 7 }, { arrive: 14, service: 9 }, { arrive: 51, service: 2 }, { arrive: 88, service: 4 }, { arrive: 25, service: 6 }, { arrive: 62, service: 8 }, { arrive: 99, service: 1 }, { arrive: 36, service: 3 }, { arrive: 73, service: 5 }, { arrive: 10, service: 7 }, { arrive: 47, service: 9 }, { arrive: 84, service: 2 }, { arrive: 21, service: 4 }, { arrive: 58, service: 6 }, { arrive: 95, service: 8 }, { arrive: 32, service: 1 }, { arrive: 69, service: 3 }, { arrive: 6, service: 5 }, { arrive: 43, service: 7 }, { arrive: 80, service: 9 }, { arrive: 17, service: 2 }, { arrive: 54, service: 4 }, { arrive: 91, service: 6 }, { arrive: 28, service: 8 }, { arrive: 65, service: 1 }, { arrive: 2, service: 3 }, { arrive: 39, service: 5 }, { arrive: 76, service: 7 }, { arrive: 13, service: 9 }, { arrive: 50, service: 2 }, { arrive: 87, service: 4 }, { arrive: 24, service: 6 }, { arrive: 61, service: 8 }, { arrive: 98, service: 1 }, { arrive: 35, service: 3 }, { arrive: 72, service: 5 }, { arrive: 9, service: 7 }, { arrive: 46, service: 9 }, { arrive: 83, service: 2 }, { arrive: 20, service: 4 }, { arrive: 57, service: 6 }, { arrive: 94, service: 8 }, { arrive: 31, service: 1 }, { arrive: 68, service: 3 }, { arrive: 5, service: 5 }, { arrive: 42, service: 7 }, { arrive: 79, service: 9 }, { arrive: 16, service: 2 }, { arrive: 53, service: 4 }, { arrive: 90, service: 6 }, { arrive: 27, service: 8 }, { arrive: 64, service: 1 }, { arrive: 1, service: 3 }, { arrive: 38, service: 5 }, { arrive: 75, service: 7 }, { arrive: 12, service: 9 }, { arrive: 49, service: 2 }, { arrive: 86, service: 4 }, { arrive: 23, service: 6 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 11626, max_wait: 297, finish: 397 }"
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 1 }, { arrive: 37, service: 3 }, { arrive: 74, service: 5 }, { arrive: 11, service: 7 }, { arrive: 48, service: 9 }, { arrive: 85, service: 2 }, { arrive: 22, service: 4 }, { arrive: 59, service: 6 }, { arrive: 96, service: 8 }, { arrive: 33, service: 1 }, { arrive: 70, service: 3 }, { arrive: 7, service: 5 }, { arrive: 44, service: 7 }, { arrive: 81, service: 9 }, { arrive: 18, service: 2 }, { arrive: 55, service: 4 }, { arrive: 92, service: 6 }, { arrive: 29, service: 8 }, { arrive: 66, service: 1 }, { arrive: 3, service: 3 }, { arrive: 40, service: 5 }, { arrive: 77, service: 7 }, { arrive: 14, service: 9 }, { arrive: 51, service: 2 }, { arrive: 88, service: 4 }, { arrive: 25, service: 6 }, { arrive: 62, service: 8 }, { arrive: 99, service: 1 }, { arrive: 36, service: 3 }, { arrive: 73, service: 5 }, { arrive: 10, service: 7 }, { arrive: 47, service: 9 }, { arrive: 84, service: 2 }, { arrive: 21, service: 4 }, { arrive: 58, service: 6 }, { arrive: 95, service: 8 }, { arrive: 32, service: 1 }, { arrive: 69, service: 3 }, { arrive: 6, service: 5 }, { arrive: 43, service: 7 }, { arrive: 80, service: 9 }, { arrive: 17, service: 2 }, { arrive: 54, service: 4 }, { arrive: 91, service: 6 }, { arrive: 28, service: 8 }, { arrive: 65, service: 1 }, { arrive: 2, service: 3 }, { arrive: 39, service: 5 }, { arrive: 76, service: 7 }, { arrive: 13, service: 9 }, { arrive: 50, service: 2 }, { arrive: 87, service: 4 }, { arrive: 24, service: 6 }, { arrive: 61, service: 8 }, { arrive: 98, service: 1 }, { arrive: 35, service: 3 }, { arrive: 72, service: 5 }, { arrive: 9, service: 7 }, { arrive: 46, service: 9 }, { arrive: 83, service: 2 }, { arrive: 20, service: 4 }, { arrive: 57, service: 6 }, { arrive: 94, service: 8 }, { arrive: 31, service: 1 }, { arrive: 68, service: 3 }, { arrive: 5, service: 5 }, { arrive: 42, service: 7 }, { arrive: 79, service: 9 }, { arrive: 16, service: 2 }, { arrive: 53, service: 4 }, { arrive: 90, service: 6 }, { arrive: 27, service: 8 }, { arrive: 64, service: 1 }, { arrive: 1, service: 3 }, { arrive: 38, service: 5 }, { arrive: 75, service: 7 }, { arrive: 12, service: 9 }, { arrive: 49, service: 2 }, { arrive: 86, service: 4 }, { arrive: 23, service: 6 }], 1)  // returns { total_wait: 11626, max_wait: 297, finish: 397 }"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "[{ arrive: 0, service: 10 }, { arrive: 0, service: 1 }, { arrive: 0, service: 1 }, { arrive: 1, service: 1 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ total_wait: 2, max_wait: 1, finish: 10 }"
+      },
+      "display": "simulate_queue([{ arrive: 0, service: 10 }, { arrive: 0, service: 1 }, { arrive: 0, service: 1 }, { arrive: 1, service: 1 }], 2)  // returns { total_wait: 2, max_wait: 1, finish: 10 }"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,60 @@
+type Cache {
+    gets: List<Int>
+    order: List<Int>
+}
+
+// Every use pushes (count, position, key) on a heap; an entry whose count or position is
+// no longer the key's own is stale and skipped when evicting.
+fn run_cache(capacity: Int, ops: List<Str>) -> Cache {
+    let mut value = Map()
+    let mut count = Map()
+    let mut last = Map()
+    let mut heap = Heap()
+    let mut gets = []
+    for (t, op) in ops.enumerate() {
+        let w = op.split(" ")
+        let k = w[1].parse_int().unwrap_or(0)
+        if w[0] == "get" {
+            if not value.contains(k) {
+                gets.push(-1)
+                continue
+            }
+            gets.push(value[k])
+            count[k] = count[k] + 1
+        } else {
+            if value.contains(k) {
+                count[k] = count[k] + 1
+            } else {
+                if value.len() >= capacity {
+                    while true {
+                        let (c, l, old) = match heap.pop() { Some(top) => top, None => break }
+                        if value.contains(old) and count[old] == c and last[old] == l {
+                            value.remove(old)
+                            count.remove(old)
+                            last.remove(old)
+                            break
+                        }
+                    }
+                }
+                count[k] = 1
+            }
+            value[k] = w[2].parse_int().unwrap_or(0)
+        }
+        last[k] = t
+        heap.push((count[k], t, k))
+    }
+    let order = value.keys().sort_by(fn(k: Int) -> (Int, Int) { (count[k], last[k]) })
+    Cache { gets, order }
+}
+
+fn lfu_gets(capacity: Int, ops: List<Str>) -> List<Int>
+    requires capacity >= 1
+{
+    run_cache(capacity, ops).gets
+}
+
+fn lfu_order(capacity: Int, ops: List<Str>) -> List<Int>
+    requires capacity >= 1
+{
+    run_cache(capacity, ops).order
+}

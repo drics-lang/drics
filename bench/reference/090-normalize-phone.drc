@@ -1,0 +1,26 @@
+fn normalize_phone(text: Str) -> Result<Str, Str> {
+    let mut digits = []
+    for (i, c) in text.chars().enumerate() {
+        if c >= "0" and c <= "9" {
+            digits.push(c)
+        } else if c == " " or c == "-" or c == "." or c == "(" or c == ")" {
+            continue
+        } else if c == "+" and i == 0 {
+            continue
+        } else {
+            return Err("bad character")
+        }
+    }
+    let d = digits.join("")
+    let n = digits.len()
+    if text.starts_with("+") {
+        if n >= 8 and n <= 15 {
+            return Ok("+" + d)
+        }
+    } else if n == 10 {
+        return Ok("+1" + d)
+    } else if n == 11 and digits[0] == "1" {
+        return Ok("+" + d)
+    }
+    Err("bad length")
+}

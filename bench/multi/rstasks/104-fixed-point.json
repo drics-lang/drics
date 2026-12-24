@@ -1,0 +1,168 @@
+{
+  "id": "104-fixed-point",
+  "title": "Iterate to a fixed point",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Starting from v = start, repeat at most limit times: compute w = f(v); if w == v, return v; otherwise set v = w. If no fixed point is found within limit calls of f, return None. So limit 0 always gives None, and f is called at most limit times. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn fixed_point(f: impl Fn(i64) -> i64, start: i64, limit: i64) -> Option<i64>"
+  ],
+  "functions": [
+    {
+      "name": "fixed_point",
+      "nparams": 3,
+      "params": [
+        "f",
+        "start",
+        "limit"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v / 2",
+        "100",
+        "20"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(0)"
+      },
+      "display": "fixed_point(|v: i64| v / 2, 100, 20) == Some(0)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v + 1",
+        "0",
+        "1000"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "fixed_point(|v: i64| v + 1, 0, 1000) == None"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v",
+        "5",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(5)"
+      },
+      "display": "fixed_point(|v: i64| v, 5, 1) == Some(5)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v",
+        "5",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "fixed_point(|v: i64| v, 5, 0) == None"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v / 2",
+        "100",
+        "7"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "fixed_point(|v: i64| v / 2, 100, 7) == None"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| v / 2",
+        "100",
+        "8"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(0)"
+      },
+      "display": "fixed_point(|v: i64| v / 2, 100, 8) == Some(0)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| if v > 10 { v - 1 } else { v }",
+        "15",
+        "6"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(10)"
+      },
+      "display": "fixed_point(|v: i64| if v > 10 { v - 1 } else { v }, 15, 6) == Some(10)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| if v > 10 { v - 1 } else { v }",
+        "15",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "fixed_point(|v: i64| if v > 10 { v - 1 } else { v }, 15, 5) == None"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| if v < 10 { v } else { v % 10 + v / 10 }",
+        "99999",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(9)"
+      },
+      "display": "fixed_point(|v: i64| if v < 10 { v } else { v % 10 + v / 10 }, 99999, 10) == Some(9)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| 10 - v",
+        "3",
+        "50"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "fixed_point(|v: i64| 10 - v, 3, 50) == None"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "|v: i64| 10 - v",
+        "5",
+        "50"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(5)"
+      },
+      "display": "fixed_point(|v: i64| 10 - v, 5, 50) == Some(5)"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,26 @@
+fn is_bipartite(n: Int, edges: List<List<Int>>) -> Bool {
+    let mut adj: List<List<Int>> = range(0, n).map(fn(_) { [] })
+    for e in edges {
+        if e[0] == e[1] { return false }
+        adj[e[0]].push(e[1])
+        adj[e[1]].push(e[0])
+    }
+    let mut colour = range(0, n).map(fn(_) { -1 })
+    for s in range(0, n) {
+        if colour[s] != -1 { continue }
+        colour[s] = 0
+        let mut stack = [s]
+        while not stack.is_empty() {
+            let u = match stack.pop() { Some(top) => top, None => break }
+            for v in adj[u] {
+                if colour[v] == -1 {
+                    colour[v] = 1 - colour[u]
+                    stack.push(v)
+                } else if colour[v] == colour[u] {
+                    return false
+                }
+            }
+        }
+    }
+    true
+}

@@ -1,0 +1,69 @@
+// DricsBench stdlib 003: CSV sales report.
+import std.csv
+import std.regex
+
+type Region { units: Int, cents: Int, products: Map<Str, Int> }
+
+fn quote(s: Str) -> Str {
+    if s.contains(",") or s.contains("\"") { return "\"" + s.replace("\"", "\"\"") + "\"" }
+    s
+}
+
+fn money(c: Int) -> Str { "${c / 100}.${(c % 100).to_str().pad_start(2, "0")}" }
+
+fn col(header: List<Str>, name: Str) -> Result<Int, Str> {
+    header.index_of(name).ok_or("no column ${name}")
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let path = args()[0]
+    let text = read_file(path)?
+    let records = csv.parse(text)?
+    let mut rows = []
+    for (i, r) in records.enumerate() {
+        if r.len() == 1 and r[0] == "" { continue }
+        rows.push((i + 1, r))
+    }
+    if rows.is_empty() { return Err("no header") }
+    let header = rows[0].1
+    let ri = col(header, "region")?
+    let pi = col(header, "product")?
+    let ui = col(header, "units")?
+    let ci = col(header, "price")?
+    let units_re = regex.new("^[0-9]{1,6}$")?
+    let price_re = regex.new("^([0-9]+)(?:\\.([0-9]{1,2}))?$")?
+    let mut agg: Map<Str, Region> = Map()
+    let mut total_units = 0
+    let mut total_cents = 0
+    for (n, f) in rows.drop(1) {
+        if f.len() != header.len() or not regex.is_match(units_re, f[ui]) {
+            eprint("line ${n}: bad row")
+            continue
+        }
+        let m = match regex.find(price_re, f[ci]) {
+            Some(m) => m,
+            None => {
+                eprint("line ${n}: bad row")
+                continue
+            },
+        }
+        let frac = (m.groups[1].unwrap_or("") + "00").slice(0, 2)
+        let cents = m.groups[0].unwrap_or("0").parse_int()? * 100 + frac.parse_int()?
+        let u = f[ui].parse_int()?
+        let mut a = agg.get_or(f[ri], Region { units: 0, cents: 0, products: Map() })
+        a.units += u
+        a.cents += u * cents
+        a.products[f[pi]] = a.products.get_or(f[pi], 0) + u * cents
+        agg[f[ri]] = a
+        total_units += u
+        total_cents += u * cents
+    }
+    let mut out = ["region,units,revenue,top_product"]
+    for (name, a) in agg.entries().sort_by(fn(e) { (-e.1.cents, e.0) }) {
+        let top = a.products.entries().sort_by(fn(e) { (-e.1, e.0) })[0].0
+        out.push("${quote(name)},${a.units},${money(a.cents)},${quote(top)}")
+    }
+    out.push("TOTAL,${total_units},${money(total_cents)},")
+    print(out.join("\n"))
+    Ok(())
+}

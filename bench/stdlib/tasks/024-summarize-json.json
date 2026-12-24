@@ -1,0 +1,17 @@
+{
+  "id": "024-summarize-json",
+  "title": "Summarize orders as JSON",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG ORDERS_JSON`\n\nRead an array of orders and print a summary as one JSON object (compared as JSON). An order is\n{\"id\": TEXT, \"customer\": {\"id\": TEXT, \"name\": TEXT}, \"status\": \"paid\" | \"pending\" | \"refunded\",\n\"created\": TIMESTAMP, \"items\": [{\"sku\": TEXT, \"qty\": INT, \"price_cents\": INT}, ...]}, maybe with other\nkeys, which are ignored. TIMESTAMP is RFC 3339 with any offset and whole seconds.\n\nThe summary:\n\n    {\"orders\": N,\n     \"by_status\": {STATUS: COUNT, ...},          only the statuses that occur\n     \"revenue_cents\": R,                         the sum of qty × price_cents over the items of paid orders\n     \"top_customers\": [{\"id\": ID, \"name\": NAME, \"spent_cents\": S}, ...],\n     \"skus\": [SKU, ...],\n     \"first\": TIMESTAMP, \"last\": TIMESTAMP,\n     \"busiest_day\": \"YYYY-MM-DD\"}\n\n`top_customers` holds at most three customers with paid orders, by what they spent on paid orders,\nmost first, then by id in byte order; NAME is the name in the customer's first order in the file.\n`skus` holds every distinct sku of every order, sorted in byte order. `first` and `last` are the\nearliest and the latest `created`, written in UTC as `YYYY-MM-DDTHH:MM:SSZ`. `busiest_day` is the UTC\ndate with the most orders, the earliest one on a tie. With no orders, print {\"orders\": 0, \"by_status\":\n{}, \"revenue_cents\": 0, \"top_customers\": [], \"skus\": [], \"first\": null, \"last\": null, \"busiest_day\":\nnull}. If the file cannot be read or is not such JSON, exit with status 1.\n",
+  "example": "\nFor two orders, {\"id\": \"o1\", \"customer\": {\"id\": \"c1\", \"name\": \"Ann\"}, \"status\": \"paid\", \"created\":\n\"2026-11-02T08:15:00+01:00\", \"items\": [{\"sku\": \"A-1\", \"qty\": 2, \"price_cents\": 1250}]} and {\"id\": \"o2\",\n\"customer\": {\"id\": \"c2\", \"name\": \"Bo\"}, \"status\": \"pending\", \"created\": \"2026-11-01T23:30:00-05:00\",\n\"items\": [{\"sku\": \"B-2\", \"qty\": 1, \"price_cents\": 99}]}:\n\n    $ PROG orders.json\n    {\"orders\": 2, \"by_status\": {\"paid\": 1, \"pending\": 1}, \"revenue_cents\": 2500,\n     \"top_customers\": [{\"id\": \"c1\", \"name\": \"Ann\", \"spent_cents\": 2500}], \"skus\": [\"A-1\", \"B-2\"],\n     \"first\": \"2026-11-02T04:30:00Z\", \"last\": \"2026-11-02T07:15:00Z\", \"busiest_day\": \"2026-11-02\"}\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "agent",
+    "json",
+    "time",
+    "aggregation"
+  ]
+}

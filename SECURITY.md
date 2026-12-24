@@ -12,7 +12,7 @@ in by Hardik.*
 
 | Version | Security fixes |
 |---|---|
-| Latest 0.9.x patch (0.9.14 today) | Yes. The fix ships as the next 0.9.x patch. |
+| Latest 0.9.x patch (0.9.20 today) | Yes. The fix ships as the next 0.9.x patch. |
 | Older 0.9.x | No. Upgrade to the latest 0.9.x. |
 | After 1.0: the current stable 1.y, and the current LTS release | Yes, backported (PRODUCTION §6.4, §7) |
 
@@ -61,13 +61,23 @@ duties may also apply. Whether they apply to Drics is a question for the legal r
 | **The effect system** | `drics check` accepts a program that performs an effect its signatures do not declare, or `drics capabilities` under-reports what a program needs (F-07 was one; it was fixed in 0.9.8 as E033). |
 | **The MCP server** (`drics mcp`) | A tool call escapes `--root`, gets a grant the server does not give (E448), writes without `--write`, gets around the time, output or memory limits, or escapes the bubblewrap sandbox on Linux. |
 | **The native runtime and backend** (`drics build`, `libdrics_rt.a`) | Memory unsafety, a missed overflow, bounds or division check, or a leak reachable from a program that checks. A program whose native output differs from the VM's in a way an attacker can steer also counts. |
-| **The standard library** (`std.`) | A parser (JSON, CSV, RFC 3339, regex patterns) that crashes the toolchain, or hangs it without limit, on hostile input; `std.fs` acting outside its grant; `random.token` or `random.uuid` that are predictable when no `--seed` is given. |
+| **The standard library** (`std.`) | A parser (JSON, CSV, RFC 3339, regex patterns) that crashes the toolchain, or hangs it without limit, on hostile input; `std.fs` acting outside its grant; `random.token` or `random.uuid` that are predictable when no `--seed` is given; since 0.9.19, `std.http` reaching a host or port outside its `Net` grants, a loopback, private or link-local address (SSRF, DNS rebinding, a redirect), sending in clear where it should not, accepting a certificate that `webpki-roots` does not vouch for, or writing a credential header into a trace; `std.url` parsing a host differently from the address the client connects to; since 0.9.20, `std.proc` running a program that its `Proc` grants do not name, or another file than the one a `Proc:` grant fixed at the start (a `PATH` or current-directory hijack), passing an argument through a shell or splitting it, giving the child any variable of the parent's environment that the command did not set, running in a working directory outside the `File` grants, leaving a process it started running past the timeout (within its process group), going past its output limits, or writing a marked secret, or the value of a secret-named `env` variable, into a trace; since 0.9.21, `http.serve` or `std.tcp` listening on an address that no `Net.listen:` grant covers, or off loopback without a grant that names the address; the server's parser accepting a request that another HTTP/1.1 parser would frame differently (request smuggling: `content-length` with `transfer-encoding`, duplicate lengths, loose chunked framing, bare CR or LF); a response header or status that lets a handler's data split the response; a client getting past a server limit (request line, head, header count, body, the read timeout against slowloris, the connection cap, keep-alive); `tcp.connect` reaching an address `http.send` would refuse; or a credential header of a request written into a trace. |
 | **Traces and replay** | A crafted trace file that makes `drics replay` do more than answer effects from the trace. |
 | **The toolchain and its supply chain** | Vendored crates (`vendor/`), `build.rs`, and, later, signed releases and the registry (PRODUCTION §6.2–6.3). |
 
 **Out of scope:**
 
 - A program doing what its grants allow. The whole `File` grant really does grant every file.
+- What a child process does once `Proc` lets it start. A granted program runs outside every rule of
+  Drics (it can read any file, use the network, start other programs); `--allow Proc` warns of this
+  with W700. A process that leaves its process group (`setsid`, a daemon) is not killed at the
+  timeout. Only an operating-system sandbox (RFC 0007's later layer) can contain a child.
+- A server reachable from other machines because its grant said so (`Net.listen:0.0.0.0:8080`),
+  or what a handler does with a request it was given. The server speaks plain HTTP only: TLS is
+  for a proxy in front of it. A SIGINT or SIGTERM ends a server at once (no graceful shutdown;
+  `max_requests` is the clean end). The defaults let 128 connections each send a body of up to
+  64 MiB, so a server that faces the internet should lower `max_body` with `http.serve_with`.
+  Bytes read and written with `std.tcp` are recorded in traces as they are.
 - `std.random` being predictable with `--seed`, or under `drics test`. It is documented as "not for
   secrets" when seeded.
 - Running out of time or memory under `drics run` with no limits. Only `drics mcp` sets limits.

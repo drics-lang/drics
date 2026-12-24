@@ -1,0 +1,156 @@
+{
+  "id": "043-stack-machine",
+  "title": "A stack machine with calls and a step limit",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\ntype Instr interface{ isInstr() }\n\ntype Push struct{ n int }\n\ntype Pop struct{}\n\ntype Add struct{}\n\ntype Sub struct{}\n\ntype Mul struct{}\n\ntype Div struct{}\n\ntype Mod struct{}\n\ntype Dup struct{}\n\ntype Swap struct{}\n\ntype Over struct{}\n\ntype Jump struct{ target int }\n\ntype JumpIfZero struct{ target int }\n\ntype Call struct{ target int }\n\ntype Ret struct{}\n\ntype Halt struct{}\n\nfunc (Push) isInstr() {}\nfunc (Pop) isInstr() {}\nfunc (Add) isInstr() {}\nfunc (Sub) isInstr() {}\nfunc (Mul) isInstr() {}\nfunc (Div) isInstr() {}\nfunc (Mod) isInstr() {}\nfunc (Dup) isInstr() {}\nfunc (Swap) isInstr() {}\nfunc (Over) isInstr() {}\nfunc (Jump) isInstr() {}\nfunc (JumpIfZero) isInstr() {}\nfunc (Call) isInstr() {}\nfunc (Ret) isInstr() {}\nfunc (Halt) isInstr() {}\n\nRun the program on a stack machine and return the final stack as a slice, bottom first, or return the first error. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.\n\nState: a value stack of int (empty at the start), a separate call stack of return addresses (empty at the start), and a program counter pc (0 at the start; instruction i is program[i]). The machine repeats: if pc == len(program), it stops normally; otherwise it executes program[pc] and, unless the instruction says otherwise, continues at pc + 1.\n\nInstructions (\"top\" is the last value pushed, \"second\" the one below it):\n- Push{n}: push n.\n- Pop: remove the top.\n- Add, Sub, Mul, Div, Mod: remove the top (b) and then the second (a), and push a + b, a - b, a * b, a / b or a % b. Div and Mod round toward zero, like Go's / and % on int. If b is 0, Div and Mod return an error \"division by zero at I\". The tests never overflow an int.\n- Dup: push a copy of the top. Over: push a copy of the second. Swap: exchange the top and the second.\n- Jump{t}: continue at t.\n- JumpIfZero{t}: remove the top; if it was 0, continue at t, otherwise at pc + 1.\n- Call{t}: push pc + 1 onto the call stack and continue at t.\n- Ret: remove the top of the call stack and continue there. If the call stack is empty: an error \"return without call at I\".\n- Halt: stop normally now.\n\nIn every message I is the index of the instruction being executed. Errors, checked in this order for each instruction:\n1. Step limit: count every executed instruction, Halt included. If 100000 instructions have already been executed and the machine has not stopped, return an error \"step limit exceeded\" instead of executing another one. (A program that executes exactly 100000 instructions and then runs off the end succeeds.)\n2. Underflow: Pop, Dup and JumpIfZero need at least 1 value on the stack, and Add, Sub, Mul, Div, Mod, Swap and Over need at least 2. With fewer: an error \"stack underflow at I\", before anything is removed.\n3. Targets: the t of Jump, JumpIfZero and Call must be between 0 and len(program), both included (jumping to len(program) stops the machine normally). Otherwise an error \"bad jump target T at I\". JumpIfZero checks its target every time it runs, after removing the top, even when the value is not 0 and no jump happens.\n4. Division by zero, as above.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func run(program []Instr) ([]int, error)"
+  ],
+  "functions": [
+    {
+      "name": "run",
+      "nparams": 1,
+      "params": [
+        "program"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 6}, Push{n: 7}, Mul{}, Push{n: 2}, Sub{}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{40}"
+      },
+      "display": "run([]Instr{Push{n: 6}, Push{n: 7}, Mul{}, Push{n: 2}, Sub{}}) == []int{40}"
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 1}, Push{n: 0}, Div{}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero at 2\""
+      },
+      "display": "run([]Instr{Push{n: 1}, Push{n: 0}, Div{}})  // returns an error: \"division by zero at 2\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 0}, Push{n: 10}, Dup{}, JumpIfZero{target: 11}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 2}, Pop{}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{55}"
+      },
+      "display": "run([]Instr{Push{n: 0}, Push{n: 10}, Dup{}, JumpIfZero{target: 11}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 2}, Pop{}}) == []int{55}"
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 1}, Add{}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"stack underflow at 1\""
+      },
+      "display": "run([]Instr{Push{n: 1}, Add{}})  // returns an error: \"stack underflow at 1\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{JumpIfZero{target: 9}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"stack underflow at 0\""
+      },
+      "display": "run([]Instr{JumpIfZero{target: 9}})  // returns an error: \"stack underflow at 0\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 1}, JumpIfZero{target: 7}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad jump target 7 at 1\""
+      },
+      "display": "run([]Instr{Push{n: 1}, JumpIfZero{target: 7}})  // returns an error: \"bad jump target 7 at 1\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: -7}, Push{n: 3}, Mod{}, Jump{target: 5}, Push{n: 4}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{-1}"
+      },
+      "display": "run([]Instr{Push{n: -7}, Push{n: 3}, Mod{}, Jump{target: 5}, Push{n: 4}}) == []int{-1}"
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 5}, Call{target: 4}, Push{n: 1}, Halt{}, Dup{}, Mul{}, Ret{}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{25, 1}"
+      },
+      "display": "run([]Instr{Push{n: 5}, Call{target: 4}, Push{n: 1}, Halt{}, Dup{}, Mul{}, Ret{}}) == []int{25, 1}"
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 1}, Ret{}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"return without call at 1\""
+      },
+      "display": "run([]Instr{Push{n: 1}, Ret{}})  // returns an error: \"return without call at 1\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 1}, Pop{}, Jump{target: 0}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"step limit exceeded\""
+      },
+      "display": "run([]Instr{Push{n: 1}, Pop{}, Jump{target: 0}})  // returns an error: \"step limit exceeded\""
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 7}, Pop{}, Push{n: 7}, Pop{}, Push{n: 7}, Push{n: 0}, Push{n: 11110}, Dup{}, JumpIfZero{target: 16}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 7}, Pop{}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{7, 61721605}"
+      },
+      "display": "run([]Instr{Push{n: 7}, Pop{}, Push{n: 7}, Pop{}, Push{n: 7}, Push{n: 0}, Push{n: 11110}, Dup{}, JumpIfZero{target: 16}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 7}, Pop{}}) == []int{7, 61721605}"
+    },
+    {
+      "call": "run",
+      "args": [
+        "[]Instr{Push{n: 7}, Pop{}, Push{n: 7}, Pop{}, Push{n: 7}, Push{n: 0}, Push{n: 11110}, Dup{}, JumpIfZero{target: 16}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 7}, Pop{}, Halt{}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"step limit exceeded\""
+      },
+      "display": "run([]Instr{Push{n: 7}, Pop{}, Push{n: 7}, Pop{}, Push{n: 7}, Push{n: 0}, Push{n: 11110}, Dup{}, JumpIfZero{target: 16}, Swap{}, Over{}, Add{}, Swap{}, Push{n: 1}, Sub{}, Jump{target: 7}, Pop{}, Halt{}})  // returns an error: \"step limit exceeded\""
+    }
+  ],
+  "spared": []
+}

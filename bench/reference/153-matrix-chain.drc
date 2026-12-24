@@ -1,0 +1,83 @@
+type Chain {
+    cost: Int
+    order: Str
+}
+
+type Part {
+    first: Int
+    last: Int
+    cost: Int
+    next: Int
+    used: Int
+}
+
+fn valid_dims(dims: List<Int>) -> Bool {
+    dims.len() >= 2 and dims.len() <= 27 and dims.all(fn(d: Int) -> Bool { d >= 1 })
+}
+
+fn letter(k: Int) -> Str {
+    from_code(65 + k)
+}
+
+fn show(split: List<List<Int>>, i: Int, j: Int) -> Str {
+    if i == j {
+        return letter(i)
+    }
+    let k = split[i][j]
+    "(" + show(split, i, k) + show(split, k + 1, j) + ")"
+}
+
+fn chain_order(dims: List<Int>) -> Chain
+    requires valid_dims(dims)
+{
+    let n = dims.len() - 1
+    let mut best = range(0, n).map(fn(_) { range(0, n).map(fn(_) { 0 }) })
+    let mut split = range(0, n).map(fn(_) { range(0, n).map(fn(_) { 0 }) })
+    for len in range(2, n + 1) {
+        for i in range(0, n - len + 1) {
+            let j = i + len - 1
+            let mut b = -1
+            for k in range(i, j) {
+                let c = best[i][k] + best[k + 1][j] + dims[i] * dims[k + 1] * dims[j + 1]
+                if b < 0 or c < b {
+                    b = c
+                    split[i][j] = k
+                }
+            }
+            best[i][j] = b
+        }
+    }
+    Chain { cost: best[0][n - 1], order: show(split, 0, n - 1) }
+}
+
+// Parses one order starting at `at`, where `want` is the next matrix expected.
+fn parse_order(dims: List<Int>, cs: List<Str>, at: Int, want: Int) -> Result<Part, Str> {
+    let n = dims.len() - 1
+    if at >= cs.len() {
+        return Err("bad order")
+    }
+    if cs[at] == "(" {
+        let a = parse_order(dims, cs, at + 1, want)?
+        let b = parse_order(dims, cs, a.next, a.used)?
+        if b.next >= cs.len() or cs[b.next] != ")" {
+            return Err("bad order")
+        }
+        let cost = a.cost + b.cost + dims[a.first] * dims[a.last + 1] * dims[b.last + 1]
+        return Ok(Part { first: a.first, last: b.last, cost, next: b.next + 1, used: b.used })
+    }
+    if want < n and cs[at] == letter(want) {
+        return Ok(Part { first: want, last: want, cost: 0, next: at + 1, used: want + 1 })
+    }
+    Err("bad order")
+}
+
+fn chain_cost(dims: List<Int>, order: Str) -> Result<Int, Str>
+    requires valid_dims(dims)
+{
+    let cs = order.chars()
+    let p = parse_order(dims, cs, 0, 0)?
+    if p.next != cs.len() or p.used != dims.len() - 1 {
+        return Err("bad order")
+    }
+    Ok(p.cost)
+}

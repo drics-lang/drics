@@ -1,0 +1,17 @@
+{
+  "id": "002-config-merge",
+  "title": "Merge configuration layers",
+  "group": "cli",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nMerge a program's configuration from four sources, each later one winning over the ones before:\n1. the JSON file DEFAULTS,\n2. the JSON file CONFIG,\n3. the environment variables whose names start with `APP_`,\n4. the `--set KEY=VALUE` arguments, in the order given.\n\nUsage: `PROG DEFAULTS CONFIG [--set KEY=VALUE]...`\n\nBoth files hold a JSON object. Merging an object into an object merges them key by key, recursively;\nany other value replaces what was there (an array replaces an array and is not appended to; `null` is a\nvalue like any other and replaces too).\n\nAn environment variable such as `APP_DB__HOST=x` sets the key path `db.host`: take the name after\n`APP_`, make it lowercase, and split it at each `__` (two underscores). Apply the variables in the byte\norder of their names. A `--set` KEY is a key path with `.` between the keys (`db.port`); the VALUE is\neverything after the first `=`. Setting a path creates the objects along it that are missing, and\nreplaces a value along it that is not an object with a new object.\n\nA VALUE, from the environment or from `--set`, is parsed as JSON if it is valid JSON (`8080`, `true`,\n`null`, `\"x\"`, `[1, 2]`, `{\"a\": 1}`), and is otherwise the string itself (`localhost`, or the empty\nstring).\n\nPrint the merged object as JSON on standard output (it is compared as JSON, so spacing and key order do\nnot matter). Errors: a file that cannot be read, is not valid JSON or does not hold an object, a\n`--set` argument without `=`, or a wrong number of arguments: print a message on standard error that\nnames the file or the argument, and exit with status 1.\n",
+  "example": "\n`defaults.json` is {\"server\": {\"host\": \"0.0.0.0\", \"port\": 80}, \"debug\": false} and `config.json` is\n{\"server\": {\"port\": 8080}}.\n\n    $ APP_SERVER__HOST=127.0.0.1 PROG defaults.json config.json --set debug=true --set server.name=web\n    {\"server\": {\"host\": \"127.0.0.1\", \"port\": 8080, \"name\": \"web\"}, \"debug\": true}\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "json",
+    "env",
+    "files"
+  ]
+}

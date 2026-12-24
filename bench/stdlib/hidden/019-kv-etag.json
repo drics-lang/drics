@@ -1,0 +1,424 @@
+{
+ "id": "019-kv-etag",
+ "cases": [
+  {
+   "name": "versions",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/kv",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "keys": []
+      }
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "color",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": "blue"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "key": "color",
+       "version": 2
+      },
+      "headers": {
+       "etag": "\"v2\""
+      }
+     },
+     "body": "green"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain",
+      "if-match": "\"v1\""
+     },
+     "expect": {
+      "status": 412,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "red"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain",
+      "if-match": "\"v2\""
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "key": "color",
+       "version": 3
+      },
+      "headers": {
+       "etag": "\"v3\""
+      }
+     },
+     "body": "red"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain",
+      "if-none-match": "*"
+     },
+     "expect": {
+      "status": 412,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "x"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/size",
+     "headers": {
+      "content-type": "text/plain",
+      "if-none-match": "*"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "size",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": "XL"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/Zed",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "Zed",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": "z"
+    },
+    {
+     "method": "GET",
+     "path": "/kv/color",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "red",
+      "headers": {
+       "content-type": "text/plain",
+       "etag": "\"v3\""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/kv/color",
+     "headers": {
+      "if-none-match": "\"v3\""
+     },
+     "expect": {
+      "status": 304,
+      "body": "",
+      "headers_present": [
+       "etag"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/kv/color",
+     "headers": {
+      "if-none-match": "\"v2\""
+     },
+     "expect": {
+      "status": 200,
+      "body": "red"
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/bad!key",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "v"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/new",
+     "headers": {
+      "content-type": "text/plain",
+      "if-match": "\"v1\""
+     },
+     "expect": {
+      "status": 412,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "v"
+    },
+    {
+     "method": "GET",
+     "path": "/kv/new",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/kv",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "keys": [
+        "Zed",
+        "color",
+        "size"
+       ]
+      }
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/kv/color",
+     "headers": {
+      "if-match": "\"v1\""
+     },
+     "expect": {
+      "status": 412,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/kv/color",
+     "headers": {
+      "if-match": "\"v3\""
+     },
+     "expect": {
+      "status": 204,
+      "body": ""
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/kv/color",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/kv/color",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "color",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": "again"
+    },
+    {
+     "method": "POST",
+     "path": "/kv/color",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "x"
+    },
+    {
+     "method": "GET",
+     "path": "/other",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "v"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "v"
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": "naïve ☃\nline 2"
+    },
+    {
+     "method": "GET",
+     "path": "/kv/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "naïve ☃\nline 2"
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/kv/e",
+     "headers": {
+      "content-type": "text/plain"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "key": "e",
+       "version": 1
+      },
+      "headers": {
+       "etag": "\"v1\""
+      }
+     },
+     "body": ""
+    },
+    {
+     "method": "GET",
+     "path": "/kv/e",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": ""
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/kv",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "keys": [
+        "Zed",
+        "color",
+        "e",
+        "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "size"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+// std.cli (RFC 0011, 9.2): flags as `--name=v` and `--name v`, `-` read as `_`, Bool switches,
+// Option fields, the positional list in the last field, the other positional Str fields, `--`,
+// and the errors (an unknown flag with "did you mean"). `main` prints the results for
+// tests/std.rs to compare the engines and native code.
+import std.cli
+
+type Grep {
+    pattern: Str
+    max_count: Option<Int>
+    ignore_case: Bool
+    files: List<Str>
+}
+
+type Copy {
+    from: Str
+    to: Str
+    type_: Option<Str>
+    level: Int
+    ratio: Option<Float>
+    big: Option<BigInt>
+    dry_run: Bool
+}
+
+type Bad {
+    tags: List<Str>
+    n: Int
+}
+
+fn grep(args: List<Str>) -> Result<Grep, Str> {
+    cli.decode(args)
+}
+
+fn copy(args: List<Str>) -> Result<Copy, Str> {
+    cli.decode(args)
+}
+
+test "the example of the RFC" {
+    let o = grep(["--ignore-case", "--max-count=5", "ERR", "a.log", "b.log"])?
+    expect o == Grep {
+        pattern: "ERR",
+        max_count: Some(5),
+        ignore_case: true,
+        files: ["a.log", "b.log"],
+    }
+}
+
+test "--name=v and --name v set the same field" {
+    expect grep(["--max-count=3", "x"]) == grep(["--max-count", "3", "x"])
+    expect grep(["--max-count", "-3", "x"])?.max_count == Some(-3)
+    expect grep(["--max-count=", "x"]).is_err()
+}
+
+test "- is read as _, and --max_count works too" {
+    expect grep(["--max_count=2", "x"])?.max_count == Some(2)
+    expect copy(["--type=fast", "--level=1", "a", "b"])?.type_ == Some("fast")
+}
+
+test "a Bool field is a switch" {
+    expect grep(["x"])?.ignore_case == false
+    expect grep(["--ignore-case", "x"])?.ignore_case
+    expect grep(["--ignore-case=false", "x"])?.ignore_case == false
+    // A switch takes no value from the next argument: `x` is the pattern.
+    expect grep(["--ignore-case", "x", "f"])?.files == ["f"]
+    expect grep(["--ignore-case=yes", "x"])
+        == Err("cli: `--ignore-case` expects true or false, found \"yes\"")
+}
+
+test "an Option field may be left out" {
+    let c = copy(["--level", "2", "a", "b"])?
+    expect c == Copy {
+        from: "a",
+        to: "b",
+        type_: None,
+        level: 2,
+        ratio: None,
+        big: None,
+        dry_run: false,
+    }
+    let d = copy(["--ratio=0.5", "--big=123456789012345678901234567890", "--level=0", "a", "b"])?
+    expect d.ratio == Some(0.5)
+    expect d.big == Some("123456789012345678901234567890".parse_big()?)
+}
+
+test "the last field, a List<Str>, takes the positional arguments" {
+    expect grep(["x"])?.files == []
+    expect grep(["x", "a", "b", "c"])?.files == ["a", "b", "c"]
+    expect grep(["x", "a", "--ignore-case", "b"])?.files == ["a", "b"]
+    expect grep(["--", "--not-a-flag", "-", "-v"])? == Grep {
+        pattern: "--not-a-flag",
+        max_count: None,
+        ignore_case: false,
+        files: ["-", "-v"],
+    }
+}
+
+test "other Str fields are positional, in order, unless given as a flag" {
+    let c = copy(["a", "b", "--level=1"])?
+    expect (c.from, c.to) == ("a", "b")
+    let d = copy(["--from=z", "b", "--level=1"])?
+    expect (d.from, d.to) == ("z", "b")
+    expect grep(["--pattern", "p", "a"])? == Grep {
+        pattern: "p",
+        max_count: None,
+        ignore_case: false,
+        files: ["a"],
+    }
+}
+
+test "an unknown flag says did you mean, and lists the flags" {
+    expect grep(["--ignor-case", "x"])
+        == Err(
+            "cli: unknown flag `--ignor-case`; did you mean `--ignore-case`? The flags are --pattern, --max-count, --ignore-case.",
+        )
+    expect grep(["--zzz", "x"])
+        == Err("cli: unknown flag `--zzz`. The flags are --pattern, --max-count, --ignore-case.")
+    expect grep(["--files=a", "x"]).is_err()
+}
+
+test "the other errors name the argument" {
+    expect grep([]) == Err("cli: missing <pattern>: give it as an argument or as `--pattern=...`")
+    expect copy(["a", "b"]) == Err("cli: missing `--level=<Int>`")
+    expect copy(["a", "b", "--level=x"]) == Err("cli: `--level` expects an Int, found \"x\"")
+    expect copy(["a", "b", "c", "--level=1"]) == Err("cli: unexpected argument `c`")
+    expect copy(["a", "b", "--level"])
+        == Err("cli: `--level` needs a value: `--level=<Int>` or `--level <Int>`")
+    expect copy(["a", "b", "--level=1", "--level=2"]) == Err("cli: `--level` is given twice")
+    expect grep(["-v", "x"]).is_err()
+    let b: Result<Bad, Str> = cli.decode(["--n=1"])
+    expect b
+        == Err(
+            "cli.decode cannot read the field `tags`: its type is `List<Str>`; a field is a Str, Int, Float, Bool or BigInt, or an Option of one, and the last field may be a List<Str>",
+        )
+    let i: Result<Int, Str> = cli.decode([])
+    expect i == Err("cli.decode needs a record type, not `Int`")
+}
+
+test "usage and --help" {
+    let g = grep(["x"])?
+    let u = "usage: [flags] <pattern> [files...]\n  --pattern <Str>  (or the 1st positional argument)\n  --max-count <Int>  (optional)\n  --ignore-case  (a switch)\n"
+    expect cli.usage(g) == u
+    expect grep(["--help"]) == Err(u)
+    expect grep(["x", "-h"]) == Err(u)
+    let c = copy(["a", "b", "--level=1"])?
+    expect cli.usage(c)
+        .contains("  --to <Str>  (or the 2nd positional argument)\n  --type <Str>  (optional)\n")
+}
+
+fn main() -> Result<Unit, Str> uses Io {
+    print(grep(["--ignore-case", "--max-count=5", "ERR", "a.log", "b.log"])?)
+    print(copy(["--type", "fast", "--dry-run", "a", "b", "--level=-1", "--ratio=2.5"])?)
+    for args in [["--ignor-case", "x"], [], ["-v"], ["x", "--max-count=nope"], ["--help"]] {
+        match grep(args) { Ok(g) => print(g), Err(e) => print(e) }
+    }
+    print(cli.usage(copy(["a", "b", "--level=1"])?))
+    Ok(())
+}

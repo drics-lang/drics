@@ -1,0 +1,178 @@
+{
+  "id": "057-parse-duration",
+  "title": "Parse a duration",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives an error \"empty duration\"; a unit with no digits before it, or a character that is neither a digit nor a unit, gives an error \"bad duration\"; digits at the end with no unit give an error \"missing unit\"; a unit that appears again or out of order gives an error \"unit out of order\". Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func parse_duration(text string) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "parse_duration",
+      "nparams": 1,
+      "params": [
+        "text"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"1h30m\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "5400"
+      },
+      "display": "parse_duration(\"1h30m\") == 5400"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"45s\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "45"
+      },
+      "display": "parse_duration(\"45s\") == 45"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"2m1h\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unit out of order\""
+      },
+      "display": "parse_duration(\"2m1h\")  // returns an error: \"unit out of order\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty duration\""
+      },
+      "display": "parse_duration(\"\")  // returns an error: \"empty duration\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"1h2m3s\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3723"
+      },
+      "display": "parse_duration(\"1h2m3s\") == 3723"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"10\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing unit\""
+      },
+      "display": "parse_duration(\"10\")  // returns an error: \"missing unit\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"h\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad duration\""
+      },
+      "display": "parse_duration(\"h\")  // returns an error: \"bad duration\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"1x\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad duration\""
+      },
+      "display": "parse_duration(\"1x\")  // returns an error: \"bad duration\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"007s\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "7"
+      },
+      "display": "parse_duration(\"007s\") == 7"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"1h1h\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unit out of order\""
+      },
+      "display": "parse_duration(\"1h1h\")  // returns an error: \"unit out of order\""
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"0s\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "parse_duration(\"0s\") == 0"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"999999999h\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3599999996400"
+      },
+      "display": "parse_duration(\"999999999h\") == 3599999996400"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"1h5s\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3605"
+      },
+      "display": "parse_duration(\"1h5s\") == 3605"
+    },
+    {
+      "call": "parse_duration",
+      "args": [
+        "\"5s3m\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unit out of order\""
+      },
+      "display": "parse_duration(\"5s3m\")  // returns an error: \"unit out of order\""
+    }
+  ],
+  "spared": []
+}

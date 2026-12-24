@@ -1352,3 +1352,60 @@ fn a_call_to_another_module_is_proved_with_its_contracts() {
         out.stdout
     );
 }
+
+/// A solver that proves everything, slowly, for the file's budget.
+struct Slow;
+
+impl Solver for Slow {
+    fn check(&mut self, _label: &str, _query: &str) -> Result<String, String> {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        Ok("unsat\n".into())
+    }
+
+    fn describe(&self) -> String {
+        "slow".into()
+    }
+}
+
+// [tool.prove.budget]: each obligation has `--timeout-ms`, and the file as a whole 30 s; the
+// obligations reached after that are `unknown` with the reason "the file's 30 s budget ran
+// out". The budget is an internal option, so a test need not wait 30 s (0.9.24).
+#[test]
+fn tool_prove_budget_obligations_after_the_files_budget_are_unknown() {
+    assert_eq!(Options::default().budget_ms, 30_000);
+    let mut src = String::new();
+    for i in 0..12 {
+        src.push_str(&format!(
+            "fn f{i}(n: Int) -> Int\n    requires n > 0 and n < 1000\n    ensures result > n\n{{\n    n + {}\n}}\n\n",
+            i + 1
+        ));
+    }
+    let opts = Options {
+        budget_ms: 150,
+        ..Options::default()
+    };
+    let file = SourceFile::new("budget.drc", src.as_str());
+    let out = check_file(&file, &opts, Some(&mut Slow), None);
+    let r = out.report.expect("the program checks");
+    let late: Vec<_> = r
+        .obligations
+        .iter()
+        .filter(|o| matches!(&o.status, Status::Unknown(why) if why.contains("budget ran out")))
+        .collect();
+    // The first obligations were asked within the budget; the rest never reach the solver.
+    assert!(late.len() < r.obligations.len(), "{:?}", r.obligations);
+    assert!(!late.is_empty(), "{:?}", r.obligations);
+    let first_late = r
+        .obligations
+        .iter()
+        .position(|o| late.iter().any(|l| std::ptr::eq(*l, o)));
+    assert!(first_late.is_some_and(|i| r.obligations[i..].len() == late.len()));
+    // Under the default budget of 30 s, the same file runs out of nothing.
+    let out = check_file(&file, &Options::default(), Some(&mut Slow), None);
+    let r = out.report.expect("the program checks");
+    let reasons = |o: &&drics::prove::Obligation| matches!(&o.status, Status::Unknown(w) if w.contains("budget"));
+    assert!(!r.obligations.iter().any(|o| reasons(&o)));
+    assert!(
+        matches!(&late[0].status, Status::Unknown(w) if w == "the file's 150 ms budget ran out")
+    );
+}

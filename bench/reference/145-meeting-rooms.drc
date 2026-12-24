@@ -1,0 +1,44 @@
+fn valid_meetings(meetings: List<List<Int>>) -> Bool {
+    meetings.all(fn(m: List<Int>) -> Bool { m.len() == 2 and m[0] >= 0 and m[0] < m[1] })
+}
+
+fn rooms_for(meetings: List<List<Int>>) -> List<Int> {
+    let order = range(0, meetings.len()).sort_by(fn(i: Int) -> (Int, Int) { (meetings[i][0], i) })
+    let mut free = Heap()
+    let mut busy = Heap()
+    let mut opened = 0
+    let mut rooms = range(0, meetings.len()).map(fn(_) { 0 })
+    for i in order {
+        let start = meetings[i][0]
+        while not busy.is_empty() {
+            let (end, room) = match busy.peek() { Some(top) => top, None => break }
+            if end > start {
+                break
+            }
+            busy.pop()
+            free.push(room)
+        }
+        let room = match free.pop() {
+            Some(r) => r,
+            None => {
+                opened += 1
+                opened - 1
+            },
+        }
+        rooms[i] = room
+        busy.push((meetings[i][1], room))
+    }
+    rooms
+}
+
+fn assign_rooms(meetings: List<List<Int>>) -> List<Int>
+    requires valid_meetings(meetings)
+{
+    rooms_for(meetings)
+}
+
+fn rooms_needed(meetings: List<List<Int>>) -> Int
+    requires valid_meetings(meetings)
+{
+    rooms_for(meetings).fold(0, fn(acc: Int, r: Int) -> Int { max(acc, r + 1) })
+}

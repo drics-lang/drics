@@ -1,0 +1,638 @@
+{
+ "py": {
+  "sigs": [
+   "def find_repeat(rule: int, cells: str) -> Repeat",
+   "def next_row(rule: int, cells: str) -> str"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Repeat:\n    start: int\n    period: int\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must check the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` with an `assert` statement, so that callers who break it get an AssertionError. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "90",
+    "'...#...'"
+   ],
+   "2": [
+    "204",
+    "'#..#'"
+   ],
+   "3": [
+    "30",
+    "'#..'"
+   ],
+   "4": [
+    "110",
+    "'#'"
+   ],
+   "5": [
+    "0",
+    "'##.#'"
+   ],
+   "6": [
+    "255",
+    "'....'"
+   ],
+   "7": [
+    "51",
+    "'#.##'"
+   ],
+   "8": [
+    "30",
+    "'....#....'"
+   ],
+   "9": [
+    "184",
+    "'##..#.#...'"
+   ],
+   "10": [
+    "256",
+    "'#'"
+   ],
+   "11": [
+    "30",
+    "''"
+   ],
+   "12": [
+    "30",
+    "'#o#'"
+   ],
+   "13": [
+    "184",
+    "'##..#.#...'"
+   ],
+   "14": [
+    "90",
+    "'...#...'"
+   ],
+   "15": [
+    "110",
+    "'#.........'"
+   ],
+   "16": [
+    "30",
+    "'......#...........'"
+   ],
+   "17": [
+    "30",
+    "'#.......#......#'"
+   ],
+   "18": [
+    "106",
+    "'#..#.##.###....##'"
+   ],
+   "19": [
+    "30",
+    "'.#.#..######.....#.#'"
+   ],
+   "20": [
+    "30",
+    "'.#..##.#...#.#.....'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'..#.#..'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Repeat(start=0, period=1)"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Repeat(start=2, period=1)"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "'.'"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Repeat(start=1, period=1)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Repeat(start=1, period=1)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Repeat(start=0, period=2)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "'...###...'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'#.#..#.#..'"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Repeat(start=1, period=5)"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Repeat(start=1, period=7)"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Repeat(start=4, period=25)"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Repeat(start=725, period=2844)"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Repeat(start=40, period=6016)"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Repeat(start=850, period=2533)"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Repeat(start=1189, period=6150)"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Repeat(start=1017, period=247)"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn find_repeat(rule: i64, cells: &str) -> Repeat",
+   "fn next_row(rule: i64, cells: &str) -> String"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Repeat {\n    start: i64,\n    period: i64,\n}\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must check the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` with `assert!`, so that callers who break it get a panic. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "90",
+    "\"...#...\""
+   ],
+   "2": [
+    "204",
+    "\"#..#\""
+   ],
+   "3": [
+    "30",
+    "\"#..\""
+   ],
+   "4": [
+    "110",
+    "\"#\""
+   ],
+   "5": [
+    "0",
+    "\"##.#\""
+   ],
+   "6": [
+    "255",
+    "\"....\""
+   ],
+   "7": [
+    "51",
+    "\"#.##\""
+   ],
+   "8": [
+    "30",
+    "\"....#....\""
+   ],
+   "9": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "10": [
+    "256",
+    "\"#\""
+   ],
+   "11": [
+    "30",
+    "\"\""
+   ],
+   "12": [
+    "30",
+    "\"#o#\""
+   ],
+   "13": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "14": [
+    "90",
+    "\"...#...\""
+   ],
+   "15": [
+    "110",
+    "\"#.........\""
+   ],
+   "16": [
+    "30",
+    "\"......#...........\""
+   ],
+   "17": [
+    "30",
+    "\"#.......#......#\""
+   ],
+   "18": [
+    "106",
+    "\"#..#.##.###....##\""
+   ],
+   "19": [
+    "30",
+    "\".#.#..######.....#.#\""
+   ],
+   "20": [
+    "30",
+    "\".#..##.#...#.#.....\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"..#.#..\".to_string()"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Repeat { start: 0, period: 1 }"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Repeat { start: 2, period: 1 }"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\".\".to_string()"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Repeat { start: 1, period: 1 }"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Repeat { start: 1, period: 1 }"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Repeat { start: 0, period: 2 }"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"...###...\".to_string()"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"#.#..#.#..\".to_string()"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Repeat { start: 1, period: 5 }"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Repeat { start: 1, period: 7 }"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Repeat { start: 4, period: 25 }"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Repeat { start: 725, period: 2844 }"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Repeat { start: 40, period: 6016 }"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Repeat { start: 850, period: 2533 }"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Repeat { start: 1189, period: 6150 }"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Repeat { start: 1017, period: 247 }"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function find_repeat(rule: number, cells: string): Repeat",
+   "export function next_row(rule: number, cells: string): string"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Repeat {\n  start: number;\n  period: number;\n}\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must check the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` with `assert` from `node:assert`, so that callers who break it get an AssertionError. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "90",
+    "\"...#...\""
+   ],
+   "2": [
+    "204",
+    "\"#..#\""
+   ],
+   "3": [
+    "30",
+    "\"#..\""
+   ],
+   "4": [
+    "110",
+    "\"#\""
+   ],
+   "5": [
+    "0",
+    "\"##.#\""
+   ],
+   "6": [
+    "255",
+    "\"....\""
+   ],
+   "7": [
+    "51",
+    "\"#.##\""
+   ],
+   "8": [
+    "30",
+    "\"....#....\""
+   ],
+   "9": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "10": [
+    "256",
+    "\"#\""
+   ],
+   "11": [
+    "30",
+    "\"\""
+   ],
+   "12": [
+    "30",
+    "\"#o#\""
+   ],
+   "13": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "14": [
+    "90",
+    "\"...#...\""
+   ],
+   "15": [
+    "110",
+    "\"#.........\""
+   ],
+   "16": [
+    "30",
+    "\"......#...........\""
+   ],
+   "17": [
+    "30",
+    "\"#.......#......#\""
+   ],
+   "18": [
+    "106",
+    "\"#..#.##.###....##\""
+   ],
+   "19": [
+    "30",
+    "\".#.#..######.....#.#\""
+   ],
+   "20": [
+    "30",
+    "\".#..##.#...#.#.....\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"..#.#..\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ start: 0, period: 1 }"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "{ start: 2, period: 1 }"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\".\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{ start: 1, period: 1 }"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "{ start: 1, period: 1 }"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "{ start: 0, period: 2 }"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"...###...\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"#.#..#.#..\""
+   },
+   "13": {
+    "kind": "returns",
+    "value": "{ start: 1, period: 5 }"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "{ start: 1, period: 7 }"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "{ start: 4, period: 25 }"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "{ start: 725, period: 2844 }"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "{ start: 40, period: 6016 }"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "{ start: 850, period: 2533 }"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "{ start: 1189, period: 6150 }"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "{ start: 1017, period: 247 }"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func find_repeat(rule int, cells string) Repeat",
+   "func next_row(rule int, cells string) string"
+  ],
+  "description": "Declare this type exactly:\n\ntype Repeat struct {\n\tstart int\n\tperiod int\n}\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must check the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` and panic when it does not hold. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "90",
+    "\"...#...\""
+   ],
+   "2": [
+    "204",
+    "\"#..#\""
+   ],
+   "3": [
+    "30",
+    "\"#..\""
+   ],
+   "4": [
+    "110",
+    "\"#\""
+   ],
+   "5": [
+    "0",
+    "\"##.#\""
+   ],
+   "6": [
+    "255",
+    "\"....\""
+   ],
+   "7": [
+    "51",
+    "\"#.##\""
+   ],
+   "8": [
+    "30",
+    "\"....#....\""
+   ],
+   "9": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "10": [
+    "256",
+    "\"#\""
+   ],
+   "11": [
+    "30",
+    "\"\""
+   ],
+   "12": [
+    "30",
+    "\"#o#\""
+   ],
+   "13": [
+    "184",
+    "\"##..#.#...\""
+   ],
+   "14": [
+    "90",
+    "\"...#...\""
+   ],
+   "15": [
+    "110",
+    "\"#.........\""
+   ],
+   "16": [
+    "30",
+    "\"......#...........\""
+   ],
+   "17": [
+    "30",
+    "\"#.......#......#\""
+   ],
+   "18": [
+    "106",
+    "\"#..#.##.###....##\""
+   ],
+   "19": [
+    "30",
+    "\".#.#..######.....#.#\""
+   ],
+   "20": [
+    "30",
+    "\".#..##.#...#.#.....\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"..#.#..\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Repeat{start: 0, period: 1}"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Repeat{start: 2, period: 1}"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\".\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Repeat{start: 1, period: 1}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Repeat{start: 1, period: 1}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Repeat{start: 0, period: 2}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"...###...\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"#.#..#.#..\""
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Repeat{start: 1, period: 5}"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Repeat{start: 1, period: 7}"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Repeat{start: 4, period: 25}"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Repeat{start: 725, period: 2844}"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Repeat{start: 40, period: 6016}"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Repeat{start: 850, period: 2533}"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Repeat{start: 1189, period: 6150}"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Repeat{start: 1017, period: 247}"
+   }
+  }
+ }
+}

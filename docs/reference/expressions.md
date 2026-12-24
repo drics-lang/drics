@@ -54,6 +54,14 @@ to types it does not accept is E101, or E105 when the type lacks a bound ([types
 interpreter keeps the v0.2 check as a second line of defense: at run time such an operator is R006,
 whose message names the operator and both types.
 
+```drics
+fn f(n: Int, s: Str) -> Int {
+    let x = n + s     // error: E101
+    let z = [n] < [s] // error: E101
+    n
+}
+```
+
 ## 3.2 Literals, names and lists
 
 [expr.literal]
@@ -61,15 +69,19 @@ Integer, float, Bool and string literals evaluate to the value they denote ([lex
 [lex.bool], [lex.str]).
 
 [expr.str.interp]
-A string with interpolations evaluates each `{expr}` left to right and inserts the result. A `Str`
+A string with interpolations evaluates each `${expr}` left to right and inserts the result. A `Str`
 value is inserted as its text; any other value is inserted in its printed form ([builtins.show]),
-so `"{[1, 2]}"` is `[1, 2]` and `"{1.0}"` is `1.0`. Any expression may be interpolated except one that
-contains a string literal: until 0.9.14 that was L004, and since 0.9.15 strings may be nested
-([lex.str.interp.nested]).
+so `"${[1, 2]}"` is `[1, 2]` and `"${1.0}"` is `1.0`. Any expression may be interpolated, including,
+since 0.9.15, one that contains a string literal ([lex.str.interp.nested]); until 0.9.14 that was
+L004.
 
 ```drics
-let n = 2
-print("1 + ${n} = ${1 + n}")     // 1 + 2 = 3
+fn main() uses Io {
+    let n = 2
+    print("1 + ${n} = ${1 + n}") // output: 1 + 2 = 3
+    print("${[1, 2]} ${1.0}")    // output: [1, 2] 1.0
+    print("${"nested"}")         // output: nested
+}
 ```
 
 [expr.var]
@@ -145,11 +157,14 @@ were P001.)
 
 ```drics
 fn same(xs: List<Int>) -> Bool
-    ensures result == not xs.is_empty()     // `result == (not xs.is_empty())`
+    ensures result == not xs.is_empty() // `result == (not xs.is_empty())`
 {
     xs.len() > 0
 }
-fn before(a: Bool, b: Bool) -> Bool { a < not b }   // P011
+
+fn before(a: Bool, b: Bool) -> Bool {
+    a < not b // error: P011
+}
 ```
 
 ## 3.5 Arithmetic
@@ -171,8 +186,13 @@ integer, evaluation stops with runtime error R003 ("integer overflow: a op b doe
 This includes `-9223372036854775807 - 1 - 1` and the minimum Int divided by `-1`.
 
 ```drics
-fn fact(n: Int) -> Int { if n == 0 { 1 } else { n * fact(n - 1) } }
-// fact(30) stops with R003
+fn fact(n: Int) -> Int {
+    if n == 0 { 1 } else { n * fact(n - 1) } // runtime error: R003
+}
+
+fn main() uses Io {
+    print(fact(30))
+}
 ```
 
 [expr.binary.div-zero]
@@ -193,13 +213,30 @@ infinity, which prints as `inf`.
 `+` on two Strs concatenates them, and `+` on two Lists gives a new list of the left elements followed
 by the right. No other operator applies to Str or List.
 
+<!-- ref: covers=expr.binary.div-trunc,expr.binary.float -->
+```drics
+fn main() uses Io {
+    print(-7 / 2) // output: -3
+    print(-7 % 3) // output: -1
+    let mut f = 10.0
+    for i in range(0, 400) {
+        f = f * 10.0
+    }
+    print(f)            // output: inf
+    print("ab" + "cd")  // output: abcd
+    print([1] + [2, 3]) // output: [1, 2, 3]
+}
+```
+
 [expr.binary.mixed]
 There are no implicit conversions. Arithmetic on mixed types, such as Int and Float or Str and Int,
-is R006. For Int with Float the fix says to use `.to_float()`; for Str the fix says to use
-interpolation.
+is E101 before the program runs ([expr.type-error]), and R006 at run time. For Int with Float the
+fix says to use `.to_float()`; for Str the fix says to use interpolation.
 
 ```drics
-expect 1 + 1.5 > 0.0      // R006: cannot use `+` with Int and Float
+test "mixed" {
+    expect 1 + 1.5 > 0.0 // error: E101
+}
 ```
 
 ## 3.6 Comparison
@@ -239,10 +276,19 @@ split the comparison with `and`. Parenthesized `(a < b) < c` parses, and fails a
 [expr.logic]
 `and` and `or` require Bool operands and give a Bool. They short-circuit: `a and b` does not evaluate
 `b` when `a` is `false`, and `a or b` does not evaluate `b` when `a` is `true`. A non-Bool operand that
-is evaluated is R006; an operand that is skipped is not checked.
+is evaluated is E101 before the program runs, and R006 at run time; an operand that is skipped is
+not checked.
 
 ```drics
-expect xs.len() > 0 and xs[0] == 1     // xs[0] is not evaluated if xs is empty
+fn starts_with_one(xs: List<Int>) -> Bool {
+    xs.len() > 0 and xs[0] == 1 // xs[0] is not evaluated if xs is empty
+}
+
+test "and and or short-circuit" {
+    expect not starts_with_one([])
+    expect starts_with_one([1])
+    expect true or 1 / 0 == 1
+}
 ```
 
 ## 3.8 Indexing, fields and methods
@@ -253,8 +299,10 @@ negative index or an index not less than the length is runtime error R005, with 
 `.get(i)`, which returns an Option. A non-Int index is R006.
 
 ```drics
-let xs = [1]
-expect xs[3] == 0       // R005: index 3 is out of bounds for a list of length 1
+test "bounds" {
+    let xs = [1]
+    expect xs[3] == 0 // runtime error: R005
+}
 ```
 
 [expr.index.str]
@@ -270,8 +318,15 @@ error R013 ("key K is not in the map"), with a fix suggesting `.contains(key)` o
 the wrong type is R006 ([types.map.keys]).
 
 [expr.index.non-list]
-Indexing anything other than a List, a Str or a Map, such as an Int or a record, is R006 ("cannot
-index into Int").
+Indexing anything other than a List, a Str or a Map, such as an Int or a record, is E101 before the
+program runs ("expected `List`, `Str` or `Map`, found `Int`"), and R006 at run time ("cannot index
+into Int").
+
+```drics
+fn f(n: Int) -> Int {
+    n[0] // error: E101
+}
+```
 
 [expr.field]
 `value.name` gives a copy of field `name` of a record value. Field names are not checked statically. A
@@ -285,9 +340,22 @@ methods. The receiver is evaluated first, then the arguments, left to right.
 A method name that is not a built-in method is error E015, with a "did you mean" fix, or a hint to
 use call syntax if a function with that name exists. A wrong number of arguments is E002.
 
+```drics
+fn f(s: Str) -> Int {
+    let a = s.len(1) // error: E002
+    s.lenght()       // error: E015
+}
+```
+
 [expr.method.receiver]
-A built-in method applied to a receiver type it does not support, such as `1.len()`, is runtime error
-R006 ("Int has no method `.len()`").
+A built-in method applied to a receiver type it does not support, such as `1.len()`, is error E104
+before the program runs ("`Int` has no method `.len()`"), and R006 at run time.
+
+```drics
+fn f(n: Int) -> Int {
+    n.len() // error: E104
+}
+```
 
 [expr.method.mutating]
 `push`, `pop`, `insert` and `remove` change their receiver. Their receiver must be a place rooted in a
@@ -305,7 +373,14 @@ enclosing function returns `Err(x)` at once; if it is `None`, the function retur
 value is R006.
 
 ```drics
-fn parse_sum(a: Str, b: Str) -> Result<Int, Str> { Ok(a.parse_int()? + b.parse_int()?) }
+fn parse_sum(a: Str, b: Str) -> Result<Int, Str> {
+    Ok(a.parse_int()? + b.parse_int()?)
+}
+
+test "parse_sum" {
+    expect parse_sum("1", "2") == Ok(3)
+    expect parse_sum("1", "x").is_err()
+}
 ```
 
 [expr.try.context]
@@ -316,12 +391,38 @@ a test, it is error E007. In a function literal, the early return leaves the lit
 
 [expr.try.no-convert]
 `?` never converts. Using `?` on an Option inside a function that returns Result (or the reverse)
-passes the checker, and when the early return happens, the return-type check fails with R006
+is E101 before the program runs, with the note "`?` on an Option returns `None`, but this function
+returns a Result" and the fix "turn the Option into a Result first: `.ok_or(error)?`" (or the same
+with the kinds swapped and `.ok()?`). At run time, the return-type check would fail with R006
 ([fn.return.check]).
+
+```drics
+fn half(n: Int) -> Option<Int> {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn quarter(n: Int) -> Result<Int, Str> {
+    let h = half(n)? // error: E101
+    Ok(h / 2)
+}
+```
 
 [expr.try.ensures]
 An early return through `?` is an ordinary return: the return value is type-checked and the
 function's `ensures` clauses are evaluated on it.
+
+```drics
+fn parse(s: Str) -> Result<Int, Str>
+    ensures result.is_ok() // runtime error: R002
+{
+    let n = s.parse_int()?
+    Ok(n)
+}
+
+fn main() uses Io {
+    print(parse("x"))
+}
+```
 
 ## 3.10 `if`
 
@@ -331,7 +432,16 @@ block and gives its value. `else if` chains are allowed. Without `else`, the val
 value when `c` is true and Unit when it is false.
 
 [expr.if.branches]
-The two branches are not required to have the same type ([types.dynamic]).
+Since v0.5, when the value of an `if` with `else` is used, the two branches must have the same type
+([types.static]); otherwise the second is E101. (In v0.2 they were not required to,
+[types.dynamic].)
+
+```drics
+fn f(b: Bool) -> Int {
+    let x = if b { 1 } else { "one" } // error: E101
+    0
+}
+```
 
 ## 3.11 `match`
 
@@ -356,10 +466,7 @@ fn tally(xs: List<Int>) -> (Int, Int) {
     let mut pos = 0
     let mut neg = 0
     for x in xs {
-        match x > 0 {
-            true => pos += 1,
-            false => neg -= 1,
-        }
+        match x > 0 { true => pos += 1, false => neg -= 1 }
     }
     (pos, neg)
 }
@@ -407,8 +514,8 @@ is an `Option`, but a `Result` is needed: write `Ok(x)` for `Some(x)`, or conver
 ```drics
 fn f(s: Str) -> Int {
     match s.parse_int() {
-        Some(n) => n,           // E101: this value is a `Result<Int, Str>`, not an `Option`, ...
-        None => 0,              // `drics fix` makes these `Ok(n)` and `Err(_)`
+        Some(n) => n, // error: E101
+        None => 0,    // `drics fix` makes these `Ok(n)` and `Err(_)`
     }
 }
 ```
@@ -429,8 +536,13 @@ of the scrutinee:
 6. Otherwise (only Int or Str literal patterns, or no arms): `_` is reported missing.
 
 ```drics
-match r { Ok(n) => n }                 // E009: `Err(_)` is missing
-match n { 1 => 1 }                     // E009: `_` is missing
+fn f(r: Result<Int, Str>) -> Int {
+    match r { Ok(n) => n } // error: E009
+}
+
+fn g(n: Int) -> Int {
+    match n { 1 => 1 } // error: E009
+}
 ```
 
 ```drics
@@ -456,11 +568,22 @@ sub-pattern covered nothing, so `Ok((n, s))` with `Err(e)` was E009 "`Ok(_)` is 
 
 [expr.match.exhaustive.family]
 Only the first applicable rule is used. A match that mixes families, such as `Ok(n)` and `None`, is
-judged by rule 3 alone; a match on an Int with arms `true` and `false` passes rule 5.
+judged by rule 3 alone; a match on an Int with arms `true` and `false` passes rule 5. Since v0.5 the
+type checker sees such a match first: a pattern that cannot match the scrutinee's type is E101
+([expr.match.option-result]), and no E009 is reported, so these rules decide only for programs that
+are not type-checked.
+
+```drics
+fn f(r: Result<Int, Str>) -> Int {
+    match r { Ok(n) => n, None => 0, Err(e) => 1 } // error: E101
+}
+```
 
 [expr.match.nomatch]
 If no arm matches at run time, which rules 2 to 5 allow when the scrutinee's type differs from the
-patterns, evaluation stops with runtime error R007 ("no `match` arm matched v").
+patterns, evaluation stops with runtime error R007 ("no `match` arm matched v"). A type-checked
+program cannot reach it. Tested by `unchecked_programs_fail_the_same_way_on_both_engines`
+(tests/engines.rs).
 
 ## 3.12 Blocks
 
@@ -481,7 +604,15 @@ A `;` after the last expression discards its value: `{ 5; }` evaluates to Unit, 
 uppercase letter and the parser is not in a no-struct context ([expr.struct.no-struct]).
 
 ```drics
-let p = Point { x: 1, y: 2 }
+type Point {
+    x: Int
+    y: Int
+}
+
+fn main() uses Io {
+    let p = Point { x: 1, y: 2 }
+    print(p.x + p.y) // output: 3
+}
 ```
 
 [expr.struct.fields]
@@ -494,6 +625,17 @@ given for a field of function type must fit its effects (E025, [effects.fn-type.
 At run time the fields are evaluated in the order written, each is checked against its declared type
 (mismatch: R006), and the value stores them in declaration order.
 
+```drics
+type Point {
+    x: Int
+    y: Int
+}
+
+fn main() uses Io {
+    print(Point { y: 2, x: 1 }) // output: Point { x: 1, y: 2 }
+}
+```
+
 [expr.struct.no-struct]
 Where a `{` must start a block, `Name {` is not a struct literal. These no-struct contexts are the
 condition of `if` and `while`, the collection of `for`, the scrutinee of `match`, and `requires` and
@@ -501,8 +643,25 @@ condition of `if` and `while`, the collection of `for`, the scrutinee of `match`
 literals are allowed again.
 
 ```drics
-if p == Point { x: 1, y: 2 } { ... }       // P001: `{` starts the if-block
-if p == (Point { x: 1, y: 2 }) { ... }     // ok
+type Point {
+    x: Int
+    y: Int
+}
+
+fn at_origin(p: Point) -> Bool {
+    if p == Point { x: 0, y: 0 } { true } else { false } // error: P001
+}
+```
+
+```drics
+type Point {
+    x: Int
+    y: Int
+}
+
+fn at_origin(p: Point) -> Bool {
+    if p == (Point { x: 0, y: 0 }) { true } else { false }
+}
 ```
 
 ## 3.14 Function literals
@@ -514,8 +673,11 @@ name is E011, and a parameter named `result` is E022. `fn name(` inside a block 
 ([fn.decl.nested]).
 
 ```drics
-let double = fn(x: Int) -> Int { x * 2 }
-[1, 2, 3].map(fn(x) { x + 1 })
+fn main() uses Io {
+    let double = fn(x: Int) -> Int { x * 2 }
+    print(double(4))                      // output: 8
+    print([1, 2, 3].map(fn(x) { x + 1 })) // output: [2, 3, 4]
+}
 ```
 
 [expr.lambda.capture]
@@ -525,10 +687,12 @@ the body cannot change them: assigning to a captured variable, or calling a muta
 E004 ("a function literal gets a copy of it, which cannot change").
 
 ```drics
-let mut base = 10
-let add = fn(x: Int) -> Int { x + base }
-base = 99
-add(1)           // 11
+fn main() uses Io {
+    let mut base = 10
+    let add = fn(x: Int) -> Int { x + base }
+    base = 99
+    print(add(1)) // output: 11
+}
 ```
 
 [expr.lambda.call]
@@ -609,6 +773,7 @@ is exactly one candidate, the diagnostic has the edit `fill-hole`, which replace
 `drics fix` applies it only with `--code E031` ([tool.fix]). Looking for candidates changes nothing
 that the checker inferred.
 
+<!-- ref: as=label.drc -->
 ```drics
 type Order {
     id: Int
@@ -620,7 +785,7 @@ fn tax(o: Order) -> Int {
 }
 
 fn label(o: Order, extra: Int) -> Str uses Io {
-    let n: Int = ?count    // E031: hole `?count` needs a value of type `Int`
+    let n: Int = ?count // error: E031
     "${n} ${extra}"
 }
 ```

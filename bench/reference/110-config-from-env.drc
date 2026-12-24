@@ -1,0 +1,41 @@
+type ServerConf { host: Str, port: Int, workers: Int, debug: Bool }
+
+fn all_digits(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn number_var(name: Str, fallback: Int, lo: Int, hi: Int, what: Str) -> Result<Int, Str> uses Env {
+    let raw = match env_var(name) {
+        Some(v) => v.trim(),
+        None => { return Ok(fallback) },
+    }
+    if not all_digits(raw) {
+        return Err("bad ${what}")
+    }
+    let n = raw.parse_int()?
+    if n < lo or n > hi {
+        return Err("${what} out of range")
+    }
+    Ok(n)
+}
+
+fn conf_from_env(prefix: Str) -> Result<ServerConf, Str> uses Env {
+    let host = match env_var(prefix + "HOST") {
+        Some(v) => v.trim(),
+        None => "localhost",
+    }
+    if host.is_empty() {
+        return Err("empty host")
+    }
+    let port = number_var(prefix + "PORT", 8080, 1, 65535, "port")?
+    let workers = number_var(prefix + "WORKERS", 4, 1, 64, "workers")?
+    let debug = match env_var(prefix + "DEBUG") {
+        None => false,
+        Some(v) => match v.trim() {
+            "true" | "1" => true,
+            "false" | "0" => false,
+            _ => { return Err("bad debug") },
+        },
+    }
+    Ok(ServerConf { host, port, workers, debug })
+}

@@ -1,0 +1,156 @@
+{
+  "id": "065-parse-query-string",
+  "title": "Parse a URL query string",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Parse a URL query string such as \"a=1&b=hello+world\" into a map from key to value. Split the text on \"&\" and skip empty pieces. In each piece, the key is the text before the first \"=\" and the value the text after it; a piece with no \"=\" has the empty value. Then decode the key and the value: \"+\" becomes a space, and \"%\" followed by two hex digits (0-9, a-f, A-F) becomes the character with that code. A later piece with the same decoded key replaces the earlier value. The text is ASCII. Errors: the pieces are handled from left to right and the first bad piece is reported. In a piece, the leftmost \"%\" (in its key or value) that is not followed by two hex digits, or whose code is below 32 or above 126, gives an error \"bad escape at N\", where N is the 0-based index of that \"%\" in text; otherwise, a decoded key that is empty gives an error \"empty key\". The empty text gives the empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func parse_query(text string) (map[string]string, error)"
+  ],
+  "functions": [
+    {
+      "name": "parse_query",
+      "nparams": 1,
+      "params": [
+        "text"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_query",
+      "args": [
+        "\"a=1&b=hello+world\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{\"a\": \"1\", \"b\": \"hello world\"}"
+      },
+      "display": "parse_query(\"a=1&b=hello+world\") == map[string]string{\"a\": \"1\", \"b\": \"hello world\"}"
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"q=%41%62c&flag&q=2\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{\"q\": \"2\", \"flag\": \"\"}"
+      },
+      "display": "parse_query(\"q=%41%62c&flag&q=2\") == map[string]string{\"q\": \"2\", \"flag\": \"\"}"
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"x=%4G\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad escape at 2\""
+      },
+      "display": "parse_query(\"x=%4G\")  // returns an error: \"bad escape at 2\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{}"
+      },
+      "display": "parse_query(\"\") == map[string]string{}"
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"&&a=&&\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{\"a\": \"\"}"
+      },
+      "display": "parse_query(\"&&a=&&\") == map[string]string{\"a\": \"\"}"
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"=5\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty key\""
+      },
+      "display": "parse_query(\"=5\")  // returns an error: \"empty key\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"%20key%2b=%7e\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{\" key+\": \"~\"}"
+      },
+      "display": "parse_query(\"%20key%2b=%7e\") == map[string]string{\" key+\": \"~\"}"
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"a=%7F\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad escape at 2\""
+      },
+      "display": "parse_query(\"a=%7F\")  // returns an error: \"bad escape at 2\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"a=%\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad escape at 2\""
+      },
+      "display": "parse_query(\"a=%\")  // returns an error: \"bad escape at 2\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"=x&b=%zz\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty key\""
+      },
+      "display": "parse_query(\"=x&b=%zz\")  // returns an error: \"empty key\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"b=%zz&=x\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad escape at 2\""
+      },
+      "display": "parse_query(\"b=%zz&=x\")  // returns an error: \"bad escape at 2\""
+    },
+    {
+      "call": "parse_query",
+      "args": [
+        "\"100%25=sure\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]string{\"100%\": \"sure\"}"
+      },
+      "display": "parse_query(\"100%25=sure\") == map[string]string{\"100%\": \"sure\"}"
+    }
+  ],
+  "spared": []
+}

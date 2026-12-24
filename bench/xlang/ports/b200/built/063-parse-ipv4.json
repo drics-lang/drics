@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def parse_ipv4(text: str) -> int  # raises ValueError on error"
+  ],
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, ValueError(\"expected 4 parts\"). Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives ValueError(\"empty part N\"); a character other than an ASCII digit gives ValueError(\"bad character in part N\"); more than one digit with a leading 0 gives ValueError(\"leading zero in part N\"); more than 3 digits or a value above 255 gives ValueError(\"part N out of range\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'192.168.0.1'"
+   ],
+   "2": [
+    "'10.0.0'"
+   ],
+   "3": [
+    "'1.2.03.4'"
+   ],
+   "4": [
+    "'255.255.255.255'"
+   ],
+   "5": [
+    "'256.1.1.1'"
+   ],
+   "6": [
+    "'1..2.3'"
+   ],
+   "7": [
+    "'1.2.3.x'"
+   ],
+   "8": [
+    "''"
+   ],
+   "9": [
+    "'1.2.3.4.5'"
+   ],
+   "10": [
+    "'1.2.3.99999999999999999999'"
+   ],
+   "11": [
+    "' 1.2.3.4'"
+   ],
+   "12": [
+    "'1.0300.-1.4'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "3232235521"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "'expected 4 parts'"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'leading zero in part 3'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "4294967295"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'part 1 out of range'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'empty part 2'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad character in part 4'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'expected 4 parts'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'expected 4 parts'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'part 4 out of range'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'bad character in part 1'"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'leading zero in part 2'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn parse_ipv4(text: &str) -> Result<i64, String>"
+  ],
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, Err(\"expected 4 parts\"). Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives Err(\"empty part N\"); a character other than an ASCII digit gives Err(\"bad character in part N\"); more than one digit with a leading 0 gives Err(\"leading zero in part N\"); more than 3 digits or a value above 255 gives Err(\"part N out of range\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"192.168.0.1\""
+   ],
+   "2": [
+    "\"10.0.0\""
+   ],
+   "3": [
+    "\"1.2.03.4\""
+   ],
+   "4": [
+    "\"255.255.255.255\""
+   ],
+   "5": [
+    "\"256.1.1.1\""
+   ],
+   "6": [
+    "\"1..2.3\""
+   ],
+   "7": [
+    "\"1.2.3.x\""
+   ],
+   "8": [
+    "\"\""
+   ],
+   "9": [
+    "\"1.2.3.4.5\""
+   ],
+   "10": [
+    "\"1.2.3.99999999999999999999\""
+   ],
+   "11": [
+    "\" 1.2.3.4\""
+   ],
+   "12": [
+    "\"1.0300.-1.4\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(3232235521)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Err(\"expected 4 parts\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"leading zero in part 3\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(4294967295)"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"part 1 out of range\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"empty part 2\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad character in part 4\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"expected 4 parts\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"expected 4 parts\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"part 4 out of range\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"bad character in part 1\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"leading zero in part 2\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function parse_ipv4(text: string): number"
+  ],
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, Error(\"expected 4 parts\"). Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives Error(\"empty part N\"); a character other than an ASCII digit gives Error(\"bad character in part N\"); more than one digit with a leading 0 gives Error(\"leading zero in part N\"); more than 3 digits or a value above 255 gives Error(\"part N out of range\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"192.168.0.1\""
+   ],
+   "2": [
+    "\"10.0.0\""
+   ],
+   "3": [
+    "\"1.2.03.4\""
+   ],
+   "4": [
+    "\"255.255.255.255\""
+   ],
+   "5": [
+    "\"256.1.1.1\""
+   ],
+   "6": [
+    "\"1..2.3\""
+   ],
+   "7": [
+    "\"1.2.3.x\""
+   ],
+   "8": [
+    "\"\""
+   ],
+   "9": [
+    "\"1.2.3.4.5\""
+   ],
+   "10": [
+    "\"1.2.3.99999999999999999999\""
+   ],
+   "11": [
+    "\" 1.2.3.4\""
+   ],
+   "12": [
+    "\"1.0300.-1.4\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "3232235521"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"leading zero in part 3\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "4294967295"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"part 1 out of range\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty part 2\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad character in part 4\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"part 4 out of range\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad character in part 1\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"leading zero in part 2\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func parse_ipv4(text string) (int, error)"
+  ],
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, an error \"expected 4 parts\". Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives an error \"empty part N\"; a character other than an ASCII digit gives an error \"bad character in part N\"; more than one digit with a leading 0 gives an error \"leading zero in part N\"; more than 3 digits or a value above 255 gives an error \"part N out of range\". The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"192.168.0.1\""
+   ],
+   "2": [
+    "\"10.0.0\""
+   ],
+   "3": [
+    "\"1.2.03.4\""
+   ],
+   "4": [
+    "\"255.255.255.255\""
+   ],
+   "5": [
+    "\"256.1.1.1\""
+   ],
+   "6": [
+    "\"1..2.3\""
+   ],
+   "7": [
+    "\"1.2.3.x\""
+   ],
+   "8": [
+    "\"\""
+   ],
+   "9": [
+    "\"1.2.3.4.5\""
+   ],
+   "10": [
+    "\"1.2.3.99999999999999999999\""
+   ],
+   "11": [
+    "\" 1.2.3.4\""
+   ],
+   "12": [
+    "\"1.0300.-1.4\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "3232235521"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"leading zero in part 3\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "4294967295"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"part 1 out of range\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty part 2\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad character in part 4\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"expected 4 parts\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"part 4 out of range\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad character in part 1\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"leading zero in part 2\""
+   }
+  }
+ }
+}

@@ -1,0 +1,132 @@
+{
+  "id": "083-pivot-sales",
+  "title": "Pivot sales by region and month",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Sale {\n    region: String,\n    month: i64,\n    amount: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct PivotRow {\n    region: String,\n    cells: Vec<i64>,\n    total: i64,\n}\n\nPivot sales into one row per region. Months are numbered 1 to months.\n\nErrors: months below 1 gives Err(\"no months\"). Otherwise check the sales in order and report the first problem: a month outside 1 to months gives Err(\"sale N: bad month\"), and otherwise a negative amount gives Err(\"sale N: negative amount\"), where N is the 1-based position of the sale.\n\nEach row has the region, cells (a list with one number per month: the sum of that region's amounts in month 1, 2, ...), and total (the sum of its cells). Sort the rows by total, largest first, then by region in ascending code-point order. After them comes one more row with region \"*\", whose cells and total are the sums over all sales. Regions are compared exactly. With no sales the result is just the \"*\" row, with all cells 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn pivot(sales: &[Sale], months: i64) -> Result<Vec<PivotRow>, String>"
+  ],
+  "functions": [
+    {
+      "name": "pivot",
+      "nparams": 2,
+      "params": [
+        "sales",
+        "months"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"east\".to_string(), month: 1, amount: 10 }, Sale { region: \"west\".to_string(), month: 2, amount: 30 }, Sale { region: \"east\".to_string(), month: 2, amount: 5 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![PivotRow { region: \"west\".to_string(), cells: vec![0, 30], total: 30 }, PivotRow { region: \"east\".to_string(), cells: vec![10, 5], total: 15 }, PivotRow { region: \"*\".to_string(), cells: vec![10, 35], total: 45 }])"
+      },
+      "display": "pivot(&[Sale { region: \"east\".to_string(), month: 1, amount: 10 }, Sale { region: \"west\".to_string(), month: 2, amount: 30 }, Sale { region: \"east\".to_string(), month: 2, amount: 5 }], 2) == Ok(vec![PivotRow { region: \"west\".to_string(), cells: vec![0, 30], total: 30 }, PivotRow { region: \"east\".to_string(), cells: vec![10, 5], total: 15 }, PivotRow { region: \"*\".to_string(), cells: vec![10, 35], total: 45 }])"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![PivotRow { region: \"*\".to_string(), cells: vec![0, 0, 0], total: 0 }])"
+      },
+      "display": "pivot(&[], 3) == Ok(vec![PivotRow { region: \"*\".to_string(), cells: vec![0, 0, 0], total: 0 }])"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }, Sale { region: \"b\".to_string(), month: 4, amount: 1 }, Sale { region: \"c\".to_string(), month: 1, amount: -1 }]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"sale 2: bad month\".to_string())"
+      },
+      "display": "pivot(&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }, Sale { region: \"b\".to_string(), month: 4, amount: 1 }, Sale { region: \"c\".to_string(), month: 1, amount: -1 }], 3) == Err(\"sale 2: bad month\".to_string())"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }]",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no months\".to_string())"
+      },
+      "display": "pivot(&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }], 0) == Err(\"no months\".to_string())"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"a\".to_string(), month: 0, amount: -5 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"sale 1: bad month\".to_string())"
+      },
+      "display": "pivot(&[Sale { region: \"a\".to_string(), month: 0, amount: -5 }], 2) == Err(\"sale 1: bad month\".to_string())"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }, Sale { region: \"a\".to_string(), month: 1, amount: -5 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"sale 2: negative amount\".to_string())"
+      },
+      "display": "pivot(&[Sale { region: \"a\".to_string(), month: 1, amount: 5 }, Sale { region: \"a\".to_string(), month: 1, amount: -5 }], 1) == Err(\"sale 2: negative amount\".to_string())"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"b\".to_string(), month: 1, amount: 7 }, Sale { region: \"a\".to_string(), month: 2, amount: 7 }, Sale { region: \"c\".to_string(), month: 1, amount: 0 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![PivotRow { region: \"a\".to_string(), cells: vec![0, 7], total: 7 }, PivotRow { region: \"b\".to_string(), cells: vec![7, 0], total: 7 }, PivotRow { region: \"c\".to_string(), cells: vec![0, 0], total: 0 }, PivotRow { region: \"*\".to_string(), cells: vec![7, 7], total: 14 }])"
+      },
+      "display": "pivot(&[Sale { region: \"b\".to_string(), month: 1, amount: 7 }, Sale { region: \"a\".to_string(), month: 2, amount: 7 }, Sale { region: \"c\".to_string(), month: 1, amount: 0 }], 2) == Ok(vec![PivotRow { region: \"a\".to_string(), cells: vec![0, 7], total: 7 }, PivotRow { region: \"b\".to_string(), cells: vec![7, 0], total: 7 }, PivotRow { region: \"c\".to_string(), cells: vec![0, 0], total: 0 }, PivotRow { region: \"*\".to_string(), cells: vec![7, 7], total: 14 }])"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"N\".to_string(), month: 1, amount: 1 }, Sale { region: \"n\".to_string(), month: 1, amount: 1 }, Sale { region: \"n\".to_string(), month: 1, amount: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![PivotRow { region: \"n\".to_string(), cells: vec![2], total: 2 }, PivotRow { region: \"N\".to_string(), cells: vec![1], total: 1 }, PivotRow { region: \"*\".to_string(), cells: vec![3], total: 3 }])"
+      },
+      "display": "pivot(&[Sale { region: \"N\".to_string(), month: 1, amount: 1 }, Sale { region: \"n\".to_string(), month: 1, amount: 1 }, Sale { region: \"n\".to_string(), month: 1, amount: 1 }], 1) == Ok(vec![PivotRow { region: \"n\".to_string(), cells: vec![2], total: 2 }, PivotRow { region: \"N\".to_string(), cells: vec![1], total: 1 }, PivotRow { region: \"*\".to_string(), cells: vec![3], total: 3 }])"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "&[Sale { region: \"r0\".to_string(), month: 1, amount: 0 }, Sale { region: \"r1\".to_string(), month: 2, amount: 3 }, Sale { region: \"r2\".to_string(), month: 3, amount: 6 }, Sale { region: \"r3\".to_string(), month: 4, amount: 9 }, Sale { region: \"r4\".to_string(), month: 5, amount: 12 }, Sale { region: \"r5\".to_string(), month: 6, amount: 15 }, Sale { region: \"r0\".to_string(), month: 7, amount: 18 }, Sale { region: \"r1\".to_string(), month: 8, amount: 21 }, Sale { region: \"r2\".to_string(), month: 9, amount: 24 }, Sale { region: \"r3\".to_string(), month: 10, amount: 27 }, Sale { region: \"r4\".to_string(), month: 11, amount: 30 }, Sale { region: \"r5\".to_string(), month: 12, amount: 33 }, Sale { region: \"r0\".to_string(), month: 1, amount: 36 }, Sale { region: \"r1\".to_string(), month: 2, amount: 39 }, Sale { region: \"r2\".to_string(), month: 3, amount: 42 }, Sale { region: \"r3\".to_string(), month: 4, amount: 45 }, Sale { region: \"r4\".to_string(), month: 5, amount: 48 }, Sale { region: \"r5\".to_string(), month: 6, amount: 51 }, Sale { region: \"r0\".to_string(), month: 7, amount: 54 }, Sale { region: \"r1\".to_string(), month: 8, amount: 57 }, Sale { region: \"r2\".to_string(), month: 9, amount: 60 }, Sale { region: \"r3\".to_string(), month: 10, amount: 63 }, Sale { region: \"r4\".to_string(), month: 11, amount: 66 }, Sale { region: \"r5\".to_string(), month: 12, amount: 69 }, Sale { region: \"r0\".to_string(), month: 1, amount: 72 }, Sale { region: \"r1\".to_string(), month: 2, amount: 75 }, Sale { region: \"r2\".to_string(), month: 3, amount: 78 }, Sale { region: \"r3\".to_string(), month: 4, amount: 81 }, Sale { region: \"r4\".to_string(), month: 5, amount: 84 }, Sale { region: \"r5\".to_string(), month: 6, amount: 87 }, Sale { region: \"r0\".to_string(), month: 7, amount: 90 }, Sale { region: \"r1\".to_string(), month: 8, amount: 93 }, Sale { region: \"r2\".to_string(), month: 9, amount: 96 }, Sale { region: \"r3\".to_string(), month: 10, amount: 99 }, Sale { region: \"r4\".to_string(), month: 11, amount: 102 }, Sale { region: \"r5\".to_string(), month: 12, amount: 105 }, Sale { region: \"r0\".to_string(), month: 1, amount: 108 }, Sale { region: \"r1\".to_string(), month: 2, amount: 111 }, Sale { region: \"r2\".to_string(), month: 3, amount: 114 }, Sale { region: \"r3\".to_string(), month: 4, amount: 117 }, Sale { region: \"r4\".to_string(), month: 5, amount: 120 }, Sale { region: \"r5\".to_string(), month: 6, amount: 123 }, Sale { region: \"r0\".to_string(), month: 7, amount: 126 }, Sale { region: \"r1\".to_string(), month: 8, amount: 129 }, Sale { region: \"r2\".to_string(), month: 9, amount: 132 }, Sale { region: \"r3\".to_string(), month: 10, amount: 135 }, Sale { region: \"r4\".to_string(), month: 11, amount: 138 }, Sale { region: \"r5\".to_string(), month: 12, amount: 141 }, Sale { region: \"r0\".to_string(), month: 1, amount: 144 }, Sale { region: \"r1\".to_string(), month: 2, amount: 147 }, Sale { region: \"r2\".to_string(), month: 3, amount: 150 }, Sale { region: \"r3\".to_string(), month: 4, amount: 153 }, Sale { region: \"r4\".to_string(), month: 5, amount: 156 }, Sale { region: \"r5\".to_string(), month: 6, amount: 159 }, Sale { region: \"r0\".to_string(), month: 7, amount: 162 }, Sale { region: \"r1\".to_string(), month: 8, amount: 165 }, Sale { region: \"r2\".to_string(), month: 9, amount: 168 }, Sale { region: \"r3\".to_string(), month: 10, amount: 171 }, Sale { region: \"r4\".to_string(), month: 11, amount: 174 }, Sale { region: \"r5\".to_string(), month: 12, amount: 177 }, Sale { region: \"r0\".to_string(), month: 1, amount: 180 }, Sale { region: \"r1\".to_string(), month: 2, amount: 183 }, Sale { region: \"r2\".to_string(), month: 3, amount: 186 }, Sale { region: \"r3\".to_string(), month: 4, amount: 189 }, Sale { region: \"r4\".to_string(), month: 5, amount: 192 }, Sale { region: \"r5\".to_string(), month: 6, amount: 195 }, Sale { region: \"r0\".to_string(), month: 7, amount: 198 }, Sale { region: \"r1\".to_string(), month: 8, amount: 201 }, Sale { region: \"r2\".to_string(), month: 9, amount: 204 }, Sale { region: \"r3\".to_string(), month: 10, amount: 207 }]",
+        "12"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![PivotRow { region: \"r3\".to_string(), cells: vec![0, 0, 0, 594, 0, 0, 0, 0, 0, 702, 0, 0], total: 1296 }, PivotRow { region: \"r2\".to_string(), cells: vec![0, 0, 576, 0, 0, 0, 0, 0, 684, 0, 0, 0], total: 1260 }, PivotRow { region: \"r1\".to_string(), cells: vec![0, 558, 0, 0, 0, 0, 0, 666, 0, 0, 0, 0], total: 1224 }, PivotRow { region: \"r0\".to_string(), cells: vec![540, 0, 0, 0, 0, 0, 648, 0, 0, 0, 0, 0], total: 1188 }, PivotRow { region: \"r5\".to_string(), cells: vec![0, 0, 0, 0, 0, 630, 0, 0, 0, 0, 0, 525], total: 1155 }, PivotRow { region: \"r4\".to_string(), cells: vec![0, 0, 0, 0, 612, 0, 0, 0, 0, 0, 510, 0], total: 1122 }, PivotRow { region: \"*\".to_string(), cells: vec![540, 558, 576, 594, 612, 630, 648, 666, 684, 702, 510, 525], total: 7245 }])"
+      },
+      "display": "pivot(&[Sale { region: \"r0\".to_string(), month: 1, amount: 0 }, Sale { region: \"r1\".to_string(), month: 2, amount: 3 }, Sale { region: \"r2\".to_string(), month: 3, amount: 6 }, Sale { region: \"r3\".to_string(), month: 4, amount: 9 }, Sale { region: \"r4\".to_string(), month: 5, amount: 12 }, Sale { region: \"r5\".to_string(), month: 6, amount: 15 }, Sale { region: \"r0\".to_string(), month: 7, amount: 18 }, Sale { region: \"r1\".to_string(), month: 8, amount: 21 }, Sale { region: \"r2\".to_string(), month: 9, amount: 24 }, Sale { region: \"r3\".to_string(), month: 10, amount: 27 }, Sale { region: \"r4\".to_string(), month: 11, amount: 30 }, Sale { region: \"r5\".to_string(), month: 12, amount: 33 }, Sale { region: \"r0\".to_string(), month: 1, amount: 36 }, Sale { region: \"r1\".to_string(), month: 2, amount: 39 }, Sale { region: \"r2\".to_string(), month: 3, amount: 42 }, Sale { region: \"r3\".to_string(), month: 4, amount: 45 }, Sale { region: \"r4\".to_string(), month: 5, amount: 48 }, Sale { region: \"r5\".to_string(), month: 6, amount: 51 }, Sale { region: \"r0\".to_string(), month: 7, amount: 54 }, Sale { region: \"r1\".to_string(), month: 8, amount: 57 }, Sale { region: \"r2\".to_string(), month: 9, amount: 60 }, Sale { region: \"r3\".to_string(), month: 10, amount: 63 }, Sale { region: \"r4\".to_string(), month: 11, amount: 66 }, Sale { region: \"r5\".to_string(), month: 12, amount: 69 }, Sale { region: \"r0\".to_string(), month: 1, amount: 72 }, Sale { region: \"r1\".to_string(), month: 2, amount: 75 }, Sale { region: \"r2\".to_string(), month: 3, amount: 78 }, Sale { region: \"r3\".to_string(), month: 4, amount: 81 }, Sale { region: \"r4\".to_string(), month: 5, amount: 84 }, Sale { region: \"r5\".to_string(), month: 6, amount: 87 }, Sale { region: \"r0\".to_string(), month: 7, amount: 90 }, Sale { region: \"r1\".to_string(), month: 8, amount: 93 }, Sale { region: \"r2\".to_string(), month: 9, amount: 96 }, Sale { region: \"r3\".to_string(), month: 10, amount: 99 }, Sale { region: \"r4\".to_string(), month: 11, amount: 102 }, Sale { region: \"r5\".to_string(), month: 12, amount: 105 }, Sale { region: \"r0\".to_string(), month: 1, amount: 108 }, Sale { region: \"r1\".to_string(), month: 2, amount: 111 }, Sale { region: \"r2\".to_string(), month: 3, amount: 114 }, Sale { region: \"r3\".to_string(), month: 4, amount: 117 }, Sale { region: \"r4\".to_string(), month: 5, amount: 120 }, Sale { region: \"r5\".to_string(), month: 6, amount: 123 }, Sale { region: \"r0\".to_string(), month: 7, amount: 126 }, Sale { region: \"r1\".to_string(), month: 8, amount: 129 }, Sale { region: \"r2\".to_string(), month: 9, amount: 132 }, Sale { region: \"r3\".to_string(), month: 10, amount: 135 }, Sale { region: \"r4\".to_string(), month: 11, amount: 138 }, Sale { region: \"r5\".to_string(), month: 12, amount: 141 }, Sale { region: \"r0\".to_string(), month: 1, amount: 144 }, Sale { region: \"r1\".to_string(), month: 2, amount: 147 }, Sale { region: \"r2\".to_string(), month: 3, amount: 150 }, Sale { region: \"r3\".to_string(), month: 4, amount: 153 }, Sale { region: \"r4\".to_string(), month: 5, amount: 156 }, Sale { region: \"r5\".to_string(), month: 6, amount: 159 }, Sale { region: \"r0\".to_string(), month: 7, amount: 162 }, Sale { region: \"r1\".to_string(), month: 8, amount: 165 }, Sale { region: \"r2\".to_string(), month: 9, amount: 168 }, Sale { region: \"r3\".to_string(), month: 10, amount: 171 }, Sale { region: \"r4\".to_string(), month: 11, amount: 174 }, Sale { region: \"r5\".to_string(), month: 12, amount: 177 }, Sale { region: \"r0\".to_string(), month: 1, amount: 180 }, Sale { region: \"r1\".to_string(), month: 2, amount: 183 }, Sale { region: \"r2\".to_string(), month: 3, amount: 186 }, Sale { region: \"r3\".to_string(), month: 4, amount: 189 }, Sale { region: \"r4\".to_string(), month: 5, amount: 192 }, Sale { region: \"r5\".to_string(), month: 6, amount: 195 }, Sale { region: \"r0\".to_string(), month: 7, amount: 198 }, Sale { region: \"r1\".to_string(), month: 8, amount: 201 }, Sale { region: \"r2\".to_string(), month: 9, amount: 204 }, Sale { region: \"r3\".to_string(), month: 10, amount: 207 }], 12) == Ok(vec![PivotRow { region: \"r3\".to_string(), cells: vec![0, 0, 0, 594, 0, 0, 0, 0, 0, 702, 0, 0], total: 1296 }, PivotRow { region: \"r2\".to_string(), cells: vec![0, 0, 576, 0, 0, 0, 0, 0, 684, 0, 0, 0], total: 1260 }, PivotRow { region: \"r1\".to_string(), cells: vec![0, 558, 0, 0, 0, 0, 0, 666, 0, 0, 0, 0], total: 1224 }, PivotRow { region: \"r0\".to_string(), cells: vec![540, 0, 0, 0, 0, 0, 648, 0, 0, 0, 0, 0], total: 1188 }, PivotRow { region: \"r5\".to_string(), cells: vec![0, 0, 0, 0, 0, 630, 0, 0, 0, 0, 0, 525], total: 1155 }, PivotRow { region: \"r4\".to_string(), cells: vec![0, 0, 0, 0, 612, 0, 0, 0, 0, 0, 510, 0], total: 1122 }, PivotRow { region: \"*\".to_string(), cells: vec![540, 558, 576, 594, 612, 630, 648, 666, 684, 702, 510, 525], total: 7245 }])"
+    }
+  ],
+  "spared": []
+}

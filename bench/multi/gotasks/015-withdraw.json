@@ -1,0 +1,97 @@
+{
+  "id": "015-withdraw",
+  "title": "Withdraw from an account",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Account struct {\n\towner string\n\tbalance int\n}\n\nReturn the account after withdrawing amount. Check in this order: if amount <= 0, return an error \"amount must be positive\"; if amount is greater than the balance, return an error \"insufficient funds\"; otherwise return a new Account with the same owner and the balance reduced by amount. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func withdraw(account Account, amount int) (Account, error)"
+  ],
+  "functions": [
+    {
+      "name": "withdraw",
+      "nparams": 2,
+      "params": [
+        "account",
+        "amount"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"ann\", balance: 100}",
+        "30"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Account{owner: \"ann\", balance: 70}"
+      },
+      "display": "withdraw(Account{owner: \"ann\", balance: 100}, 30) == Account{owner: \"ann\", balance: 70}"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"ann\", balance: 100}",
+        "100"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Account{owner: \"ann\", balance: 0}"
+      },
+      "display": "withdraw(Account{owner: \"ann\", balance: 100}, 100) == Account{owner: \"ann\", balance: 0}"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"bob\", balance: 10}",
+        "11"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"insufficient funds\""
+      },
+      "display": "withdraw(Account{owner: \"bob\", balance: 10}, 11)  // returns an error: \"insufficient funds\""
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"bob\", balance: 10}",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw(Account{owner: \"bob\", balance: 10}, 0)  // returns an error: \"amount must be positive\""
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"bob\", balance: 10}",
+        "-5"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw(Account{owner: \"bob\", balance: 10}, -5)  // returns an error: \"amount must be positive\""
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "Account{owner: \"cy\", balance: 0}",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw(Account{owner: \"cy\", balance: 0}, 0)  // returns an error: \"amount must be positive\""
+    }
+  ],
+  "spared": []
+}

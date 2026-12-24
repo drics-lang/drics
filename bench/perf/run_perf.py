@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The Drics speed suite: ten CPU-bound programs, each written in Drics, Python, Rust, JavaScript
-and Go with the same algorithm, timed against each other.
+"""The Drics speed suite: ten CPU-bound programs, each written in Drics, Python, Rust, JavaScript,
+Go and Swift with the same algorithm, timed against each other.
 
     python3 -I bench/perf/run_perf.py [--runs 5] [--drics PATH] [--only a,b] [--langs Drics,Python]
                                       [--summary] [--no-save] [--timeout SECONDS]
@@ -17,9 +17,11 @@ progs/PROG.go into target/perf/go-PROG, with only the standard library: GOPROXY=
 and the build cache, GOPATH and Go's telemetry files under target/perf-go/ (delete it when done).
 Go takes part when `go` is on PATH (or $GO names it); otherwise it is left out with a note. Go's
 map is a hash table, like map.rs's HashMap; Go's standard library has no ordered map, so there is no
-Go counterpart of map_btree.rs (see GO.md). Swift is wired the same way but not written yet: it
-takes part when `swiftc` is on PATH (or $SWIFTC names it) and swift/PROG.swift exists for hello and
-every program asked for, built with `swiftc -O` into target/perf/swift-PROG (swift/README.md).
+Go counterpart of map_btree.rs (see GO.md). Swift (0.9.18, SWIFT.md) is wired the same way: it
+takes part when `swiftc` is on PATH (or $SWIFTC names it) and progs/PROG.swift exists for hello
+and every program asked for, built with `swiftc -O` into target/perf/swift-PROG, with the module
+cache and swiftc's temporary files under target/perf-swift/ (delete it when done). Swift's
+Dictionary is a hash table too; its standard library has no ordered map either.
 
 `--pin CPUS` runs every timed program under `taskset -c CPUS` (on a shared machine). `--best` uses
 the fastest of the `--runs` runs instead of the median, in the table and the geomeans (both are
@@ -64,7 +66,7 @@ PROGRAMS = ["loop_sum", "fib", "sort", "strings", "map", "records", "closures", 
 GO = os.environ.get("GO") or shutil.which("go")
 GO_HOME = os.path.join(REPO, "target", "perf-go")
 SWIFTC = os.environ.get("SWIFTC") or shutil.which("swiftc")
-SWIFT_DIR = os.path.join(PERF, "swift")
+SWIFT_DIR = PROGS  # progs/PROG.swift, beside the other languages
 SWIFT_HOME = os.path.join(REPO, "target", "perf-swift")
 LANGS = (["Drics", "Python", "Rust", "JavaScript"] + (["Go"] if GO else [])
          + (["Swift"] if SWIFTC else []))
@@ -81,6 +83,14 @@ def go_env():
                XDG_CONFIG_HOME=os.path.join(GO_HOME, "config"), GOPROXY="off",
                GOTOOLCHAIN="local", GOTELEMETRY="off", GOFLAGS="", GO111MODULE="")
     return env
+
+
+def swift_env():
+    """The environment for `swiftc`: its temporary files (and clang's module cache, besides
+    `-module-cache-path`) under target/perf-swift/."""
+    tmp = os.path.join(SWIFT_HOME, "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    return dict(os.environ, TMPDIR=tmp, CLANG_MODULE_CACHE_PATH=os.path.join(SWIFT_HOME, "cache"))
 
 
 def timed(cmd, timeout):
@@ -160,7 +170,7 @@ def main(argv):
                    if not os.path.exists(os.path.join(SWIFT_DIR, p + ".swift"))]
         if not SWIFTC or missing:
             print("note: Swift is left out: " + ("`swiftc` is not on PATH" if not SWIFTC else
-                  "no swift/" + ".swift, swift/".join(missing) + ".swift"), file=sys.stderr)
+                  "no progs/" + ".swift, progs/".join(missing) + ".swift"), file=sys.stderr)
             langs.remove("Swift")
     if native:
         programs = [p for p in programs if p in NATIVE_PROGRAMS]
@@ -186,7 +196,8 @@ def main(argv):
         for p in ["hello"] + programs:
             subprocess.run([SWIFTC, "-O", "-module-cache-path", os.path.join(SWIFT_HOME, "cache"),
                             "-o", os.path.join(OUT, "swift-" + p),
-                            os.path.join(SWIFT_DIR, p + ".swift")], check=True)
+                            os.path.join(SWIFT_DIR, p + ".swift")],
+                           check=True, env=swift_env())
     version = subprocess.run([drics, "--version"], capture_output=True, text=True).stdout.split()[-1]
     res = {"drics_version": version, "drics": drics, "runs": runs,
            "when": time.strftime("%Y-%m-%d %H:%M"),

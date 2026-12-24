@@ -1,0 +1,87 @@
+fn well_formed(rows: List<Str>) -> Bool {
+    rows.len() == 9 and rows.all(fn(row: Str) -> Bool {
+        row.chars().len() == 9 and row.chars().all(fn(c: Str) -> Bool { c == "." or (c >= "1" and c <= "9") })
+    })
+}
+
+fn box_of(r: Int, c: Int) -> Int {
+    r / 3 * 3 + c / 3
+}
+
+fn candidates(rows: List<Str>, r: Int, c: Int) -> Str
+    requires well_formed(rows) and r >= 0 and r < 9 and c >= 0 and c < 9
+{
+    let g = rows.map(fn(row: Str) -> List<Str> { row.chars() })
+    if g[r][c] != "." {
+        return ""
+    }
+    let mut used = Set()
+    for k in range(0, 9) {
+        used.insert(g[r][k])
+        used.insert(g[k][c])
+        used.insert(g[r / 3 * 3 + k / 3][c / 3 * 3 + k % 3])
+    }
+    range(1, 10).map(fn(d: Int) -> Str { d.to_str() }).filter(fn(d: Str) -> Bool { not used.contains(d) }).join("")
+}
+
+fn solve_sudoku(rows: List<Str>) -> Result<List<Str>, Str> {
+    if rows.len() != 9 or rows.any(fn(row: Str) -> Bool { row.chars().len() != 9 }) {
+        return Err("bad shape")
+    }
+    if not well_formed(rows) {
+        return Err("bad character")
+    }
+    let mut g = rows.map(fn(row: Str) -> List<Int> {
+        row.chars().map(fn(ch: Str) -> Int { if ch == "." { 0 } else { ch.parse_int().unwrap_or(0) } })
+    })
+    // used[unit][d]: unit 0-8 rows, 9-17 columns, 18-26 boxes.
+    let mut used = range(0, 27).map(fn(_) { range(0, 10).map(fn(_) { false }) })
+    let mut empty = []
+    for r in range(0, 9) {
+        for c in range(0, 9) {
+            let d = g[r][c]
+            if d == 0 {
+                empty.push((r, c))
+                continue
+            }
+            let b = 18 + box_of(r, c)
+            if used[r][d] or used[9 + c][d] or used[b][d] {
+                return Err("invalid puzzle")
+            }
+            used[r][d] = true
+            used[9 + c][d] = true
+            used[b][d] = true
+        }
+    }
+    // Backtracking over the empty cells in reading order, digits ascending: the first
+    // solution found is the smallest.
+    let mut k = 0
+    while k >= 0 and k < empty.len() {
+        let (r, c) = empty[k]
+        let b = 18 + box_of(r, c)
+        let mut d = g[r][c]
+        if d > 0 {
+            used[r][d] = false
+            used[9 + c][d] = false
+            used[b][d] = false
+        }
+        d += 1
+        while d <= 9 and (used[r][d] or used[9 + c][d] or used[b][d]) {
+            d += 1
+        }
+        if d <= 9 {
+            g[r][c] = d
+            used[r][d] = true
+            used[9 + c][d] = true
+            used[b][d] = true
+            k += 1
+        } else {
+            g[r][c] = 0
+            k -= 1
+        }
+    }
+    if k < 0 {
+        return Err("no solution")
+    }
+    Ok(g.map(fn(row: List<Int>) -> Str { row.map(fn(d: Int) -> Str { d.to_str() }).join("") }))
+}

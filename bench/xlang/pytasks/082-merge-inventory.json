@@ -1,0 +1,132 @@
+{
+  "id": "082-merge-inventory",
+  "title": "Merge two inventories",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Stock:\n    sku: str\n    qty: int\n\nMerge two stock lists. A sku may appear several times in either list, and a qty may be negative (a correction). The total of a sku is the sum of all its quantities in both lists. Return one Stock per sku with its total, sorted by sku in ascending code-point order, leaving out skus whose total is 0. If any total is negative, raise ValueError(\"negative stock for SKU\"), naming the smallest such sku in the same order. Skus are compared exactly. Two empty lists give an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def merge_inventory(a: list[Stock], b: list[Stock]) -> list[Stock]:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "merge_inventory",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='b', qty=2), Stock(sku='a', qty=1)]",
+        "[Stock(sku='b', qty=3), Stock(sku='c', qty=4)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Stock(sku='a', qty=1), Stock(sku='b', qty=5), Stock(sku='c', qty=4)]"
+      },
+      "display": "merge_inventory([Stock(sku='b', qty=2), Stock(sku='a', qty=1)], [Stock(sku='b', qty=3), Stock(sku='c', qty=4)]) == [Stock(sku='a', qty=1), Stock(sku='b', qty=5), Stock(sku='c', qty=4)]"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='x', qty=5), Stock(sku='y', qty=1)]",
+        "[Stock(sku='x', qty=-5), Stock(sku='y', qty=1)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Stock(sku='y', qty=2)]"
+      },
+      "display": "merge_inventory([Stock(sku='x', qty=5), Stock(sku='y', qty=1)], [Stock(sku='x', qty=-5), Stock(sku='y', qty=1)]) == [Stock(sku='y', qty=2)]"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='q', qty=1), Stock(sku='p', qty=-2)]",
+        "[Stock(sku='r', qty=-1), Stock(sku='p', qty=1)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'negative stock for p'"
+      },
+      "display": "merge_inventory([Stock(sku='q', qty=1), Stock(sku='p', qty=-2)], [Stock(sku='r', qty=-1), Stock(sku='p', qty=1)])  # raises ValueError('negative stock for p')"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "merge_inventory([], []) == []"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]",
+        "[Stock(sku='a', qty=0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "merge_inventory([], [Stock(sku='a', qty=0)]) == []"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='A', qty=1), Stock(sku='a', qty=2)]",
+        "[Stock(sku='A', qty=-1)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Stock(sku='a', qty=2)]"
+      },
+      "display": "merge_inventory([Stock(sku='A', qty=1), Stock(sku='a', qty=2)], [Stock(sku='A', qty=-1)]) == [Stock(sku='a', qty=2)]"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='z', qty=3), Stock(sku='z', qty=3), Stock(sku='z', qty=-6)]",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "merge_inventory([Stock(sku='z', qty=3), Stock(sku='z', qty=3), Stock(sku='z', qty=-6)], []) == []"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='s0', qty=0), Stock(sku='s1', qty=1), Stock(sku='s2', qty=2), Stock(sku='s3', qty=3), Stock(sku='s4', qty=4), Stock(sku='s5', qty=5), Stock(sku='s6', qty=6), Stock(sku='s7', qty=7), Stock(sku='s8', qty=8), Stock(sku='s0', qty=9), Stock(sku='s1', qty=10), Stock(sku='s2', qty=11), Stock(sku='s3', qty=12), Stock(sku='s4', qty=13), Stock(sku='s5', qty=14), Stock(sku='s6', qty=15), Stock(sku='s7', qty=16), Stock(sku='s8', qty=17), Stock(sku='s0', qty=18), Stock(sku='s1', qty=19), Stock(sku='s2', qty=20), Stock(sku='s3', qty=21), Stock(sku='s4', qty=22), Stock(sku='s5', qty=23), Stock(sku='s6', qty=24), Stock(sku='s7', qty=25), Stock(sku='s8', qty=26), Stock(sku='s0', qty=27), Stock(sku='s1', qty=28), Stock(sku='s2', qty=29)]",
+        "[Stock(sku='s0', qty=0), Stock(sku='s1', qty=-1), Stock(sku='s2', qty=-2), Stock(sku='s3', qty=-3), Stock(sku='s0', qty=-4), Stock(sku='s1', qty=-5), Stock(sku='s2', qty=-6), Stock(sku='s3', qty=-7), Stock(sku='s0', qty=-8), Stock(sku='s1', qty=-9)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Stock(sku='s0', qty=42), Stock(sku='s1', qty=43), Stock(sku='s2', qty=54), Stock(sku='s3', qty=26), Stock(sku='s4', qty=39), Stock(sku='s5', qty=42), Stock(sku='s6', qty=45), Stock(sku='s7', qty=48), Stock(sku='s8', qty=51)]"
+      },
+      "display": "merge_inventory([Stock(sku='s0', qty=0), Stock(sku='s1', qty=1), Stock(sku='s2', qty=2), Stock(sku='s3', qty=3), Stock(sku='s4', qty=4), Stock(sku='s5', qty=5), Stock(sku='s6', qty=6), Stock(sku='s7', qty=7), Stock(sku='s8', qty=8), Stock(sku='s0', qty=9), Stock(sku='s1', qty=10), Stock(sku='s2', qty=11), Stock(sku='s3', qty=12), Stock(sku='s4', qty=13), Stock(sku='s5', qty=14), Stock(sku='s6', qty=15), Stock(sku='s7', qty=16), Stock(sku='s8', qty=17), Stock(sku='s0', qty=18), Stock(sku='s1', qty=19), Stock(sku='s2', qty=20), Stock(sku='s3', qty=21), Stock(sku='s4', qty=22), Stock(sku='s5', qty=23), Stock(sku='s6', qty=24), Stock(sku='s7', qty=25), Stock(sku='s8', qty=26), Stock(sku='s0', qty=27), Stock(sku='s1', qty=28), Stock(sku='s2', qty=29)], [Stock(sku='s0', qty=0), Stock(sku='s1', qty=-1), Stock(sku='s2', qty=-2), Stock(sku='s3', qty=-3), Stock(sku='s0', qty=-4), Stock(sku='s1', qty=-5), Stock(sku='s2', qty=-6), Stock(sku='s3', qty=-7), Stock(sku='s0', qty=-8), Stock(sku='s1', qty=-9)]) == [Stock(sku='s0', qty=42), Stock(sku='s1', qty=43), Stock(sku='s2', qty=54), Stock(sku='s3', qty=26), Stock(sku='s4', qty=39), Stock(sku='s5', qty=42), Stock(sku='s6', qty=45), Stock(sku='s7', qty=48), Stock(sku='s8', qty=51)]"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[Stock(sku='m', qty=1)]",
+        "[Stock(sku='m', qty=-2), Stock(sku='n', qty=-1)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'negative stock for m'"
+      },
+      "display": "merge_inventory([Stock(sku='m', qty=1)], [Stock(sku='m', qty=-2), Stock(sku='n', qty=-1)])  # raises ValueError('negative stock for m')"
+    }
+  ],
+  "spared": []
+}

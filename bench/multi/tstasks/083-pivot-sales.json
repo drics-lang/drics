@@ -1,0 +1,132 @@
+{
+  "id": "083-pivot-sales",
+  "title": "Pivot sales by region and month",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\nexport interface Sale {\n  region: string;\n  month: number;\n  amount: number;\n}\n\nexport interface PivotRow {\n  region: string;\n  cells: number[];\n  total: number;\n}\n\nPivot sales into one row per region. Months are numbered 1 to months.\n\nErrors: months below 1 gives Error(\"no months\"). Otherwise check the sales in order and report the first problem: a month outside 1 to months gives Error(\"sale N: bad month\"), and otherwise a negative amount gives Error(\"sale N: negative amount\"), where N is the 1-based position of the sale.\n\nEach row has the region, cells (a list with one number per month: the sum of that region's amounts in month 1, 2, ...), and total (the sum of its cells). Sort the rows by total, largest first, then by region in ascending code-point order. After them comes one more row with region \"*\", whose cells and total are the sums over all sales. Regions are compared exactly. With no sales the result is just the \"*\" row, with all cells 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function pivot(sales: Sale[], months: number): PivotRow[]"
+  ],
+  "functions": [
+    {
+      "name": "pivot",
+      "nparams": 2,
+      "params": [
+        "sales",
+        "months"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"east\", month: 1, amount: 10 }, { region: \"west\", month: 2, amount: 30 }, { region: \"east\", month: 2, amount: 5 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ region: \"west\", cells: [0, 30], total: 30 }, { region: \"east\", cells: [10, 5], total: 15 }, { region: \"*\", cells: [10, 35], total: 45 }]"
+      },
+      "display": "pivot([{ region: \"east\", month: 1, amount: 10 }, { region: \"west\", month: 2, amount: 30 }, { region: \"east\", month: 2, amount: 5 }], 2)  // returns [{ region: \"west\", cells: [0, 30], total: 30 }, { region: \"east\", cells: [10, 5], total: 15 }, { region: \"*\", cells: [10, 35], total: 45 }]"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ region: \"*\", cells: [0, 0, 0], total: 0 }]"
+      },
+      "display": "pivot([], 3)  // returns [{ region: \"*\", cells: [0, 0, 0], total: 0 }]"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"a\", month: 1, amount: 5 }, { region: \"b\", month: 4, amount: 1 }, { region: \"c\", month: 1, amount: -1 }]",
+        "3"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"sale 2: bad month\""
+      },
+      "display": "pivot([{ region: \"a\", month: 1, amount: 5 }, { region: \"b\", month: 4, amount: 1 }, { region: \"c\", month: 1, amount: -1 }], 3)  // throws Error(\"sale 2: bad month\")"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"a\", month: 1, amount: 5 }]",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"no months\""
+      },
+      "display": "pivot([{ region: \"a\", month: 1, amount: 5 }], 0)  // throws Error(\"no months\")"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"a\", month: 0, amount: -5 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"sale 1: bad month\""
+      },
+      "display": "pivot([{ region: \"a\", month: 0, amount: -5 }], 2)  // throws Error(\"sale 1: bad month\")"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"a\", month: 1, amount: 5 }, { region: \"a\", month: 1, amount: -5 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"sale 2: negative amount\""
+      },
+      "display": "pivot([{ region: \"a\", month: 1, amount: 5 }, { region: \"a\", month: 1, amount: -5 }], 1)  // throws Error(\"sale 2: negative amount\")"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"b\", month: 1, amount: 7 }, { region: \"a\", month: 2, amount: 7 }, { region: \"c\", month: 1, amount: 0 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ region: \"a\", cells: [0, 7], total: 7 }, { region: \"b\", cells: [7, 0], total: 7 }, { region: \"c\", cells: [0, 0], total: 0 }, { region: \"*\", cells: [7, 7], total: 14 }]"
+      },
+      "display": "pivot([{ region: \"b\", month: 1, amount: 7 }, { region: \"a\", month: 2, amount: 7 }, { region: \"c\", month: 1, amount: 0 }], 2)  // returns [{ region: \"a\", cells: [0, 7], total: 7 }, { region: \"b\", cells: [7, 0], total: 7 }, { region: \"c\", cells: [0, 0], total: 0 }, { region: \"*\", cells: [7, 7], total: 14 }]"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"N\", month: 1, amount: 1 }, { region: \"n\", month: 1, amount: 1 }, { region: \"n\", month: 1, amount: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ region: \"n\", cells: [2], total: 2 }, { region: \"N\", cells: [1], total: 1 }, { region: \"*\", cells: [3], total: 3 }]"
+      },
+      "display": "pivot([{ region: \"N\", month: 1, amount: 1 }, { region: \"n\", month: 1, amount: 1 }, { region: \"n\", month: 1, amount: 1 }], 1)  // returns [{ region: \"n\", cells: [2], total: 2 }, { region: \"N\", cells: [1], total: 1 }, { region: \"*\", cells: [3], total: 3 }]"
+    },
+    {
+      "call": "pivot",
+      "args": [
+        "[{ region: \"r0\", month: 1, amount: 0 }, { region: \"r1\", month: 2, amount: 3 }, { region: \"r2\", month: 3, amount: 6 }, { region: \"r3\", month: 4, amount: 9 }, { region: \"r4\", month: 5, amount: 12 }, { region: \"r5\", month: 6, amount: 15 }, { region: \"r0\", month: 7, amount: 18 }, { region: \"r1\", month: 8, amount: 21 }, { region: \"r2\", month: 9, amount: 24 }, { region: \"r3\", month: 10, amount: 27 }, { region: \"r4\", month: 11, amount: 30 }, { region: \"r5\", month: 12, amount: 33 }, { region: \"r0\", month: 1, amount: 36 }, { region: \"r1\", month: 2, amount: 39 }, { region: \"r2\", month: 3, amount: 42 }, { region: \"r3\", month: 4, amount: 45 }, { region: \"r4\", month: 5, amount: 48 }, { region: \"r5\", month: 6, amount: 51 }, { region: \"r0\", month: 7, amount: 54 }, { region: \"r1\", month: 8, amount: 57 }, { region: \"r2\", month: 9, amount: 60 }, { region: \"r3\", month: 10, amount: 63 }, { region: \"r4\", month: 11, amount: 66 }, { region: \"r5\", month: 12, amount: 69 }, { region: \"r0\", month: 1, amount: 72 }, { region: \"r1\", month: 2, amount: 75 }, { region: \"r2\", month: 3, amount: 78 }, { region: \"r3\", month: 4, amount: 81 }, { region: \"r4\", month: 5, amount: 84 }, { region: \"r5\", month: 6, amount: 87 }, { region: \"r0\", month: 7, amount: 90 }, { region: \"r1\", month: 8, amount: 93 }, { region: \"r2\", month: 9, amount: 96 }, { region: \"r3\", month: 10, amount: 99 }, { region: \"r4\", month: 11, amount: 102 }, { region: \"r5\", month: 12, amount: 105 }, { region: \"r0\", month: 1, amount: 108 }, { region: \"r1\", month: 2, amount: 111 }, { region: \"r2\", month: 3, amount: 114 }, { region: \"r3\", month: 4, amount: 117 }, { region: \"r4\", month: 5, amount: 120 }, { region: \"r5\", month: 6, amount: 123 }, { region: \"r0\", month: 7, amount: 126 }, { region: \"r1\", month: 8, amount: 129 }, { region: \"r2\", month: 9, amount: 132 }, { region: \"r3\", month: 10, amount: 135 }, { region: \"r4\", month: 11, amount: 138 }, { region: \"r5\", month: 12, amount: 141 }, { region: \"r0\", month: 1, amount: 144 }, { region: \"r1\", month: 2, amount: 147 }, { region: \"r2\", month: 3, amount: 150 }, { region: \"r3\", month: 4, amount: 153 }, { region: \"r4\", month: 5, amount: 156 }, { region: \"r5\", month: 6, amount: 159 }, { region: \"r0\", month: 7, amount: 162 }, { region: \"r1\", month: 8, amount: 165 }, { region: \"r2\", month: 9, amount: 168 }, { region: \"r3\", month: 10, amount: 171 }, { region: \"r4\", month: 11, amount: 174 }, { region: \"r5\", month: 12, amount: 177 }, { region: \"r0\", month: 1, amount: 180 }, { region: \"r1\", month: 2, amount: 183 }, { region: \"r2\", month: 3, amount: 186 }, { region: \"r3\", month: 4, amount: 189 }, { region: \"r4\", month: 5, amount: 192 }, { region: \"r5\", month: 6, amount: 195 }, { region: \"r0\", month: 7, amount: 198 }, { region: \"r1\", month: 8, amount: 201 }, { region: \"r2\", month: 9, amount: 204 }, { region: \"r3\", month: 10, amount: 207 }]",
+        "12"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ region: \"r3\", cells: [0, 0, 0, 594, 0, 0, 0, 0, 0, 702, 0, 0], total: 1296 }, { region: \"r2\", cells: [0, 0, 576, 0, 0, 0, 0, 0, 684, 0, 0, 0], total: 1260 }, { region: \"r1\", cells: [0, 558, 0, 0, 0, 0, 0, 666, 0, 0, 0, 0], total: 1224 }, { region: \"r0\", cells: [540, 0, 0, 0, 0, 0, 648, 0, 0, 0, 0, 0], total: 1188 }, { region: \"r5\", cells: [0, 0, 0, 0, 0, 630, 0, 0, 0, 0, 0, 525], total: 1155 }, { region: \"r4\", cells: [0, 0, 0, 0, 612, 0, 0, 0, 0, 0, 510, 0], total: 1122 }, { region: \"*\", cells: [540, 558, 576, 594, 612, 630, 648, 666, 684, 702, 510, 525], total: 7245 }]"
+      },
+      "display": "pivot([{ region: \"r0\", month: 1, amount: 0 }, { region: \"r1\", month: 2, amount: 3 }, { region: \"r2\", month: 3, amount: 6 }, { region: \"r3\", month: 4, amount: 9 }, { region: \"r4\", month: 5, amount: 12 }, { region: \"r5\", month: 6, amount: 15 }, { region: \"r0\", month: 7, amount: 18 }, { region: \"r1\", month: 8, amount: 21 }, { region: \"r2\", month: 9, amount: 24 }, { region: \"r3\", month: 10, amount: 27 }, { region: \"r4\", month: 11, amount: 30 }, { region: \"r5\", month: 12, amount: 33 }, { region: \"r0\", month: 1, amount: 36 }, { region: \"r1\", month: 2, amount: 39 }, { region: \"r2\", month: 3, amount: 42 }, { region: \"r3\", month: 4, amount: 45 }, { region: \"r4\", month: 5, amount: 48 }, { region: \"r5\", month: 6, amount: 51 }, { region: \"r0\", month: 7, amount: 54 }, { region: \"r1\", month: 8, amount: 57 }, { region: \"r2\", month: 9, amount: 60 }, { region: \"r3\", month: 10, amount: 63 }, { region: \"r4\", month: 11, amount: 66 }, { region: \"r5\", month: 12, amount: 69 }, { region: \"r0\", month: 1, amount: 72 }, { region: \"r1\", month: 2, amount: 75 }, { region: \"r2\", month: 3, amount: 78 }, { region: \"r3\", month: 4, amount: 81 }, { region: \"r4\", month: 5, amount: 84 }, { region: \"r5\", month: 6, amount: 87 }, { region: \"r0\", month: 7, amount: 90 }, { region: \"r1\", month: 8, amount: 93 }, { region: \"r2\", month: 9, amount: 96 }, { region: \"r3\", month: 10, amount: 99 }, { region: \"r4\", month: 11, amount: 102 }, { region: \"r5\", month: 12, amount: 105 }, { region: \"r0\", month: 1, amount: 108 }, { region: \"r1\", month: 2, amount: 111 }, { region: \"r2\", month: 3, amount: 114 }, { region: \"r3\", month: 4, amount: 117 }, { region: \"r4\", month: 5, amount: 120 }, { region: \"r5\", month: 6, amount: 123 }, { region: \"r0\", month: 7, amount: 126 }, { region: \"r1\", month: 8, amount: 129 }, { region: \"r2\", month: 9, amount: 132 }, { region: \"r3\", month: 10, amount: 135 }, { region: \"r4\", month: 11, amount: 138 }, { region: \"r5\", month: 12, amount: 141 }, { region: \"r0\", month: 1, amount: 144 }, { region: \"r1\", month: 2, amount: 147 }, { region: \"r2\", month: 3, amount: 150 }, { region: \"r3\", month: 4, amount: 153 }, { region: \"r4\", month: 5, amount: 156 }, { region: \"r5\", month: 6, amount: 159 }, { region: \"r0\", month: 7, amount: 162 }, { region: \"r1\", month: 8, amount: 165 }, { region: \"r2\", month: 9, amount: 168 }, { region: \"r3\", month: 10, amount: 171 }, { region: \"r4\", month: 11, amount: 174 }, { region: \"r5\", month: 12, amount: 177 }, { region: \"r0\", month: 1, amount: 180 }, { region: \"r1\", month: 2, amount: 183 }, { region: \"r2\", month: 3, amount: 186 }, { region: \"r3\", month: 4, amount: 189 }, { region: \"r4\", month: 5, amount: 192 }, { region: \"r5\", month: 6, amount: 195 }, { region: \"r0\", month: 7, amount: 198 }, { region: \"r1\", month: 8, amount: 201 }, { region: \"r2\", month: 9, amount: 204 }, { region: \"r3\", month: 10, amount: 207 }], 12)  // returns [{ region: \"r3\", cells: [0, 0, 0, 594, 0, 0, 0, 0, 0, 702, 0, 0], total: 1296 }, { region: \"r2\", cells: [0, 0, 576, 0, 0, 0, 0, 0, 684, 0, 0, 0], total: 1260 }, { region: \"r1\", cells: [0, 558, 0, 0, 0, 0, 0, 666, 0, 0, 0, 0], total: 1224 }, { region: \"r0\", cells: [540, 0, 0, 0, 0, 0, 648, 0, 0, 0, 0, 0], total: 1188 }, { region: \"r5\", cells: [0, 0, 0, 0, 0, 630, 0, 0, 0, 0, 0, 525], total: 1155 }, { region: \"r4\", cells: [0, 0, 0, 0, 612, 0, 0, 0, 0, 0, 510, 0], total: 1122 }, { region: \"*\", cells: [540, 558, 576, 594, 612, 630, 648, 666, 684, 702, 510, 525], total: 7245 }]"
+    }
+  ],
+  "spared": []
+}

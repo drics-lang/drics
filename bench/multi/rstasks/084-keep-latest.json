@@ -1,0 +1,122 @@
+{
+  "id": "084-keep-latest",
+  "title": "Keep the latest event per id",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Event {\n    id: String,\n    ts: i64,\n    payload: String,\n}\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn keep_latest(events: &[Event]) -> Vec<Event>"
+  ],
+  "functions": [
+    {
+      "name": "keep_latest",
+      "nparams": 1,
+      "params": [
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"a\".to_string(), ts: 1, payload: \"x\".to_string() }, Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"a\".to_string(), ts: 1, payload: \"x\".to_string() }, Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]) == vec![Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"k\".to_string(), ts: 5, payload: \"first\".to_string() }, Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }, Event { id: \"k\".to_string(), ts: 4, payload: \"old\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"k\".to_string(), ts: 5, payload: \"first\".to_string() }, Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }, Event { id: \"k\".to_string(), ts: 4, payload: \"old\".to_string() }]) == vec![Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vec::<Event>::new()"
+      },
+      "display": "keep_latest(&[]) == Vec::<Event>::new()"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }]) == vec![Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }, Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }, Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }, Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }]) == vec![Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }, Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }, Event { id: \"x\".to_string(), ts: 2, payload: \"early\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }, Event { id: \"x\".to_string(), ts: 2, payload: \"early\".to_string() }]) == vec![Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"e0\".to_string(), ts: 0, payload: \"p0\".to_string() }, Event { id: \"e1\".to_string(), ts: 3, payload: \"p1\".to_string() }, Event { id: \"e2\".to_string(), ts: 6, payload: \"p2\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 2, payload: \"p4\".to_string() }, Event { id: \"e5\".to_string(), ts: 5, payload: \"p5\".to_string() }, Event { id: \"e6\".to_string(), ts: 8, payload: \"p6\".to_string() }, Event { id: \"e0\".to_string(), ts: 1, payload: \"p7\".to_string() }, Event { id: \"e1\".to_string(), ts: 4, payload: \"p8\".to_string() }, Event { id: \"e2\".to_string(), ts: 7, payload: \"p9\".to_string() }, Event { id: \"e3\".to_string(), ts: 0, payload: \"p10\".to_string() }, Event { id: \"e4\".to_string(), ts: 3, payload: \"p11\".to_string() }, Event { id: \"e5\".to_string(), ts: 6, payload: \"p12\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }, Event { id: \"e0\".to_string(), ts: 2, payload: \"p14\".to_string() }, Event { id: \"e1\".to_string(), ts: 5, payload: \"p15\".to_string() }, Event { id: \"e2\".to_string(), ts: 8, payload: \"p16\".to_string() }, Event { id: \"e3\".to_string(), ts: 1, payload: \"p17\".to_string() }, Event { id: \"e4\".to_string(), ts: 4, payload: \"p18\".to_string() }, Event { id: \"e5\".to_string(), ts: 7, payload: \"p19\".to_string() }, Event { id: \"e6\".to_string(), ts: 0, payload: \"p20\".to_string() }, Event { id: \"e0\".to_string(), ts: 3, payload: \"p21\".to_string() }, Event { id: \"e1\".to_string(), ts: 6, payload: \"p22\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 2, payload: \"p24\".to_string() }, Event { id: \"e4\".to_string(), ts: 5, payload: \"p25\".to_string() }, Event { id: \"e5\".to_string(), ts: 8, payload: \"p26\".to_string() }, Event { id: \"e6\".to_string(), ts: 1, payload: \"p27\".to_string() }, Event { id: \"e0\".to_string(), ts: 4, payload: \"p28\".to_string() }, Event { id: \"e1\".to_string(), ts: 7, payload: \"p29\".to_string() }, Event { id: \"e2\".to_string(), ts: 0, payload: \"p30\".to_string() }, Event { id: \"e3\".to_string(), ts: 3, payload: \"p31\".to_string() }, Event { id: \"e4\".to_string(), ts: 6, payload: \"p32\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 2, payload: \"p34\".to_string() }, Event { id: \"e0\".to_string(), ts: 5, payload: \"p35\".to_string() }, Event { id: \"e1\".to_string(), ts: 8, payload: \"p36\".to_string() }, Event { id: \"e2\".to_string(), ts: 1, payload: \"p37\".to_string() }, Event { id: \"e3\".to_string(), ts: 4, payload: \"p38\".to_string() }, Event { id: \"e4\".to_string(), ts: 7, payload: \"p39\".to_string() }, Event { id: \"e5\".to_string(), ts: 0, payload: \"p40\".to_string() }, Event { id: \"e6\".to_string(), ts: 3, payload: \"p41\".to_string() }, Event { id: \"e0\".to_string(), ts: 6, payload: \"p42\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 2, payload: \"p44\".to_string() }, Event { id: \"e3\".to_string(), ts: 5, payload: \"p45\".to_string() }, Event { id: \"e4\".to_string(), ts: 8, payload: \"p46\".to_string() }, Event { id: \"e5\".to_string(), ts: 1, payload: \"p47\".to_string() }, Event { id: \"e6\".to_string(), ts: 4, payload: \"p48\".to_string() }, Event { id: \"e0\".to_string(), ts: 7, payload: \"p49\".to_string() }, Event { id: \"e1\".to_string(), ts: 0, payload: \"p50\".to_string() }, Event { id: \"e2\".to_string(), ts: 3, payload: \"p51\".to_string() }, Event { id: \"e3\".to_string(), ts: 6, payload: \"p52\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 2, payload: \"p54\".to_string() }, Event { id: \"e6\".to_string(), ts: 5, payload: \"p55\".to_string() }, Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 1, payload: \"p57\".to_string() }, Event { id: \"e2\".to_string(), ts: 4, payload: \"p58\".to_string() }, Event { id: \"e3\".to_string(), ts: 7, payload: \"p59\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"e0\".to_string(), ts: 0, payload: \"p0\".to_string() }, Event { id: \"e1\".to_string(), ts: 3, payload: \"p1\".to_string() }, Event { id: \"e2\".to_string(), ts: 6, payload: \"p2\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 2, payload: \"p4\".to_string() }, Event { id: \"e5\".to_string(), ts: 5, payload: \"p5\".to_string() }, Event { id: \"e6\".to_string(), ts: 8, payload: \"p6\".to_string() }, Event { id: \"e0\".to_string(), ts: 1, payload: \"p7\".to_string() }, Event { id: \"e1\".to_string(), ts: 4, payload: \"p8\".to_string() }, Event { id: \"e2\".to_string(), ts: 7, payload: \"p9\".to_string() }, Event { id: \"e3\".to_string(), ts: 0, payload: \"p10\".to_string() }, Event { id: \"e4\".to_string(), ts: 3, payload: \"p11\".to_string() }, Event { id: \"e5\".to_string(), ts: 6, payload: \"p12\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }, Event { id: \"e0\".to_string(), ts: 2, payload: \"p14\".to_string() }, Event { id: \"e1\".to_string(), ts: 5, payload: \"p15\".to_string() }, Event { id: \"e2\".to_string(), ts: 8, payload: \"p16\".to_string() }, Event { id: \"e3\".to_string(), ts: 1, payload: \"p17\".to_string() }, Event { id: \"e4\".to_string(), ts: 4, payload: \"p18\".to_string() }, Event { id: \"e5\".to_string(), ts: 7, payload: \"p19\".to_string() }, Event { id: \"e6\".to_string(), ts: 0, payload: \"p20\".to_string() }, Event { id: \"e0\".to_string(), ts: 3, payload: \"p21\".to_string() }, Event { id: \"e1\".to_string(), ts: 6, payload: \"p22\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 2, payload: \"p24\".to_string() }, Event { id: \"e4\".to_string(), ts: 5, payload: \"p25\".to_string() }, Event { id: \"e5\".to_string(), ts: 8, payload: \"p26\".to_string() }, Event { id: \"e6\".to_string(), ts: 1, payload: \"p27\".to_string() }, Event { id: \"e0\".to_string(), ts: 4, payload: \"p28\".to_string() }, Event { id: \"e1\".to_string(), ts: 7, payload: \"p29\".to_string() }, Event { id: \"e2\".to_string(), ts: 0, payload: \"p30\".to_string() }, Event { id: \"e3\".to_string(), ts: 3, payload: \"p31\".to_string() }, Event { id: \"e4\".to_string(), ts: 6, payload: \"p32\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 2, payload: \"p34\".to_string() }, Event { id: \"e0\".to_string(), ts: 5, payload: \"p35\".to_string() }, Event { id: \"e1\".to_string(), ts: 8, payload: \"p36\".to_string() }, Event { id: \"e2\".to_string(), ts: 1, payload: \"p37\".to_string() }, Event { id: \"e3\".to_string(), ts: 4, payload: \"p38\".to_string() }, Event { id: \"e4\".to_string(), ts: 7, payload: \"p39\".to_string() }, Event { id: \"e5\".to_string(), ts: 0, payload: \"p40\".to_string() }, Event { id: \"e6\".to_string(), ts: 3, payload: \"p41\".to_string() }, Event { id: \"e0\".to_string(), ts: 6, payload: \"p42\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 2, payload: \"p44\".to_string() }, Event { id: \"e3\".to_string(), ts: 5, payload: \"p45\".to_string() }, Event { id: \"e4\".to_string(), ts: 8, payload: \"p46\".to_string() }, Event { id: \"e5\".to_string(), ts: 1, payload: \"p47\".to_string() }, Event { id: \"e6\".to_string(), ts: 4, payload: \"p48\".to_string() }, Event { id: \"e0\".to_string(), ts: 7, payload: \"p49\".to_string() }, Event { id: \"e1\".to_string(), ts: 0, payload: \"p50\".to_string() }, Event { id: \"e2\".to_string(), ts: 3, payload: \"p51\".to_string() }, Event { id: \"e3\".to_string(), ts: 6, payload: \"p52\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 2, payload: \"p54\".to_string() }, Event { id: \"e6\".to_string(), ts: 5, payload: \"p55\".to_string() }, Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 1, payload: \"p57\".to_string() }, Event { id: \"e2\".to_string(), ts: 4, payload: \"p58\".to_string() }, Event { id: \"e3\".to_string(), ts: 7, payload: \"p59\".to_string() }]) == vec![Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]) == vec![Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "&[Event { id: \"a\".to_string(), ts: 2, payload: \"p\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"q\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"b\".to_string(), ts: 0, payload: \"t\".to_string() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }]"
+      },
+      "display": "keep_latest(&[Event { id: \"a\".to_string(), ts: 2, payload: \"p\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"q\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"b\".to_string(), ts: 0, payload: \"t\".to_string() }]) == vec![Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }]"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,157 @@
+{
+  "id": "089-running-balance",
+  "title": "Running balance",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Txn interface{ isTxn() }\n\ntype Deposit struct{ amount int }\n\ntype Withdraw struct{ amount int }\n\ntype Fee struct{}\n\nfunc (Deposit) isTxn() {}\nfunc (Withdraw) isTxn() {}\nfunc (Fee) isTxn() {}\n\nApply the transactions to an account that starts with start cents (start is 0 or more) and return the balance after each transaction. Deposit(amount) adds amount. Withdraw(amount) subtracts amount, and a withdrawal of more than 1000 also costs a fee of 25 at the same time. Fee subtracts 25. Check each transaction in order, and stop at the first problem: a Deposit or Withdraw whose amount is 0 or less gives an error \"bad amount at txn N\"; otherwise a transaction that would leave the balance below 0 gives an error \"overdraft at txn N\", where N is the 1-based position of the transaction. No transactions gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func running_balance(start int, txns []Txn) ([]int, error)"
+  ],
+  "functions": [
+    {
+      "name": "running_balance",
+      "nparams": 2,
+      "params": [
+        "start",
+        "txns"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "running_balance",
+      "args": [
+        "100",
+        "[]Txn{Deposit{amount: 50}, Withdraw{amount: 30}, Fee{}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{150, 120, 95}"
+      },
+      "display": "running_balance(100, []Txn{Deposit{amount: 50}, Withdraw{amount: 30}, Fee{}}) == []int{150, 120, 95}"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "2000",
+        "[]Txn{Withdraw{amount: 1001}, Withdraw{amount: 1000}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 2\""
+      },
+      "display": "running_balance(2000, []Txn{Withdraw{amount: 1001}, Withdraw{amount: 1000}})  // returns an error: \"overdraft at txn 2\""
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[]Txn{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{}"
+      },
+      "display": "running_balance(0, []Txn{}) == []int{}"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[]Txn{Withdraw{amount: 1000}, Withdraw{amount: 25}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{25, 0}"
+      },
+      "display": "running_balance(1025, []Txn{Withdraw{amount: 1000}, Withdraw{amount: 25}}) == []int{25, 0}"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1026",
+        "[]Txn{Withdraw{amount: 1001}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{0}"
+      },
+      "display": "running_balance(1026, []Txn{Withdraw{amount: 1001}}) == []int{0}"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[]Txn{Withdraw{amount: 1001}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 1\""
+      },
+      "display": "running_balance(1025, []Txn{Withdraw{amount: 1001}})  // returns an error: \"overdraft at txn 1\""
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "10",
+        "[]Txn{Fee{}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 1\""
+      },
+      "display": "running_balance(10, []Txn{Fee{}})  // returns an error: \"overdraft at txn 1\""
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "25",
+        "[]Txn{Fee{}, Deposit{amount: 0}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad amount at txn 2\""
+      },
+      "display": "running_balance(25, []Txn{Fee{}, Deposit{amount: 0}})  // returns an error: \"bad amount at txn 2\""
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "5",
+        "[]Txn{Withdraw{amount: -3}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad amount at txn 1\""
+      },
+      "display": "running_balance(5, []Txn{Withdraw{amount: -3}})  // returns an error: \"bad amount at txn 1\""
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[]Txn{Deposit{amount: 3000}, Withdraw{amount: 1500}, Fee{}, Fee{}, Withdraw{amount: 1400}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{3000, 1475, 1450, 1425, 0}"
+      },
+      "display": "running_balance(0, []Txn{Deposit{amount: 3000}, Withdraw{amount: 1500}, Fee{}, Fee{}, Withdraw{amount: 1400}}) == []int{3000, 1475, 1450, 1425, 0}"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[]Txn{Deposit{amount: 2}, Deposit{amount: 3}, Fee{}, Deposit{amount: 5}, Deposit{amount: 6}, Fee{}, Deposit{amount: 8}, Deposit{amount: 9}, Fee{}, Deposit{amount: 11}, Deposit{amount: 12}, Fee{}, Deposit{amount: 14}, Deposit{amount: 15}, Fee{}, Deposit{amount: 17}, Deposit{amount: 18}, Fee{}, Deposit{amount: 20}, Deposit{amount: 21}, Fee{}, Deposit{amount: 23}, Deposit{amount: 24}, Fee{}, Deposit{amount: 26}, Deposit{amount: 27}, Fee{}, Deposit{amount: 29}, Deposit{amount: 30}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 3\""
+      },
+      "display": "running_balance(0, []Txn{Deposit{amount: 2}, Deposit{amount: 3}, Fee{}, Deposit{amount: 5}, Deposit{amount: 6}, Fee{}, Deposit{amount: 8}, Deposit{amount: 9}, Fee{}, Deposit{amount: 11}, Deposit{amount: 12}, Fee{}, Deposit{amount: 14}, Deposit{amount: 15}, Fee{}, Deposit{amount: 17}, Deposit{amount: 18}, Fee{}, Deposit{amount: 20}, Deposit{amount: 21}, Fee{}, Deposit{amount: 23}, Deposit{amount: 24}, Fee{}, Deposit{amount: 26}, Deposit{amount: 27}, Fee{}, Deposit{amount: 29}, Deposit{amount: 30}})  // returns an error: \"overdraft at txn 3\""
+    }
+  ],
+  "spared": []
+}

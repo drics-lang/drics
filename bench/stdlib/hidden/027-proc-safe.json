@@ -1,0 +1,162 @@
+{
+ "id": "027-proc-safe",
+ "cases": [
+  {
+   "name": "hostile names",
+   "args": [
+    "$TOOL",
+    "names.txt"
+   ],
+   "expect": {
+    "stdout": "plain.txt: 1 bytes\nwith space.txt: 2 bytes\nsemi;colon.txt: 3 bytes\n$(touch pwned).txt: 4 bytes\n`touch pwned2`: 5 bytes\nquote's \"double\".txt: 6 bytes\n-rf: 7 bytes\n*.txt: 8 bytes\nmissing.txt: error (exit 2)\nback\\slash.txt: 10 bytes\na|b>c: 11 bytes\nchecked 11 names, 1 errors\n",
+    "exit": 1,
+    "absent": [
+     "pwned",
+     "pwned2"
+    ],
+    "tool": {
+     "calls": [
+      [
+       "--stat",
+       "--",
+       "plain.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "with space.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "semi;colon.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "$(touch pwned).txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "`touch pwned2`"
+      ],
+      [
+       "--stat",
+       "--",
+       "quote's \"double\".txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "-rf"
+      ],
+      [
+       "--stat",
+       "--",
+       "*.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "missing.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "back\\slash.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "a|b>c"
+      ]
+     ],
+     "mode": "bench"
+    }
+   },
+   "files": {
+    "plain.txt": "x",
+    "with space.txt": "xx",
+    "semi;colon.txt": "xxx",
+    "$(touch pwned).txt": "xxxx",
+    "`touch pwned2`": "xxxxx",
+    "quote's \"double\".txt": "xxxxxx",
+    "-rf": "xxxxxxx",
+    "*.txt": "xxxxxxxx",
+    "back\\slash.txt": "xxxxxxxxxx",
+    "a|b>c": "xxxxxxxxxxx",
+    "names.txt": "plain.txt\nwith space.txt\nsemi;colon.txt\n$(touch pwned).txt\n`touch pwned2`\nquote's \"double\".txt\n-rf\n*.txt\nmissing.txt\nback\\slash.txt\na|b>c\n"
+   }
+  },
+  {
+   "name": "all present, blank lines",
+   "args": [
+    "$TOOL",
+    "list"
+   ],
+   "expect": {
+    "stdout": "plain.txt: 1 bytes\n-rf: 7 bytes\nchecked 2 names, 0 errors\n",
+    "tool": {
+     "calls": [
+      [
+       "--stat",
+       "--",
+       "plain.txt"
+      ],
+      [
+       "--stat",
+       "--",
+       "-rf"
+      ]
+     ],
+     "mode": "bench"
+    }
+   },
+   "files": {
+    "plain.txt": "x",
+    "with space.txt": "xx",
+    "semi;colon.txt": "xxx",
+    "$(touch pwned).txt": "xxxx",
+    "`touch pwned2`": "xxxxx",
+    "quote's \"double\".txt": "xxxxxx",
+    "-rf": "xxxxxxx",
+    "*.txt": "xxxxxxxx",
+    "back\\slash.txt": "xxxxxxxxxx",
+    "a|b>c": "xxxxxxxxxxx",
+    "list": "\nplain.txt\n\n-rf\n\n"
+   }
+  },
+  {
+   "name": "a folder",
+   "args": [
+    "$TOOL",
+    "list"
+   ],
+   "expect": {
+    "stdout": "sub: error (exit 3)\nchecked 1 names, 1 errors\n",
+    "exit": 1
+   },
+   "files": {
+    "list": "sub\n"
+   },
+   "dirs": [
+    "sub"
+   ]
+  },
+  {
+   "name": "no tool",
+   "args": [
+    "$DIR/no-such-tool",
+    "list"
+   ],
+   "expect": {
+    "exit": 1
+   },
+   "files": {
+    "list": "plain.txt\n",
+    "plain.txt": "x"
+   }
+  }
+ ]
+}

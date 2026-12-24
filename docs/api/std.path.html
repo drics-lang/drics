@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.path - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.path</code></h1>
+<p>std.path: paths as text (RFC 0011, 2.1; release 0.9.12). Pure, and written in Drics, so it behaves the same on every engine. Paths are separated by <code>/</code>.</p>
+<pre><code class="language-drics">expect path.join(&quot;docs&quot;, &quot;guide.md&quot;) == &quot;docs/guide.md&quot;
+expect path.parent(&quot;docs/ref/a.md&quot;) == &quot;docs/ref&quot;
+expect path.name(&quot;docs/ref/a.md&quot;) == &quot;a.md&quot;
+expect path.stem(&quot;a.tar.gz&quot;) == &quot;a.tar&quot;
+expect path.ext(&quot;a.tar.gz&quot;) == &quot;.gz&quot;
+expect path.normalize(&quot;a/./b/../c/&quot;) == &quot;a/c&quot;
+expect path.glob_match(&quot;docs/**/*.md&quot;, &quot;docs/ref/a.md&quot;)</code></pre>
+<p>Nothing here reads the file system. <code>normalize</code> works on the text alone, so it does not know where a symbolic link leads: <code>link/..</code> becomes <code>.</code> even when <code>link</code> points elsewhere. The sandbox resolves links itself before it compares a path with a grant (see <code>std.fs</code>).</p>
+<p>Source: <code>src/std/path.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-join">fn <code>join</code></a>: <code>b</code> after <code>a</code>, with one <code>/</code> between them. An absolute <code>b</code> is the result on its own, and an empty side gives the other. The result is not normalized: <code>join(&quot;a&quot;, &quot;../b&quot;)</code> is <code>a/../b</code>.</li>
+<li><a href="#fn-parent">fn <code>parent</code></a>: The directory that holds <code>p</code>, from its text: <code>parent(&quot;a/b&quot;)</code> is <code>a</code>, <code>parent(&quot;a&quot;)</code> is <code>.</code>, <code>parent(&quot;/a&quot;)</code> and <code>parent(&quot;/&quot;)</code> are <code>/</code>. Slashes at the end of <code>p</code> are ignored.</li>
+<li><a href="#fn-name">fn <code>name</code></a>: The last part of <code>p</code>: <code>name(&quot;a/b.md&quot;)</code> is <code>b.md</code>. Slashes at the end are ignored, and the root and the empty path have no name (<code>&quot;&quot;</code>).</li>
+<li><a href="#fn-stem">fn <code>stem</code></a>: The name of <code>p</code> without its extension: <code>stem(&quot;a.tar.gz&quot;)</code> is <code>a.tar</code>, <code>stem(&quot;.bashrc&quot;)</code> is <code>.bashrc</code>. Always <code>stem(p) + ext(p) == name(p)</code>.</li>
+<li><a href="#fn-ext">fn <code>ext</code></a>: The extension of <code>p</code>'s name, with its dot: <code>ext(&quot;a.tar.gz&quot;)</code> is <code>.gz</code>, <code>ext(&quot;Makefile&quot;)</code> and <code>ext(&quot;.bashrc&quot;)</code> are <code>&quot;&quot;</code>.</li>
+<li><a href="#fn-normalize">fn <code>normalize</code></a>: <code>p</code> with <code>.</code> parts, repeated <code>/</code>s and a <code>/</code> at the end removed, and each <code>..</code> taking away the part before it, from the text alone: <code>normalize(&quot;a/./b/../c/&quot;)</code> is <code>a/c</code>. A relative path keeps the <code>..</code>s that climb above it (<code>../x</code>); at the root, <code>..</code> stays at the root. The empty path is <code>.</code>.</li>
+<li><a href="#fn-glob_match">fn <code>glob_match</code></a>: True if <code>path</code> matches the glob <code>pattern</code>, part by part between <code>/</code>s: <code>*</code>, <code>?</code> and <code>[...]</code> match within one part, and a part that is <code>**</code> matches any number of whole parts, none included (<code>docs/**/*.md</code> matches <code>docs/a.md</code> and <code>docs/x/y/a.md</code>). There are no braces (<code>{a,b}</code>), and <code>*</code> also matches names that start with <code>.</code>. Both are compared as text, so normalize them first if they may hold <code>.</code> or <code>..</code>.</li>
+</ul>
+<h2 id="fn-join">fn <code>join</code></h2>
+<pre><code class="language-drics">pub fn join(a: Str, b: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 46.</p>
+<p><code>b</code> after <code>a</code>, with one <code>/</code> between them. An absolute <code>b</code> is the result on its own, and an empty side gives the other. The result is not normalized: <code>join(&quot;a&quot;, &quot;../b&quot;)</code> is <code>a/../b</code>.</p>
+<pre><code class="language-drics">expect path.join(&quot;a&quot;, &quot;/b&quot;) == &quot;/b&quot;</code></pre>
+<h2 id="fn-parent">fn <code>parent</code></h2>
+<pre><code class="language-drics">pub fn parent(p: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 64.</p>
+<p>The directory that holds <code>p</code>, from its text: <code>parent(&quot;a/b&quot;)</code> is <code>a</code>, <code>parent(&quot;a&quot;)</code> is <code>.</code>, <code>parent(&quot;/a&quot;)</code> and <code>parent(&quot;/&quot;)</code> are <code>/</code>. Slashes at the end of <code>p</code> are ignored.</p>
+<pre><code class="language-drics">expect path.parent(&quot;a.md&quot;) == &quot;.&quot;</code></pre>
+<h2 id="fn-name">fn <code>name</code></h2>
+<pre><code class="language-drics">pub fn name(p: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 77.</p>
+<p>The last part of <code>p</code>: <code>name(&quot;a/b.md&quot;)</code> is <code>b.md</code>. Slashes at the end are ignored, and the root and the empty path have no name (<code>&quot;&quot;</code>).</p>
+<h2 id="fn-stem">fn <code>stem</code></h2>
+<pre><code class="language-drics">pub fn stem(p: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 103.</p>
+<p>The name of <code>p</code> without its extension: <code>stem(&quot;a.tar.gz&quot;)</code> is <code>a.tar</code>, <code>stem(&quot;.bashrc&quot;)</code> is <code>.bashrc</code>. Always <code>stem(p) + ext(p) == name(p)</code>.</p>
+<h2 id="fn-ext">fn <code>ext</code></h2>
+<pre><code class="language-drics">pub fn ext(p: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 110.</p>
+<p>The extension of <code>p</code>'s name, with its dot: <code>ext(&quot;a.tar.gz&quot;)</code> is <code>.gz</code>, <code>ext(&quot;Makefile&quot;)</code> and <code>ext(&quot;.bashrc&quot;)</code> are <code>&quot;&quot;</code>.</p>
+<h2 id="fn-normalize">fn <code>normalize</code></h2>
+<pre><code class="language-drics">pub fn normalize(p: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 119.</p>
+<p><code>p</code> with <code>.</code> parts, repeated <code>/</code>s and a <code>/</code> at the end removed, and each <code>..</code> taking away the part before it, from the text alone: <code>normalize(&quot;a/./b/../c/&quot;)</code> is <code>a/c</code>. A relative path keeps the <code>..</code>s that climb above it (<code>../x</code>); at the root, <code>..</code> stays at the root. The empty path is <code>.</code>.</p>
+<h2 id="fn-glob_match">fn <code>glob_match</code></h2>
+<pre><code class="language-drics">pub fn glob_match(pattern: Str, path: Str) -&gt; Bool</code></pre>
+<p>Effects: pure. Line 233.</p>
+<p>True if <code>path</code> matches the glob <code>pattern</code>, part by part between <code>/</code>s: <code>*</code>, <code>?</code> and <code>[...]</code> match within one part, and a part that is <code>**</code> matches any number of whole parts, none included (<code>docs/**/*.md</code> matches <code>docs/a.md</code> and <code>docs/x/y/a.md</code>). There are no braces (<code>{a,b}</code>), and <code>*</code> also matches names that start with <code>.</code>. Both are compared as text, so normalize them first if they may hold <code>.</code> or <code>..</code>.</p>
+<pre><code class="language-drics">expect path.glob_match(&quot;*.md&quot;, &quot;a.md&quot;)
+expect not path.glob_match(&quot;*.md&quot;, &quot;docs/a.md&quot;)</code></pre>
+</body>
+</html>

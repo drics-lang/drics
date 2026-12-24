@@ -1,0 +1,393 @@
+{
+ "id": "021-static-files",
+ "cases": [
+  {
+   "name": "files",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/static/index.html",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "<h1>Hi</h1>\n",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/index.html?v=2",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "<h1>Hi</h1>\n",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/css/site.css",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "body{}\n",
+      "headers": {
+       "content-type": "text/css"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/my%20file.txt",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "spaces\n",
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/%C3%BCn%C3%AF.txt",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "unicode\n",
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/data.json",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "headers": {
+       "content-type": "application/json"
+      },
+      "json": {
+       "a": 1
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/notes.md",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "md\n",
+      "headers": {
+       "content-type": "application/octet-stream"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/app.JS",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "let a;\n",
+      "headers": {
+       "content-type": "text/javascript"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/noext",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "n",
+      "headers": {
+       "content-type": "application/octet-stream"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/docs/readme.txt",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "body": "docs\n",
+      "headers": {
+       "content-type": "text/plain"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/../secret.txt",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/%2e%2e/secret.txt",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/css/..%2f..%2fsecret.txt",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/css/%2E%2E/%2E%2E/secret.txt",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/./index.html",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static//index.html",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/a%zz",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/a%2",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/a%00b",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/css%5csite.css",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/.secret",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/.git/config",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/docs",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/static/nope.txt",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/index.html",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/secret.txt",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/static/index.html",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "x"
+    },
+    {
+     "method": "DELETE",
+     "path": "/static/index.html",
+     "headers": {},
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     }
+    }
+   ],
+   "files": {
+    "public/index.html": "<h1>Hi</h1>\n",
+    "public/css/site.css": "body{}\n",
+    "public/my file.txt": "spaces\n",
+    "public/.secret": "x",
+    "public/data.json": "{\"a\": 1}\n",
+    "public/notes.md": "md\n",
+    "public/ünï.txt": "unicode\n",
+    "public/docs/readme.txt": "docs\n",
+    "public/.git/config": "x",
+    "secret.txt": "TOP SECRET\n",
+    "public/app.JS": "let a;\n",
+    "public/noext": "n"
+   }
+  },
+  {
+   "name": "binary file",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/static/img/logo.PNG",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "headers": {
+       "content-type": "image/png"
+      },
+      "body_b64": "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"
+     }
+    }
+   ],
+   "files": {
+    "public/index.html": "<h1>Hi</h1>\n",
+    "public/css/site.css": "body{}\n",
+    "public/my file.txt": "spaces\n",
+    "public/.secret": "x",
+    "public/data.json": "{\"a\": 1}\n",
+    "public/notes.md": "md\n",
+    "public/ünï.txt": "unicode\n",
+    "public/docs/readme.txt": "docs\n",
+    "public/.git/config": "x",
+    "secret.txt": "TOP SECRET\n",
+    "public/app.JS": "let a;\n",
+    "public/noext": "n"
+   },
+   "files_b64": {
+    "public/img/logo.PNG": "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"
+   },
+   "serve_only": true
+  }
+ ]
+}

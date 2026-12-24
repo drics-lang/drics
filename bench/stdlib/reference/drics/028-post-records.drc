@@ -1,0 +1,56 @@
+// DricsBench stdlib 028: create records through an API, one POST per CSV row.
+import std.csv
+import std.hash
+import std.hex
+import std.http
+
+type User { name: Str, email: Str, plan: Str }
+type Created { id: Int }
+type Problem { error: Str }
+
+fn main() -> Result<Unit, Str> uses Io, Env, File, Net {
+    let argv = args()
+    let token = match env_var("API_TOKEN") { Some(t) => t, None => return Err("API_TOKEN is not set") }
+    let rows = csv.parse(read_file(argv[1])?)?
+    let mut created = 0
+    let mut existing = 0
+    let mut rejected = 0
+    let mut failed = 0
+    let mut out = []
+    for row in rows.drop(1) {
+        if row.len() != 3 { continue }
+        let u = User { name: row[0], email: row[1], plan: row[2] }
+        let mut req = http.with_json(http.request("POST", argv[0] + "/users"), u)
+        req.headers.push(("authorization", "Bearer " + token))
+        req.headers.push(("idempotency-key", hex.encode(hash.sha256(u.email.lower().bytes()))))
+        let resp = match http.send(req) {
+            Ok(r) => r,
+            Err(_) => {
+                out.push("failed ${u.email}: error")
+                failed += 1
+                break
+            },
+        }
+        if resp.status == 201 {
+            let c: Created = http.json(resp.body)?
+            out.push("created ${u.email} id=${c.id}")
+            created += 1
+        } else if resp.status == 409 {
+            let c: Created = http.json(resp.body)?
+            out.push("exists ${u.email} id=${c.id}")
+            existing += 1
+        } else if resp.status == 422 {
+            let p: Problem = http.json(resp.body)?
+            out.push("rejected ${u.email}: ${p.error}")
+            rejected += 1
+        } else {
+            out.push("failed ${u.email}: ${resp.status}")
+            failed += 1
+            break
+        }
+    }
+    out.push("created ${created}, existing ${existing}, rejected ${rejected}, failed ${failed}")
+    print(out.join("\n"))
+    if rejected + failed > 0 { exit(1) }
+    Ok(())
+}

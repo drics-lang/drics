@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def normalize_phone(text: str) -> str  # raises ValueError on error"
+  ],
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives ValueError(\"bad character\") (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives ValueError(\"bad length\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'(415) 555-0100'"
+   ],
+   "2": [
+    "'+44 20 7946 0958'"
+   ],
+   "3": [
+    "'555-0100 x12'"
+   ],
+   "4": [
+    "'2415550100 '"
+   ],
+   "5": [
+    "'24155501000'"
+   ],
+   "6": [
+    "''"
+   ],
+   "7": [
+    "'12+3'"
+   ],
+   "8": [
+    "'+1234567'"
+   ],
+   "9": [
+    "'+123456789012345'"
+   ],
+   "10": [
+    "'+1234567890123456'"
+   ],
+   "11": [
+    "'++12345678'"
+   ],
+   "12": [
+    "'415555010'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'+14155550100'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "'+442079460958'"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad character'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "'+12415550100'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad character'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'+123456789012345'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'bad character'"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'bad length'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn normalize_phone(text: &str) -> Result<String, String>"
+  ],
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives Err(\"bad character\") (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives Err(\"bad length\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"(415) 555-0100\""
+   ],
+   "2": [
+    "\"+44 20 7946 0958\""
+   ],
+   "3": [
+    "\"555-0100 x12\""
+   ],
+   "4": [
+    "\"2415550100 \""
+   ],
+   "5": [
+    "\"24155501000\""
+   ],
+   "6": [
+    "\"\""
+   ],
+   "7": [
+    "\"12+3\""
+   ],
+   "8": [
+    "\"+1234567\""
+   ],
+   "9": [
+    "\"+123456789012345\""
+   ],
+   "10": [
+    "\"+1234567890123456\""
+   ],
+   "11": [
+    "\"++12345678\""
+   ],
+   "12": [
+    "\"415555010\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(\"+14155550100\".to_string())"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(\"+442079460958\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad character\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(\"+12415550100\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad character\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(\"+123456789012345\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"bad character\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function normalize_phone(text: string): string"
+  ],
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives Error(\"bad character\") (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives Error(\"bad length\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"(415) 555-0100\""
+   ],
+   "2": [
+    "\"+44 20 7946 0958\""
+   ],
+   "3": [
+    "\"555-0100 x12\""
+   ],
+   "4": [
+    "\"2415550100 \""
+   ],
+   "5": [
+    "\"24155501000\""
+   ],
+   "6": [
+    "\"\""
+   ],
+   "7": [
+    "\"12+3\""
+   ],
+   "8": [
+    "\"+1234567\""
+   ],
+   "9": [
+    "\"+123456789012345\""
+   ],
+   "10": [
+    "\"+1234567890123456\""
+   ],
+   "11": [
+    "\"++12345678\""
+   ],
+   "12": [
+    "\"415555010\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"+14155550100\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"+442079460958\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"+12415550100\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"+123456789012345\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func normalize_phone(text string) (string, error)"
+  ],
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives an error \"bad character\" (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives an error \"bad length\". The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"(415) 555-0100\""
+   ],
+   "2": [
+    "\"+44 20 7946 0958\""
+   ],
+   "3": [
+    "\"555-0100 x12\""
+   ],
+   "4": [
+    "\"2415550100 \""
+   ],
+   "5": [
+    "\"24155501000\""
+   ],
+   "6": [
+    "\"\""
+   ],
+   "7": [
+    "\"12+3\""
+   ],
+   "8": [
+    "\"+1234567\""
+   ],
+   "9": [
+    "\"+123456789012345\""
+   ],
+   "10": [
+    "\"+1234567890123456\""
+   ],
+   "11": [
+    "\"++12345678\""
+   ],
+   "12": [
+    "\"415555010\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"+14155550100\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"+442079460958\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"+12415550100\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"+123456789012345\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad character\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   }
+  }
+ }
+}

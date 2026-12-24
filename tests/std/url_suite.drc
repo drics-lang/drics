@@ -1,0 +1,112 @@
+// std.url through the Drics API (RFC 0011, 7.2; 0.9.19), on both engines: WHATWG URL Standard
+// examples, the query and escape functions, and the round-trip laws for `drics test --props`.
+import std.url
+
+// Whatever `parse` gives, `format` writes back as text that parses to the same `Url`.
+fn parse_roundtrip(s: Str) -> Bool
+    ensures result
+{
+    match url.parse(s) {
+        Ok(u) => url.parse(url.format(u)) == Ok(u),
+        Err(_) => true,
+    }
+}
+
+// The same through a prefix that makes most inputs parse.
+fn url_roundtrip(tail: Str) -> Bool
+    ensures result
+{
+    parse_roundtrip("https://example.com/" + tail) and parse_roundtrip("http://h:8080/?" + tail)
+}
+
+// A URL built from parts, each escaped, reads back as those parts.
+fn built_roundtrip(seg: Str, k: Str, v: Str) -> Bool
+    requires seg != "." and seg != ".."
+    ensures result
+{
+    let u = url.Url {
+        scheme: "https",
+        host: "example.com",
+        port: Some(8443),
+        path: "/a/" + url.escape(seg),
+        query: [(k, v), ("n", "1")],
+        fragment: None,
+    }
+    url.parse(url.format(u)) == Ok(u)
+}
+
+// Escaping and the query encoding invert each other.
+fn escape_roundtrip(s: Str, pairs: List<(Str, Str)>) -> Bool
+    ensures result
+{
+    url.unescape(url.escape(s)) == Ok(s) and url.query(url.encode_query(pairs)) == pairs
+}
+
+fn href(s: Str) -> Str {
+    match url.parse(s) {
+        Ok(u) => url.format(u),
+        Err(e) => "ERR " + e,
+    }
+}
+
+fn main() uses Io {
+    print(href("HTTPS://Example.COM:443/a/./b/../c?x=1#f"))
+    print(href("https://0x7f.1/"))
+    print(href("https://[0:0::1]:8080"))
+    print(url.parse("https://user:pw@example.com/").is_err())
+}
+
+test "WHATWG examples" {
+    expect href("https://EXAMPLE.com") == "https://example.com/"
+    expect href("https:example.com") == "https://example.com/"
+    expect href("https:\\\\example.com\\a\\b") == "https://example.com/a/b"
+    expect href("http://example.com:80/") == "http://example.com/"
+    expect href("http://example.com:8080") == "http://example.com:8080/"
+    expect href("https://example.com/a/%2e%2E/c") == "https://example.com/c"
+    expect href("https://example.com/é") == "https://example.com/%C3%A9"
+    expect href("https://2130706433/") == "https://127.0.0.1/"
+    expect href("https://0177.0.0.1/") == "https://127.0.0.1/"
+    expect href("https://[::ffff:169.254.169.254]/") == "https://[::ffff:a9fe:a9fe]/"
+    expect href("https://ex%41mple.com/") == "https://example.com/"
+    expect href("  https://example.com/a b\t ") == "https://example.com/a%20b"
+}
+
+test "the parts of a URL" {
+    let u = url.parse("https://api.example.com:8443/v1/items?city=S%C3%A3o+Paulo&x#top")
+    expect u
+        == Ok(
+            url.Url {
+                scheme: "https",
+                host: "api.example.com",
+                port: Some(8443),
+                path: "/v1/items",
+                query: [("city", "São Paulo"), ("x", "")],
+                fragment: Some("top"),
+            },
+        )
+    expect url.parse("example.com").is_err()
+    expect url.parse("mailto:a@example.com").is_err()
+    expect url.parse("https://example.com:65536/").is_err()
+    expect url.parse("https://bücher.de/").is_err()
+}
+
+test "queries, paths and escapes" {
+    expect url.query("a=1&b=x%20y") == [("a", "1"), ("b", "x y")]
+    expect url.query("/p?a=1&&b") == [("a", "1"), ("b", "")]
+    expect url.query("?q=a+b#frag") == [("q", "a b")]
+    expect url.query("https://h/?k=%FF") == [("k", from_code(65533))]
+    expect url.path("/items/7?x=1") == "/items/7"
+    expect url.encode_query([("q", "a&b c"), ("é", "~*")]) == "q=a%26b+c&%C3%A9=%7E*"
+    expect url.escape("a b/c?d#e") == "a%20b%2Fc%3Fd%23e"
+    expect url.unescape("a%20b%C3%A9") == Ok("a bé")
+    expect url.unescape("100%").is_err()
+    expect url.unescape("%FF").is_err()
+    expect url.unescape("a+b") == Ok("a+b")
+}
+
+test "the laws hold for some fixed values" {
+    expect parse_roundtrip("https://x/%zz?a=%zz&b=+#%41 b")
+    expect url_roundtrip("../é?x=a+b&y#z")
+    expect built_roundtrip("a b/c", "k&=", "v%")
+    expect escape_roundtrip("a/b c", [("", ""), ("x y", "1+1")])
+}

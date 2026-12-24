@@ -1,0 +1,144 @@
+{
+  "id": "061-word-wrap",
+  "title": "Greedy word wrap",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Wrap text into lines of at most width characters. Words are the maximal runs of non-space characters (the text holds only spaces and printable ASCII). A word longer than width is first cut into pieces of exactly width characters, the last piece holding the rest; each piece then counts as a word. Fill lines greedily: put the next word on the current line, separated by one space, if the line stays at most width characters long, otherwise start a new line with it. Return the lines in order; text with no words gives the empty list. The function must check the precondition width >= 1 and panic when it does not hold. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func word_wrap(text string, width int) []string"
+  ],
+  "functions": [
+    {
+      "name": "word_wrap",
+      "nparams": 2,
+      "params": [
+        "text",
+        "width"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"the quick brown fox\"",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"the quick\", \"brown fox\"}"
+      },
+      "display": "word_wrap(\"the quick brown fox\", 10) == []string{\"the quick\", \"brown fox\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"abcdefghij xy\"",
+        "4"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"abcd\", \"efgh\", \"ij\", \"xy\"}"
+      },
+      "display": "word_wrap(\"abcdefghij xy\", 4) == []string{\"abcd\", \"efgh\", \"ij\", \"xy\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"   \"",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "word_wrap(\"   \", 5) == []string{}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"a b c d e f\"",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"a b\", \"c d\", \"e f\"}"
+      },
+      "display": "word_wrap(\"a b c d e f\", 3) == []string{\"a b\", \"c d\", \"e f\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"hello\"",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"hello\"}"
+      },
+      "display": "word_wrap(\"hello\", 5) == []string{\"hello\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"hello world\"",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"h\", \"e\", \"l\", \"l\", \"o\", \"w\", \"o\", \"r\", \"l\", \"d\"}"
+      },
+      "display": "word_wrap(\"hello world\", 1) == []string{\"h\", \"e\", \"l\", \"l\", \"o\", \"w\", \"o\", \"r\", \"l\", \"d\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"  spaced   out  words \"",
+        "7"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"spaced\", \"out\", \"words\"}"
+      },
+      "display": "word_wrap(\"  spaced   out  words \", 7) == []string{\"spaced\", \"out\", \"words\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"aa bbbbbbb c\"",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"aa\", \"bbb\", \"bbb\", \"b c\"}"
+      },
+      "display": "word_wrap(\"aa bbbbbbb c\", 3) == []string{\"aa\", \"bbb\", \"bbb\", \"b c\"}"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"one\"",
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "word_wrap(\"one\", 0)  // panics: precondition broken"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x \"",
+        "9"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\"}"
+      },
+      "display": "word_wrap(\"x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x \", 9) == []string{\"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\", \"x x x x x\"}"
+    }
+  ],
+  "spared": []
+}

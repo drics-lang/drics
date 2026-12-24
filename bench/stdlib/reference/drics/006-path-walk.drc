@@ -1,0 +1,30 @@
+// DricsBench stdlib 006: list a directory tree.
+import std.fs
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    let mut root = argv[0]
+    while root.len() > 1 and root.ends_with("/") { root = root.slice(0, root.len() - 1) }
+    let ext = if argv.len() == 3 and argv[1] == "--ext" { Some(argv[2]) } else { None }
+    let st = fs.stat(root)?
+    if not st.map(fn(s) { s.is_dir and not s.is_link }).unwrap_or(false) { return Err("not a directory: ${root}") }
+    let mut found = []
+    for entry in fs.walk(root)? {
+        let p = match entry { Ok(p) => p, Err(_) => continue }
+        let rel = p.slice_from(root.len() + 1)
+        if rel.split("/").any(fn(part) { part.starts_with(".") }) { continue }
+        if let Some(e) = ext { if not rel.ends_with(e) { continue } }
+        if let Some(s) = fs.stat(p)? {
+            if s.is_file and not s.is_link { found.push((rel, s.size)) }
+        }
+    }
+    let mut out = []
+    let mut total = 0
+    for (rel, size) in found.sort_by(fn(f) { f.0 }) {
+        out.push("${rel}\t${size}")
+        total += size
+    }
+    out.push("total: ${found.len()} files, ${total} bytes")
+    print(out.join("\n"))
+    Ok(())
+}

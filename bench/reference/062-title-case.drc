@@ -1,0 +1,31 @@
+fn is_small(w: Str) -> Bool {
+    ["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to"].contains(w)
+}
+
+fn title_case(text: Str) -> Str {
+    let parts = text.split(" ")
+    let mut first = -1
+    let mut last = -1
+    for (i, p) in parts.enumerate() {
+        if not p.is_empty() {
+            if first < 0 { first = i }
+            last = i
+        }
+    }
+    let mut out = []
+    for (i, p) in parts.enumerate() {
+        if p.is_empty() {
+            out.push(p)
+            continue
+        }
+        let w = p.lower()
+        let c = w.slice(0, 1)
+        let edge = i == first or i == last
+        if (edge or not is_small(w)) and c >= "a" and c <= "z" {
+            out.push(c.upper() + w.slice_from(1))
+        } else {
+            out.push(w)
+        }
+    }
+    out.join(" ")
+}

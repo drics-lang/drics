@@ -17,16 +17,40 @@ The return type, `uses` clause and contracts are optional, and appear in that or
 `requires` and `ensures` clauses may follow `uses`, interleaved in any order.
 
 ```drics
+type Item {
+    price: Int
+    qty: Int
+}
+
 fn line_total(item: Item) -> Int
     requires item.price >= 0 and item.qty > 0
     ensures result >= 0
 {
     item.price * item.qty
 }
+
+test "line_total" {
+    expect line_total(Item { price: 3, qty: 2 }) == 6
+}
 ```
 
 [fn.decl.order]
 Functions may be called before their declaration and may be recursive or mutually recursive.
+
+```drics
+fn is_even(n: Int) -> Bool {
+    if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: Int) -> Bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}
+
+test "mutual recursion, used before it is declared" {
+    expect is_even(10)
+    expect is_odd(7)
+}
+```
 
 [fn.decl.unique]
 Two functions with the same name, or a function with the name of an enum variant, is error E011.
@@ -58,6 +82,14 @@ as well as effect variables ([effects.var]). There are still no methods on user 
 A named function cannot be declared inside a block: `fn name(` where an expression is expected is
 error P008, with a fix to move it to the top level or write `let name = fn(...) { ... }`.
 
+```drics
+fn main() uses Io {
+    fn helper(x: Int) -> Int { // error: P008
+        x
+    }
+}
+```
+
 ## 5.2 Parameters
 
 [fn.param]
@@ -66,18 +98,49 @@ comma is allowed. Two parameters with the same name is E011, and a parameter nam
 ([stmt.result-reserved]). For a parameter of function type, a function value passed for it must fit
 the type's effects (E025, [effects.fn-type.fit]).
 
+```drics
+fn f(a, b: Int) -> Int { // error: P003
+    b
+}
+```
+
+```drics
+fn f(a: Int, a: Int, result: Int) -> Int { // error: E011 // error: E022
+    a
+}
+```
+
 [fn.param.immutable]
 Parameters are immutable variables ([stmt.assign.mut]). To change one, copy it: `let mut n = n`.
 
+```drics
+fn g(n: Int) -> Int {
+    n = n + 1 // error: E004
+    n
+}
+
+fn h(n: Int) -> Int {
+    let mut n = n
+    n += 1
+    n
+}
+```
+
 [fn.param.check]
-When a function is called, each argument is checked against its parameter's type
-([types.match.scalar] to [types.match.record]), in order, before the `requires` clauses run. A
-mismatch is R006, reported at the call site, naming the function, the parameter, the expected type and
-the actual value.
+Since v0.5 each argument is checked against its parameter's type before the program runs: a
+mismatch is E101 at the argument ([types.static]). As a second line of defense, when a function is
+called, each argument is checked against its parameter's type ([types.match.scalar] to
+[types.match.record]), in order, before the `requires` clauses run; a mismatch is R006, reported at
+the call site, naming the function, the parameter, the expected type and the actual value.
 
 ```drics
-fn f(n: Int) -> Int { n }
-f("a")      // R006: `f` expects argument `n` to be Int, but got Str ("a")
+fn f(n: Int) -> Int {
+    n
+}
+
+fn main() uses Io {
+    print(f("a")) // error: E101
+}
 ```
 
 ## 5.3 Return values
@@ -87,9 +150,15 @@ A function's return value is the value of its body block ([expr.block]), or the 
 `return` ([stmt.return]) or produced by `?` ([expr.try]).
 
 [fn.return.check]
-If the function has a return type, the return value is checked against it after the body finishes.
-A mismatch is R006, reported at the function's declaration. A body that produces no value for a
-function with a non-Unit return type, such as `fn f() -> Int { }`, fails this check.
+If the function has a return type, the return value is checked against it, since v0.5 before the
+program runs: a mismatch is E101, and a body that produces no value for a function with a non-Unit
+return type, such as `fn f() -> Int {}`, is E101 at the declaration ("expected `Int`, found `Unit`").
+As a second line of defense the run-time check stays: after the body finishes, a mismatch is R006,
+reported at the function's declaration.
+
+```drics
+fn g() -> Int {} // error: E101
+```
 
 [fn.return.none]
 If the function has no return type, its return value is Unit, whatever its body produced:
@@ -104,17 +173,41 @@ value in such a function is E021 ([stmt.return.no-type]).
 [fn.main.params]
 `main` cannot have parameters (error E013, with a fix).
 
+```drics
+fn main(args: List<Str>) uses Io { // error: E013
+    print(1)
+}
+```
+
 [fn.main.call]
 `main` cannot be called by name from code (error E013). Calling it through a function value is not
 caught (see [errata](index.md#errata), E33).
+
+```drics
+fn helper() uses Io {
+    main() // error: E013
+}
+
+fn main() uses Io {
+    print(1)
+}
+```
 
 [fn.main.result]
 `main` may have any return type and any `uses` clause. If `main` returns an `Err(e)`, `drics run`
 prints `main returned Err(e)` to standard error and exits with failure. Any other return value is
 ignored.
 
+<!-- ref: as=boom.drc -->
 ```drics
-fn main() -> Result<Unit, Str> { Err("boom") }    // exits with failure
+fn main() -> Result<Unit, Str> {
+    Err("boom")
+}
+```
+
+```console
+$ drics run boom.drc
+main returned Err("boom")
 ```
 
 ## 5.5 Contracts
@@ -128,9 +221,27 @@ evaluation with runtime error R001.
 R001 blames the caller. It is reported at the call site, with the note "the caller broke this
 precondition", the clause's source text, and a note listing the argument values.
 
+<!-- ref: as=avg.drc -->
 ```drics
-fn avg(xs: List<Int>) -> Int requires xs.len() > 0 { xs.sum() / xs.len() }
-avg([])     // R001: contract broken: `avg` requires `xs.len() > 0`
+fn avg(xs: List<Int>) -> Int
+    requires xs.len() > 0
+{
+    xs.sum() / xs.len()
+}
+
+fn main() uses Io {
+    print(avg([])) // runtime error: R001
+}
+```
+
+```
+error[R001]: contract broken: `avg` requires `xs.len() > 0`
+ --> avg.drc:8:11
+  |
+8 |     print(avg([]))
+  |           ^
+  = note: the caller broke this precondition
+  = note: called with xs = []
 ```
 
 [fn.ensures]
@@ -142,9 +253,27 @@ The first one that is `false` stops evaluation with runtime error R002.
 R002 blames the function. It is reported at the clause, with the note "the function itself is wrong:
 it returned v" and a note listing the argument values.
 
+<!-- ref: as=bad_abs.drc -->
 ```drics
-fn bad_abs(n: Int) -> Int ensures result >= 0 { n }
-bad_abs(-1)   // R002: contract broken: `bad_abs` ensures `result >= 0`
+fn bad_abs(n: Int) -> Int
+    ensures result >= 0 // runtime error: R002
+{
+    n
+}
+
+fn main() uses Io {
+    print(bad_abs(-1))
+}
+```
+
+```
+error[R002]: contract broken: `bad_abs` ensures `result >= 0`
+ --> bad_abs.drc:2:13
+  |
+2 |     ensures result >= 0
+  |             ^
+  = note: the function itself is wrong: it returned -1
+  = note: called with n = -1
 ```
 
 [fn.contract.text]
@@ -165,8 +294,24 @@ including in a `requires` clause, is error E008. No variable or parameter can be
 [fn.ensures.return-type]
 An `ensures` clause on a function with no return type is error E018, with a fix.
 
+```drics
+fn f(n: Int)
+    ensures n > 0 // error: E018
+{
+}
+```
+
 [fn.contract.bool]
-A contract that evaluates to a value other than a Bool is R006.
+A contract must be a Bool: since v0.5 any other type is E101 before the program runs, and a contract
+that evaluates to a value other than a Bool at run time is R006.
+
+```drics
+fn g(n: Int) -> Int
+    requires n // error: E101
+{
+    n
+}
+```
 
 [fn.contract.pure]
 Contracts must be pure: calling a built-in or user function that has an effect, or a function value
@@ -190,6 +335,18 @@ did not finish within 1000000 steps". The `--props` budget R501 is not a contrac
 0.9.8 the inner error was reported instead of R001 or R002, and only R009 stopped a loop. The tree-walker, the VM
 and native code report all of these byte for byte alike.
 
+```drics
+fn ratio(n: Int, d: Int) -> Int
+    requires n / d > 1
+{
+    n / d
+}
+
+fn main() uses Io {
+    print(ratio(4, 0)) // runtime error: R001
+}
+```
+
 [fn.contract.always]
 Every contract is checked on every call, including calls through a function value. There are no
 build profiles yet. Since v0.7 and v0.8, `drics test --props` and `drics check --prove` can find
@@ -204,6 +361,27 @@ evaluates `requires`, then checks that the call's effects are allowed where it i
 [effects.runtime]) and the recursion limit ([fn.recursion.limit]), then runs the body, then checks the
 return type, then evaluates `ensures`.
 
+```drics
+fn say(s: Str, n: Int) -> Int uses Io {
+    print(s)
+    n
+}
+
+fn check(a: Int, b: Int) -> Int uses Io
+    requires b != 0
+    ensures result > 100 // runtime error: R002
+{
+    print("body")
+    a / b
+}
+
+fn main() uses Io {
+    print(check(say("a", 1), say("b", 1))) // output: a
+    // output: b
+    // output: body
+}
+```
+
 [fn.recursion.limit]
 At most 10,000 calls to user functions and function values may be active at once, counting `main`. The call that would
 exceed this is runtime error R009, reported at the call site, with a fix about the base case. In
@@ -211,8 +389,13 @@ exceed this is runtime error R009, reported at the call site, with a fix about t
 not a function call, 10,000.
 
 ```drics
-fn down(n: Int) -> Int { if n == 0 { 0 } else { 1 + down(n - 1) } }
-down(50000)     // R009
+fn down(n: Int) -> Int {
+    if n == 0 { 0 } else { 1 + down(n - 1) } // runtime error: R009
+}
+
+fn main() uses Io {
+    print(down(50000))
+}
 ```
 
 ## 5.7 Functions as values
@@ -224,8 +407,14 @@ arguments is R006 at run time ("`f` takes N argument(s), but M were given"). A f
 as `<fn name>`, and a value made from a function literal as `<fn>`.
 
 ```drics
-fn double(x: Int) -> Int { x * 2 }
-[1, 2].map(double)      // [2, 4]
+fn double(x: Int) -> Int {
+    x * 2
+}
+
+fn main() uses Io {
+    print([1, 2].map(double)) // output: [2, 4]
+    print(double)             // output: <fn double>
+}
 ```
 
 [fn.value.return]
@@ -233,8 +422,13 @@ A function's return type may be a function type, and it may return a function li
 the values it captured after the function returns.
 
 ```drics
-fn make_adder(n: Int) -> Fn(Int) -> Int { fn(x: Int) -> Int { x + n } }
-make_adder(2)(3)        // 5
+fn make_adder(n: Int) -> Fn(Int) -> Int {
+    fn(x: Int) -> Int { x + n }
+}
+
+fn main() uses Io {
+    print(make_adder(2)(3)) // output: 5
+}
 ```
 
 ## 5.8 Value semantics
@@ -246,15 +440,32 @@ storing into a list, field or map, binding in `for` or `match`, and capturing in
 changes another.
 
 ```drics
-let mut a = [1, 2]
-let b = a
-a.push(3)
-print(a)    // [1, 2, 3]
-print(b)    // [1, 2]
+fn main() uses Io {
+    let mut a = [1, 2]
+    let b = a
+    a.push(3)
+    print(a) // output: [1, 2, 3]
+    print(b) // output: [1, 2]
+}
 ```
 
 [fn.value-semantics.callee]
 A function cannot change its caller's variables: arguments are copies, and parameters are immutable.
+
+```drics
+fn grow(xs: List<Int>) -> List<Int> {
+    let mut ys = xs
+    ys.push(0)
+    ys
+}
+
+fn main() uses Io {
+    let xs = [1]
+    let ys = grow(xs)
+    print(xs) // output: [1]
+    print(ys) // output: [1, 0]
+}
+```
 
 ## 5.9 Checking contracts before running
 
@@ -265,12 +476,13 @@ run. `--props` (v0.7, RFC 0008 part A) tests: it runs the function on many gener
 the contract. Their command lines are in [tooling.md 12.9](tooling.md#129-drics-test---props) and
 [12.10](tooling.md#1210-drics-check---prove).
 
+<!-- ref: as=clamp.drc -->
 ```drics
 fn clamp(n: Int, lo: Int, hi: Int) -> Int
     requires lo <= hi
     ensures result >= lo and result <= hi
 {
-    if n < lo { lo } else { n }      // forgets `hi`: both tools report it
+    if n < lo { lo } else { n } // forgets `hi`: both tools report it
 }
 ```
 
@@ -324,6 +536,39 @@ between two Int parameters puts the two values in order. Clauses joined by `and`
 one. Other clauses are only filtered on. The hints change which tuples are tried, never which are
 kept: every kept tuple satisfies every `requires`.
 
+<!-- ref: as=far.drc -->
+```drics
+fn far(n: Int) -> Int
+    requires n > 2000000
+    ensures result > 0
+{
+    n - 2000000
+}
+```
+
+<!-- ref: as=far2.drc -->
+```drics
+fn far(n: Int) -> Int
+    requires n * 1 > 2000000
+    ensures result > 0
+{
+    n - 2000000
+}
+```
+
+`n > 2000000` is a hint, so `--props` draws values above the bound; `n * 1 > 2000000` is not, and no
+generated Int is that far from 0:
+
+```console
+$ drics test far.drc --props
+props (seed 1): 1 passed, 0 failed, 0 skipped
+$ drics test far2.drc --props
+props far ... skipped (W501)
+warning[W501]: no generated input satisfies the `requires` of `far`
+...
+props (seed 1): 0 passed, 0 failed, 1 skipped
+```
+
 [fn.contract.props.shrink]
 A failure is **shrunk** before it is reported: for each argument in turn, simpler values are tried
 in its place (for an Int, 0, then `-n`, then values ever closer to `n`; for a Str, `""`, halves, the
@@ -354,7 +599,31 @@ the precondition; it may be impossible"). W500 is checked first, then W502. A sk
 [fn.contract.props.meaning]
 A passed function is evidence, not proof: no input among those tried broke a contract or a run-time
 check. `--props` adds no rule to the language: everything it reports would be reported by an ordinary
-call with the same arguments.
+call with the same arguments. For `clamp` above, `--props` reports the shrunk call `clamp(1, 0, 0)`,
+and an ordinary call with those arguments stops with the same R002:
+
+```console
+$ drics test clamp.drc --props
+props clamp ... FAILED
+error[R002]: contract broken: `clamp` ensures `result >= lo and result <= hi`
+...
+  = note: arguments: n = 1, lo = 0, hi = 0; result = 1
+...
+props (seed 1): 0 passed, 1 failed, 0 skipped
+```
+
+```drics
+fn clamp(n: Int, lo: Int, hi: Int) -> Int
+    requires lo <= hi
+    ensures result >= lo and result <= hi // runtime error: R002
+{
+    if n < lo { lo } else { n }
+}
+
+test "the call that --props found" {
+    expect clamp(1, 0, 0) == 0
+}
+```
 
 ### Proofs: `--prove`
 

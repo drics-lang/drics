@@ -1,0 +1,503 @@
+{
+ "id": "015-todo-api",
+ "cases": [
+  {
+   "name": "crud",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/todos",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": []
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "id": 1,
+       "title": "Buy milk",
+       "done": false
+      }
+     },
+     "body": "{\"title\": \"  Buy milk \"}"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "id": 2,
+       "title": "Write tests",
+       "done": true
+      }
+     },
+     "body": "{\"title\": \"Write tests\", \"done\": true}"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"title\": \"   \"}"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "not json"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "[1, 2]"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"title\": 5}"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"done\": true}"
+    },
+    {
+     "method": "GET",
+     "path": "/todos",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": [
+       {
+        "id": 1,
+        "title": "Buy milk",
+        "done": false
+       },
+       {
+        "id": 2,
+        "title": "Write tests",
+        "done": true
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos?done=true",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": [
+       {
+        "id": 2,
+        "title": "Write tests",
+        "done": true
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos?done=maybe",
+     "headers": {},
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "id": 1,
+       "title": "Buy milk",
+       "done": true
+      }
+     },
+     "body": "{\"done\": true, \"extra\": 1}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"done\": \"yes\"}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/9",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"done\": true}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/9",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "not json"
+    },
+    {
+     "method": "GET",
+     "path": "/todos/abc",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/todos/2",
+     "headers": {},
+     "expect": {
+      "status": 204,
+      "body": ""
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/todos/2",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos/2",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "id": 3,
+       "title": "Third",
+       "done": false
+      }
+     },
+     "body": "{\"title\": \"Third\"}"
+    },
+    {
+     "method": "GET",
+     "path": "/todos?done=false",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": [
+       {
+        "id": 3,
+        "title": "Third",
+        "done": false
+       }
+      ]
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{}"
+    },
+    {
+     "method": "GET",
+     "path": "/nope",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "DELETE",
+     "path": "/todos",
+     "headers": {},
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos/1",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "id": 1,
+       "title": "Buy milk",
+       "done": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "titles and paths",
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 201,
+      "json": {
+       "id": 1,
+       "title": "Café ☕",
+       "done": false
+      }
+     },
+     "body": "{\"title\": \"Café ☕\"}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "id": 1,
+       "title": "New",
+       "done": false
+      }
+     },
+     "body": "{\"title\": \"  New  \"}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"title\": \"\"}"
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"title\": null}"
+    },
+    {
+     "method": "POST",
+     "path": "/todos",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"title\": \"x\", \"done\": \"no\"}"
+    },
+    {
+     "method": "GET",
+     "path": "/todos/1",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "id": 1,
+       "title": "New",
+       "done": false
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos/",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos/1/x",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/todos/-1",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "/todos/1",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "id": 1,
+       "title": "New",
+       "done": false
+      }
+     },
+     "body": "{}"
+    },
+    {
+     "method": "GET",
+     "path": "/todos",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": [
+       {
+        "id": 1,
+        "title": "New",
+        "done": false
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

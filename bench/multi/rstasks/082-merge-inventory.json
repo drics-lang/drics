@@ -1,0 +1,132 @@
+{
+  "id": "082-merge-inventory",
+  "title": "Merge two inventories",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Stock {\n    sku: String,\n    qty: i64,\n}\n\nMerge two stock lists. A sku may appear several times in either list, and a qty may be negative (a correction). The total of a sku is the sum of all its quantities in both lists. Return one Stock per sku with its total, sorted by sku in ascending code-point order, leaving out skus whose total is 0. If any total is negative, return Err(\"negative stock for SKU\"), naming the smallest such sku in the same order. Skus are compared exactly. Two empty lists give an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn merge_inventory(a: &[Stock], b: &[Stock]) -> Result<Vec<Stock>, String>"
+  ],
+  "functions": [
+    {
+      "name": "merge_inventory",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"b\".to_string(), qty: 2 }, Stock { sku: \"a\".to_string(), qty: 1 }]",
+        "&[Stock { sku: \"b\".to_string(), qty: 3 }, Stock { sku: \"c\".to_string(), qty: 4 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Stock { sku: \"a\".to_string(), qty: 1 }, Stock { sku: \"b\".to_string(), qty: 5 }, Stock { sku: \"c\".to_string(), qty: 4 }])"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"b\".to_string(), qty: 2 }, Stock { sku: \"a\".to_string(), qty: 1 }], &[Stock { sku: \"b\".to_string(), qty: 3 }, Stock { sku: \"c\".to_string(), qty: 4 }]) == Ok(vec![Stock { sku: \"a\".to_string(), qty: 1 }, Stock { sku: \"b\".to_string(), qty: 5 }, Stock { sku: \"c\".to_string(), qty: 4 }])"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"x\".to_string(), qty: 5 }, Stock { sku: \"y\".to_string(), qty: 1 }]",
+        "&[Stock { sku: \"x\".to_string(), qty: -5 }, Stock { sku: \"y\".to_string(), qty: 1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Stock { sku: \"y\".to_string(), qty: 2 }])"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"x\".to_string(), qty: 5 }, Stock { sku: \"y\".to_string(), qty: 1 }], &[Stock { sku: \"x\".to_string(), qty: -5 }, Stock { sku: \"y\".to_string(), qty: 1 }]) == Ok(vec![Stock { sku: \"y\".to_string(), qty: 2 }])"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"q\".to_string(), qty: 1 }, Stock { sku: \"p\".to_string(), qty: -2 }]",
+        "&[Stock { sku: \"r\".to_string(), qty: -1 }, Stock { sku: \"p\".to_string(), qty: 1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"negative stock for p\".to_string())"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"q\".to_string(), qty: 1 }, Stock { sku: \"p\".to_string(), qty: -2 }], &[Stock { sku: \"r\".to_string(), qty: -1 }, Stock { sku: \"p\".to_string(), qty: 1 }]) == Err(\"negative stock for p\".to_string())"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[]",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<Stock>::new())"
+      },
+      "display": "merge_inventory(&[], &[]) == Ok(Vec::<Stock>::new())"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[]",
+        "&[Stock { sku: \"a\".to_string(), qty: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<Stock>::new())"
+      },
+      "display": "merge_inventory(&[], &[Stock { sku: \"a\".to_string(), qty: 0 }]) == Ok(Vec::<Stock>::new())"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"A\".to_string(), qty: 1 }, Stock { sku: \"a\".to_string(), qty: 2 }]",
+        "&[Stock { sku: \"A\".to_string(), qty: -1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Stock { sku: \"a\".to_string(), qty: 2 }])"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"A\".to_string(), qty: 1 }, Stock { sku: \"a\".to_string(), qty: 2 }], &[Stock { sku: \"A\".to_string(), qty: -1 }]) == Ok(vec![Stock { sku: \"a\".to_string(), qty: 2 }])"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"z\".to_string(), qty: 3 }, Stock { sku: \"z\".to_string(), qty: 3 }, Stock { sku: \"z\".to_string(), qty: -6 }]",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<Stock>::new())"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"z\".to_string(), qty: 3 }, Stock { sku: \"z\".to_string(), qty: 3 }, Stock { sku: \"z\".to_string(), qty: -6 }], &[]) == Ok(Vec::<Stock>::new())"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"s0\".to_string(), qty: 0 }, Stock { sku: \"s1\".to_string(), qty: 1 }, Stock { sku: \"s2\".to_string(), qty: 2 }, Stock { sku: \"s3\".to_string(), qty: 3 }, Stock { sku: \"s4\".to_string(), qty: 4 }, Stock { sku: \"s5\".to_string(), qty: 5 }, Stock { sku: \"s6\".to_string(), qty: 6 }, Stock { sku: \"s7\".to_string(), qty: 7 }, Stock { sku: \"s8\".to_string(), qty: 8 }, Stock { sku: \"s0\".to_string(), qty: 9 }, Stock { sku: \"s1\".to_string(), qty: 10 }, Stock { sku: \"s2\".to_string(), qty: 11 }, Stock { sku: \"s3\".to_string(), qty: 12 }, Stock { sku: \"s4\".to_string(), qty: 13 }, Stock { sku: \"s5\".to_string(), qty: 14 }, Stock { sku: \"s6\".to_string(), qty: 15 }, Stock { sku: \"s7\".to_string(), qty: 16 }, Stock { sku: \"s8\".to_string(), qty: 17 }, Stock { sku: \"s0\".to_string(), qty: 18 }, Stock { sku: \"s1\".to_string(), qty: 19 }, Stock { sku: \"s2\".to_string(), qty: 20 }, Stock { sku: \"s3\".to_string(), qty: 21 }, Stock { sku: \"s4\".to_string(), qty: 22 }, Stock { sku: \"s5\".to_string(), qty: 23 }, Stock { sku: \"s6\".to_string(), qty: 24 }, Stock { sku: \"s7\".to_string(), qty: 25 }, Stock { sku: \"s8\".to_string(), qty: 26 }, Stock { sku: \"s0\".to_string(), qty: 27 }, Stock { sku: \"s1\".to_string(), qty: 28 }, Stock { sku: \"s2\".to_string(), qty: 29 }]",
+        "&[Stock { sku: \"s0\".to_string(), qty: 0 }, Stock { sku: \"s1\".to_string(), qty: -1 }, Stock { sku: \"s2\".to_string(), qty: -2 }, Stock { sku: \"s3\".to_string(), qty: -3 }, Stock { sku: \"s0\".to_string(), qty: -4 }, Stock { sku: \"s1\".to_string(), qty: -5 }, Stock { sku: \"s2\".to_string(), qty: -6 }, Stock { sku: \"s3\".to_string(), qty: -7 }, Stock { sku: \"s0\".to_string(), qty: -8 }, Stock { sku: \"s1\".to_string(), qty: -9 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Stock { sku: \"s0\".to_string(), qty: 42 }, Stock { sku: \"s1\".to_string(), qty: 43 }, Stock { sku: \"s2\".to_string(), qty: 54 }, Stock { sku: \"s3\".to_string(), qty: 26 }, Stock { sku: \"s4\".to_string(), qty: 39 }, Stock { sku: \"s5\".to_string(), qty: 42 }, Stock { sku: \"s6\".to_string(), qty: 45 }, Stock { sku: \"s7\".to_string(), qty: 48 }, Stock { sku: \"s8\".to_string(), qty: 51 }])"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"s0\".to_string(), qty: 0 }, Stock { sku: \"s1\".to_string(), qty: 1 }, Stock { sku: \"s2\".to_string(), qty: 2 }, Stock { sku: \"s3\".to_string(), qty: 3 }, Stock { sku: \"s4\".to_string(), qty: 4 }, Stock { sku: \"s5\".to_string(), qty: 5 }, Stock { sku: \"s6\".to_string(), qty: 6 }, Stock { sku: \"s7\".to_string(), qty: 7 }, Stock { sku: \"s8\".to_string(), qty: 8 }, Stock { sku: \"s0\".to_string(), qty: 9 }, Stock { sku: \"s1\".to_string(), qty: 10 }, Stock { sku: \"s2\".to_string(), qty: 11 }, Stock { sku: \"s3\".to_string(), qty: 12 }, Stock { sku: \"s4\".to_string(), qty: 13 }, Stock { sku: \"s5\".to_string(), qty: 14 }, Stock { sku: \"s6\".to_string(), qty: 15 }, Stock { sku: \"s7\".to_string(), qty: 16 }, Stock { sku: \"s8\".to_string(), qty: 17 }, Stock { sku: \"s0\".to_string(), qty: 18 }, Stock { sku: \"s1\".to_string(), qty: 19 }, Stock { sku: \"s2\".to_string(), qty: 20 }, Stock { sku: \"s3\".to_string(), qty: 21 }, Stock { sku: \"s4\".to_string(), qty: 22 }, Stock { sku: \"s5\".to_string(), qty: 23 }, Stock { sku: \"s6\".to_string(), qty: 24 }, Stock { sku: \"s7\".to_string(), qty: 25 }, Stock { sku: \"s8\".to_string(), qty: 26 }, Stock { sku: \"s0\".to_string(), qty: 27 }, Stock { sku: \"s1\".to_string(), qty: 28 }, Stock { sku: \"s2\".to_string(), qty: 29 }], &[Stock { sku: \"s0\".to_string(), qty: 0 }, Stock { sku: \"s1\".to_string(), qty: -1 }, Stock { sku: \"s2\".to_string(), qty: -2 }, Stock { sku: \"s3\".to_string(), qty: -3 }, Stock { sku: \"s0\".to_string(), qty: -4 }, Stock { sku: \"s1\".to_string(), qty: -5 }, Stock { sku: \"s2\".to_string(), qty: -6 }, Stock { sku: \"s3\".to_string(), qty: -7 }, Stock { sku: \"s0\".to_string(), qty: -8 }, Stock { sku: \"s1\".to_string(), qty: -9 }]) == Ok(vec![Stock { sku: \"s0\".to_string(), qty: 42 }, Stock { sku: \"s1\".to_string(), qty: 43 }, Stock { sku: \"s2\".to_string(), qty: 54 }, Stock { sku: \"s3\".to_string(), qty: 26 }, Stock { sku: \"s4\".to_string(), qty: 39 }, Stock { sku: \"s5\".to_string(), qty: 42 }, Stock { sku: \"s6\".to_string(), qty: 45 }, Stock { sku: \"s7\".to_string(), qty: 48 }, Stock { sku: \"s8\".to_string(), qty: 51 }])"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "&[Stock { sku: \"m\".to_string(), qty: 1 }]",
+        "&[Stock { sku: \"m\".to_string(), qty: -2 }, Stock { sku: \"n\".to_string(), qty: -1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"negative stock for m\".to_string())"
+      },
+      "display": "merge_inventory(&[Stock { sku: \"m\".to_string(), qty: 1 }], &[Stock { sku: \"m\".to_string(), qty: -2 }, Stock { sku: \"n\".to_string(), qty: -1 }]) == Err(\"negative stock for m\".to_string())"
+    }
+  ],
+  "spared": []
+}

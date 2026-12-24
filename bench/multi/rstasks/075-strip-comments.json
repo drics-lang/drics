@@ -1,0 +1,155 @@
+{
+  "id": "075-strip-comments",
+  "title": "Strip comments from source code",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives Err(\"unterminated comment\"); a literal that reaches a \"\\n\" or the end of the text before its closing quote gives Err(\"unterminated string on line L\"), where L is the line of its opening quote. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn strip_comments(src: &str) -> Result<String, String>"
+  ],
+  "functions": [
+    {
+      "name": "strip_comments",
+      "nparams": 1,
+      "params": [
+        "src"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"int x = 1; // set x\\nint y; /* two\\nlines */ z\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"int x = 1; \\nint y;   z\".to_string())"
+      },
+      "display": "strip_comments(\"int x = 1; // set x\\nint y; /* two\\nlines */ z\") == Ok(\"int x = 1; \\nint y;   z\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"s = \\\"a // not /* a */ comment\\\"; // c\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"s = \\\"a // not /* a */ comment\\\"; \".to_string())"
+      },
+      "display": "strip_comments(\"s = \\\"a // not /* a */ comment\\\"; // c\") == Ok(\"s = \\\"a // not /* a */ comment\\\"; \".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"a /* open\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unterminated comment\".to_string())"
+      },
+      "display": "strip_comments(\"a /* open\") == Err(\"unterminated comment\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"\".to_string())"
+      },
+      "display": "strip_comments(\"\") == Ok(\"\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"/*/ x */y\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\" y\".to_string())"
+      },
+      "display": "strip_comments(\"/*/ x */y\") == Ok(\" y\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"a */ b\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"a */ b\".to_string())"
+      },
+      "display": "strip_comments(\"a */ b\") == Ok(\"a */ b\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"x = 'a' + '\\\\''; //q\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"x = 'a' + '\\\\''; \".to_string())"
+      },
+      "display": "strip_comments(\"x = 'a' + '\\\\''; //q\") == Ok(\"x = 'a' + '\\\\''; \".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"ok\\n\\\"bad\\n\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unterminated string on line 2\".to_string())"
+      },
+      "display": "strip_comments(\"ok\\n\\\"bad\\n\\\"\") == Err(\"unterminated string on line 2\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"\\\"esc \\\\\\\" // in\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"\\\"esc \\\\\\\" // in\\\"\".to_string())"
+      },
+      "display": "strip_comments(\"\\\"esc \\\\\\\" // in\\\"\") == Ok(\"\\\"esc \\\\\\\" // in\\\"\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"a/**/b\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"a b\".to_string())"
+      },
+      "display": "strip_comments(\"a/**/b\") == Ok(\"a b\".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"p(\\\"x\\\\\\\\\\\") // c\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"p(\\\"x\\\\\\\\\\\") \".to_string())"
+      },
+      "display": "strip_comments(\"p(\\\"x\\\\\\\\\\\") // c\") == Ok(\"p(\\\"x\\\\\\\\\\\") \".to_string())"
+    },
+    {
+      "call": "strip_comments",
+      "args": [
+        "\"'unclosed // x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unterminated string on line 1\".to_string())"
+      },
+      "display": "strip_comments(\"'unclosed // x\") == Err(\"unterminated string on line 1\".to_string())"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,362 @@
+{
+ "py": {
+  "sigs": [
+   "def lock_trace(code: list[int], keys: list[int]) -> list[LockState]  # raises ValueError on error"
+  ],
+  "description": "Declare this type exactly:\n\nclass LockState(Enum):\n    LOCKED = auto()\n    UNLOCKED = auto()\n    ALARM = auto()\n\nSimulate a keypad lock with a secret code (1 to 6 digits, each 0 to 9) and return its state after each key, in order. A key is a digit 0 to 9 or -1 (the clear key); any other key gives ValueError(\"bad key at N\") (N its 0-based index), and this check is made for the whole list before simulating, so a bad key is reported even after the lock reached Alarm. The lock starts Locked with an empty buffer and 0 failures. Locked: a digit is appended to the buffer; when the buffer has as many digits as the code, it is compared with the code and emptied: if equal, the state becomes Unlocked and failures become 0; otherwise failures increase by 1, and at 3 failures the state becomes Alarm. The clear key empties the buffer (it is not a failure). Unlocked: digits are ignored; the clear key locks it again (Locked, empty buffer). Alarm: every key is ignored; the lock stays in Alarm. The empty list of keys gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "[1, 2, 3]",
+    "[1, 2, 3, 5, -1]"
+   ],
+   "2": [
+    "[7]",
+    "[1, 2, 3, 7]"
+   ],
+   "3": [
+    "[4, 2]",
+    "[4, 10]"
+   ],
+   "4": [
+    "[1]",
+    "[]"
+   ],
+   "5": [
+    "[1, 2]",
+    "[1, -1, 1, 2]"
+   ],
+   "6": [
+    "[0, 0]",
+    "[0, 1, 0, 0, 1, 1, 0, 0, -1, 9, 9, 9, 9, 9, 9]"
+   ],
+   "7": [
+    "[5]",
+    "[1, 2, 3, 3, -2]"
+   ],
+   "8": [
+    "[9, 9, 9]",
+    "[9, 9, -1, 9, 9, 9, -1, 9]"
+   ],
+   "9": [
+    "[3, 1, 4, 1, 5, 9]",
+    "[3, 1, 4, 1, 5, 9, 9, -1, 3, 1, 4, 1, 5, 8]"
+   ],
+   "10": [
+    "[1, 2]",
+    "[2, 1, 1, 2, -1, 2, 1, 2, 1, 2, 1, 1, 2]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.LOCKED]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.ALARM, LockState.ALARM]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad key at 1'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.ALARM]"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad key at 4'"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED, LockState.LOCKED, LockState.LOCKED]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED, LockState.UNLOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED]"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.UNLOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.LOCKED, LockState.ALARM, LockState.ALARM, LockState.ALARM]"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn lock_trace(code: &[i64], keys: &[i64]) -> Result<Vec<LockState>, String>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum LockState {\n    Locked,\n    Unlocked,\n    Alarm,\n}\n\nSimulate a keypad lock with a secret code (1 to 6 digits, each 0 to 9) and return its state after each key, in order. A key is a digit 0 to 9 or -1 (the clear key); any other key gives Err(\"bad key at N\") (N its 0-based index), and this check is made for the whole list before simulating, so a bad key is reported even after the lock reached Alarm. The lock starts Locked with an empty buffer and 0 failures. Locked: a digit is appended to the buffer; when the buffer has as many digits as the code, it is compared with the code and emptied: if equal, the state becomes Unlocked and failures become 0; otherwise failures increase by 1, and at 3 failures the state becomes Alarm. The clear key empties the buffer (it is not a failure). Unlocked: digits are ignored; the clear key locks it again (Locked, empty buffer). Alarm: every key is ignored; the lock stays in Alarm. The empty list of keys gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "&[1, 2, 3]",
+    "&[1, 2, 3, 5, -1]"
+   ],
+   "2": [
+    "&[7]",
+    "&[1, 2, 3, 7]"
+   ],
+   "3": [
+    "&[4, 2]",
+    "&[4, 10]"
+   ],
+   "4": [
+    "&[1]",
+    "&[]"
+   ],
+   "5": [
+    "&[1, 2]",
+    "&[1, -1, 1, 2]"
+   ],
+   "6": [
+    "&[0, 0]",
+    "&[0, 1, 0, 0, 1, 1, 0, 0, -1, 9, 9, 9, 9, 9, 9]"
+   ],
+   "7": [
+    "&[5]",
+    "&[1, 2, 3, 3, -2]"
+   ],
+   "8": [
+    "&[9, 9, 9]",
+    "&[9, 9, -1, 9, 9, 9, -1, 9]"
+   ],
+   "9": [
+    "&[3, 1, 4, 1, 5, 9]",
+    "&[3, 1, 4, 1, 5, 9, 9, -1, 3, 1, 4, 1, 5, 8]"
+   ],
+   "10": [
+    "&[1, 2]",
+    "&[2, 1, 1, 2, -1, 2, 1, 2, 1, 2, 1, 1, 2]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Unlocked, LockState::Unlocked, LockState::Locked])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Alarm, LockState::Alarm])"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad key at 1\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vec::<LockState>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Locked, LockState::Unlocked])"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Locked, LockState::Unlocked, LockState::Unlocked, LockState::Unlocked, LockState::Unlocked, LockState::Unlocked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Alarm])"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad key at 4\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Unlocked, LockState::Locked, LockState::Locked])"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Unlocked, LockState::Unlocked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked])"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(vec![LockState::Locked, LockState::Locked, LockState::Locked, LockState::Unlocked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Locked, LockState::Alarm, LockState::Alarm, LockState::Alarm])"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function lock_trace(code: number[], keys: number[]): LockState[]"
+  ],
+  "description": "Declare this type exactly:\n\nexport type LockState = \"Locked\" | \"Unlocked\" | \"Alarm\";\n\nSimulate a keypad lock with a secret code (1 to 6 digits, each 0 to 9) and return its state after each key, in order. A key is a digit 0 to 9 or -1 (the clear key); any other key gives Error(\"bad key at N\") (N its 0-based index), and this check is made for the whole list before simulating, so a bad key is reported even after the lock reached Alarm. The lock starts Locked with an empty buffer and 0 failures. Locked: a digit is appended to the buffer; when the buffer has as many digits as the code, it is compared with the code and emptied: if equal, the state becomes Unlocked and failures become 0; otherwise failures increase by 1, and at 3 failures the state becomes Alarm. The clear key empties the buffer (it is not a failure). Unlocked: digits are ignored; the clear key locks it again (Locked, empty buffer). Alarm: every key is ignored; the lock stays in Alarm. The empty list of keys gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "[1, 2, 3]",
+    "[1, 2, 3, 5, -1]"
+   ],
+   "2": [
+    "[7]",
+    "[1, 2, 3, 7]"
+   ],
+   "3": [
+    "[4, 2]",
+    "[4, 10]"
+   ],
+   "4": [
+    "[1]",
+    "[]"
+   ],
+   "5": [
+    "[1, 2]",
+    "[1, -1, 1, 2]"
+   ],
+   "6": [
+    "[0, 0]",
+    "[0, 1, 0, 0, 1, 1, 0, 0, -1, 9, 9, 9, 9, 9, 9]"
+   ],
+   "7": [
+    "[5]",
+    "[1, 2, 3, 3, -2]"
+   ],
+   "8": [
+    "[9, 9, 9]",
+    "[9, 9, -1, 9, 9, 9, -1, 9]"
+   ],
+   "9": [
+    "[3, 1, 4, 1, 5, 9]",
+    "[3, 1, 4, 1, 5, 9, 9, -1, 3, 1, 4, 1, 5, 8]"
+   ],
+   "10": [
+    "[1, 2]",
+    "[2, 1, 1, 2, -1, 2, 1, 2, 1, 2, 1, 1, 2]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Unlocked\", \"Unlocked\", \"Locked\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Alarm\", \"Alarm\"]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad key at 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Locked\", \"Unlocked\"]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Locked\", \"Unlocked\", \"Unlocked\", \"Unlocked\", \"Unlocked\", \"Unlocked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Alarm\"]"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad key at 4\""
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Unlocked\", \"Locked\", \"Locked\"]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Unlocked\", \"Unlocked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\"]"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[\"Locked\", \"Locked\", \"Locked\", \"Unlocked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Locked\", \"Alarm\", \"Alarm\", \"Alarm\"]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func lock_trace(code []int, keys []int) ([]LockState, error)"
+  ],
+  "description": "Declare this type exactly:\n\ntype LockState int\n\nconst (\n\tLocked LockState = iota\n\tUnlocked\n\tAlarm\n)\n\nSimulate a keypad lock with a secret code (1 to 6 digits, each 0 to 9) and return its state after each key, in order. A key is a digit 0 to 9 or -1 (the clear key); any other key gives an error \"bad key at N\" (N its 0-based index), and this check is made for the whole list before simulating, so a bad key is reported even after the lock reached Alarm. The lock starts Locked with an empty buffer and 0 failures. Locked: a digit is appended to the buffer; when the buffer has as many digits as the code, it is compared with the code and emptied: if equal, the state becomes Unlocked and failures become 0; otherwise failures increase by 1, and at 3 failures the state becomes Alarm. The clear key empties the buffer (it is not a failure). Unlocked: digits are ignored; the clear key locks it again (Locked, empty buffer). Alarm: every key is ignored; the lock stays in Alarm. The empty list of keys gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "[]int{1, 2, 3}",
+    "[]int{1, 2, 3, 5, -1}"
+   ],
+   "2": [
+    "[]int{7}",
+    "[]int{1, 2, 3, 7}"
+   ],
+   "3": [
+    "[]int{4, 2}",
+    "[]int{4, 10}"
+   ],
+   "4": [
+    "[]int{1}",
+    "[]int{}"
+   ],
+   "5": [
+    "[]int{1, 2}",
+    "[]int{1, -1, 1, 2}"
+   ],
+   "6": [
+    "[]int{0, 0}",
+    "[]int{0, 1, 0, 0, 1, 1, 0, 0, -1, 9, 9, 9, 9, 9, 9}"
+   ],
+   "7": [
+    "[]int{5}",
+    "[]int{1, 2, 3, 3, -2}"
+   ],
+   "8": [
+    "[]int{9, 9, 9}",
+    "[]int{9, 9, -1, 9, 9, 9, -1, 9}"
+   ],
+   "9": [
+    "[]int{3, 1, 4, 1, 5, 9}",
+    "[]int{3, 1, 4, 1, 5, 9, 9, -1, 3, 1, 4, 1, 5, 8}"
+   ],
+   "10": [
+    "[]int{1, 2}",
+    "[]int{2, 1, 1, 2, -1, 2, 1, 2, 1, 2, 1, 1, 2}"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Unlocked, Unlocked, Locked}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Alarm, Alarm}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad key at 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]LockState{}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Locked, Unlocked}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Locked, Unlocked, Unlocked, Unlocked, Unlocked, Unlocked, Locked, Locked, Locked, Locked, Locked, Locked, Alarm}"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad key at 4\""
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Locked, Locked, Locked, Unlocked, Locked, Locked}"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Locked, Locked, Locked, Unlocked, Unlocked, Locked, Locked, Locked, Locked, Locked, Locked, Locked}"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[]LockState{Locked, Locked, Locked, Unlocked, Locked, Locked, Locked, Locked, Locked, Locked, Alarm, Alarm, Alarm}"
+   }
+  }
+ }
+}

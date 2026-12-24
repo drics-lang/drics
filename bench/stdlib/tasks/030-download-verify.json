@@ -1,0 +1,18 @@
+{
+  "id": "030-download-verify",
+  "title": "Download a file and verify its checksum",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG BASE_URL NAME OUTDIR`\n\nDownload a file, and keep it only if its checksum is right.\n\n1. `GET BASE_URL/files/NAME.sha256`: a text body whose first 64 characters are the hex SHA-256 of the\n   file (in either case), maybe followed by spaces, a name and a line end.\n2. `GET BASE_URL/files/NAME`: the file's bytes (any bytes, not only text).\n\nIf both answer 200 and the SHA-256 of the bytes is the one given, create OUTDIR if it is missing (with\nits parents), write the bytes to `OUTDIR/NAME`, print `saved OUTDIR/NAME (N bytes)` (OUTDIR as given,\nthen `/` and NAME) and exit with status 0. If a request does not answer 200, or gets no answer, print\n`download failed` and the status on standard error and exit with status 1. If the checksum is not 64\nhex digits, or does not match, print `checksum mismatch` on standard error and exit with status 1. In\nboth cases do not create `OUTDIR/NAME`, not even partly.\n",
+  "example": "\n    $ PROG http://127.0.0.1:8123 data.bin out/nested\n    saved out/nested/data.bin (300000 bytes)\n",
+  "drics_allow": "Io,Env,File:$DIR,Net:127.0.0.1:$FPORT",
+  "tags": [
+    "agent",
+    "http",
+    "hashing",
+    "files",
+    "bytes"
+  ]
+}

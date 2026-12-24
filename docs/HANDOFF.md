@@ -18,12 +18,11 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 - **Hardik** is the sole developer and works only with AI agents; his company is Neodrics Technologies. Never plan by team size.
 - **Drics** is a programming language: `.drc` files, the `drics` command, Rust, Apache 2.0.
   Earlier names were Clear, Dric and Neodra.
-- **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop), in git since December 24,
-  2026: `github-neodrics:neodrics/drics.git`, branch `main`.
+- **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop); there is **no git**.
 
 ## Standing rules (from Hardik; all still apply)
 
-1. **Git is in use** (Hardik asked for it on December 24, 2026). Commit or push only when he asks.
+1. **No git until the move.** Hardik decided on December 24: "on 27 dec we move new laptop and also setup in github". So git and GitHub are set up on the new laptop on December 27, as part of the move. Until then, no `git init`. Hardik creates the GitHub organization and signs in to `gh` himself.
 2. **Blocking work first**, then independent work in parallel.
 3. **Act as product owner:** test every release hands-on before reporting, then continue.
 4. **Never put his company name or personal details in web searches or outside requests.**
@@ -75,20 +74,20 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 
 ## Next work (in order; tick off in this file as it is done)
 
-1. Finish and review 0.9.18 (lexer crash, differential classifier). Then start the 30-day differential and the 24-hour crash fuzzer.
-2. Apply the 11 doc errata from `docs/book/ERRATA-FOUND.md`.
-3. **0.9.19:** the HTTP client and `std.url`: rustls, `Net:host:port` grants, the SSRF rules, redaction (RFC 0011).
-4. **0.9.20:** `std.proc` and the `Proc` label.
-5. **0.9.21:** the HTTP server and `std.tcp`; `programs/todo` as a real server.
-6. **0.9.22–0.9.23:** the PRODUCTION.md Section 8 tools: `drics doc`, test filters, coverage and parallel runs, LSP rename, DWARF, profiler output, and a playground (that needs `rustup target add wasm32-unknown-unknown`).
-7. Swift versions of `bench/perf/progs/` (`bench/perf/swift/README.md`), once Swift is installed.
-8. DricsBench Run 11 with Go (about $12, approved).
-9. The reference with zero untested paragraphs, API docs, migration guides, and RFC 0011's hardening stage.
-10. The Lean proof of Theorem 5 under C2(a).
+1. ~~Finish and review 0.9.18; start the 30-day differential and the 24-hour crash fuzzer.~~ Done Dec 24 00:01: all five clocks on frozen 0.9.18 (bench/timers/RUNNING.md).
+2. ~~Apply the 11 doc errata~~ (0.9.19) from `docs/book/ERRATA-FOUND.md`.
+3. ~~**0.9.19:**~~ done, the HTTP client and `std.url`: rustls, `Net:host:port` grants, the SSRF rules, redaction (RFC 0011).
+4. ~~**0.9.20:**~~ done, `std.proc` and the `Proc` label.
+5. ~~**0.9.21:**~~ done, the HTTP server and `std.tcp`; `programs/todo` as a real server.
+6. **0.9.22 done** (`drics doc`, docs/api, test filter/parallel/coverage); **0.9.23 done:** the PRODUCTION.md Section 8 tools: `drics doc`, test filters, coverage and parallel runs, LSP rename, DWARF, profiler output, and a playground (that needs `rustup target add wasm32-unknown-unknown`).
+7. ~~Swift versions~~ done (bench/perf/SWIFT.md: native 0.62× Swift) of `bench/perf/progs/` (`bench/perf/swift/README.md`), once Swift is installed.
+8. stdlib tier built (bench/stdlib, 30/30 ×5); DricsBench Run 11 with Go (about $12, approved).
+9. ~~Reference zero untested (584/584), API docs, migration guides, hardening (0.9.24)~~ done. Was: the reference with zero untested paragraphs, API docs, migration guides, and RFC 0011's hardening stage.
+10. ~~Theorem 5~~ proved Dec 24 (proofs/Drics/Cap/). Was: the Lean proof of Theorem 5 under C2(a).
 11. **The G3 candidate (1.0.0-beta.1)**, with the report in docs/gates/G3.md.
 
 ## Waiting on Hardik
 
-- The move: which day to switch over (Dec 28 was proposed), and whether the move counts as a pause for the clocks.
+- The move: the switch is on **December 27** (Hardik, Dec 23), when the coordinator says it is ready. The move is a pause for the clocks (approved Dec 23; bench/timers/POLICY.md).
 - Version control and CI: needed for signed releases and SLSA provenance.
 - An external audit firm, the trademark filing, the CRA legal review, and filling in docs/HANDOVER.md.

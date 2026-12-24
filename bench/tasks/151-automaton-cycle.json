@@ -1,0 +1,202 @@
+{
+  "id": "151-automaton-cycle",
+  "title": "First repeat of a cellular automaton",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\ntype Repeat {\n    start: Int\n    period: Int\n}\n\nWrite two functions for a one-dimensional cellular automaton. A row of cells is a text of `#` (on) and `.` (off), and it wraps around: the left neighbour of the first cell is the last cell, and the right neighbour of the last cell is the first. rule is a number from 0 to 255.\n\nnext_row(rule, cells) returns the next row: the new value of each cell is bit k of rule (bit 0 is the lowest), where k = 4 * left + 2 * self + right, counting an on cell as 1 and an off cell as 0, all taken from the old row. For a row of one cell, the cell is its own left and right neighbour.\n\nfind_repeat(rule, cells) runs the automaton from generation 0 (the row cells; generation g + 1 is next_row of generation g) until a generation equals an earlier one. It returns start, the earlier generation's number, and period, the distance between the two, for the first generation that repeats.\n\nFor each function: The function must state the precondition 0 <= rule <= 255, and cells is not empty and holds only `#` and `.` as a `requires` clause, so that a call that breaks it stops the program. Rows have up to 20 cells, and a repeat may take tens of thousands of generations. Every function must be pure: none may declare or use any effects.",
+  "function": {
+    "name": "find_repeat",
+    "params": [
+      {
+        "name": "rule",
+        "type": "Int"
+      },
+      {
+        "name": "cells",
+        "type": "Str"
+      }
+    ],
+    "returns": "Repeat"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [
+    "requires"
+  ],
+  "types": [
+    "type Repeat {\n    start: Int\n    period: Int\n}"
+  ],
+  "also": [
+    {
+      "name": "next_row",
+      "params": [
+        {
+          "name": "rule",
+          "type": "Int"
+        },
+        {
+          "name": "cells",
+          "type": "Str"
+        }
+      ],
+      "returns": "Str",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": [
+        "requires"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "call": "next_row",
+      "args": [
+        "90",
+        "\"...#...\""
+      ],
+      "expected": "\"..#.#..\""
+    },
+    {
+      "args": [
+        "204",
+        "\"#..#\""
+      ],
+      "expected": "Repeat { start: 0, period: 1 }"
+    },
+    {
+      "args": [
+        "30",
+        "\"#..\""
+      ],
+      "expected": "Repeat { start: 2, period: 1 }"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "110",
+        "\"#\""
+      ],
+      "expected": "\".\""
+    },
+    {
+      "args": [
+        "0",
+        "\"##.#\""
+      ],
+      "expected": "Repeat { start: 1, period: 1 }"
+    },
+    {
+      "args": [
+        "255",
+        "\"....\""
+      ],
+      "expected": "Repeat { start: 1, period: 1 }"
+    },
+    {
+      "args": [
+        "51",
+        "\"#.##\""
+      ],
+      "expected": "Repeat { start: 0, period: 2 }"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "30",
+        "\"....#....\""
+      ],
+      "expected": "\"...###...\""
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "184",
+        "\"##..#.#...\""
+      ],
+      "expected": "\"#.#..#.#..\""
+    },
+    {
+      "args": [
+        "256",
+        "\"#\""
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "call": "next_row",
+      "args": [
+        "30",
+        "\"\""
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "30",
+        "\"#o#\""
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "184",
+        "\"##..#.#...\""
+      ],
+      "expected": "Repeat { start: 1, period: 5 }"
+    },
+    {
+      "args": [
+        "90",
+        "\"...#...\""
+      ],
+      "expected": "Repeat { start: 1, period: 7 }"
+    },
+    {
+      "args": [
+        "110",
+        "\"#.........\""
+      ],
+      "expected": "Repeat { start: 4, period: 25 }"
+    },
+    {
+      "args": [
+        "30",
+        "\"......#...........\""
+      ],
+      "expected": "Repeat { start: 725, period: 2844 }"
+    },
+    {
+      "args": [
+        "30",
+        "\"#.......#......#\""
+      ],
+      "expected": "Repeat { start: 40, period: 6016 }"
+    },
+    {
+      "args": [
+        "106",
+        "\"#..#.##.###....##\""
+      ],
+      "expected": "Repeat { start: 850, period: 2533 }"
+    },
+    {
+      "args": [
+        "30",
+        "\".#.#..######.....#.#\""
+      ],
+      "expected": "Repeat { start: 1189, period: 6150 }"
+    },
+    {
+      "args": [
+        "30",
+        "\".#..##.#...#.#.....\""
+      ],
+      "expected": "Repeat { start: 1017, period: 247 }"
+    }
+  ],
+  "tags": [
+    "simulation",
+    "cycle-detection",
+    "contracts"
+  ]
+}

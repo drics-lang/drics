@@ -1,0 +1,133 @@
+{
+  "id": "036-traffic-light",
+  "title": "Traffic light state machine",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\ntype Light int\n\nconst (\n\tRed Light = iota\n\tGreen\n\tYellow\n\tOff\n)\n\ntype Event int\n\nconst (\n\tTick Event = iota\n\tFault\n\tRepair\n)\n\nA traffic light starts in the state start and handles the events in order; return its final state. Tick moves Red to Green, Green to Yellow and Yellow to Red, and leaves Off as Off. Fault turns any light Off. Repair turns Off into Red and leaves any other state unchanged. An empty event slice leaves the light in start. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func run_light(start Light, events []Event) Light"
+  ],
+  "functions": [
+    {
+      "name": "run_light",
+      "nparams": 2,
+      "params": [
+        "start",
+        "events"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_light",
+      "args": [
+        "Red",
+        "[]Event{Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Green"
+      },
+      "display": "run_light(Red, []Event{Tick}) == Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Red",
+        "[]Event{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Red"
+      },
+      "display": "run_light(Red, []Event{}) == Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Green",
+        "[]Event{Tick, Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Red"
+      },
+      "display": "run_light(Green, []Event{Tick, Tick}) == Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Yellow",
+        "[]Event{Fault, Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Off"
+      },
+      "display": "run_light(Yellow, []Event{Fault, Tick}) == Off"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Off",
+        "[]Event{Repair, Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Green"
+      },
+      "display": "run_light(Off, []Event{Repair, Tick}) == Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Green",
+        "[]Event{Repair}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Green"
+      },
+      "display": "run_light(Green, []Event{Repair}) == Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Red",
+        "[]Event{Tick, Fault, Repair, Tick, Tick, Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Red"
+      },
+      "display": "run_light(Red, []Event{Tick, Fault, Repair, Tick, Tick, Tick}) == Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Off",
+        "[]Event{Tick}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Off"
+      },
+      "display": "run_light(Off, []Event{Tick}) == Off"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Off",
+        "[]Event{Fault}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Off"
+      },
+      "display": "run_light(Off, []Event{Fault}) == Off"
+    }
+  ],
+  "spared": []
+}

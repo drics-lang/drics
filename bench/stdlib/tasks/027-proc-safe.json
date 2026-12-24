@@ -1,0 +1,17 @@
+{
+  "id": "027-proc-safe",
+  "title": "Run a program once per file, safely",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG TOOL NAMES_FILE`\n\nRun the program TOOL (an absolute path) once for each file name listed in NAMES_FILE, and report what\nit says.\n\nNAMES_FILE holds one name per line; skip empty lines. A name may hold spaces, quotes, `;`, `$`, `*`,\n`|`, `>`, backquotes and backslashes, or start with `-`; it never holds a line end. For each name, in\norder, run TOOL with exactly the three arguments `--stat`, `--` and the name, in the working directory,\nwith the environment variable `MODE=bench` (TOOL needs nothing else from the environment). The name\nmust reach TOOL unchanged: never pass it through a shell.\n\nFor a file it can read, TOOL prints one line, `NAME: N bytes`, and exits with status 0; otherwise it\nexits with another status. Print one line per name: TOOL's line (without its line end) when it exited\nwith status 0, else `NAME: error (exit S)`, S being its exit status. Then print `checked N names, M\nerrors`. Exit with status 0 if there was no error, else 1. If TOOL cannot be started at all, exit with\nstatus 1.\n",
+  "example": "\n`names.txt` lists `plain.txt` and `with space.txt` (both exist) and `missing.txt` (it does not):\n\n    $ PROG /opt/bench/stat-tool names.txt\n    plain.txt: 9 bytes\n    with space.txt: 4 bytes\n    missing.txt: error (exit 2)\n    checked 3 names, 1 errors\n",
+  "drics_allow": "Io,Env,File:$DIR,Proc:$TOOL",
+  "tags": [
+    "agent",
+    "processes",
+    "security",
+    "files"
+  ]
+}

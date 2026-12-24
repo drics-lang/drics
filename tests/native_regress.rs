@@ -1,0 +1,405 @@
+//! Regression tests for `drics build`, the native backend (RFC 0010): programs that the
+//! native binary once ran wrongly, built with the system C compiler at `-O0` and `-O2`, run
+//! with the leak check on, and compared with `drics run` on the VM, byte for byte (stdout,
+//! stderr and the exit code), the way `tests/vm_fuzz.rs` compares them. When the compiler
+//! can build with `-fsanitize=address,undefined`, each program is also built and run that
+//! way, so a memory bug that does not crash is found too. Each test is skipped, with a note,
+//! when no C compiler is found.
+
+use drics::interp::Interp;
+
+type Shown = (i32, String, String);
+
+/// What `drics run` shows on the VM, warnings left out (`drics build` prints those when it
+/// builds, not when the program runs).
+fn vm_shown(prog: &drics::ast::Program, file: &drics::diag::SourceFile) -> Shown {
+    let mut it = Interp::new(prog, false);
+    it.engine = drics::interp::Engine::Vm;
+    it.set_source_file(file);
+    let r = it.run_main();
+    let out: String = it.output.iter().map(|l| format!("{l}\n")).collect();
+    match r {
+        Ok(_) => (0, out, String::new()),
+        Err(d) => (1, out, drics::diag::render_human(&d, file) + "\n"),
+    }
+}
+
+/// Runs the native binary `exe` and removes it.
+fn run(exe: &std::path::Path, sanitized: bool) -> Shown {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.env("DRICS_LEAK_CHECK", "1");
+    if sanitized {
+        cmd.env("ASAN_OPTIONS", "detect_leaks=1:exitcode=97");
+    }
+    let o = cmd.output().expect("the native binary runs");
+    let _ = std::fs::remove_file(exe);
+    (
+        o.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// Builds `src` natively at `-O0` and `-O2` (and sanitized, when the compiler can) and checks
+/// that each binary shows what the VM shows. `name` names the binaries.
+fn agrees(name: &str, src: &str) {
+    let cc = match drics::native::find_compiler() {
+        Ok(cc) => cc,
+        Err(d) => {
+            eprintln!(
+                "note: no C compiler, so `{name}` was not built natively ({})",
+                d.msg
+            );
+            return;
+        }
+    };
+    let (prog, diags) = drics::frontend(src);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "{name} does not check: {errors:?}");
+    let prog = prog.expect("the program parses");
+    let file = drics::diag::SourceFile::new(format!("{name}.drc"), src.to_string());
+    let vm = vm_shown(&prog, &file);
+    let c = drics::interp::emit_c(&prog, &file, false).expect("`drics build` takes the program");
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-regress");
+    std::fs::create_dir_all(&dir).unwrap();
+    for opt in ["-O0", "-O2"] {
+        let exe = dir.join(format!("{name}{opt}"));
+        cc.compile(&c, &exe, opt)
+            .unwrap_or_else(|d| panic!("{name} does not compile at {opt}: {d:?}"));
+        let native = run(&exe, false);
+        assert_eq!(
+            native, vm,
+            "{name} at {opt}: native (left) and the VM (right) differ"
+        );
+    }
+    let mut asan = cc.clone();
+    asan.args.extend(
+        [
+            "-g",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ]
+        .map(String::from),
+    );
+    let exe = dir.join(format!("{name}-asan"));
+    if let Err(d) = asan.compile(&c, &exe, "-O1") {
+        eprintln!(
+            "note: `{}` cannot build with -fsanitize=address,undefined, so `{name}` was not run sanitized ({})",
+            cc.name, d.msg
+        );
+        return;
+    }
+    let native = run(&exe, true);
+    assert_eq!(
+        native, vm,
+        "{name} sanitized: native (left) and the VM (right) differ"
+    );
+}
+
+/// The smallest form of fuzz seed 1000012597: `return a` of a parameter took the caller's
+/// reference instead of copying it, so the caller's list was freed twice.
+#[test]
+fn returning_a_list_parameter_copies_it() {
+    agrees(
+        "return_list_param",
+        "fn f(a: List<Int>) -> List<Int> {\n    return a\n}\n\n\
+         fn main() uses Io {\n    print(f([1, 2]))\n}\n",
+    );
+}
+
+/// The same from inside an `if`, with a value after it (seed 1000012597's `f4`).
+#[test]
+fn returning_a_map_parameter_early_copies_it() {
+    agrees(
+        "return_map_param_early",
+        "fn mk_map(k: Str, v: Int) -> Map<Str, Int> {\n    let mut m: Map<Str, Int> = Map()\n    m[k] = v\n    m\n}\n\n\
+         fn f4(a11: Int, a12: Map<Str, Int>) -> Map<Str, Int> {\n    if true {\n        return a12\n    }\n    let out = mk_map(\"x\", a11)\n    out\n}\n\n\
+         fn main() uses Io {\n    let m = f4(1, mk_map(\"Z\", 2))\n    print(m)\n    print(m)\n}\n",
+    );
+}
+
+/// `return` of a parameter of every counted type, of a field and a payload of one, from a
+/// generic function, from inside a `match` and a `for` over the parameter, and of a variable
+/// that a function literal captures; the caller uses each value again afterwards.
+#[test]
+fn returning_parameters_of_every_counted_type_copies_them() {
+    agrees(
+        "return_params",
+        r#"type P { x: Int, s: Str }
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn rs(a: Str) -> Str {
+    if a.len() > 100 {
+        return "long"
+    }
+    return a
+}
+
+fn rp(p: P) -> P {
+    return p
+}
+
+fn rf(p: P) -> Str {
+    return p.s
+}
+
+fn re(e: Sh) -> Sh {
+    match e {
+        C => return C,
+        _ => return e,
+    }
+}
+
+fn rb(e: Sh) -> List<Int> {
+    match e {
+        B(s, xs) => return xs,
+        _ => return [],
+    }
+}
+
+fn rg<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        return a
+    }
+    return b
+}
+
+fn rt(t: (Str, List<Int>)) -> (Str, List<Int>) {
+    return t
+}
+
+fn rm(m: Map<Str, Int>, k: Str) -> Map<Str, Int> {
+    if m.contains(k) {
+        return m
+    }
+    m
+}
+
+fn ro(o: Option<Str>) -> Option<Str> {
+    return o
+}
+
+fn rr(r: Result<Str, Str>) -> Result<Str, Str> {
+    let v = r?
+    return Ok(v)
+}
+
+fn rl(xs: List<Str>) -> Fn() -> List<Str> {
+    let f = fn() {
+        return xs
+    }
+    f
+}
+
+fn rloop(xs: List<Str>) -> List<Str> {
+    for x in xs {
+        if x == "b" {
+            return xs
+        }
+    }
+    return xs
+}
+
+fn main() uses Io {
+    let s = "hé" + "llo"
+    print(rs(s))
+    print(s)
+    let p = P { x: 1, s: "p" + "q" }
+    print(rp(p))
+    print(rf(p))
+    print(p)
+    let e = B("z" + "z", [1, 2])
+    print(re(e))
+    print(rb(e))
+    print(e)
+    print(rg(true, [1], [2]))
+    print(rg(false, "a" + "b", "c" + "d"))
+    print(rg(true, p, p))
+    let t = ("t" + "u", [5])
+    print(rt(t))
+    print(t)
+    let mut m: Map<Str, Int> = Map()
+    m["k"] = 1
+    print(rm(m, "k"))
+    print(m)
+    print(ro(Some("o" + "p")))
+    print(rr(Ok("y" + "x")))
+    print(rr(Err("e" + "r")))
+    let xs = ["a", "b" + ""]
+    let f = rl(xs)
+    print(f())
+    print(f())
+    print(rloop(xs))
+    print(xs)
+}
+"#,
+    );
+}
+
+/// Fuzz seed 1000012597 as the native fuzz (frozen at 0.9.15) made it: the native binary
+/// aborted with `tcache_thread_shutdown(): unaligned tcache chunk detected` at -O0 and -O2.
+#[test]
+fn the_native_backend_and_the_vm_agree_at_seed_1000012597() {
+    agrees("seed_1000012597", SEED_1000012597);
+}
+
+const SEED_1000012597: &str = r#"type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m[k] = v
+    m["z"] = v % 1000
+    m
+}
+
+fn mk_heap(x: Int) -> Heap<Int> {
+    let mut h: Heap<Int> = Heap()
+    h.push(x)
+    h.push(3)
+    h
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0() {
+    let out = (if (if (if true { true } else { false }) { (if false { true } else { false }) } else { true }) { () } else { (if range(0, 2).all(fn(x1) { false }) { ({
+ let b2 = Some(5)
+ let w3 = ()
+ w3
+ }) } else { () }) })
+    out
+}
+
+fn f1(a4: Float) -> Bool {
+    for x5 in [4, (if false { 4 } else { 7 })] {
+        if false {
+            break
+        }
+    }
+    if (B("12", [4]) != B("x,y", [1000000007, 3, 7])) {
+        return (firsts([false], false) != true)
+    }
+    let out = false
+    out
+}
+
+fn f2(a6: Float) -> List<Int> {
+    if let Some(x7) = ([0] + [0]).min() {
+        let mut v8: Map<Str, Int> = mk_map("a", x7)
+    }
+    let out = [(-3)]
+    out
+}
+
+fn f3(a9: Float) -> Unit {
+    let v10 = mk_map("a", 2).get("héllo")
+    let out = ()
+    out
+}
+
+fn f4(a11: Int, a12: Map<Str, Int>) -> Map<Str, Int> uses Io {
+    print(mk_map((match A(a11) {
+        A(m13) => "Z",
+        B(m14, m15) => m14,
+        C => "12",
+    }), (0 / a11)))
+    let v16 = "Z".slice(0, 0).index_of("ab,".split(",").get(0).unwrap_or("z"))
+    if true {
+        return a12
+    }
+    let out = pick(mk_heap(a11).is_empty(), mk_map((-2.25).fixed(3), third(a11)), (if "b a".contains("x,y") { mk_map("x,y", a11) } else { (if true { mk_map("12", a11) } else { a12 }) }))
+    out
+}
+
+fn main() uses Io {
+    print((-(7.0 * (3.0 * 0.2))))
+    let mut v17 = mk_map(range(0, 1).sort_by(fn(x18) { (x18) % 1000 + (6) % 7 - ((-9223372036854775807 - 1)) % 5 }).to_str(), (if mk_heap(2).is_empty() { 5 } else { rec(((-3)) % 20) }))
+    if (if (big(3).to_int().unwrap_or(-1) > v17.get_or("ab,", 11)) { false } else { firsts([true], true) }) {
+        f4((-6), mk_map("Z", (4611686018427387904 - 9223372036854775807)))
+    }
+    print((((-10) - ((-3) / 11)) * ({
+ let b19 = pick(false, B("x,y", [10]), C)
+ let w20 = 3
+ w20
+ })))
+    v17 = (if f1(100000000000000000000.0.floor()) { mk_map(swap((8, "a")).0, 6) } else { (if (big(1000000007) < big(6)) { mk_map("b a", 3) } else { mk_map("b a", 3) }) })
+    let mut c21 = 0
+    while c21 < 2 {
+        c21 += 1
+        if mk_heap(4).is_empty() {
+            print(Big { a: (-3), b: 2, c: 6, d: 4, e: 0.000001, name: "" })
+            let (t22, t23) = (9223372036854775807, "x,y")
+        } else {
+            print(9)
+            print((0.000001 + 1.5))
+        }
+    }
+    let v24 = Some(7).is_some()
+}
+
+"#;

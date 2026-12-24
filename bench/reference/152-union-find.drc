@@ -1,0 +1,98 @@
+fn arg_value(word: Str, n: Int, line: Int) -> Result<Int, Str> {
+    let cs = word.chars()
+    if cs.is_empty() or cs.len() > 9 or not cs.all(fn(c: Str) -> Bool { c >= "0" and c <= "9" }) {
+        return Err("line ${line}: bad number")
+    }
+    let v = word.parse_int().map_err(fn(_) { "line ${line}: bad number" })?
+    if v >= n {
+        return Err("line ${line}: out of range")
+    }
+    Ok(v)
+}
+
+fn run_sets(n: Int, commands: List<Str>) -> Result<List<Str>, Str> {
+    let mut parent = range(0, n)
+    let mut size = range(0, n).map(fn(_) { 1 })
+    let mut count = n
+    let mut out = []
+    for (k, line) in commands.enumerate() {
+        let ln = k + 1
+        let w = line.split(" ")
+        let arity = match w[0] {
+            "union" => 2,
+            "same" => 2,
+            "size" => 1,
+            "count" => 0,
+            _ => -1,
+        }
+        if arity < 0 or w.len() != arity + 1 {
+            return Err("line ${ln}: bad command")
+        }
+        let mut args = []
+        for word in w.drop(1) {
+            args.push(arg_value(word, n, ln)?)
+        }
+        // Find the roots with path halving, updating parent in place.
+        let mut roots = []
+        for a in args {
+            let mut x = a
+            while parent[x] != x {
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            }
+            roots.push(x)
+        }
+        if w[0] == "union" {
+            let ra = roots[0]
+            let rb = roots[1]
+            if ra != rb {
+                let (big, small) = if size[ra] < size[rb] { (rb, ra) } else { (ra, rb) }
+                parent[small] = big
+                size[big] += size[small]
+                count -= 1
+            }
+        } else if w[0] == "same" {
+            out.push(if roots[0] == roots[1] { "yes" } else { "no" })
+        } else if w[0] == "size" {
+            out.push(size[roots[0]].to_str())
+        } else {
+            out.push(count.to_str())
+        }
+    }
+    Ok(out)
+}
+
+fn groups(n: Int, pairs: List<List<Int>>) -> List<List<Int>>
+    requires n >= 0 and pairs.all(fn(p: List<Int>) -> Bool { p.len() == 2 and p[0] >= 0 and p[0] < n and p[1] >= 0 and p[1] < n })
+{
+    let mut parent = range(0, n)
+    for p in pairs {
+        let mut roots = []
+        for a in p {
+            let mut x = a
+            while parent[x] != x {
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            }
+            roots.push(x)
+        }
+        // The smaller root stays, so every root is its set's smallest element.
+        if roots[0] != roots[1] {
+            parent[max(roots[0], roots[1])] = min(roots[0], roots[1])
+        }
+    }
+    let mut out = []
+    let mut slot = range(0, n).map(fn(_) { -1 })
+    for v in range(0, n) {
+        let mut r = v
+        while parent[r] != r {
+            r = parent[r]
+        }
+        if slot[r] < 0 {
+            slot[r] = out.len()
+            out.push([])
+        }
+        out[slot[r]].push(v)
+    }
+    out
+}

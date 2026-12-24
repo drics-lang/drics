@@ -1,0 +1,167 @@
+{
+  "id": "110-config-from-env",
+  "title": "Server settings from environment variables",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype ServerConf struct {\n\thost string\n\tport int\n\tworkers int\n\tdebug bool\n}\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or an error \"empty host\"; port must be one or more ASCII digits (no sign; leading zeros allowed), or an error \"bad port\", and then between 1 and 65535 inclusive, or an error \"port out of range\"; workers must be one or more ASCII digits, or an error \"bad workers\", and then between 1 and 64 inclusive, or an error \"workers out of range\"; debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or an error \"bad debug\"; \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function reads environment variables; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func conf_from_env(prefix string) (ServerConf, error)"
+  ],
+  "functions": [
+    {
+      "name": "conf_from_env",
+      "nparams": 1,
+      "params": [
+        "prefix"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_A_\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "ServerConf{host: \"example.org\", port: 443, workers: 8, debug: true}"
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_A_\") == ServerConf{host: \"example.org\", port: 443, workers: 8, debug: true}"
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_NONE_\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "ServerConf{host: \"localhost\", port: 8080, workers: 4, debug: false}"
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_NONE_\") == ServerConf{host: \"localhost\", port: 8080, workers: 4, debug: false}"
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_B_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad port\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_B_\")  // returns an error: \"bad port\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_C_\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "ServerConf{host: \"localhost\", port: 7, workers: 4, debug: false}"
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_C_\") == ServerConf{host: \"localhost\", port: 7, workers: 4, debug: false}"
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_D_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty host\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_D_\")  // returns an error: \"empty host\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_E_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"port out of range\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_E_\")  // returns an error: \"port out of range\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_F_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"workers out of range\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_F_\")  // returns an error: \"workers out of range\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_G_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"workers out of range\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_G_\")  // returns an error: \"workers out of range\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_H_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad debug\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_H_\")  // returns an error: \"bad debug\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_I_\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad port\""
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_I_\")  // returns an error: \"bad port\""
+    },
+    {
+      "call": "conf_from_env",
+      "args": [
+        "\"DRICSBENCH_D110_J_\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "ServerConf{host: \"db.local\", port: 65535, workers: 64, debug: false}"
+      },
+      "display": "conf_from_env(\"DRICSBENCH_D110_J_\") == ServerConf{host: \"db.local\", port: 65535, workers: 64, debug: false}"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_D110_A_HOST": "example.org",
+    "DRICSBENCH_D110_A_PORT": "443",
+    "DRICSBENCH_D110_A_WORKERS": " 8 ",
+    "DRICSBENCH_D110_A_DEBUG": "1",
+    "DRICSBENCH_D110_B_PORT": "-80",
+    "DRICSBENCH_D110_C_PORT": "  007 ",
+    "DRICSBENCH_D110_C_DEBUG": "false",
+    "DRICSBENCH_D110_D_HOST": "   ",
+    "DRICSBENCH_D110_D_PORT": "x",
+    "DRICSBENCH_D110_E_PORT": "65536",
+    "DRICSBENCH_D110_E_WORKERS": "lots",
+    "DRICSBENCH_D110_F_WORKERS": "0",
+    "DRICSBENCH_D110_G_WORKERS": "65",
+    "DRICSBENCH_D110_G_DEBUG": "yes",
+    "DRICSBENCH_D110_H_DEBUG": "TRUE",
+    "DRICSBENCH_D110_I_PORT": "80 80",
+    "DRICSBENCH_D110_J_HOST": " db.local ",
+    "DRICSBENCH_D110_J_PORT": "65535",
+    "DRICSBENCH_D110_J_WORKERS": "64",
+    "DRICSBENCH_D110_J_DEBUG": "0"
+  },
+  "spared": []
+}

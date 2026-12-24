@@ -82,6 +82,37 @@ fn join(dir: &str, name: &str) -> String {
 fn names(dir: &str) -> Result<Vec<(String, std::fs::FileType)>, String> {
     let rd = std::fs::read_dir(if dir.is_empty() { "." } else { dir })
         .map_err(|e| error_text(dir, &e))?;
+    entries(dir, rd)
+}
+
+/// `names` for `fs.walk`, which never follows a symbolic link: `dir` must be a directory
+/// itself, not a link to one, and on Linux it is listed through the directory it was when it
+/// was checked (the open file's `/proc/self/fd` entry, after its device and inode were compared
+/// with the checked ones), so a link swapped in after the check cannot lead the walk out of a
+/// grant (RFC 0011, 11, "walk never follows symbolic links"; 0.9.24, security review G3).
+fn names_nofollow(dir: &str) -> Result<Vec<(String, std::fs::FileType)>, String> {
+    let at = if dir.is_empty() { "." } else { dir };
+    let before = std::fs::symlink_metadata(at).map_err(|e| error_text(dir, &e))?;
+    if !before.is_dir() {
+        return Err(format!("{dir}: is not a directory"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        use std::os::unix::io::AsRawFd;
+        let f = std::fs::File::open(at).map_err(|e| error_text(dir, &e))?;
+        let m = f.metadata().map_err(|e| error_text(dir, &e))?;
+        if (m.dev(), m.ino()) != (before.dev(), before.ino()) {
+            return Err(format!("{dir}: changed while it was walked"));
+        }
+        if let Ok(rd) = std::fs::read_dir(format!("/proc/self/fd/{}", f.as_raw_fd())) {
+            return entries(dir, rd);
+        }
+    }
+    names(dir)
+}
+
+fn entries(dir: &str, rd: std::fs::ReadDir) -> Result<Vec<(String, std::fs::FileType)>, String> {
     let mut out = vec![];
     for entry in rd {
         let entry = entry.map_err(|e| error_text(dir, &e))?;
@@ -111,7 +142,7 @@ fn walk(dir: &str, ns: Vec<(String, std::fs::FileType)>, out: &mut Vec<Value>) {
         let p = join(dir, &name);
         out.push(ok(str_val(p.clone())));
         if ty.is_dir() {
-            match names(&p) {
+            match names_nofollow(&p) {
                 Ok(inner) => walk(&p, inner, out),
                 Err(e) => out.push(err(e)),
             }
@@ -229,7 +260,7 @@ pub fn call(name: &str, args: Vec<Value>) -> Result<Value, String> {
         "__fs_walk" => match std::fs::symlink_metadata(&p) {
             Err(e) => err(error_text(&p, &e)),
             Ok(m) if !m.is_dir() => err(format!("{p}: is not a directory")),
-            Ok(_) => match names(&p) {
+            Ok(_) => match names_nofollow(&p) {
                 Ok(ns) => {
                     let mut out = vec![];
                     walk(&p, ns, &mut out);

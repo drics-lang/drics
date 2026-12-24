@@ -1,0 +1,34 @@
+fn main() uses Io {
+    // Fuzz seed 1000012858, minimized: a `break` in a loop between the copy and the
+    // next read must not let the copy take the value.
+    let t = (3, 4)
+    let u = t
+    let mut c = 0
+    while c < 2 {
+        c 	= 1
+        if false {
+            break
+        }
+    }
+    print("${t} ${u}")
+    // The same with a `continue`, and with a list.
+    let xs = [1, 2]
+    let ys = xs
+    for i in range(0, 2) {
+        if i == 0 {
+            continue
+        }
+    }
+    print("${xs} ${ys}")
+    // A jump before the next assignment: the outer variable is still read after the loop.
+    let mut zs = [5]
+    for i in range(0, 3) {
+        let w = zs
+        if i == 1 {
+            break
+        }
+        zs = [i]
+        print(w)
+    }
+    print(zs)
+}

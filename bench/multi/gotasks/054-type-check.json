@@ -1,0 +1,156 @@
+{
+  "id": "054-type-check",
+  "title": "Type-check a small lambda calculus",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\ntype Ty interface{ isTy() }\n\ntype TInt struct{}\n\ntype TBool struct{}\n\ntype TFun struct{ arg Ty; result Ty }\n\nfunc (TInt) isTy() {}\nfunc (TBool) isTy() {}\nfunc (TFun) isTy() {}\n\ntype Term interface{ isTerm() }\n\ntype Lit struct{ n int }\n\ntype BoolLit struct{ b bool }\n\ntype Var struct{ name string }\n\ntype Add struct{ left Term; right Term }\n\ntype Eq struct{ left Term; right Term }\n\ntype If struct{ cond Term; then Term; orelse Term }\n\ntype Lam struct{ param string; ty Ty; body Term }\n\ntype App struct{ fn Term; arg Term }\n\ntype Let struct{ name string; value Term; body Term }\n\nfunc (Lit) isTerm() {}\nfunc (BoolLit) isTerm() {}\nfunc (Var) isTerm() {}\nfunc (Add) isTerm() {}\nfunc (Eq) isTerm() {}\nfunc (If) isTerm() {}\nfunc (Lam) isTerm() {}\nfunc (App) isTerm() {}\nfunc (Let) isTerm() {}\n\nType-check the term t of a small typed lambda calculus and return its type, printed, or the first type error. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.\n\nPrinting types: TInt is \"Int\", TBool is \"Bool\", and TFun{a, b}, the type of functions from a to b, is \"A -> B\". The arrow groups to the right, so TFun{TInt{}, TFun{TInt{}, TBool{}}} is \"Int -> Int -> Bool\"; a function type on the left of an arrow is put in parentheses, so TFun{TFun{TInt{}, TInt{}}, TInt{}} is \"(Int -> Int) -> Int\". There are no other spaces or parentheses. Every type inside an error message is printed this way.\n\nRules. A variable is bound by Lam and Let; Var{x} has the type of the innermost enclosing binding of x, and an inner binding of the same name hides an outer one inside its body only. For every term other than Lit, BoolLit and Var, first check all of its sub-terms from left to right (for If: the condition, then the first branch, then the second), returning the first error found inside them, and only then apply the term's own rule:\n- Lit{n} is Int and BoolLit{b} is Bool.\n- Var{x}: if no enclosing binding names x, an error \"unbound variable: x\".\n- Add{a, b} is Int. If a is not Int: an error \"Add expects Int, got T\" with a's type T; otherwise if b is not Int, the same message with b's type.\n- Eq{a, b} is Bool. If a and b have different types: an error \"Eq operands differ: TA vs TB\". Otherwise, if they are function types: an error \"Eq cannot compare functions: T\".\n- If{c, x, y} has the type of x. If c is not Bool: an error \"If condition must be Bool, got T\". Otherwise, if x and y have different types: an error \"If branches differ: TX vs TY\".\n- Lam{x, ty, body} is TFun{ty, the type of body}, where body is checked with x bound to ty.\n- App{f, a}: if f's type is not a function type: an error \"cannot apply a value of type T\". If it is TFun{p, r} and a's type is not p: an error \"argument mismatch: expected P, got A\". Otherwise it is r.\n- Let{x, v, body} is the type of body, checked with x bound to v's type. v is checked outside the binding (so x in v means an outer x, if there is one).\nTwo types are the same only if they are structurally equal.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func type_of(t Term) (string, error)"
+  ],
+  "functions": [
+    {
+      "name": "type_of",
+      "nparams": 1,
+      "params": [
+        "t"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "type_of",
+      "args": [
+        "Lam{param: \"x\", ty: TInt{}, body: Add{left: Var{name: \"x\"}, right: Lit{n: 1}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int -> Int\""
+      },
+      "display": "type_of(Lam{param: \"x\", ty: TInt{}, body: Add{left: Var{name: \"x\"}, right: Lit{n: 1}}}) == \"Int -> Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "App{fn: Lam{param: \"f\", ty: TFun{arg: TInt{}, result: TInt{}}, body: App{fn: Var{name: \"f\"}, arg: Lit{n: 2}}}, arg: Lam{param: \"y\", ty: TInt{}, body: Var{name: \"y\"}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int\""
+      },
+      "display": "type_of(App{fn: Lam{param: \"f\", ty: TFun{arg: TInt{}, result: TInt{}}, body: App{fn: Var{name: \"f\"}, arg: Lit{n: 2}}}, arg: Lam{param: \"y\", ty: TInt{}, body: Var{name: \"y\"}}}) == \"Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "If{cond: Lit{n: 1}, then: Lit{n: 2}, orelse: Lit{n: 3}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"If condition must be Bool, got Int\""
+      },
+      "display": "type_of(If{cond: Lit{n: 1}, then: Lit{n: 2}, orelse: Lit{n: 3}})  // returns an error: \"If condition must be Bool, got Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Lam{param: \"f\", ty: TFun{arg: TFun{arg: TInt{}, result: TInt{}}, result: TBool{}}, body: Var{name: \"f\"}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\""
+      },
+      "display": "type_of(Lam{param: \"f\", ty: TFun{arg: TFun{arg: TInt{}, result: TInt{}}, result: TBool{}}, body: Var{name: \"f\"}}) == \"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Add{left: BoolLit{b: true}, right: Var{name: \"zz\"}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: zz\""
+      },
+      "display": "type_of(Add{left: BoolLit{b: true}, right: Var{name: \"zz\"}})  // returns an error: \"unbound variable: zz\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Eq{left: Lam{param: \"a\", ty: TInt{}, body: Var{name: \"a\"}}, right: Lam{param: \"b\", ty: TInt{}, body: Var{name: \"b\"}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"Eq cannot compare functions: Int -> Int\""
+      },
+      "display": "type_of(Eq{left: Lam{param: \"a\", ty: TInt{}, body: Var{name: \"a\"}}, right: Lam{param: \"b\", ty: TInt{}, body: Var{name: \"b\"}}})  // returns an error: \"Eq cannot compare functions: Int -> Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "If{cond: BoolLit{b: true}, then: Lit{n: 1}, orelse: Lam{param: \"x\", ty: TBool{}, body: Var{name: \"x\"}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"If branches differ: Int vs Bool -> Bool\""
+      },
+      "display": "type_of(If{cond: BoolLit{b: true}, then: Lit{n: 1}, orelse: Lam{param: \"x\", ty: TBool{}, body: Var{name: \"x\"}}})  // returns an error: \"If branches differ: Int vs Bool -> Bool\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Let{name: \"g\", value: Lam{param: \"n\", ty: TInt{}, body: Eq{left: Var{name: \"n\"}, right: Lit{n: 0}}}, body: App{fn: App{fn: Var{name: \"g\"}, arg: Lit{n: 1}}, arg: Lit{n: 2}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"cannot apply a value of type Bool\""
+      },
+      "display": "type_of(Let{name: \"g\", value: Lam{param: \"n\", ty: TInt{}, body: Eq{left: Var{name: \"n\"}, right: Lit{n: 0}}}, body: App{fn: App{fn: Var{name: \"g\"}, arg: Lit{n: 1}}, arg: Lit{n: 2}}})  // returns an error: \"cannot apply a value of type Bool\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Let{name: \"x\", value: BoolLit{b: true}, body: App{fn: Lam{param: \"x\", ty: TInt{}, body: Add{left: Var{name: \"x\"}, right: Lit{n: 1}}}, arg: Var{name: \"x\"}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"argument mismatch: expected Int, got Bool\""
+      },
+      "display": "type_of(Let{name: \"x\", value: BoolLit{b: true}, body: App{fn: Lam{param: \"x\", ty: TInt{}, body: Add{left: Var{name: \"x\"}, right: Lit{n: 1}}}, arg: Var{name: \"x\"}}})  // returns an error: \"argument mismatch: expected Int, got Bool\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "App{fn: Lam{param: \"y\", ty: TInt{}, body: Var{name: \"y\"}}, arg: Var{name: \"y\"}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: y\""
+      },
+      "display": "type_of(App{fn: Lam{param: \"y\", ty: TInt{}, body: Var{name: \"y\"}}, arg: Var{name: \"y\"}})  // returns an error: \"unbound variable: y\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "func() Term { var t Term = Var{name: \"x299\"}; for k := 0; k < 300; k++ { i := 299 - k; var v Term = Lit{n: 0}; if i > 0 { v = Add{left: Var{name: fmt.Sprintf(\"x%d\", i-1)}, right: Lit{n: 1}} }; t = Let{name: fmt.Sprintf(\"x%d\", i), value: v, body: t} }; return t }()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int\""
+      },
+      "display": "type_of(func() Term { var t Term = Var{name: \"x299\"}; for k := 0; k < 300; k++ { i := 299 - k; var v Term = Lit{n: 0}; if i > 0 { v = Add{left: Var{name: fmt.Sprintf(\"x%d\", i-1)}, right: Lit{n: 1}} }; t = Let{name: fmt.Sprintf(\"x%d\", i), value: v, body: t} }; return t }()) == \"Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "func() Term { var t Term = Var{name: \"x0\"}; for k := 0; k < 200; k++ { t = Lam{param: fmt.Sprintf(\"x%d\", 199-k), ty: TInt{}, body: t} }; return t }()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "strings.Repeat(\"Int -> \", 200) + \"Int\""
+      },
+      "display": "type_of(func() Term { var t Term = Var{name: \"x0\"}; for k := 0; k < 200; k++ { t = Lam{param: fmt.Sprintf(\"x%d\", 199-k), ty: TInt{}, body: t} }; return t }()) == strings.Repeat(\"Int -> \", 200) + \"Int\""
+    }
+  ],
+  "spared": []
+}

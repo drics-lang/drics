@@ -1,0 +1,102 @@
+// DricsBench stdlib 020: a link shortener.
+import std.hash
+import std.hex
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Link { url: Str, visits: Int }
+type Created { code: Str, url: Str, short: Str }
+type View { code: Str, url: Str, visits: Int }
+type Links { links: List<View> }
+
+fn valid(u: Str) -> Bool {
+    if u.contains(" ") or u.contains("\t") or u.contains("\r") or u.contains("\n") { return false }
+    let rest = match u.strip_prefix("http://") { Some(r) => r, None => match u.strip_prefix("https://") { Some(r) => r, None => return false } }
+    let c = rest.chars()
+    c.len() > 0 and c[0] != "/" and c[0] != "?" and c[0] != "#"
+}
+
+fn view(code: Str, l: Link) -> View { View { code, url: l.url, visits: l.visits } }
+
+fn step(st: Map<Str, Link>, req: http.Request) -> (Map<Str, Link>, http.Response) {
+    let path = url.path(req.url)
+    if path == "/links" {
+        if req.method == "GET" {
+            let ls = st.entries().sort_by(fn(e) { (-e.1.visits, e.0) }).map(fn(e) { view(e.0, e.1) })
+            return (st, http.respond_json(200, Links { links: ls }))
+        }
+        if req.method != "POST" { return (st, problem(405, "method not allowed")) }
+        let obj = match body_json(req) { Some(json.Obj(o)) => o, _ => return (st, problem(400, "body must be a JSON object")) }
+        let u = match field(obj, "url") { Some(json.Str(s)) => s, _ => return (st, problem(400, "url must be a string")) }
+        if not valid(u) { return (st, problem(400, "not an http or https URL")) }
+        let code = hex.encode(hash.sha256(u.bytes())).slice(0, 8)
+        let body = Created { code, url: u, short: "/r/${code}" }
+        if st.contains(code) { return (st, http.respond_json(200, body)) }
+        let mut s = st
+        s[code] = Link { url: u, visits: 0 }
+        return (s, http.respond_json(201, body))
+    }
+    let (kind, code) = match path.strip_prefix("/r/") {
+        Some(c) => ("r", c),
+        None => match path.strip_prefix("/links/") { Some(c) => ("links", c), None => return (st, problem(404, "not found")) },
+    }
+    if code.contains("/") { return (st, problem(404, "not found")) }
+    if req.method != "GET" { return (st, problem(405, "method not allowed")) }
+    let l = match st.get(code) { Some(l) => l, None => return (st, problem(404, "no such link")) }
+    if kind == "links" { return (st, http.respond_json(200, view(code, l))) }
+    let mut s = st
+    s[code] = Link { url: l.url, visits: l.visits + 1 }
+    let mut resp = http.respond(302, "")
+    resp.headers.push(("location", l.url))
+    (s, resp)
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    let start = Map()
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

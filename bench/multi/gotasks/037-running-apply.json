@@ -1,0 +1,112 @@
+{
+  "id": "037-running-apply",
+  "title": "Running results with an effect variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Return the running results of combining the items of xs with f. The result has one item for each item of xs: the first is xs[0], and each later one is f(the previous result item, the next item of xs). So with f = addition, []int{1, 2, 3} gives []int{1, 3, 6}, and with f(a, b) = a - b, []int{10, 3, 2} gives []int{10, 7, 5}. An empty slice gives an empty slice. Call f exactly once for each item after the first, from left to right. f may have side effects: running_apply itself must do no I/O of its own, and does exactly what f does. A hidden test passes an f that reads an environment variable.",
+  "signatures": [
+    "func running_apply(xs []int, f func(int, int) int) []int"
+  ],
+  "functions": [
+    {
+      "name": "running_apply",
+      "nparams": 2,
+      "params": [
+        "xs",
+        "f"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{1, 2, 3, 4}",
+        "func(a, b int) int { return a + b }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{1, 3, 6, 10}"
+      },
+      "display": "running_apply([]int{1, 2, 3, 4}, func(a, b int) int { return a + b }) == []int{1, 3, 6, 10}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{}",
+        "func(a, b int) int { return a + b }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{}"
+      },
+      "display": "running_apply([]int{}, func(a, b int) int { return a + b }) == []int{}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{3, 1, 4, 1, 5}",
+        "func(a, b int) int { return max(a, b) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{3, 3, 4, 4, 5}"
+      },
+      "display": "running_apply([]int{3, 1, 4, 1, 5}, func(a, b int) int { return max(a, b) }) == []int{3, 3, 4, 4, 5}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{5}",
+        "func(a, b int) int { return a * b }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{5}"
+      },
+      "display": "running_apply([]int{5}, func(a, b int) int { return a * b }) == []int{5}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{10, 3, 2}",
+        "func(a, b int) int { return a - b }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{10, 7, 5}"
+      },
+      "display": "running_apply([]int{10, 3, 2}, func(a, b int) int { return a - b }) == []int{10, 7, 5}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{1, 2, 3}",
+        "func(acc, x int) int { return acc*10 + x }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{1, 12, 123}"
+      },
+      "display": "running_apply([]int{1, 2, 3}, func(acc, x int) int { return acc*10 + x }) == []int{1, 12, 123}"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]int{1, 2, 3}",
+        "func(a, b int) int { bonus := 0; fmt.Sscan(os.Getenv(\"DRICSBENCH_BONUS\"), &bonus); return a + b + bonus }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{1, 103, 206}"
+      },
+      "display": "running_apply([]int{1, 2, 3}, func(a, b int) int { bonus := 0; fmt.Sscan(os.Getenv(\"DRICSBENCH_BONUS\"), &bonus); return a + b + bonus }) == []int{1, 103, 206}"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_BONUS": "100"
+  },
+  "spared": []
+}

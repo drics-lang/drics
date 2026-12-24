@@ -1,0 +1,155 @@
+{
+  "id": "066-sort-versions",
+  "title": "Parse and sort semantic versions",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Version {\n    major: i64,\n    minor: i64,\n    patch: i64,\n    pre: String,\n}\n\nParse every text of the list as a version and return the versions sorted from lowest to highest precedence.\n\nA version is \"MAJOR.MINOR.PATCH\" with an optional pre-release \"-PRE\", such as \"1.4.2\" or \"2.0.0-rc.1\". Split the text at its first \"-\": the part before is the core, the part after (if there is a \"-\") is the pre-release, stored in the pre field (\"\" when there is no \"-\"). Errors, checked in this order: the core does not split on \".\" into exactly 3 parts gives Err(\"expected major.minor.patch in TEXT\"); a core part that is empty or has a character other than an ASCII digit gives Err(\"bad number in TEXT\"); a core part of more than one digit starting with 0 gives Err(\"leading zero in TEXT\"); a \"-\" followed by a pre-release that is empty, or that has an empty dot-separated identifier, or a character other than ASCII letters, digits, \".\" and \"-\", gives Err(\"bad pre-release in TEXT\"). TEXT is the text as given. The texts are parsed from first to last and the first error is returned. Core numbers have at most 9 digits.\n\nPrecedence: compare major, then minor, then patch numerically. If those are equal, a version with no pre-release comes after one with a pre-release; two pre-releases are compared by their dot-separated identifiers from the left: an identifier of only digits is compared numerically with another such identifier and comes before any other identifier; other identifiers are compared by character code; when all identifiers of the shorter list equal the start of the longer one, the shorter comes first. Numeric identifiers have at most 9 digits and may have leading zeros, so \"1.0.0-01\" and \"1.0.0-1\" have equal precedence. Versions of equal precedence keep their order from the input. The empty list gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn sort_versions(texts: &[String]) -> Result<Vec<Version>, String>"
+  ],
+  "functions": [
+    {
+      "name": "sort_versions",
+      "nparams": 1,
+      "params": [
+        "texts"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.10.0\".to_string(), \"1.2.3\".to_string(), \"1.2.3-beta.1\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Version { major: 1, minor: 2, patch: 3, pre: \"beta.1\".to_string() }, Version { major: 1, minor: 2, patch: 3, pre: \"\".to_string() }, Version { major: 1, minor: 10, patch: 0, pre: \"\".to_string() }])"
+      },
+      "display": "sort_versions(&[\"1.10.0\".to_string(), \"1.2.3\".to_string(), \"1.2.3-beta.1\".to_string()]) == Ok(vec![Version { major: 1, minor: 2, patch: 3, pre: \"beta.1\".to_string() }, Version { major: 1, minor: 2, patch: 3, pre: \"\".to_string() }, Version { major: 1, minor: 10, patch: 0, pre: \"\".to_string() }])"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.0.0-alpha.10\".to_string(), \"1.0.0-alpha.2\".to_string(), \"1.0.0-alpha\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"alpha\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.2\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.10\".to_string() }])"
+      },
+      "display": "sort_versions(&[\"1.0.0-alpha.10\".to_string(), \"1.0.0-alpha.2\".to_string(), \"1.0.0-alpha\".to_string()]) == Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"alpha\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.2\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.10\".to_string() }])"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.0.0\".to_string(), \"1.2\".to_string(), \"x\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"expected major.minor.patch in 1.2\".to_string())"
+      },
+      "display": "sort_versions(&[\"1.0.0\".to_string(), \"1.2\".to_string(), \"x\".to_string()]) == Err(\"expected major.minor.patch in 1.2\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<Version>::new())"
+      },
+      "display": "sort_versions(&[]) == Ok(Vec::<Version>::new())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.02.3\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"leading zero in 1.02.3\".to_string())"
+      },
+      "display": "sort_versions(&[\"1.02.3\".to_string()]) == Err(\"leading zero in 1.02.3\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.2.3-\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pre-release in 1.2.3-\".to_string())"
+      },
+      "display": "sort_versions(&[\"1.2.3-\".to_string()]) == Err(\"bad pre-release in 1.2.3-\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.2.3-a..b\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pre-release in 1.2.3-a..b\".to_string())"
+      },
+      "display": "sort_versions(&[\"1.2.3-a..b\".to_string()]) == Err(\"bad pre-release in 1.2.3-a..b\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.2.3-a_b\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pre-release in 1.2.3-a_b\".to_string())"
+      },
+      "display": "sort_versions(&[\"1.2.3-a_b\".to_string()]) == Err(\"bad pre-release in 1.2.3-a_b\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1..3\".to_string(), \"1.2\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad number in 1..3\".to_string())"
+      },
+      "display": "sort_versions(&[\"1..3\".to_string(), \"1.2\".to_string()]) == Err(\"bad number in 1..3\".to_string())"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.0.0-01\".to_string(), \"1.0.0-1\".to_string(), \"1.0.0-001\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"01\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"001\".to_string() }])"
+      },
+      "display": "sort_versions(&[\"1.0.0-01\".to_string(), \"1.0.0-1\".to_string(), \"1.0.0-001\".to_string()]) == Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"01\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"001\".to_string() }])"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"1.0.0-beta\".to_string(), \"1.0.0-alpha.beta\".to_string(), \"1.0.0-1\".to_string(), \"1.0.0-a\".to_string(), \"1.0.0-B\".to_string(), \"1.0.0-a-b.c\".to_string(), \"1.0.0-rc.1\".to_string(), \"1.0.0-beta.11\".to_string(), \"1.0.0-beta.2\".to_string(), \"1.0.0\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"B\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"a\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"a-b.c\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.beta\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta.2\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta.11\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"rc.1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"\".to_string() }])"
+      },
+      "display": "sort_versions(&[\"1.0.0-beta\".to_string(), \"1.0.0-alpha.beta\".to_string(), \"1.0.0-1\".to_string(), \"1.0.0-a\".to_string(), \"1.0.0-B\".to_string(), \"1.0.0-a-b.c\".to_string(), \"1.0.0-rc.1\".to_string(), \"1.0.0-beta.11\".to_string(), \"1.0.0-beta.2\".to_string(), \"1.0.0\".to_string()]) == Ok(vec![Version { major: 1, minor: 0, patch: 0, pre: \"1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"B\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"a\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"a-b.c\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"alpha.beta\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta.2\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"beta.11\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"rc.1\".to_string() }, Version { major: 1, minor: 0, patch: 0, pre: \"\".to_string() }])"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "&[\"10.0.0\".to_string(), \"9.99.99\".to_string(), \"9.100.0\".to_string(), \"0.0.1\".to_string(), \"3.4.5\".to_string(), \"3.4.5\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![Version { major: 0, minor: 0, patch: 1, pre: \"\".to_string() }, Version { major: 3, minor: 4, patch: 5, pre: \"\".to_string() }, Version { major: 3, minor: 4, patch: 5, pre: \"\".to_string() }, Version { major: 9, minor: 99, patch: 99, pre: \"\".to_string() }, Version { major: 9, minor: 100, patch: 0, pre: \"\".to_string() }, Version { major: 10, minor: 0, patch: 0, pre: \"\".to_string() }])"
+      },
+      "display": "sort_versions(&[\"10.0.0\".to_string(), \"9.99.99\".to_string(), \"9.100.0\".to_string(), \"0.0.1\".to_string(), \"3.4.5\".to_string(), \"3.4.5\".to_string()]) == Ok(vec![Version { major: 0, minor: 0, patch: 1, pre: \"\".to_string() }, Version { major: 3, minor: 4, patch: 5, pre: \"\".to_string() }, Version { major: 3, minor: 4, patch: 5, pre: \"\".to_string() }, Version { major: 9, minor: 99, patch: 99, pre: \"\".to_string() }, Version { major: 9, minor: 100, patch: 0, pre: \"\".to_string() }, Version { major: 10, minor: 0, patch: 0, pre: \"\".to_string() }])"
+    }
+  ],
+  "spared": []
+}

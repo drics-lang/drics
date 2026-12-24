@@ -1,0 +1,20 @@
+{
+  "id": "008-tz-report",
+  "title": "Meeting times across time zones",
+  "group": "cli",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG MEETINGS_JSON`\n\nThe file holds {\"zones\": [ZONE, ...], \"meetings\": [{\"title\": TEXT, \"start\": TIMESTAMP, \"minutes\": N},\n...]}. ZONE is an IANA time zone name (`Europe/Berlin`, `UTC`). TIMESTAMP is an RFC 3339 timestamp with\nany offset (`2026-03-29T00:30:00Z`, `2026-11-01T01:30:00-04:00`, maybe with a fraction of a second);\nN is a positive number of minutes.\n\nFor each meeting, in order, print its title, then one line per zone, in the order given:\n\n    `  ZONE: YYYY-MM-DD HH:MM-HH:MM (UTC+HH:MM)`\n\nthe local date and time when the meeting starts, the local time when it ends (the start plus N\nminutes), and the zone's offset from UTC at the start (`UTC+01:00`, `UTC-03:30`, `UTC+00:00`). Seconds\nare dropped, not rounded. When the meeting ends on a later local date than it starts, add ` +Kd` after\nthe end time, K being the number of days between the two local dates (`23:30-00:30 +1d`). Local times\nfollow the zone's daylight-saving rules: a meeting may start before a change and end after it.\n\nIf a zone is not a known IANA zone, print an error that names it on standard error and exit with status\n1 before printing anything. If the file cannot be read or is not such JSON, exit with status 1.\n",
+  "example": "\nFor {\"zones\": [\"Europe/Berlin\", \"America/New_York\"], \"meetings\": [{\"title\": \"Standup\", \"start\":\n\"2026-03-29T00:30:00Z\", \"minutes\": 90}]} (Berlin moves its clocks forward at 01:00 UTC that day):\n\n    $ PROG meetings.json\n    Standup\n      Europe/Berlin: 2026-03-29 01:30-04:00 (UTC+01:00)\n      America/New_York: 2026-03-28 20:30-22:00 (UTC-04:00)\n",
+  "notes": {
+    "all": "The system's IANA time zone database is installed in /usr/share/zoneinfo (TZif files)."
+  },
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "time",
+    "time-zones",
+    "json"
+  ]
+}

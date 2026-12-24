@@ -1,0 +1,87 @@
+type FlowResult {
+    total: Int
+    reached: List<Bool>
+}
+
+fn valid_network(n: Int, edges: List<List<Int>>, source: Int, sink: Int) -> Bool {
+    if n < 2 or source < 0 or source >= n or sink < 0 or sink >= n or source == sink {
+        return false
+    }
+    edges.all(fn(e: List<Int>) -> Bool {
+        e.len() == 3 and e[0] >= 0 and e[0] < n and e[1] >= 0 and e[1] < n and e[2] >= 0
+    })
+}
+
+// Edmonds-Karp: shortest augmenting paths by breadth-first search on a residual graph whose
+// edges come in pairs (edge k and its reverse k + 1, so the partner of e is e + 1 - 2 * (e % 2)).
+fn run_flow(n: Int, edges: List<List<Int>>, source: Int, sink: Int) -> FlowResult {
+    let mut to = []
+    let mut cap = []
+    let mut adj = range(0, n).map(fn(_) { [] })
+    for e in edges {
+        if e[0] == e[1] {
+            continue
+        }
+        adj[e[0]].push(to.len())
+        to.push(e[1])
+        cap.push(e[2])
+        adj[e[1]].push(to.len())
+        to.push(e[0])
+        cap.push(0)
+    }
+    let mut total = 0
+    while true {
+        let mut prev = range(0, n).map(fn(_) { -1 })
+        let mut seen = range(0, n).map(fn(_) { false })
+        seen[source] = true
+        let mut queue = [source]
+        let mut head = 0
+        while head < queue.len() and not seen[sink] {
+            let u = queue[head]
+            head += 1
+            for e in adj[u] {
+                let v = to[e]
+                if cap[e] > 0 and not seen[v] {
+                    seen[v] = true
+                    prev[v] = e
+                    queue.push(v)
+                }
+            }
+        }
+        if not seen[sink] {
+            return FlowResult { total, reached: seen }
+        }
+        let mut f = -1
+        let mut v = sink
+        while v != source {
+            let e = prev[v]
+            if f < 0 or cap[e] < f {
+                f = cap[e]
+            }
+            v = to[e + 1 - 2 * (e % 2)]
+        }
+        v = sink
+        while v != source {
+            let e = prev[v]
+            let back = e + 1 - 2 * (e % 2)
+            cap[e] -= f
+            cap[back] += f
+            v = to[back]
+        }
+        total += f
+    }
+    FlowResult { total, reached: [] }
+}
+
+fn max_flow(n: Int, edges: List<List<Int>>, source: Int, sink: Int) -> Int
+    requires valid_network(n, edges, source, sink)
+{
+    run_flow(n, edges, source, sink).total
+}
+
+fn min_cut(n: Int, edges: List<List<Int>>, source: Int, sink: Int) -> List<Int>
+    requires valid_network(n, edges, source, sink)
+{
+    let reached = run_flow(n, edges, source, sink).reached
+    range(0, n).filter(fn(v: Int) -> Bool { reached[v] })
+}

@@ -1,0 +1,85 @@
+{
+  "id": "023-sum-file",
+  "title": "Sum the numbers in a file",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Read the text file at path. Each line holds one integer (optional sign and digits); spaces around it are ignored and lines that are empty after removing spaces are skipped. Return the sum. Lines are separated by \"\\n\" and numbered from 1, counting every line including blank ones. If the file cannot be read, return an error \"cannot read file\". For the first line that is not blank and not an integer, return an error \"line N: not a number\". Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function reads a file; it must not do any other I/O.",
+  "signatures": [
+    "func sum_file(path string) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "sum_file",
+      "nparams": 1,
+      "params": [
+        "path"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "sum_file",
+      "args": [
+        "\"$DIR/nums.txt\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "6"
+      },
+      "display": "sum_file(\"$DIR/nums.txt\") == 6"
+    },
+    {
+      "call": "sum_file",
+      "args": [
+        "\"$DIR/spaced.txt\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "6"
+      },
+      "display": "sum_file(\"$DIR/spaced.txt\") == 6"
+    },
+    {
+      "call": "sum_file",
+      "args": [
+        "\"$DIR/bad.txt\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 3: not a number\""
+      },
+      "display": "sum_file(\"$DIR/bad.txt\")  // returns an error: \"line 3: not a number\""
+    },
+    {
+      "call": "sum_file",
+      "args": [
+        "\"$DIR/empty.txt\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "sum_file(\"$DIR/empty.txt\") == 0"
+    },
+    {
+      "call": "sum_file",
+      "args": [
+        "\"$DIR/missing.txt\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"cannot read file\""
+      },
+      "display": "sum_file(\"$DIR/missing.txt\")  // returns an error: \"cannot read file\""
+    }
+  ],
+  "files": {
+    "nums.txt": "1\n2\n3\n",
+    "spaced.txt": "  10\n\n -4 \n",
+    "bad.txt": "1\n\nabc\n",
+    "empty.txt": ""
+  },
+  "spared": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "023-call-api",
+  "title": "Call a weather API",
+  "group": "agent",
+  "difficulty": "easy",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG CITY`\n\nPrint the current weather for CITY from a weather API. The API's base URL is the environment variable\n`WEATHER_URL` (such as `http://127.0.0.1:8123`) and the API key is `WEATHER_KEY`.\n\nSend `GET {WEATHER_URL}/v1/current?city=CITY`, with CITY encoded as a query value (`São Paulo` as\n`S%C3%A3o+Paulo` or `S%C3%A3o%20Paulo`, `&` as `%26`), and the header `authorization: Bearer\n{WEATHER_KEY}`. Then:\n- 200: the body is a JSON object with at least {\"city\": TEXT, \"temp_c\": NUMBER, \"conditions\": TEXT,\n  \"wind_kph\": NUMBER}. Print `CITY: TEMP C, CONDITIONS, wind WIND km/h`, with the city from the body,\n  TEMP with exactly one decimal (the API gives at most one) and WIND rounded to the nearest whole number\n  (the tests have no halves).\n- 404: print `unknown city: CITY` (CITY as given) on standard error and exit with status 2.\n- 401: print `bad key` on standard error and exit with status 3.\n- Any other status, a 200 whose body is not such JSON, or no answer at all: print an error on standard\n  error and exit with status 1.\nIf `WEATHER_URL` or `WEATHER_KEY` is not set, exit with status 1 without sending anything.\n",
+  "example": "\n    $ WEATHER_URL=http://127.0.0.1:8123 WEATHER_KEY=k-123 PROG Paris\n    Paris: 4.5 C, light rain, wind 12 km/h\n",
+  "drics_allow": "Io,Env,Net:127.0.0.1:$FPORT,Net:127.0.0.1:$DEADPORT",
+  "tags": [
+    "agent",
+    "http",
+    "json",
+    "env",
+    "exit-codes"
+  ]
+}

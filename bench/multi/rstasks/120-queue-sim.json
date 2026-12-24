@@ -1,0 +1,168 @@
+{
+  "id": "120-queue-sim",
+  "title": "Customers at a bank with several tellers",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Customer {\n    arrive: i64,\n    service: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct QueueStats {\n    total_wait: i64,\n    max_wait: i64,\n    finish: i64,\n}\n\nCustomers arrive at a bank with tellers tellers, all free at time 0. Each customer arrives at time arrive and needs service time units. Customers are served first come, first served: in order of arrive, and customers with equal arrive in their order in the list. Each in turn goes to the teller that becomes free the earliest (the lowest-numbered such teller on a tie) and starts at the later of their arrival and that teller's free time; that teller is then busy until start + service. A customer's wait is start - arrive. Return the sum of the waits (total_wait), the largest wait (max_wait), and the time the last customer finishes (finish); for no customers all three are 0. Errors: tellers < 1 gives Err(\"no tellers\"); otherwise the first customer in list order with arrive < 0 or service < 1 gives Err(\"bad customer N\"), where N is its 0-based index in the list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn simulate_queue(customers: &[Customer], tellers: i64) -> Result<QueueStats, String>"
+  ],
+  "functions": [
+    {
+      "name": "simulate_queue",
+      "nparams": 2,
+      "params": [
+        "customers",
+        "tellers"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 5 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 2, service: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 10, max_wait: 6, finish: 9 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 5 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 2, service: 1 }], 1) == Ok(QueueStats { total_wait: 10, max_wait: 6, finish: 9 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 5 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 2, service: 1 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 2, max_wait: 2, finish: 5 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 5 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 2, service: 1 }], 2) == Ok(QueueStats { total_wait: 2, max_wait: 2, finish: 5 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 2 }, Customer { arrive: 1, service: 0 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad customer 1\".to_string())"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 2 }, Customer { arrive: 1, service: 0 }], 1) == Err(\"bad customer 1\".to_string())"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 0, max_wait: 0, finish: 0 })"
+      },
+      "display": "simulate_queue(&[], 3) == Ok(QueueStats { total_wait: 0, max_wait: 0, finish: 0 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[]",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no tellers\".to_string())"
+      },
+      "display": "simulate_queue(&[], 0) == Err(\"no tellers\".to_string())"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: -1, service: 1 }]",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no tellers\".to_string())"
+      },
+      "display": "simulate_queue(&[Customer { arrive: -1, service: 1 }], 0) == Err(\"no tellers\".to_string())"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 10, service: 2 }, Customer { arrive: 0, service: 4 }, Customer { arrive: 10, service: 1 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 2, max_wait: 2, finish: 13 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 10, service: 2 }, Customer { arrive: 0, service: 4 }, Customer { arrive: 10, service: 1 }], 1) == Ok(QueueStats { total_wait: 2, max_wait: 2, finish: 13 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 5, service: 1 }, Customer { arrive: 5, service: 1 }, Customer { arrive: 5, service: 1 }]",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 0, max_wait: 0, finish: 6 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 5, service: 1 }, Customer { arrive: 5, service: 1 }, Customer { arrive: 5, service: 1 }], 5) == Ok(QueueStats { total_wait: 0, max_wait: 0, finish: 6 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 3, service: 2 }, Customer { arrive: -4, service: 0 }, Customer { arrive: 0, service: 0 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad customer 1\".to_string())"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 3, service: 2 }, Customer { arrive: -4, service: 0 }, Customer { arrive: 0, service: 0 }], 2) == Err(\"bad customer 1\".to_string())"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 1 }, Customer { arrive: 37, service: 3 }, Customer { arrive: 74, service: 5 }, Customer { arrive: 11, service: 7 }, Customer { arrive: 48, service: 9 }, Customer { arrive: 85, service: 2 }, Customer { arrive: 22, service: 4 }, Customer { arrive: 59, service: 6 }, Customer { arrive: 96, service: 8 }, Customer { arrive: 33, service: 1 }, Customer { arrive: 70, service: 3 }, Customer { arrive: 7, service: 5 }, Customer { arrive: 44, service: 7 }, Customer { arrive: 81, service: 9 }, Customer { arrive: 18, service: 2 }, Customer { arrive: 55, service: 4 }, Customer { arrive: 92, service: 6 }, Customer { arrive: 29, service: 8 }, Customer { arrive: 66, service: 1 }, Customer { arrive: 3, service: 3 }, Customer { arrive: 40, service: 5 }, Customer { arrive: 77, service: 7 }, Customer { arrive: 14, service: 9 }, Customer { arrive: 51, service: 2 }, Customer { arrive: 88, service: 4 }, Customer { arrive: 25, service: 6 }, Customer { arrive: 62, service: 8 }, Customer { arrive: 99, service: 1 }, Customer { arrive: 36, service: 3 }, Customer { arrive: 73, service: 5 }, Customer { arrive: 10, service: 7 }, Customer { arrive: 47, service: 9 }, Customer { arrive: 84, service: 2 }, Customer { arrive: 21, service: 4 }, Customer { arrive: 58, service: 6 }, Customer { arrive: 95, service: 8 }, Customer { arrive: 32, service: 1 }, Customer { arrive: 69, service: 3 }, Customer { arrive: 6, service: 5 }, Customer { arrive: 43, service: 7 }, Customer { arrive: 80, service: 9 }, Customer { arrive: 17, service: 2 }, Customer { arrive: 54, service: 4 }, Customer { arrive: 91, service: 6 }, Customer { arrive: 28, service: 8 }, Customer { arrive: 65, service: 1 }, Customer { arrive: 2, service: 3 }, Customer { arrive: 39, service: 5 }, Customer { arrive: 76, service: 7 }, Customer { arrive: 13, service: 9 }, Customer { arrive: 50, service: 2 }, Customer { arrive: 87, service: 4 }, Customer { arrive: 24, service: 6 }, Customer { arrive: 61, service: 8 }, Customer { arrive: 98, service: 1 }, Customer { arrive: 35, service: 3 }, Customer { arrive: 72, service: 5 }, Customer { arrive: 9, service: 7 }, Customer { arrive: 46, service: 9 }, Customer { arrive: 83, service: 2 }, Customer { arrive: 20, service: 4 }, Customer { arrive: 57, service: 6 }, Customer { arrive: 94, service: 8 }, Customer { arrive: 31, service: 1 }, Customer { arrive: 68, service: 3 }, Customer { arrive: 5, service: 5 }, Customer { arrive: 42, service: 7 }, Customer { arrive: 79, service: 9 }, Customer { arrive: 16, service: 2 }, Customer { arrive: 53, service: 4 }, Customer { arrive: 90, service: 6 }, Customer { arrive: 27, service: 8 }, Customer { arrive: 64, service: 1 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 38, service: 5 }, Customer { arrive: 75, service: 7 }, Customer { arrive: 12, service: 9 }, Customer { arrive: 49, service: 2 }, Customer { arrive: 86, service: 4 }, Customer { arrive: 23, service: 6 }]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 1323, max_wait: 36, finish: 135 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 1 }, Customer { arrive: 37, service: 3 }, Customer { arrive: 74, service: 5 }, Customer { arrive: 11, service: 7 }, Customer { arrive: 48, service: 9 }, Customer { arrive: 85, service: 2 }, Customer { arrive: 22, service: 4 }, Customer { arrive: 59, service: 6 }, Customer { arrive: 96, service: 8 }, Customer { arrive: 33, service: 1 }, Customer { arrive: 70, service: 3 }, Customer { arrive: 7, service: 5 }, Customer { arrive: 44, service: 7 }, Customer { arrive: 81, service: 9 }, Customer { arrive: 18, service: 2 }, Customer { arrive: 55, service: 4 }, Customer { arrive: 92, service: 6 }, Customer { arrive: 29, service: 8 }, Customer { arrive: 66, service: 1 }, Customer { arrive: 3, service: 3 }, Customer { arrive: 40, service: 5 }, Customer { arrive: 77, service: 7 }, Customer { arrive: 14, service: 9 }, Customer { arrive: 51, service: 2 }, Customer { arrive: 88, service: 4 }, Customer { arrive: 25, service: 6 }, Customer { arrive: 62, service: 8 }, Customer { arrive: 99, service: 1 }, Customer { arrive: 36, service: 3 }, Customer { arrive: 73, service: 5 }, Customer { arrive: 10, service: 7 }, Customer { arrive: 47, service: 9 }, Customer { arrive: 84, service: 2 }, Customer { arrive: 21, service: 4 }, Customer { arrive: 58, service: 6 }, Customer { arrive: 95, service: 8 }, Customer { arrive: 32, service: 1 }, Customer { arrive: 69, service: 3 }, Customer { arrive: 6, service: 5 }, Customer { arrive: 43, service: 7 }, Customer { arrive: 80, service: 9 }, Customer { arrive: 17, service: 2 }, Customer { arrive: 54, service: 4 }, Customer { arrive: 91, service: 6 }, Customer { arrive: 28, service: 8 }, Customer { arrive: 65, service: 1 }, Customer { arrive: 2, service: 3 }, Customer { arrive: 39, service: 5 }, Customer { arrive: 76, service: 7 }, Customer { arrive: 13, service: 9 }, Customer { arrive: 50, service: 2 }, Customer { arrive: 87, service: 4 }, Customer { arrive: 24, service: 6 }, Customer { arrive: 61, service: 8 }, Customer { arrive: 98, service: 1 }, Customer { arrive: 35, service: 3 }, Customer { arrive: 72, service: 5 }, Customer { arrive: 9, service: 7 }, Customer { arrive: 46, service: 9 }, Customer { arrive: 83, service: 2 }, Customer { arrive: 20, service: 4 }, Customer { arrive: 57, service: 6 }, Customer { arrive: 94, service: 8 }, Customer { arrive: 31, service: 1 }, Customer { arrive: 68, service: 3 }, Customer { arrive: 5, service: 5 }, Customer { arrive: 42, service: 7 }, Customer { arrive: 79, service: 9 }, Customer { arrive: 16, service: 2 }, Customer { arrive: 53, service: 4 }, Customer { arrive: 90, service: 6 }, Customer { arrive: 27, service: 8 }, Customer { arrive: 64, service: 1 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 38, service: 5 }, Customer { arrive: 75, service: 7 }, Customer { arrive: 12, service: 9 }, Customer { arrive: 49, service: 2 }, Customer { arrive: 86, service: 4 }, Customer { arrive: 23, service: 6 }], 3) == Ok(QueueStats { total_wait: 1323, max_wait: 36, finish: 135 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 1 }, Customer { arrive: 37, service: 3 }, Customer { arrive: 74, service: 5 }, Customer { arrive: 11, service: 7 }, Customer { arrive: 48, service: 9 }, Customer { arrive: 85, service: 2 }, Customer { arrive: 22, service: 4 }, Customer { arrive: 59, service: 6 }, Customer { arrive: 96, service: 8 }, Customer { arrive: 33, service: 1 }, Customer { arrive: 70, service: 3 }, Customer { arrive: 7, service: 5 }, Customer { arrive: 44, service: 7 }, Customer { arrive: 81, service: 9 }, Customer { arrive: 18, service: 2 }, Customer { arrive: 55, service: 4 }, Customer { arrive: 92, service: 6 }, Customer { arrive: 29, service: 8 }, Customer { arrive: 66, service: 1 }, Customer { arrive: 3, service: 3 }, Customer { arrive: 40, service: 5 }, Customer { arrive: 77, service: 7 }, Customer { arrive: 14, service: 9 }, Customer { arrive: 51, service: 2 }, Customer { arrive: 88, service: 4 }, Customer { arrive: 25, service: 6 }, Customer { arrive: 62, service: 8 }, Customer { arrive: 99, service: 1 }, Customer { arrive: 36, service: 3 }, Customer { arrive: 73, service: 5 }, Customer { arrive: 10, service: 7 }, Customer { arrive: 47, service: 9 }, Customer { arrive: 84, service: 2 }, Customer { arrive: 21, service: 4 }, Customer { arrive: 58, service: 6 }, Customer { arrive: 95, service: 8 }, Customer { arrive: 32, service: 1 }, Customer { arrive: 69, service: 3 }, Customer { arrive: 6, service: 5 }, Customer { arrive: 43, service: 7 }, Customer { arrive: 80, service: 9 }, Customer { arrive: 17, service: 2 }, Customer { arrive: 54, service: 4 }, Customer { arrive: 91, service: 6 }, Customer { arrive: 28, service: 8 }, Customer { arrive: 65, service: 1 }, Customer { arrive: 2, service: 3 }, Customer { arrive: 39, service: 5 }, Customer { arrive: 76, service: 7 }, Customer { arrive: 13, service: 9 }, Customer { arrive: 50, service: 2 }, Customer { arrive: 87, service: 4 }, Customer { arrive: 24, service: 6 }, Customer { arrive: 61, service: 8 }, Customer { arrive: 98, service: 1 }, Customer { arrive: 35, service: 3 }, Customer { arrive: 72, service: 5 }, Customer { arrive: 9, service: 7 }, Customer { arrive: 46, service: 9 }, Customer { arrive: 83, service: 2 }, Customer { arrive: 20, service: 4 }, Customer { arrive: 57, service: 6 }, Customer { arrive: 94, service: 8 }, Customer { arrive: 31, service: 1 }, Customer { arrive: 68, service: 3 }, Customer { arrive: 5, service: 5 }, Customer { arrive: 42, service: 7 }, Customer { arrive: 79, service: 9 }, Customer { arrive: 16, service: 2 }, Customer { arrive: 53, service: 4 }, Customer { arrive: 90, service: 6 }, Customer { arrive: 27, service: 8 }, Customer { arrive: 64, service: 1 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 38, service: 5 }, Customer { arrive: 75, service: 7 }, Customer { arrive: 12, service: 9 }, Customer { arrive: 49, service: 2 }, Customer { arrive: 86, service: 4 }, Customer { arrive: 23, service: 6 }]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 11626, max_wait: 297, finish: 397 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 1 }, Customer { arrive: 37, service: 3 }, Customer { arrive: 74, service: 5 }, Customer { arrive: 11, service: 7 }, Customer { arrive: 48, service: 9 }, Customer { arrive: 85, service: 2 }, Customer { arrive: 22, service: 4 }, Customer { arrive: 59, service: 6 }, Customer { arrive: 96, service: 8 }, Customer { arrive: 33, service: 1 }, Customer { arrive: 70, service: 3 }, Customer { arrive: 7, service: 5 }, Customer { arrive: 44, service: 7 }, Customer { arrive: 81, service: 9 }, Customer { arrive: 18, service: 2 }, Customer { arrive: 55, service: 4 }, Customer { arrive: 92, service: 6 }, Customer { arrive: 29, service: 8 }, Customer { arrive: 66, service: 1 }, Customer { arrive: 3, service: 3 }, Customer { arrive: 40, service: 5 }, Customer { arrive: 77, service: 7 }, Customer { arrive: 14, service: 9 }, Customer { arrive: 51, service: 2 }, Customer { arrive: 88, service: 4 }, Customer { arrive: 25, service: 6 }, Customer { arrive: 62, service: 8 }, Customer { arrive: 99, service: 1 }, Customer { arrive: 36, service: 3 }, Customer { arrive: 73, service: 5 }, Customer { arrive: 10, service: 7 }, Customer { arrive: 47, service: 9 }, Customer { arrive: 84, service: 2 }, Customer { arrive: 21, service: 4 }, Customer { arrive: 58, service: 6 }, Customer { arrive: 95, service: 8 }, Customer { arrive: 32, service: 1 }, Customer { arrive: 69, service: 3 }, Customer { arrive: 6, service: 5 }, Customer { arrive: 43, service: 7 }, Customer { arrive: 80, service: 9 }, Customer { arrive: 17, service: 2 }, Customer { arrive: 54, service: 4 }, Customer { arrive: 91, service: 6 }, Customer { arrive: 28, service: 8 }, Customer { arrive: 65, service: 1 }, Customer { arrive: 2, service: 3 }, Customer { arrive: 39, service: 5 }, Customer { arrive: 76, service: 7 }, Customer { arrive: 13, service: 9 }, Customer { arrive: 50, service: 2 }, Customer { arrive: 87, service: 4 }, Customer { arrive: 24, service: 6 }, Customer { arrive: 61, service: 8 }, Customer { arrive: 98, service: 1 }, Customer { arrive: 35, service: 3 }, Customer { arrive: 72, service: 5 }, Customer { arrive: 9, service: 7 }, Customer { arrive: 46, service: 9 }, Customer { arrive: 83, service: 2 }, Customer { arrive: 20, service: 4 }, Customer { arrive: 57, service: 6 }, Customer { arrive: 94, service: 8 }, Customer { arrive: 31, service: 1 }, Customer { arrive: 68, service: 3 }, Customer { arrive: 5, service: 5 }, Customer { arrive: 42, service: 7 }, Customer { arrive: 79, service: 9 }, Customer { arrive: 16, service: 2 }, Customer { arrive: 53, service: 4 }, Customer { arrive: 90, service: 6 }, Customer { arrive: 27, service: 8 }, Customer { arrive: 64, service: 1 }, Customer { arrive: 1, service: 3 }, Customer { arrive: 38, service: 5 }, Customer { arrive: 75, service: 7 }, Customer { arrive: 12, service: 9 }, Customer { arrive: 49, service: 2 }, Customer { arrive: 86, service: 4 }, Customer { arrive: 23, service: 6 }], 1) == Ok(QueueStats { total_wait: 11626, max_wait: 297, finish: 397 })"
+    },
+    {
+      "call": "simulate_queue",
+      "args": [
+        "&[Customer { arrive: 0, service: 10 }, Customer { arrive: 0, service: 1 }, Customer { arrive: 0, service: 1 }, Customer { arrive: 1, service: 1 }]",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(QueueStats { total_wait: 2, max_wait: 1, finish: 10 })"
+      },
+      "display": "simulate_queue(&[Customer { arrive: 0, service: 10 }, Customer { arrive: 0, service: 1 }, Customer { arrive: 0, service: 1 }, Customer { arrive: 1, service: 1 }], 2) == Ok(QueueStats { total_wait: 2, max_wait: 1, finish: 10 })"
+    }
+  ],
+  "spared": []
+}

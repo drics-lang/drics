@@ -1,0 +1,168 @@
+{
+  "id": "077-invoice-total",
+  "title": "Invoice total with discounts",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Line:\n    sku: str\n    qty: int\n    unit_cents: int\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives ValueError(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives ValueError(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives ValueError(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def invoice_total(lines: list[Line], coupon: str) -> int:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "invoice_total",
+      "nparams": 2,
+      "params": [
+        "lines",
+        "coupon"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='pen', qty=2, unit_cents=150), Line(sku='pad', qty=1, unit_cents=399)]",
+        "''"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "699"
+      },
+      "display": "invoice_total([Line(sku='pen', qty=2, unit_cents=150), Line(sku='pad', qty=1, unit_cents=399)], '') == 699"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='pen', qty=10, unit_cents=155), Line(sku='ink', qty=4, unit_cents=1000)]",
+        "'SAVE5'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4895"
+      },
+      "display": "invoice_total([Line(sku='pen', qty=10, unit_cents=155), Line(sku='ink', qty=4, unit_cents=1000)], 'SAVE5') == 4895"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='pen', qty=1, unit_cents=100), Line(sku='pad', qty=0, unit_cents=50), Line(sku='cup', qty=1, unit_cents=-1)]",
+        "''"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: bad quantity'"
+      },
+      "display": "invoice_total([Line(sku='pen', qty=1, unit_cents=100), Line(sku='pad', qty=0, unit_cents=50), Line(sku='cup', qty=1, unit_cents=-1)], '')  # raises ValueError('line 2: bad quantity')"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='a', qty=1, unit_cents=-5), Line(sku='b', qty=-1, unit_cents=5)]",
+        "'BOGUS'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad price'"
+      },
+      "display": "invoice_total([Line(sku='a', qty=1, unit_cents=-5), Line(sku='b', qty=-1, unit_cents=5)], 'BOGUS')  # raises ValueError('line 1: bad price')"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='a', qty=1, unit_cents=5)]",
+        "'save5'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unknown coupon save5'"
+      },
+      "display": "invoice_total([Line(sku='a', qty=1, unit_cents=5)], 'save5')  # raises ValueError('unknown coupon save5')"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "''"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], '') == 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "'SAVE5'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], 'SAVE5') == 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "'HALF'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], 'HALF') == 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='a', qty=9, unit_cents=555), Line(sku='b', qty=10, unit_cents=555), Line(sku='c', qty=11, unit_cents=7)]",
+        "'HALF'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "5029"
+      },
+      "display": "invoice_total([Line(sku='a', qty=9, unit_cents=555), Line(sku='b', qty=10, unit_cents=555), Line(sku='c', qty=11, unit_cents=7)], 'HALF') == 5029"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='a', qty=1, unit_cents=5000)]",
+        "'SAVE5'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4500"
+      },
+      "display": "invoice_total([Line(sku='a', qty=1, unit_cents=5000)], 'SAVE5') == 4500"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='a', qty=1, unit_cents=4999)]",
+        "'SAVE5'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4999"
+      },
+      "display": "invoice_total([Line(sku='a', qty=1, unit_cents=4999)], 'SAVE5') == 4999"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[Line(sku='free', qty=3, unit_cents=0), Line(sku='x', qty=1, unit_cents=-1)]",
+        "'HALF'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: bad price'"
+      },
+      "display": "invoice_total([Line(sku='free', qty=3, unit_cents=0), Line(sku='x', qty=1, unit_cents=-1)], 'HALF')  # raises ValueError('line 2: bad price')"
+    }
+  ],
+  "spared": []
+}

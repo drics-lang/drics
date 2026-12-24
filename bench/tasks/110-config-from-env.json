@@ -1,0 +1,120 @@
+{
+  "id": "110-config-from-env",
+  "title": "Server settings from environment variables",
+  "difficulty": "medium",
+  "description": "Declare this type exactly:\n\ntype ServerConf { host: Str, port: Int, workers: Int, debug: Bool }\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or Err(\"empty host\"); port must be one or more ASCII digits (no sign; leading zeros allowed), or Err(\"bad port\"), and then between 1 and 65535 inclusive, or Err(\"port out of range\"); workers must be one or more ASCII digits, or Err(\"bad workers\"), and then between 1 and 64 inclusive, or Err(\"workers out of range\"); debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or Err(\"bad debug\"); \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function must declare exactly `uses Env` and no other effect: it reads environment variables.",
+  "function": {
+    "name": "conf_from_env",
+    "params": [
+      {
+        "name": "prefix",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<ServerConf, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "Env"
+  ],
+  "contracts": [],
+  "types": [
+    "type ServerConf { host: Str, port: Int, workers: Int, debug: Bool }"
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"DRICSBENCH_D110_A_\""
+      ],
+      "expected": "Ok(ServerConf { host: \"example.org\", port: 443, workers: 8, debug: true })"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_NONE_\""
+      ],
+      "expected": "Ok(ServerConf { host: \"localhost\", port: 8080, workers: 4, debug: false })"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_B_\""
+      ],
+      "expected": "Err(\"bad port\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_C_\""
+      ],
+      "expected": "Ok(ServerConf { host: \"localhost\", port: 7, workers: 4, debug: false })"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_D_\""
+      ],
+      "expected": "Err(\"empty host\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_E_\""
+      ],
+      "expected": "Err(\"port out of range\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_F_\""
+      ],
+      "expected": "Err(\"workers out of range\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_G_\""
+      ],
+      "expected": "Err(\"workers out of range\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_H_\""
+      ],
+      "expected": "Err(\"bad debug\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_I_\""
+      ],
+      "expected": "Err(\"bad port\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D110_J_\""
+      ],
+      "expected": "Ok(ServerConf { host: \"db.local\", port: 65535, workers: 64, debug: false })"
+    }
+  ],
+  "tags": [
+    "effects",
+    "env",
+    "result",
+    "records"
+  ],
+  "env": {
+    "DRICSBENCH_D110_A_HOST": "example.org",
+    "DRICSBENCH_D110_A_PORT": "443",
+    "DRICSBENCH_D110_A_WORKERS": " 8 ",
+    "DRICSBENCH_D110_A_DEBUG": "1",
+    "DRICSBENCH_D110_B_PORT": "-80",
+    "DRICSBENCH_D110_C_PORT": "  007 ",
+    "DRICSBENCH_D110_C_DEBUG": "false",
+    "DRICSBENCH_D110_D_HOST": "   ",
+    "DRICSBENCH_D110_D_PORT": "x",
+    "DRICSBENCH_D110_E_PORT": "65536",
+    "DRICSBENCH_D110_E_WORKERS": "lots",
+    "DRICSBENCH_D110_F_WORKERS": "0",
+    "DRICSBENCH_D110_G_WORKERS": "65",
+    "DRICSBENCH_D110_G_DEBUG": "yes",
+    "DRICSBENCH_D110_H_DEBUG": "TRUE",
+    "DRICSBENCH_D110_I_PORT": "80 80",
+    "DRICSBENCH_D110_J_HOST": " db.local ",
+    "DRICSBENCH_D110_J_PORT": "65535",
+    "DRICSBENCH_D110_J_WORKERS": "64",
+    "DRICSBENCH_D110_J_DEBUG": "0"
+  }
+}

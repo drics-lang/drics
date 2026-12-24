@@ -1,0 +1,83 @@
+type Car {
+    at: Int
+    lane: Str
+}
+
+type Sim {
+    left: List<Int>
+    log: List<Str>
+}
+
+fn valid_setup(green_ns: Int, green_ew: Int, yellow: Int, cars: List<Car>, ticks: Int) -> Bool {
+    green_ns >= 1 and green_ew >= 1 and yellow >= 1 and ticks >= 0
+        and cars.all(fn(c: Car) -> Bool { c.at >= 0 and ["N", "S", "E", "W"].contains(c.lane) })
+}
+
+fn lane_index(lane: Str) -> Int {
+    match lane {
+        "N" => 0,
+        "S" => 1,
+        "E" => 2,
+        _ => 3,
+    }
+}
+
+// Queues are lists with a head index, so leaving is O(1).
+fn simulate(green_ns: Int, green_ew: Int, yellow: Int, cars: List<Car>, ticks: Int) -> Sim {
+    let names = ["NS green", "NS yellow", "EW green", "EW yellow"]
+    let lengths = [green_ns, yellow, green_ew, yellow]
+    let mut arrivals = Map()
+    for (i, car) in cars.enumerate() {
+        if car.at < ticks {
+            let mut xs = arrivals.get_or(car.at, [])
+            xs.push(i)
+            arrivals[car.at] = xs
+        }
+    }
+    let mut queue = [[], [], [], []]
+    let mut head = [0, 0, 0, 0]
+    let mut left = cars.map(fn(_) { -1 })
+    let mut log = []
+    let mut phase = 0
+    let mut remaining = green_ns
+    for t in range(0, ticks) {
+        for i in arrivals.get_or(t, []) {
+            queue[lane_index(cars[i].lane)].push(i)
+        }
+        log.push(names[phase])
+        let green = phase == 0 or phase == 2
+        let own = if phase < 2 { 0 } else { 2 }
+        let other = 2 - own
+        if green {
+            for q in [own, own + 1] {
+                if head[q] < queue[q].len() {
+                    left[queue[q][head[q]]] = t
+                    head[q] += 1
+                }
+            }
+        }
+        remaining -= 1
+        let waiting = fn(q: Int) -> Bool { head[q] < queue[q].len() }
+        let mut change = remaining == 0
+        if green and not waiting(own) and not waiting(own + 1) and (waiting(other) or waiting(other + 1)) {
+            change = true
+        }
+        if change {
+            phase = (phase + 1) % 4
+            remaining = lengths[phase]
+        }
+    }
+    Sim { left, log }
+}
+
+fn traffic(green_ns: Int, green_ew: Int, yellow: Int, cars: List<Car>, ticks: Int) -> List<Int>
+    requires valid_setup(green_ns, green_ew, yellow, cars, ticks)
+{
+    simulate(green_ns, green_ew, yellow, cars, ticks).left
+}
+
+fn light_log(green_ns: Int, green_ew: Int, yellow: Int, cars: List<Car>, ticks: Int) -> List<Str>
+    requires valid_setup(green_ns, green_ew, yellow, cars, ticks)
+{
+    simulate(green_ns, green_ew, yellow, cars, ticks).log
+}

@@ -1,0 +1,128 @@
+{
+  "id": "109-env-list",
+  "title": "Read a list from an environment variable",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Read the environment variable whose name is given and return its value as a list of items. If the variable is not set, return fallback unchanged. Otherwise split the value on \",\", remove surrounding spaces from every item, and drop the items that are then empty; keep the others in their order (duplicates are kept). A variable that is set to the empty text gives the empty list, not fallback. The function reads environment variables; it must not do any other I/O or change global state.",
+  "signatures": [
+    "export function env_list(name: string, fallback: string[]): string[]"
+  ],
+  "functions": [
+    {
+      "name": "env_list",
+      "nparams": 2,
+      "params": [
+        "name",
+        "fallback"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_A\"",
+        "[\"x\"]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"red\", \"green\", \"blue\"]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_A\", [\"x\"])  // returns [\"red\", \"green\", \"blue\"]"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_UNSET\"",
+        "[\"a\", \"b\"]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"a\", \"b\"]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_UNSET\", [\"a\", \"b\"])  // returns [\"a\", \"b\"]"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_B\"",
+        "[\"x\"]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"a\", \"b\"]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_B\", [\"x\"])  // returns [\"a\", \"b\"]"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_EMPTY\"",
+        "[\"x\"]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_EMPTY\", [\"x\"])  // returns []"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_C\"",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"single\"]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_C\", [])  // returns [\"single\"]"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_D\"",
+        "[\"z\"]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_D\", [\"z\"])  // returns []"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_UNSET\"",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_UNSET\", [])  // returns []"
+    },
+    {
+      "call": "env_list",
+      "args": [
+        "\"DRICSBENCH_D109_E\"",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"x\", \"x\", \"y y\", \"x\"]"
+      },
+      "display": "env_list(\"DRICSBENCH_D109_E\", [])  // returns [\"x\", \"x\", \"y y\", \"x\"]"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_D109_A": "red, green ,blue",
+    "DRICSBENCH_D109_B": "a,, b , ",
+    "DRICSBENCH_D109_EMPTY": "",
+    "DRICSBENCH_D109_C": "single",
+    "DRICSBENCH_D109_D": " , ,  ",
+    "DRICSBENCH_D109_E": "x,x, y y ,x"
+  },
+  "spared": []
+}

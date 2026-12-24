@@ -1,0 +1,14 @@
+fn expired_tokens(tokens: List<Str>) -> Result<List<Str>, Str> uses Clock {
+    let now = now_ms()
+    let mut out = []
+    for (i, tok) in tokens.enumerate() {
+        let (name, expiry) = tok.split_once(":").ok_or("bad token ${i}")?
+        if name.is_empty() or expiry.is_empty() or not expiry.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+            return Err("bad token ${i}")
+        }
+        if expiry.parse_int()? <= now {
+            out.push(name)
+        }
+    }
+    Ok(out)
+}

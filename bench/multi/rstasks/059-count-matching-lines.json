@@ -1,0 +1,113 @@
+{
+  "id": "059-count-matching-lines",
+  "title": "Count matching lines in a file",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Read the text file at path and return how many of its lines contain word as a substring (case-sensitive). Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, and an empty file has no lines. If the file cannot be read, return Err(\"cannot read PATH\"), where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn count_matching(path: &str, word: &str) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "count_matching",
+      "nparams": 2,
+      "params": [
+        "path",
+        "word"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/a.txt\"",
+        "\"cat\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2)"
+      },
+      "display": "count_matching(\"$DIR/a.txt\", \"cat\") == Ok(2)"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/a.txt\"",
+        "\"dog\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(1)"
+      },
+      "display": "count_matching(\"$DIR/a.txt\", \"dog\") == Ok(1)"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/empty.txt\"",
+        "\"x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "count_matching(\"$DIR/empty.txt\", \"x\") == Ok(0)"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/missing.txt\"",
+        "\"x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot read $DIR/missing.txt\".to_string())"
+      },
+      "display": "count_matching(\"$DIR/missing.txt\", \"x\") == Err(\"cannot read $DIR/missing.txt\".to_string())"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/a.txt\"",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(4)"
+      },
+      "display": "count_matching(\"$DIR/a.txt\", \"\") == Ok(4)"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/a.txt\"",
+        "\"Cat\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "count_matching(\"$DIR/a.txt\", \"Cat\") == Ok(0)"
+    },
+    {
+      "call": "count_matching",
+      "args": [
+        "\"$DIR/b.txt\"",
+        "\"a\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2)"
+      },
+      "display": "count_matching(\"$DIR/b.txt\", \"a\") == Ok(2)"
+    }
+  ],
+  "files": {
+    "a.txt": "the cat\nconcatenate\nhot dog\nCAT\n",
+    "empty.txt": "",
+    "b.txt": "a\n\na"
+  },
+  "spared": []
+}

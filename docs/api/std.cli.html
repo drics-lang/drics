@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.cli - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.cli</code></h1>
+<p>std.cli: command-line arguments onto a record (RFC 0011, 9.2). Pure, and written in Drics, so it behaves the same on every engine; the effect is only in <code>args()</code>.</p>
+<pre><code class="language-drics">type Opts { pattern: Str, max_count: Option&lt;Int&gt;, ignore_case: Bool, files: List&lt;Str&gt; }
+
+test &quot;cli&quot; {
+    let o: Opts = cli.decode([&quot;--ignore-case&quot;, &quot;--max-count=5&quot;, &quot;ERR&quot;, &quot;a.log&quot;, &quot;b.log&quot;])?
+    expect o == Opts { pattern: &quot;ERR&quot;, max_count: Some(5), ignore_case: true, files: [&quot;a.log&quot;, &quot;b.log&quot;] }
+    expect cli.usage(o).starts_with(&quot;usage: [flags] &lt;pattern&gt; [files...]&quot;)
+}</code></pre>
+<p><code>--name=v</code> or <code>--name v</code> sets the field <code>name</code>, with <code>-</code> read as <code>_</code> (<code>--max-count</code> sets <code>max_count</code>, and <code>--type</code> sets <code>type_</code>). A <code>Bool</code> field is a switch: <code>--ignore-case</code> sets it, and so does <code>--ignore-case=true</code>; left out, it is false. An <code>Option</code> field may be left out. The **last** field, if it is a <code>List&lt;Str&gt;</code>, takes the positional arguments; every other <code>Str</code> field without a flag is positional, in order. After <code>--</code>, every argument is positional. A field is a <code>Str</code>, <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>BigInt</code>, or an <code>Option</code> of one. An unknown flag is an <code>Err</code> that names the closest known one (&quot;did you mean&quot;) and lists them all. <code>--help</code> and <code>-h</code>, unless the record has a field <code>help</code>, give <code>Err(usage)</code>.</p>
+<p>Source: <code>src/std/cli.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-decode">fn <code>decode</code></a>: The arguments as a value of the record type <code>T</code>: <code>let o: Opts = cli.decode(args())?</code>. An error says which argument is wrong: &quot;cli: <code>--max-count</code> expects an Int, found \&quot;x\&quot;&quot;.</li>
+<li><a href="#fn-usage">fn <code>usage</code></a>: The flags and positional arguments of the record type of <code>example</code>, one per line. Any value of the type will do: only its type is read (RFC 0011, open question 9, until type arguments at call sites are decided).</li>
+</ul>
+<h2 id="fn-decode">fn <code>decode</code></h2>
+<pre><code class="language-drics">pub fn decode&lt;T: Data&gt;(args: List&lt;Str&gt;) -&gt; Result&lt;T, Str&gt;</code></pre>
+<p>Effects: pure. Line 28.</p>
+<p>The arguments as a value of the record type <code>T</code>: <code>let o: Opts = cli.decode(args())?</code>. An error says which argument is wrong: &quot;cli: <code>--max-count</code> expects an Int, found \&quot;x\&quot;&quot;.</p>
+<h2 id="fn-usage">fn <code>usage</code></h2>
+<pre><code class="language-drics">pub fn usage&lt;T: Data&gt;(example: T) -&gt; Str</code></pre>
+<p>Effects: pure. Line 50.</p>
+<p>The flags and positional arguments of the record type of <code>example</code>, one per line. Any value of the type will do: only its type is read (RFC 0011, open question 9, until type arguments at call sites are decided).</p>
+<pre><code class="language-drics">type Args { name: Str, verbose: Bool }
+
+test &quot;usage&quot; {
+    let u = cli.usage(Args { name: &quot;&quot;, verbose: false })
+    expect u == &quot;usage: [flags] &lt;name&gt;\n  --name &lt;Str&gt;  (or the 1st positional argument)\n  --verbose  (a switch)\n&quot;
+}</code></pre>
+</body>
+</html>

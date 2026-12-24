@@ -1,0 +1,168 @@
+{
+  "id": "087-value-path",
+  "title": "Look up a path in a value tree",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport type Value =\n  | { kind: \"Num\"; n: number }\n  | { kind: \"Text\"; s: string }\n  | { kind: \"Arr\"; items: Value[] }\n  | { kind: \"Obj\"; entries: Map<string, Value> };\n\nA Value is a number, a text, an array or an object. Follow path from v and return the value found or null. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is null. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function value_at(v: Value, path: string): Value | null"
+  ],
+  "functions": [
+    {
+      "name": "value_at",
+      "nparams": 2,
+      "params": [
+        "v",
+        "path"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"items.0.tags.1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ kind: \"Text\", s: \"b\" }"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"items.0.tags.1\")  // returns { kind: \"Text\", s: \"b\" }"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"items.3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"items.3\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }"
+      },
+      "display": "value_at({ kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }, \"\")  // returns { kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"meta.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ kind: \"Text\", s: \"zero\" }"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"meta.0\")  // returns { kind: \"Text\", s: \"zero\" }"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"meta.\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ kind: \"Num\", n: 1 }"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"meta.\")  // returns { kind: \"Num\", n: 1 }"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"meta.x.y\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"meta.x.y\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"items.01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"items.01\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"size.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"size.0\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+        "\"items.999999999999999999\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }, \"items.999999999999999999\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 1 }] }",
+        "\"+0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Arr\", items: [{ kind: \"Num\", n: 1 }] }, \"+0\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Arr\", items: [] }",
+        "\"0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "value_at({ kind: \"Arr\", items: [] }, \"0\")  // returns null"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "{ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Text\", s: \"deep\" }] }] }] }",
+        "\"0.0.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ kind: \"Text\", s: \"deep\" }"
+      },
+      "display": "value_at({ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Text\", s: \"deep\" }] }] }] }, \"0.0.0\")  // returns { kind: \"Text\", s: \"deep\" }"
+    }
+  ],
+  "spared": []
+}

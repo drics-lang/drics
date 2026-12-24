@@ -7,11 +7,12 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # name   cpus  memory  command
-UNITS="native 8,9 700M fuzz.sh:native
-treevm 11 700M fuzz.sh:treevm
-ice 10 800M fuzz.sh:ice
-soak 11 800M soak.sh"
-want="${*:-native treevm ice soak}"
+UNITS="native 8,9 600M fuzz.sh:native
+treevm 11 500M fuzz.sh:treevm
+ice 10 700M fuzz.sh:ice
+soak 11 700M soak.sh
+diff 10 500M diff_clock.sh"
+want="${*:-native treevm ice soak diff}"
 echo "$UNITS" | while read -r name cpus mem cmd; do
   case " $want " in *" $name "*) ;; *) continue ;; esac
   unit="drics-clock-$name"

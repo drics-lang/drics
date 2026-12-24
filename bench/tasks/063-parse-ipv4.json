@@ -1,0 +1,98 @@
+{
+  "id": "063-parse-ipv4",
+  "title": "Parse an IPv4 address",
+  "difficulty": "easy",
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, Err(\"expected 4 parts\"). Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives Err(\"empty part N\"); a character other than an ASCII digit gives Err(\"bad character in part N\"); more than one digit with a leading 0 gives Err(\"leading zero in part N\"); more than 3 digits or a value above 255 gives Err(\"part N out of range\"). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "parse_ipv4",
+    "params": [
+      {
+        "name": "text",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"192.168.0.1\""
+      ],
+      "expected": "Ok(3232235521)"
+    },
+    {
+      "args": [
+        "\"10.0.0\""
+      ],
+      "expected": "Err(\"expected 4 parts\")"
+    },
+    {
+      "args": [
+        "\"1.2.03.4\""
+      ],
+      "expected": "Err(\"leading zero in part 3\")"
+    },
+    {
+      "args": [
+        "\"255.255.255.255\""
+      ],
+      "expected": "Ok(4294967295)"
+    },
+    {
+      "args": [
+        "\"256.1.1.1\""
+      ],
+      "expected": "Err(\"part 1 out of range\")"
+    },
+    {
+      "args": [
+        "\"1..2.3\""
+      ],
+      "expected": "Err(\"empty part 2\")"
+    },
+    {
+      "args": [
+        "\"1.2.3.x\""
+      ],
+      "expected": "Err(\"bad character in part 4\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"expected 4 parts\")"
+    },
+    {
+      "args": [
+        "\"1.2.3.4.5\""
+      ],
+      "expected": "Err(\"expected 4 parts\")"
+    },
+    {
+      "args": [
+        "\"1.2.3.99999999999999999999\""
+      ],
+      "expected": "Err(\"part 4 out of range\")"
+    },
+    {
+      "args": [
+        "\" 1.2.3.4\""
+      ],
+      "expected": "Err(\"bad character in part 1\")"
+    },
+    {
+      "args": [
+        "\"1.0300.-1.4\""
+      ],
+      "expected": "Err(\"leading zero in part 2\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "result"
+  ]
+}

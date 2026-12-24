@@ -81,6 +81,8 @@ void *drc_rt_big_parse(const char *p, size_t n);
  * program's functions and loop iterations) in all, as on the VM. */
 typedef struct DCx {
     struct DCx *prev;
+    /* The shadow call stack's depth when the check started, restored when it fails. */
+    uint32_t sp;
     jmp_buf jb;
 } DCx;
 static DCx *drc_cx = NULL;
@@ -89,6 +91,68 @@ static int64_t drc_cx_fuel = 0;
 static char *drc_cx_text = NULL;
 static size_t drc_cx_len = 0;
 static int drc_cx_steps = 0;
+
+/* The shadow call stack (0.9.25, PRODUCTION.md Section 5, "every abort prints a symbolized stack
+ * trace"): a frame for each running call of a function of the program, as the VM keeps one (a
+ * function literal has none), with the function's name and where it last called a function of
+ * the program, as the location lines of the call site (`DSite.loc`). A call costs a push and a
+ * pop and a store at the call site. A failure prints it as `Stack::render` does. */
+#ifndef DRC_MAX_DEPTH
+#define DRC_MAX_DEPTH 10000
+#endif
+typedef struct DFrame {
+    const char *fn, *at;
+} DFrame;
+static DFrame drc_sh[DRC_MAX_DEPTH + 8];
+static uint32_t drc_sp = 0;
+#define DRC_PUSH(name)                                                                            \
+    do {                                                                                          \
+        drc_sh[drc_sp].fn = (name);                                                               \
+        drc_sp++;                                                                                 \
+    } while (0)
+
+/* `file:line:col` of rendered location lines: what follows the first `-->` that starts a line
+ * (after the gutter's spaces), up to the end of that line. */
+static void drc_place(const char *p, size_t n, const char **at, size_t *len) {
+    for (size_t i = 0; i + 4 <= n; i++) {
+        if (memcmp(p + i, "--> ", 4) != 0) continue;
+        size_t j = i;
+        while (j > 0 && p[j - 1] == ' ') j--;
+        if (j == 0 || p[j - 1] != '\n') continue;
+        const char *e = memchr(p + i + 4, '\n', n - i - 4);
+        *at = p + i + 4;
+        *len = e ? (size_t)(e - (p + i + 4)) : n - i - 4;
+        return;
+    }
+    *at = "?";
+    *len = 1;
+}
+
+/* The stack as `Stack::render` writes it, after a failure rendered as `p`: nothing for a stack
+ * of one frame; at most 50 frames, innermost first, then how many more there are. The standard
+ * library's own frames are folded into the one the program called, at the innermost's place,
+ * as `keep_stack` folds them. */
+static int drc_is_std(const char *fn) { return strncmp(fn, "std.", 4) == 0; }
+static void drc_stack_print(const char *p, size_t n) {
+    uint32_t total = 0;
+    for (uint32_t k = drc_sp; k-- > 0;) {
+        if (!(drc_is_std(drc_sh[k].fn) && k + 1 < drc_sp && drc_is_std(drc_sh[k + 1].fn))) total++;
+    }
+    if (total < 2) return;
+    fputs("stack (innermost first):\n", stderr);
+    uint32_t shown = 0;
+    for (uint32_t k = drc_sp; k-- > 0 && shown < 50;) {
+        const char *at;
+        size_t len;
+        if (k + 1 == drc_sp) drc_place(p, n, &at, &len);
+        else drc_place(drc_sh[k].at, strlen(drc_sh[k].at), &at, &len);
+        const char *fn = drc_sh[k].fn;
+        while (drc_is_std(fn) && k > 0 && drc_is_std(drc_sh[k - 1].fn)) fn = drc_sh[--k].fn;
+        fprintf(stderr, "  %s at %.*s\n", fn, (int)len, at);
+        shown++;
+    }
+    if (total > shown) fprintf(stderr, "  \xe2\x80\xa6 and %u more\n", (unsigned)(total - shown));
+}
 
 /* A failure, rendered: printed, and the program stops; or, while a contract is checked,
  * handed to that contract's check. Program output is buffered, and flushed first. */
@@ -108,7 +172,14 @@ COLD static void drc_die(const char *p, size_t n) {
         longjmp(drc_cx->jb, 1);
     }
     fflush(stdout);
-    fwrite(p, 1, n, stderr);
+    if (drc_sp >= 2 && n >= 2 && p[n - 1] == '\n' && p[n - 2] == '\n') {
+        /* The stack goes before the blank line that ends the failure. */
+        fwrite(p, 1, n - 1, stderr);
+        drc_stack_print(p, n);
+        fputc('\n', stderr);
+    } else {
+        fwrite(p, 1, n, stderr);
+    }
     fflush(stderr);
     exit(1);
 }

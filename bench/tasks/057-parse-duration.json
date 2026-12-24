@@ -1,0 +1,110 @@
+{
+  "id": "057-parse-duration",
+  "title": "Parse a duration",
+  "difficulty": "medium",
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives Err(\"empty duration\"); a unit with no digits before it, or a character that is neither a digit nor a unit, gives Err(\"bad duration\"); digits at the end with no unit give Err(\"missing unit\"); a unit that appears again or out of order gives Err(\"unit out of order\"). Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "parse_duration",
+    "params": [
+      {
+        "name": "text",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"1h30m\""
+      ],
+      "expected": "Ok(5400)"
+    },
+    {
+      "args": [
+        "\"45s\""
+      ],
+      "expected": "Ok(45)"
+    },
+    {
+      "args": [
+        "\"2m1h\""
+      ],
+      "expected": "Err(\"unit out of order\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"empty duration\")"
+    },
+    {
+      "args": [
+        "\"1h2m3s\""
+      ],
+      "expected": "Ok(3723)"
+    },
+    {
+      "args": [
+        "\"10\""
+      ],
+      "expected": "Err(\"missing unit\")"
+    },
+    {
+      "args": [
+        "\"h\""
+      ],
+      "expected": "Err(\"bad duration\")"
+    },
+    {
+      "args": [
+        "\"1x\""
+      ],
+      "expected": "Err(\"bad duration\")"
+    },
+    {
+      "args": [
+        "\"007s\""
+      ],
+      "expected": "Ok(7)"
+    },
+    {
+      "args": [
+        "\"1h1h\""
+      ],
+      "expected": "Err(\"unit out of order\")"
+    },
+    {
+      "args": [
+        "\"0s\""
+      ],
+      "expected": "Ok(0)"
+    },
+    {
+      "args": [
+        "\"999999999h\""
+      ],
+      "expected": "Ok(3599999996400)"
+    },
+    {
+      "args": [
+        "\"1h5s\""
+      ],
+      "expected": "Ok(3605)"
+    },
+    {
+      "args": [
+        "\"5s3m\""
+      ],
+      "expected": "Err(\"unit out of order\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "result"
+  ]
+}

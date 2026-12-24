@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.base64 - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.base64</code></h1>
+<p>std.base64: bytes as base64 text (RFC 4648), and back (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine.</p>
+<pre><code class="language-drics">expect base64.encode(&quot;hi&quot;.bytes()) == &quot;aGk=&quot;
+expect base64.decode(&quot;aGk=&quot;) == Ok(&quot;hi&quot;.bytes())
+expect base64.encode_url(Bytes.from_list([251, 255])) == &quot;-_8&quot;</code></pre>
+<p><code>decode</code> takes the standard alphabet with its <code>=</code> padding, and <code>decode_url</code> the URL-safe one with or without it. Both are strict: a character outside the alphabet, a wrong length, or padding that leaves bits set is an error (RFC 4648, 3.3 and 3.5).</p>
+<p>Source: <code>src/std/base64.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-encode">fn <code>encode</code></a>: Base64 text with the standard alphabet and <code>=</code> padding.</li>
+<li><a href="#fn-encode_url">fn <code>encode_url</code></a>: Base64 text with the URL-safe alphabet (<code>-</code> for <code>+</code>, <code>_</code> for <code>/</code>) and no padding.</li>
+<li><a href="#fn-decode">fn <code>decode</code></a>: The bytes of base64 text with the standard alphabet and <code>=</code> padding.</li>
+<li><a href="#fn-decode_url">fn <code>decode_url</code></a>: The bytes of base64 text with the URL-safe alphabet; the <code>=</code> padding may be left out.</li>
+</ul>
+<h2 id="fn-encode">fn <code>encode</code></h2>
+<pre><code class="language-drics">pub fn encode(b: Bytes) -&gt; Str</code></pre>
+<p>Effects: pure. Line 50.</p>
+<p>Base64 text with the standard alphabet and <code>=</code> padding.</p>
+<h2 id="fn-encode_url">fn <code>encode_url</code></h2>
+<pre><code class="language-drics">pub fn encode_url(b: Bytes) -&gt; Str</code></pre>
+<p>Effects: pure. Line 55.</p>
+<p>Base64 text with the URL-safe alphabet (<code>-</code> for <code>+</code>, <code>_</code> for <code>/</code>) and no padding.</p>
+<h2 id="fn-decode">fn <code>decode</code></h2>
+<pre><code class="language-drics">pub fn decode(s: Str) -&gt; Result&lt;Bytes, Str&gt;</code></pre>
+<p>Effects: pure. Line 115.</p>
+<p>The bytes of base64 text with the standard alphabet and <code>=</code> padding.</p>
+<h2 id="fn-decode_url">fn <code>decode_url</code></h2>
+<pre><code class="language-drics">pub fn decode_url(s: Str) -&gt; Result&lt;Bytes, Str&gt;</code></pre>
+<p>Effects: pure. Line 125.</p>
+<p>The bytes of base64 text with the URL-safe alphabet; the <code>=</code> padding may be left out.</p>
+<pre><code class="language-drics">expect base64.decode_url(&quot;-_8&quot;) == Ok(Bytes.from_list([251, 255]))
+expect base64.decode_url(&quot;aGk&quot;).is_ok()</code></pre>
+</body>
+</html>

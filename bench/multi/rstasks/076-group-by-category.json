@@ -1,0 +1,100 @@
+{
+  "id": "076-group-by-category",
+  "title": "Group amounts by category",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Entry {\n    category: String,\n    amount: i64,\n}\n\nReturn a map from each category that appears in entries to the list of its amounts, in the order the entries appear. Categories are compared exactly (case matters, and \"\" is a category like any other). An empty list gives an empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn group_by_category(entries: &[Entry]) -> HashMap<String, Vec<i64>>"
+  ],
+  "functions": [
+    {
+      "name": "group_by_category",
+      "nparams": 1,
+      "params": [
+        "entries"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"food\".to_string(), amount: 5 }, Entry { category: \"rent\".to_string(), amount: 900 }, Entry { category: \"food\".to_string(), amount: 7 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"food\".to_string(), vec![5, 7]), (\"rent\".to_string(), vec![900])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"food\".to_string(), amount: 5 }, Entry { category: \"rent\".to_string(), amount: 900 }, Entry { category: \"food\".to_string(), amount: 7 }]) == HashMap::from([(\"food\".to_string(), vec![5, 7]), (\"rent\".to_string(), vec![900])])"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::<String, Vec<i64>>::new()"
+      },
+      "display": "group_by_category(&[]) == HashMap::<String, Vec<i64>>::new()"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"a\".to_string(), amount: 1 }, Entry { category: \"b\".to_string(), amount: -2 }, Entry { category: \"a\".to_string(), amount: 3 }, Entry { category: \"a\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"a\".to_string(), vec![1, 3, 0]), (\"b\".to_string(), vec![-2])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"a\".to_string(), amount: 1 }, Entry { category: \"b\".to_string(), amount: -2 }, Entry { category: \"a\".to_string(), amount: 3 }, Entry { category: \"a\".to_string(), amount: 0 }]) == HashMap::from([(\"a\".to_string(), vec![1, 3, 0]), (\"b\".to_string(), vec![-2])])"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"x\".to_string(), amount: 3 }, Entry { category: \"X\".to_string(), amount: 4 }, Entry { category: \"x\".to_string(), amount: 3 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"x\".to_string(), vec![3, 3]), (\"X\".to_string(), vec![4])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"x\".to_string(), amount: 3 }, Entry { category: \"X\".to_string(), amount: 4 }, Entry { category: \"x\".to_string(), amount: 3 }]) == HashMap::from([(\"x\".to_string(), vec![3, 3]), (\"X\".to_string(), vec![4])])"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"\".to_string(), amount: 1 }, Entry { category: \"\".to_string(), amount: 2 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"\".to_string(), vec![1, 2])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"\".to_string(), amount: 1 }, Entry { category: \"\".to_string(), amount: 2 }]) == HashMap::from([(\"\".to_string(), vec![1, 2])])"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"k0\".to_string(), amount: 0 }, Entry { category: \"k1\".to_string(), amount: 1 }, Entry { category: \"k2\".to_string(), amount: 2 }, Entry { category: \"k3\".to_string(), amount: 3 }, Entry { category: \"k4\".to_string(), amount: 4 }, Entry { category: \"k5\".to_string(), amount: 5 }, Entry { category: \"k6\".to_string(), amount: 6 }, Entry { category: \"k0\".to_string(), amount: 7 }, Entry { category: \"k1\".to_string(), amount: 8 }, Entry { category: \"k2\".to_string(), amount: 9 }, Entry { category: \"k3\".to_string(), amount: 10 }, Entry { category: \"k4\".to_string(), amount: 11 }, Entry { category: \"k5\".to_string(), amount: 12 }, Entry { category: \"k6\".to_string(), amount: 13 }, Entry { category: \"k0\".to_string(), amount: 14 }, Entry { category: \"k1\".to_string(), amount: 15 }, Entry { category: \"k2\".to_string(), amount: 16 }, Entry { category: \"k3\".to_string(), amount: 17 }, Entry { category: \"k4\".to_string(), amount: 18 }, Entry { category: \"k5\".to_string(), amount: 19 }, Entry { category: \"k6\".to_string(), amount: 20 }, Entry { category: \"k0\".to_string(), amount: 21 }, Entry { category: \"k1\".to_string(), amount: 22 }, Entry { category: \"k2\".to_string(), amount: 23 }, Entry { category: \"k3\".to_string(), amount: 24 }, Entry { category: \"k4\".to_string(), amount: 25 }, Entry { category: \"k5\".to_string(), amount: 26 }, Entry { category: \"k6\".to_string(), amount: 27 }, Entry { category: \"k0\".to_string(), amount: 28 }, Entry { category: \"k1\".to_string(), amount: 29 }, Entry { category: \"k2\".to_string(), amount: 30 }, Entry { category: \"k3\".to_string(), amount: 31 }, Entry { category: \"k4\".to_string(), amount: 32 }, Entry { category: \"k5\".to_string(), amount: 33 }, Entry { category: \"k6\".to_string(), amount: 34 }, Entry { category: \"k0\".to_string(), amount: 35 }, Entry { category: \"k1\".to_string(), amount: 36 }, Entry { category: \"k2\".to_string(), amount: 37 }, Entry { category: \"k3\".to_string(), amount: 38 }, Entry { category: \"k4\".to_string(), amount: 39 }, Entry { category: \"k5\".to_string(), amount: 40 }, Entry { category: \"k6\".to_string(), amount: 41 }, Entry { category: \"k0\".to_string(), amount: 42 }, Entry { category: \"k1\".to_string(), amount: 43 }, Entry { category: \"k2\".to_string(), amount: 44 }, Entry { category: \"k3\".to_string(), amount: 45 }, Entry { category: \"k4\".to_string(), amount: 46 }, Entry { category: \"k5\".to_string(), amount: 47 }, Entry { category: \"k6\".to_string(), amount: 48 }, Entry { category: \"k0\".to_string(), amount: 49 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"k0\".to_string(), vec![0, 7, 14, 21, 28, 35, 42, 49]), (\"k1\".to_string(), vec![1, 8, 15, 22, 29, 36, 43]), (\"k2\".to_string(), vec![2, 9, 16, 23, 30, 37, 44]), (\"k3\".to_string(), vec![3, 10, 17, 24, 31, 38, 45]), (\"k4\".to_string(), vec![4, 11, 18, 25, 32, 39, 46]), (\"k5\".to_string(), vec![5, 12, 19, 26, 33, 40, 47]), (\"k6\".to_string(), vec![6, 13, 20, 27, 34, 41, 48])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"k0\".to_string(), amount: 0 }, Entry { category: \"k1\".to_string(), amount: 1 }, Entry { category: \"k2\".to_string(), amount: 2 }, Entry { category: \"k3\".to_string(), amount: 3 }, Entry { category: \"k4\".to_string(), amount: 4 }, Entry { category: \"k5\".to_string(), amount: 5 }, Entry { category: \"k6\".to_string(), amount: 6 }, Entry { category: \"k0\".to_string(), amount: 7 }, Entry { category: \"k1\".to_string(), amount: 8 }, Entry { category: \"k2\".to_string(), amount: 9 }, Entry { category: \"k3\".to_string(), amount: 10 }, Entry { category: \"k4\".to_string(), amount: 11 }, Entry { category: \"k5\".to_string(), amount: 12 }, Entry { category: \"k6\".to_string(), amount: 13 }, Entry { category: \"k0\".to_string(), amount: 14 }, Entry { category: \"k1\".to_string(), amount: 15 }, Entry { category: \"k2\".to_string(), amount: 16 }, Entry { category: \"k3\".to_string(), amount: 17 }, Entry { category: \"k4\".to_string(), amount: 18 }, Entry { category: \"k5\".to_string(), amount: 19 }, Entry { category: \"k6\".to_string(), amount: 20 }, Entry { category: \"k0\".to_string(), amount: 21 }, Entry { category: \"k1\".to_string(), amount: 22 }, Entry { category: \"k2\".to_string(), amount: 23 }, Entry { category: \"k3\".to_string(), amount: 24 }, Entry { category: \"k4\".to_string(), amount: 25 }, Entry { category: \"k5\".to_string(), amount: 26 }, Entry { category: \"k6\".to_string(), amount: 27 }, Entry { category: \"k0\".to_string(), amount: 28 }, Entry { category: \"k1\".to_string(), amount: 29 }, Entry { category: \"k2\".to_string(), amount: 30 }, Entry { category: \"k3\".to_string(), amount: 31 }, Entry { category: \"k4\".to_string(), amount: 32 }, Entry { category: \"k5\".to_string(), amount: 33 }, Entry { category: \"k6\".to_string(), amount: 34 }, Entry { category: \"k0\".to_string(), amount: 35 }, Entry { category: \"k1\".to_string(), amount: 36 }, Entry { category: \"k2\".to_string(), amount: 37 }, Entry { category: \"k3\".to_string(), amount: 38 }, Entry { category: \"k4\".to_string(), amount: 39 }, Entry { category: \"k5\".to_string(), amount: 40 }, Entry { category: \"k6\".to_string(), amount: 41 }, Entry { category: \"k0\".to_string(), amount: 42 }, Entry { category: \"k1\".to_string(), amount: 43 }, Entry { category: \"k2\".to_string(), amount: 44 }, Entry { category: \"k3\".to_string(), amount: 45 }, Entry { category: \"k4\".to_string(), amount: 46 }, Entry { category: \"k5\".to_string(), amount: 47 }, Entry { category: \"k6\".to_string(), amount: 48 }, Entry { category: \"k0\".to_string(), amount: 49 }]) == HashMap::from([(\"k0\".to_string(), vec![0, 7, 14, 21, 28, 35, 42, 49]), (\"k1\".to_string(), vec![1, 8, 15, 22, 29, 36, 43]), (\"k2\".to_string(), vec![2, 9, 16, 23, 30, 37, 44]), (\"k3\".to_string(), vec![3, 10, 17, 24, 31, 38, 45]), (\"k4\".to_string(), vec![4, 11, 18, 25, 32, 39, 46]), (\"k5\".to_string(), vec![5, 12, 19, 26, 33, 40, 47]), (\"k6\".to_string(), vec![6, 13, 20, 27, 34, 41, 48])])"
+    },
+    {
+      "call": "group_by_category",
+      "args": [
+        "&[Entry { category: \"x\".to_string(), amount: 3 }, Entry { category: \"X\".to_string(), amount: 4 }, Entry { category: \"x\".to_string(), amount: -3 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "std::collections::HashMap::from([(\"x\".to_string(), vec![3, -3]), (\"X\".to_string(), vec![4])])"
+      },
+      "display": "group_by_category(&[Entry { category: \"x\".to_string(), amount: 3 }, Entry { category: \"X\".to_string(), amount: 4 }, Entry { category: \"x\".to_string(), amount: -3 }]) == HashMap::from([(\"x\".to_string(), vec![3, -3]), (\"X\".to_string(), vec![4])])"
+    }
+  ],
+  "spared": []
+}

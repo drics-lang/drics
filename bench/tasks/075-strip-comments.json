@@ -1,0 +1,99 @@
+{
+  "id": "075-strip-comments",
+  "title": "Strip comments from source code",
+  "difficulty": "hard",
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives Err(\"unterminated comment\"); a literal that reaches a \"\\n\" or the end of the text before its closing quote gives Err(\"unterminated string on line L\"), where L is the line of its opening quote. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "strip_comments",
+    "params": [
+      {
+        "name": "src",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"int x = 1; // set x\\nint y; /* two\\nlines */ z\""
+      ],
+      "expected": "Ok(\"int x = 1; \\nint y;   z\")"
+    },
+    {
+      "args": [
+        "\"s = \\\"a // not /* a */ comment\\\"; // c\""
+      ],
+      "expected": "Ok(\"s = \\\"a // not /* a */ comment\\\"; \")"
+    },
+    {
+      "args": [
+        "\"a /* open\""
+      ],
+      "expected": "Err(\"unterminated comment\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Ok(\"\")"
+    },
+    {
+      "args": [
+        "\"/*/ x */y\""
+      ],
+      "expected": "Ok(\" y\")"
+    },
+    {
+      "args": [
+        "\"a */ b\""
+      ],
+      "expected": "Ok(\"a */ b\")"
+    },
+    {
+      "args": [
+        "\"x = 'a' + '\\\\''; //q\""
+      ],
+      "expected": "Ok(\"x = 'a' + '\\\\''; \")"
+    },
+    {
+      "args": [
+        "\"ok\\n\\\"bad\\n\\\"\""
+      ],
+      "expected": "Err(\"unterminated string on line 2\")"
+    },
+    {
+      "args": [
+        "\"\\\"esc \\\\\\\" // in\\\"\""
+      ],
+      "expected": "Ok(\"\\\"esc \\\\\\\" // in\\\"\")"
+    },
+    {
+      "args": [
+        "\"a/**/b\""
+      ],
+      "expected": "Ok(\"a b\")"
+    },
+    {
+      "args": [
+        "\"p(\\\"x\\\\\\\\\\\") // c\""
+      ],
+      "expected": "Ok(\"p(\\\"x\\\\\\\\\\\") \")"
+    },
+    {
+      "args": [
+        "\"'unclosed // x\""
+      ],
+      "expected": "Err(\"unterminated string on line 1\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "result",
+    "strings"
+  ]
+}

@@ -629,6 +629,108 @@ fn a_broken_link_cannot_lead_a_write_out_of_a_grant() {
     }
 }
 
+// 0.9.24 security review, G1: a link outside a grant that points into it. The grant check
+// resolved the link, so `fs.remove` deleted the outside link and `fs.rename` replaced it with
+// a file whose contents the program chose. The calls that act on the entry itself are now
+// checked where the entry is, too.
+#[cfg(unix)]
+#[test]
+fn a_link_outside_a_grant_that_points_into_it_cannot_be_removed_or_replaced() {
+    use drics::sandbox::{Access, Grants};
+    let d = workdir("entry");
+    for engine in ["tree", "vm"] {
+        tree(&d);
+        let data = s(&d.join("data"));
+        let lnk = d.join("outside/lnk");
+        std::os::unix::fs::symlink(d.join("data/f.txt"), &lnk).unwrap();
+        std::os::unix::fs::symlink(d.join("data/sub"), d.join("outside/dlnk")).unwrap();
+        for grant in [
+            format!("Io,Env:X,File:{data}"),
+            format!("Io,Env:X,File.write:{data}"),
+        ] {
+            for args in [
+                vec!["remove".to_string(), s(&lnk)],
+                vec!["remove_tree".to_string(), s(&d.join("outside/dlnk"))],
+                vec!["rename".to_string(), s(&d.join("data/f.txt")), s(&lnk)],
+                vec!["rename".to_string(), s(&lnk), s(&d.join("data/moved"))],
+                vec!["remove".to_string(), s(&d.join("data/../outside/lnk"))],
+            ] {
+                let a: Vec<&str> = args.iter().map(String::as_str).collect();
+                let e = op(engine, &grant, &a).expect_err(&format!("{args:?}"));
+                assert!(e.contains("acts on the link itself"), "{e}");
+            }
+            assert!(
+                std::fs::symlink_metadata(&lnk)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink()
+            );
+            assert!(d.join("outside/dlnk").exists());
+            assert_eq!(std::fs::read_to_string(d.join("data/f.txt")).unwrap(), "f");
+        }
+        // What the entry rule leaves alone: the same calls inside the grant, and a link inside
+        // the grant (whose target outside is still denied, as before).
+        let g = Grants::parse([format!("File:{data}").as_str()]).unwrap();
+        assert!(g.allows_file_op("__fs_remove", &s(&d.join("data/f.txt")), Access::Write));
+        assert!(!g.allows_file_op("__fs_remove", &s(&lnk), Access::Write));
+        assert!(g.allows_file_op("read_file", &s(&lnk), Access::Read));
+        assert!(!g.allows_file_op("__fs_exists", &s(&lnk), Access::Read));
+        assert!(!g.allows_file_op("__fs_remove", &s(&d.join("data/out")), Access::Write));
+        assert!(
+            op(
+                engine,
+                &format!("Io,Env:X,File:{data}"),
+                &["remove", &s(&d.join("data/f.txt"))]
+            )
+            .is_ok()
+        );
+    }
+}
+
+// 0.9.24 security review, G3: `fs.walk` checked that an entry was a directory, then listed
+// it by its path, so a directory swapped for a link to outside the grant in between was
+// listed. Another thread swaps them as fast as it can while the walk runs; no walk may ever
+// list what is outside.
+#[cfg(target_os = "linux")]
+#[test]
+fn walk_never_lists_through_a_link_swapped_in_while_it_runs() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let d = workdir("walk-race");
+    tree(&d);
+    let root = d.join("data/race");
+    std::fs::create_dir_all(root.join("sw")).unwrap();
+    std::fs::write(root.join("sw/inside.txt"), "i").unwrap();
+    std::fs::create_dir_all(root.join("held")).unwrap();
+    std::os::unix::fs::symlink(d.join("outside"), root.join("lnk")).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let swapper = {
+        let (stop, root) = (stop.clone(), root.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                // `sw` is a directory, then the link to outside, then a directory again.
+                let _ = std::fs::rename(root.join("sw"), root.join("held/sw"));
+                let _ = std::fs::rename(root.join("lnk"), root.join("sw"));
+                let _ = std::fs::rename(root.join("sw"), root.join("lnk"));
+                let _ = std::fs::rename(root.join("held/sw"), root.join("sw"));
+            }
+        })
+    };
+    let arg = drics::interp::Value::Str(drics::interp::Text::from(s(&root)));
+    let mut leaked = vec![];
+    for _ in 0..3000 {
+        let v = drics::stdfs::call("__fs_walk", vec![arg.clone()]).unwrap();
+        let shown = format!("{v:?}");
+        if shown.contains("secret.txt") {
+            leaked.push(shown);
+            break;
+        }
+    }
+    stop.store(true, Ordering::SeqCst);
+    swapper.join().unwrap();
+    assert!(leaked.is_empty(), "the walk went outside: {leaked:?}");
+}
+
 // ---------- the journal ----------
 
 #[test]

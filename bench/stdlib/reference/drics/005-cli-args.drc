@@ -1,0 +1,18 @@
+// DricsBench stdlib 005: parse command-line flags with std.cli (RFC 0011, 9.2).
+// 005-cli-args.nocli.drc does the same by hand, for a drics built before std.cli.
+import std.cli
+import std.json
+
+type Opts { dest: Str, keep: Option<Int>, label: Option<Str>, dry_run: Bool, verbose: Bool, sources: List<Str> }
+
+fn main() -> Result<Unit, Str> uses Io, Env {
+    let parsed: Result<Opts, Str> = cli.decode(args())
+    match parsed {
+        Ok(opts) => print(json.encode(opts)),
+        Err(e) => {
+            eprint(e)
+            exit(2)
+        },
+    }
+    Ok(())
+}

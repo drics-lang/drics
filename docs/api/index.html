@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<h1>API documentation</h1>
+<table>
+<tr><th>Module</th><th>Summary</th></tr>
+<tr><td><a href="std.base64.html"><code>std.base64</code></a></td><td>Bytes as base64 text (RFC 4648), and back (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine.</td></tr>
+<tr><td><a href="std.cli.html"><code>std.cli</code></a></td><td>Command-line arguments onto a record (RFC 0011, 9.2). Pure, and written in Drics, so it behaves the same on every engine; the effect is only in <code>args()</code>.</td></tr>
+<tr><td><a href="std.crypto.html"><code>std.crypto</code></a></td><td>MACs, constant-time comparison and password hashes (RFC 0011, 9.5; release 0.9.16). Every function is a thin call into a vendored, audited crate (<code>ring</code>, <code>argon2</code>): nothing here is written in the toolchain, and there are no raw ciphers to misuse.</td></tr>
+<tr><td><a href="std.csv.html"><code>std.csv</code></a></td><td>Comma-separated values (RFC 4180), and records of them (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine.</td></tr>
+<tr><td><a href="std.fs.html"><code>std.fs</code></a></td><td>Files and directories (RFC 0011, 2.1 and Appendix A; release 0.9.12). Every function uses <code>File</code>, and each one is a single effect call: the sandbox checks it, and the journal records it (as <code>fs.list</code>, and so on), so <code>drics replay</code> answers it from the trace.</td></tr>
+<tr><td><a href="std.hash.html"><code>std.hash</code></a></td><td>Cryptographic hashes (RFC 0011, 9.5; release 0.9.16). Pure. Every hash is the vendored <code>ring</code> crate's, so none is written in the toolchain.</td></tr>
+<tr><td><a href="std.hex.html"><code>std.hex</code></a></td><td>Bytes as hexadecimal text, and back (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine.</td></tr>
+<tr><td><a href="std.http.html"><code>std.http</code></a></td><td>The HTTP client (RFC 0011, 7.1; release 0.9.19) and server (7.3; 0.9.21). <code>send</code>, <code>serve</code> and the functions that call them use <code>Net</code>; building requests and responses, and reading them, is pure.</td></tr>
+<tr><td><a href="std.json.html"><code>std.json</code></a></td><td>JSON text (RFC 8259) to Drics values and back (RFC 0011, 4). Pure, and written in Drics, so it behaves the same on every engine.</td></tr>
+<tr><td><a href="std.path.html"><code>std.path</code></a></td><td>Paths as text (RFC 0011, 2.1; release 0.9.12). Pure, and written in Drics, so it behaves the same on every engine. Paths are separated by <code>/</code>.</td></tr>
+<tr><td><a href="std.proc.html"><code>std.proc</code></a></td><td>Running a program (RFC 0011, 8; release 0.9.20). <code>run</code> uses <code>Proc</code>; building a command is pure.</td></tr>
+<tr><td><a href="std.random.html"><code>std.random</code></a></td><td>Random numbers (RFC 0011, 9.5; release 0.9.14). Every function but the <code>Rng</code> ones uses the <code>Random</code> effect, so a function that draws says so in its signature, and a pure function, a contract or <code>--props</code> never sees a draw.</td></tr>
+<tr><td><a href="std.regex.html"><code>std.regex</code></a></td><td>Regular expressions with a linear-time engine (RFC 0011, 5; release 0.9.13). Pure. The engine is the vendored <code>regex</code> crate: every search takes time linear in the text, so no pattern makes a run hang (no ReDoS). The syntax is RE2's, the common part of every regex dialect, without backreferences (<code>\1</code>) or look-around (<code>(?=...)</code>), which need backtracking.</td></tr>
+<tr><td><a href="std.tcp.html"><code>std.tcp</code></a></td><td>Byte streams over TCP (RFC 0011, 7.4; release 0.9.21). Every function uses <code>Net</code>.</td></tr>
+<tr><td><a href="std.time.html"><code>std.time</code></a></td><td>Instants, durations, dates and time zones (RFC 0011, 6; release 0.9.14). Only reading the clock is an effect (<code>Clock</code>: <code>now</code>, <code>monotonic</code>, <code>sleep</code>), and learning the machine's zone (<code>Env</code>: <code>local_zone</code>). Everything else is pure, zone conversion included: the IANA tz database is embedded in the toolchain (version 2026f, through the vendored <code>jiff</code> crate), so a conversion gives the same answer on every machine, engine and replay.</td></tr>
+<tr><td><a href="std.url.html"><code>std.url</code></a></td><td>URLs (RFC 0011, 7.2; release 0.9.19). Pure.</td></tr>
+</table>
+</body>
+</html>

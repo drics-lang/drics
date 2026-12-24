@@ -1,0 +1,168 @@
+{
+  "id": "123-validate-order",
+  "title": "Validate an order",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct OrderLine {\n    sku: String,\n    qty: i64,\n    price: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Order {\n    id: String,\n    customer: String,\n    lines: Vec<OrderLine>,\n    coupon: String,\n}\n\nValidate an order against the stock levels and return its total price in cents. The checks run in this order, and the first that fails gives the error: 1. id must be \"ORD-\" followed by one or more ASCII digits, or Err(\"bad id\"). 2. customer must not be empty after removing surrounding spaces and tabs, or Err(\"missing customer\"). 3. lines must not be empty, or Err(\"no lines\"). 4. Each line in order, with N its 1-based position: qty < 1 gives Err(\"line N: bad quantity\"), then price < 0 gives Err(\"line N: bad price\"), then a sku that is not a key of stock gives Err(\"line N: unknown sku SKU\"). 5. For each sku, in the order of its first line, the total qty over all its lines must not exceed its stock, or Err(\"not enough SKU\"). 6. The subtotal is the sum of qty * price over the lines. coupon \"\" means no coupon; \"SAVE10\" takes 10% off: the total is subtotal * 90 / 100 rounded down; \"FLAT500\" takes 500 off, but only when the subtotal is at least 2000, or Err(\"coupon not applicable\"); any other coupon gives Err(\"bad coupon\"). Return the total. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn validate_order(order: &Order, stock: &HashMap<String, i64>) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "validate_order",
+      "nparams": 2,
+      "params": [
+        "order",
+        "stock"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-0017\".to_string(), customer: \"Ann\".to_string(), lines: vec![OrderLine { sku: \"pen\".to_string(), qty: 3, price: 150 }, OrderLine { sku: \"pad\".to_string(), qty: 1, price: 499 }], coupon: \"\".to_string() }",
+        "&std::collections::HashMap::from([(\"pen\".to_string(), 10), (\"pad\".to_string(), 1)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(949)"
+      },
+      "display": "validate_order(&Order { id: \"ORD-0017\".to_string(), customer: \"Ann\".to_string(), lines: vec![OrderLine { sku: \"pen\".to_string(), qty: 3, price: 150 }, OrderLine { sku: \"pad\".to_string(), qty: 1, price: 499 }], coupon: \"\".to_string() }, &HashMap::from([(\"pen\".to_string(), 10), (\"pad\".to_string(), 1)])) == Ok(949)"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-18\".to_string(), customer: \"Bo\".to_string(), lines: vec![OrderLine { sku: \"pen\".to_string(), qty: 4, price: 150 }, OrderLine { sku: \"pen\".to_string(), qty: 7, price: 150 }], coupon: \"\".to_string() }",
+        "&std::collections::HashMap::from([(\"pen\".to_string(), 10)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"not enough pen\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-18\".to_string(), customer: \"Bo\".to_string(), lines: vec![OrderLine { sku: \"pen\".to_string(), qty: 4, price: 150 }, OrderLine { sku: \"pen\".to_string(), qty: 7, price: 150 }], coupon: \"\".to_string() }, &HashMap::from([(\"pen\".to_string(), 10)])) == Err(\"not enough pen\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-19\".to_string(), customer: \"Cy\".to_string(), lines: vec![OrderLine { sku: \"ink\".to_string(), qty: 2, price: 1256 }], coupon: \"SAVE10\".to_string() }",
+        "&std::collections::HashMap::from([(\"ink\".to_string(), 5)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2260)"
+      },
+      "display": "validate_order(&Order { id: \"ORD-19\".to_string(), customer: \"Cy\".to_string(), lines: vec![OrderLine { sku: \"ink\".to_string(), qty: 2, price: 1256 }], coupon: \"SAVE10\".to_string() }, &HashMap::from([(\"ink\".to_string(), 5)])) == Ok(2260)"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-\".to_string(), customer: \" \".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"x\".to_string() }",
+        "&std::collections::HashMap::<String, i64>::new()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad id\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-\".to_string(), customer: \" \".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"x\".to_string() }, &HashMap::<String, i64>::new()) == Err(\"bad id\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-5\".to_string(), customer: \" \\t\".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"\".to_string() }",
+        "&std::collections::HashMap::<String, i64>::new()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"missing customer\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-5\".to_string(), customer: \" \\t\".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"\".to_string() }, &HashMap::<String, i64>::new()) == Err(\"missing customer\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-5\".to_string(), customer: \"Dee\".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 1)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no lines\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-5\".to_string(), customer: \"Dee\".to_string(), lines: Vec::<OrderLine>::new(), coupon: \"\".to_string() }, &HashMap::from([(\"a\".to_string(), 1)])) == Err(\"no lines\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 1, price: 5 }, OrderLine { sku: \"zz\".to_string(), qty: 0, price: -1 }], coupon: \"bogus\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 9)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"line 2: bad quantity\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 1, price: 5 }, OrderLine { sku: \"zz\".to_string(), qty: 0, price: -1 }], coupon: \"bogus\".to_string() }, &HashMap::from([(\"a\".to_string(), 9)])) == Err(\"line 2: bad quantity\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"zz\".to_string(), qty: 2, price: -1 }], coupon: \"\".to_string() }",
+        "&std::collections::HashMap::<String, i64>::new()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"line 1: bad price\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"zz\".to_string(), qty: 2, price: -1 }], coupon: \"\".to_string() }, &HashMap::<String, i64>::new()) == Err(\"line 1: bad price\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"zz\".to_string(), qty: 2, price: 0 }], coupon: \"\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 1)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"line 1: unknown sku zz\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-6\".to_string(), customer: \"Ed\".to_string(), lines: vec![OrderLine { sku: \"zz\".to_string(), qty: 2, price: 0 }], coupon: \"\".to_string() }, &HashMap::from([(\"a\".to_string(), 1)])) == Err(\"line 1: unknown sku zz\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-7\".to_string(), customer: \"Flo\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 2, price: 1000 }], coupon: \"FLAT500\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 2)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(1500)"
+      },
+      "display": "validate_order(&Order { id: \"ORD-7\".to_string(), customer: \"Flo\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 2, price: 1000 }], coupon: \"FLAT500\".to_string() }, &HashMap::from([(\"a\".to_string(), 2)])) == Ok(1500)"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-7\".to_string(), customer: \"Flo\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 1, price: 1999 }], coupon: \"FLAT500\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 2)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"coupon not applicable\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-7\".to_string(), customer: \"Flo\".to_string(), lines: vec![OrderLine { sku: \"a\".to_string(), qty: 1, price: 1999 }], coupon: \"FLAT500\".to_string() }, &HashMap::from([(\"a\".to_string(), 2)])) == Err(\"coupon not applicable\".to_string())"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "&Order { id: \"ORD-8\".to_string(), customer: \"Gus\".to_string(), lines: vec![OrderLine { sku: \"b\".to_string(), qty: 2, price: 10 }, OrderLine { sku: \"a\".to_string(), qty: 5, price: 10 }, OrderLine { sku: \"b\".to_string(), qty: 1, price: 10 }], coupon: \"\".to_string() }",
+        "&std::collections::HashMap::from([(\"a\".to_string(), 1), (\"b\".to_string(), 2)])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"not enough b\".to_string())"
+      },
+      "display": "validate_order(&Order { id: \"ORD-8\".to_string(), customer: \"Gus\".to_string(), lines: vec![OrderLine { sku: \"b\".to_string(), qty: 2, price: 10 }, OrderLine { sku: \"a\".to_string(), qty: 5, price: 10 }, OrderLine { sku: \"b\".to_string(), qty: 1, price: 10 }], coupon: \"\".to_string() }, &HashMap::from([(\"a\".to_string(), 1), (\"b\".to_string(), 2)])) == Err(\"not enough b\".to_string())"
+    }
+  ],
+  "spared": []
+}

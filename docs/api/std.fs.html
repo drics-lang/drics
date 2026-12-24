@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.fs - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.fs</code></h1>
+<p>std.fs: files and directories (RFC 0011, 2.1 and Appendix A; release 0.9.12). Every function uses <code>File</code>, and each one is a single effect call: the sandbox checks it, and the journal records it (as <code>fs.list</code>, and so on), so <code>drics replay</code> answers it from the trace.</p>
+<pre><code class="language-drics">fn sizes() -&gt; Result&lt;Int, Str&gt; uses File {
+    let mut total = 0
+    for r in fs.walk(&quot;docs&quot;)? {
+        // every entry under docs, sorted, depth first
+        total += match fs.stat(r?)? {
+            Some(s) =&gt; s.size,
+            None =&gt; 0,
+        }
+    }
+    fs.write_bytes(&quot;out.bin&quot;, &quot;done&quot;.bytes())?
+    Ok(total)
+}</code></pre>
+<p>Text files are read and written with the prelude's <code>read_file</code> and <code>write_file</code>; <code>std.fs</code> has no second way to do it (RFC 0011, principle 1).</p>
+<p>Errors are values: <code>Err(&quot;PATH: WHAT&quot;)</code>, where WHAT is one of <code>not found</code>, <code>permission denied</code>, <code>already exists</code>, <code>is a directory</code>, <code>is not a directory</code>, <code>the directory is not empty</code> or, rarely, the system's own words. <code>rename</code> and <code>copy</code> name both paths: <code>Err(&quot;A -&gt; B: WHAT&quot;)</code>. A path the run's <code>--allow</code> does not grant is not an error: the run stops with R015, before the file system is asked (RFC 0011, 3.3). <code>drics build</code> does not compile these functions yet (E651), because native code has no sandbox.</p>
+<p>Source: <code>src/std/fs.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-stat">type <code>Stat</code></a>: What <code>stat</code> knows about a path. For a symbolic link, <code>is_link</code> is true and the rest describe what it points to (a broken link is neither a file nor a directory, with size 0). <code>modified_ms</code> is the last change, in milliseconds since 1970, as <code>now_ms()</code> counts.</li>
+<li><a href="#fn-list">fn <code>list</code></a>: The names in the directory <code>dir</code>, sorted, without <code>.</code> and <code>..</code>; names only, not paths.</li>
+<li><a href="#fn-walk">fn <code>walk</code></a>: Every file, directory and link under <code>dir</code>, as <code>Ok</code> of a path that starts with <code>dir</code> (<code>docs/a.md</code>), depth first: each directory's entries sorted, a directory just before what it holds. <code>dir</code> itself is not in the list. Symbolic links are listed but never followed. A directory below <code>dir</code> that cannot be read (<code>permission denied</code>) is listed, and then one <code>Err(&quot;docs/private: permission denied&quot;)</code> takes the place of its entries, and the walk goes on; only <code>dir</code> itself not being readable is the outer <code>Err</code>.</li>
+<li><a href="#fn-stat">fn <code>stat</code></a>: What is at <code>path</code>, or <code>Ok(None)</code> if nothing is.</li>
+<li><a href="#fn-exists">fn <code>exists</code></a>: True if anything is at <code>path</code>, a broken symbolic link included; false if nothing is, or if the system will not say.</li>
+<li><a href="#fn-make_dir">fn <code>make_dir</code></a>: Creates the directory <code>path</code>, and its parents that are missing. A directory that is already there is <code>Ok</code>.</li>
+<li><a href="#fn-remove">fn <code>remove</code></a>: Removes a file, a symbolic link (not what it points to) or an empty directory.</li>
+<li><a href="#fn-remove_tree">fn <code>remove_tree</code></a>: Removes <code>path</code> and, for a directory, everything in it. Symbolic links inside are removed, never followed.</li>
+<li><a href="#fn-rename">fn <code>rename</code></a>: Moves <code>from</code> to <code>to</code>, replacing a file at <code>to</code>. Both paths must be granted for writing.</li>
+<li><a href="#fn-copy">fn <code>copy</code></a>: Copies the file <code>from</code> to <code>to</code>, replacing a file at <code>to</code>. <code>from</code> must be granted for reading and <code>to</code> for writing.</li>
+<li><a href="#fn-read_bytes">fn <code>read_bytes</code></a>: The whole of a file, as bytes.</li>
+<li><a href="#fn-write_bytes">fn <code>write_bytes</code></a>: Writes <code>data</code> to the file <code>path</code>, replacing what was there.</li>
+<li><a href="#fn-append">fn <code>append</code></a>: Adds <code>text</code> at the end of the file <code>path</code>, creating it if it is missing.</li>
+<li><a href="#fn-temp_dir">fn <code>temp_dir</code></a>: Creates a new, empty directory in the system's temporary directory and gives its path. It is not removed at the end of the run: call <code>remove_tree</code> when done. Under <code>--allow</code>, the system's temporary directory must be granted for writing.</li>
+</ul>
+<h2 id="type-stat">type <code>Stat</code></h2>
+<pre><code class="language-drics">pub type Stat {
+    is_file: Bool,
+    is_dir: Bool,
+    is_link: Bool,
+    size: Int,
+    modified_ms: Int,
+}</code></pre>
+<p>Line 59.</p>
+<p>What <code>stat</code> knows about a path. For a symbolic link, <code>is_link</code> is true and the rest describe what it points to (a broken link is neither a file nor a directory, with size 0). <code>modified_ms</code> is the last change, in milliseconds since 1970, as <code>now_ms()</code> counts.</p>
+<h2 id="fn-list">fn <code>list</code></h2>
+<pre><code class="language-drics">pub fn list(dir: Str) -&gt; Result&lt;List&lt;Str&gt;, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 68.</p>
+<p>The names in the directory <code>dir</code>, sorted, without <code>.</code> and <code>..</code>; names only, not paths.</p>
+<h2 id="fn-walk">fn <code>walk</code></h2>
+<pre><code class="language-drics">pub fn walk(dir: Str) -&gt; Result&lt;List&lt;Result&lt;Str, Str&gt;&gt;, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 82.</p>
+<p>Every file, directory and link under <code>dir</code>, as <code>Ok</code> of a path that starts with <code>dir</code> (<code>docs/a.md</code>), depth first: each directory's entries sorted, a directory just before what it holds. <code>dir</code> itself is not in the list. Symbolic links are listed but never followed. A directory below <code>dir</code> that cannot be read (<code>permission denied</code>) is listed, and then one <code>Err(&quot;docs/private: permission denied&quot;)</code> takes the place of its entries, and the walk goes on; only <code>dir</code> itself not being readable is the outer <code>Err</code>.</p>
+<p>for r in fs.walk(&quot;docs&quot;)? { match r { Ok(p) =&gt; if path.ext(p) == &quot;.md&quot; { ... }, Err(e) =&gt; eprint(e) } }</p>
+<h2 id="fn-stat">fn <code>stat</code></h2>
+<pre><code class="language-drics">pub fn stat(path: Str) -&gt; Result&lt;Option&lt;Stat&gt;, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 87.</p>
+<p>What is at <code>path</code>, or <code>Ok(None)</code> if nothing is.</p>
+<h2 id="fn-exists">fn <code>exists</code></h2>
+<pre><code class="language-drics">pub fn exists(path: Str) -&gt; Bool uses File</code></pre>
+<p>Effects: File. Line 104.</p>
+<p>True if anything is at <code>path</code>, a broken symbolic link included; false if nothing is, or if the system will not say.</p>
+<h2 id="fn-make_dir">fn <code>make_dir</code></h2>
+<pre><code class="language-drics">pub fn make_dir(path: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 110.</p>
+<p>Creates the directory <code>path</code>, and its parents that are missing. A directory that is already there is <code>Ok</code>.</p>
+<h2 id="fn-remove">fn <code>remove</code></h2>
+<pre><code class="language-drics">pub fn remove(path: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 115.</p>
+<p>Removes a file, a symbolic link (not what it points to) or an empty directory.</p>
+<h2 id="fn-remove_tree">fn <code>remove_tree</code></h2>
+<pre><code class="language-drics">pub fn remove_tree(path: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 121.</p>
+<p>Removes <code>path</code> and, for a directory, everything in it. Symbolic links inside are removed, never followed.</p>
+<h2 id="fn-rename">fn <code>rename</code></h2>
+<pre><code class="language-drics">pub fn rename(from: Str, to: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 126.</p>
+<p>Moves <code>from</code> to <code>to</code>, replacing a file at <code>to</code>. Both paths must be granted for writing.</p>
+<h2 id="fn-copy">fn <code>copy</code></h2>
+<pre><code class="language-drics">pub fn copy(from: Str, to: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 132.</p>
+<p>Copies the file <code>from</code> to <code>to</code>, replacing a file at <code>to</code>. <code>from</code> must be granted for reading and <code>to</code> for writing.</p>
+<h2 id="fn-read_bytes">fn <code>read_bytes</code></h2>
+<pre><code class="language-drics">pub fn read_bytes(path: Str) -&gt; Result&lt;Bytes, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 137.</p>
+<p>The whole of a file, as bytes.</p>
+<h2 id="fn-write_bytes">fn <code>write_bytes</code></h2>
+<pre><code class="language-drics">pub fn write_bytes(path: Str, data: Bytes) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 142.</p>
+<p>Writes <code>data</code> to the file <code>path</code>, replacing what was there.</p>
+<h2 id="fn-append">fn <code>append</code></h2>
+<pre><code class="language-drics">pub fn append(path: Str, text: Str) -&gt; Result&lt;Unit, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 147.</p>
+<p>Adds <code>text</code> at the end of the file <code>path</code>, creating it if it is missing.</p>
+<h2 id="fn-temp_dir">fn <code>temp_dir</code></h2>
+<pre><code class="language-drics">pub fn temp_dir() -&gt; Result&lt;Str, Str&gt; uses File</code></pre>
+<p>Effects: File. Line 154.</p>
+<p>Creates a new, empty directory in the system's temporary directory and gives its path. It is not removed at the end of the run: call <code>remove_tree</code> when done. Under <code>--allow</code>, the system's temporary directory must be granted for writing.</p>
+</body>
+</html>

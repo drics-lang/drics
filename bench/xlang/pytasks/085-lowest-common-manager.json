@@ -1,0 +1,181 @@
+{
+  "id": "085-lowest-common-manager",
+  "title": "Lowest common manager",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "managers maps each employee to their direct manager; a person who is not a key has no manager. The chain of a person X is the list that starts with X, then X's manager, then that person's manager, and so on up to a person with no manager. X has no chain if X appears nowhere in managers (neither as a key nor as a value), or if following managers from X ever reaches a person already in X's chain (a cycle, including someone who is their own manager).\n\nReturn P, where P is the first person in a's chain who is also in b's chain (so a itself if a is in b's chain). Return None if a or b has no chain, or if the two chains share nobody. Names are compared exactly. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def lowest_common(managers: dict[str, str], a: str, b: str) -> str | None:"
+  ],
+  "functions": [
+    {
+      "name": "lowest_common",
+      "nparams": 3,
+      "params": [
+        "managers",
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob', 'bob': 'cy', 'dan': 'cy'}",
+        "'ann'",
+        "'dan'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'cy'"
+      },
+      "display": "lowest_common({'ann': 'bob', 'bob': 'cy', 'dan': 'cy'}, 'ann', 'dan') == 'cy'"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob', 'bob': 'cy'}",
+        "'cy'",
+        "'ann'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'cy'"
+      },
+      "display": "lowest_common({'ann': 'bob', 'bob': 'cy'}, 'cy', 'ann') == 'cy'"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob', 'x': 'y'}",
+        "'ann'",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'ann': 'bob', 'x': 'y'}, 'ann', 'x') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob', 'bob': 'cy'}",
+        "'ann'",
+        "'bob'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'bob'"
+      },
+      "display": "lowest_common({'ann': 'bob', 'bob': 'cy'}, 'ann', 'bob') == 'bob'"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob'}",
+        "'ann'",
+        "'ann'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'ann'"
+      },
+      "display": "lowest_common({'ann': 'bob'}, 'ann', 'ann') == 'ann'"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob'}",
+        "'ann'",
+        "'nobody'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'ann': 'bob'}, 'ann', 'nobody') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'me': 'me', 'you': 'me'}",
+        "'you'",
+        "'you'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'me': 'me', 'you': 'me'}, 'you', 'you') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'ann': 'bob', 'bob': 'ann', 'c': 'ann'}",
+        "'c'",
+        "'c'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'ann': 'bob', 'bob': 'ann', 'c': 'ann'}, 'c', 'c') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'a': 'b', 'b': 'c', 'c': 'd', 'd': 'b', 'e': 'c'}",
+        "'e'",
+        "'e'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'a': 'b', 'b': 'c', 'c': 'd', 'd': 'b', 'e': 'c'}, 'e', 'e') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'Ann': 'boss', 'ann': 'Boss'}",
+        "'Ann'",
+        "'ann'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "lowest_common({'Ann': 'boss', 'ann': 'Boss'}, 'Ann', 'ann') == None"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'e1': 'e0', 'e2': 'e1', 'e3': 'e1', 'e4': 'e2', 'e5': 'e2', 'e6': 'e3', 'e7': 'e3', 'e8': 'e4', 'e9': 'e4', 'e10': 'e5', 'e11': 'e5', 'e12': 'e6', 'e13': 'e6', 'e14': 'e7', 'e15': 'e7', 'e16': 'e8', 'e17': 'e8', 'e18': 'e9', 'e19': 'e9', 'e20': 'e10', 'e21': 'e10', 'e22': 'e11', 'e23': 'e11', 'e24': 'e12', 'e25': 'e12', 'e26': 'e13', 'e27': 'e13', 'e28': 'e14', 'e29': 'e14', 'e30': 'e15', 'e31': 'e15', 'e32': 'e16', 'e33': 'e16', 'e34': 'e17', 'e35': 'e17', 'e36': 'e18', 'e37': 'e18', 'e38': 'e19', 'e39': 'e19', 'e40': 'e20', 'e41': 'e20', 'e42': 'e21', 'e43': 'e21', 'e44': 'e22', 'e45': 'e22', 'e46': 'e23', 'e47': 'e23', 'e48': 'e24', 'e49': 'e24', 'e50': 'e25', 'e51': 'e25', 'e52': 'e26', 'e53': 'e26', 'e54': 'e27', 'e55': 'e27', 'e56': 'e28', 'e57': 'e28', 'e58': 'e29', 'e59': 'e29', 'e60': 'e30', 'e61': 'e30', 'e62': 'e31', 'e63': 'e31'}",
+        "'e37'",
+        "'e45'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'e2'"
+      },
+      "display": "lowest_common({'e1': 'e0', 'e2': 'e1', 'e3': 'e1', 'e4': 'e2', 'e5': 'e2', 'e6': 'e3', 'e7': 'e3', 'e8': 'e4', 'e9': 'e4', 'e10': 'e5', 'e11': 'e5', 'e12': 'e6', 'e13': 'e6', 'e14': 'e7', 'e15': 'e7', 'e16': 'e8', 'e17': 'e8', 'e18': 'e9', 'e19': 'e9', 'e20': 'e10', 'e21': 'e10', 'e22': 'e11', 'e23': 'e11', 'e24': 'e12', 'e25': 'e12', 'e26': 'e13', 'e27': 'e13', 'e28': 'e14', 'e29': 'e14', 'e30': 'e15', 'e31': 'e15', 'e32': 'e16', 'e33': 'e16', 'e34': 'e17', 'e35': 'e17', 'e36': 'e18', 'e37': 'e18', 'e38': 'e19', 'e39': 'e19', 'e40': 'e20', 'e41': 'e20', 'e42': 'e21', 'e43': 'e21', 'e44': 'e22', 'e45': 'e22', 'e46': 'e23', 'e47': 'e23', 'e48': 'e24', 'e49': 'e24', 'e50': 'e25', 'e51': 'e25', 'e52': 'e26', 'e53': 'e26', 'e54': 'e27', 'e55': 'e27', 'e56': 'e28', 'e57': 'e28', 'e58': 'e29', 'e59': 'e29', 'e60': 'e30', 'e61': 'e30', 'e62': 'e31', 'e63': 'e31'}, 'e37', 'e45') == 'e2'"
+    },
+    {
+      "call": "lowest_common",
+      "args": [
+        "{'e1': 'e0', 'e2': 'e1', 'e3': 'e1', 'e4': 'e2', 'e5': 'e2', 'e6': 'e3', 'e7': 'e3', 'e8': 'e4', 'e9': 'e4', 'e10': 'e5', 'e11': 'e5', 'e12': 'e6', 'e13': 'e6', 'e14': 'e7', 'e15': 'e7', 'e16': 'e8', 'e17': 'e8', 'e18': 'e9', 'e19': 'e9', 'e20': 'e10', 'e21': 'e10', 'e22': 'e11', 'e23': 'e11', 'e24': 'e12', 'e25': 'e12', 'e26': 'e13', 'e27': 'e13', 'e28': 'e14', 'e29': 'e14', 'e30': 'e15', 'e31': 'e15', 'e32': 'e16', 'e33': 'e16', 'e34': 'e17', 'e35': 'e17', 'e36': 'e18', 'e37': 'e18', 'e38': 'e19', 'e39': 'e19', 'e40': 'e20', 'e41': 'e20', 'e42': 'e21', 'e43': 'e21', 'e44': 'e22', 'e45': 'e22', 'e46': 'e23', 'e47': 'e23', 'e48': 'e24', 'e49': 'e24', 'e50': 'e25', 'e51': 'e25', 'e52': 'e26', 'e53': 'e26', 'e54': 'e27', 'e55': 'e27', 'e56': 'e28', 'e57': 'e28', 'e58': 'e29', 'e59': 'e29', 'e60': 'e30', 'e61': 'e30', 'e62': 'e31', 'e63': 'e31'}",
+        "'e40'",
+        "'e5'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'e5'"
+      },
+      "display": "lowest_common({'e1': 'e0', 'e2': 'e1', 'e3': 'e1', 'e4': 'e2', 'e5': 'e2', 'e6': 'e3', 'e7': 'e3', 'e8': 'e4', 'e9': 'e4', 'e10': 'e5', 'e11': 'e5', 'e12': 'e6', 'e13': 'e6', 'e14': 'e7', 'e15': 'e7', 'e16': 'e8', 'e17': 'e8', 'e18': 'e9', 'e19': 'e9', 'e20': 'e10', 'e21': 'e10', 'e22': 'e11', 'e23': 'e11', 'e24': 'e12', 'e25': 'e12', 'e26': 'e13', 'e27': 'e13', 'e28': 'e14', 'e29': 'e14', 'e30': 'e15', 'e31': 'e15', 'e32': 'e16', 'e33': 'e16', 'e34': 'e17', 'e35': 'e17', 'e36': 'e18', 'e37': 'e18', 'e38': 'e19', 'e39': 'e19', 'e40': 'e20', 'e41': 'e20', 'e42': 'e21', 'e43': 'e21', 'e44': 'e22', 'e45': 'e22', 'e46': 'e23', 'e47': 'e23', 'e48': 'e24', 'e49': 'e24', 'e50': 'e25', 'e51': 'e25', 'e52': 'e26', 'e53': 'e26', 'e54': 'e27', 'e55': 'e27', 'e56': 'e28', 'e57': 'e28', 'e58': 'e29', 'e59': 'e29', 'e60': 'e30', 'e61': 'e30', 'e62': 'e31', 'e63': 'e31'}, 'e40', 'e5') == 'e5'"
+    }
+  ],
+  "spared": []
+}

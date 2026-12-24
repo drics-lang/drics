@@ -1,0 +1,190 @@
+{
+ "id": "005-cli-args",
+ "cases": [
+  {
+   "name": "equals form",
+   "args": [
+    "--keep=3",
+    "/backups",
+    "docs",
+    "src"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/backups",
+     "keep": 3,
+     "label": null,
+     "dry_run": false,
+     "verbose": false,
+     "sources": [
+      "docs",
+      "src"
+     ]
+    }
+   }
+  },
+  {
+   "name": "flags between",
+   "args": [
+    "/b",
+    "a",
+    "--dry-run",
+    "--label",
+    "nightly run",
+    "b",
+    "--verbose",
+    "--keep",
+    "10"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/b",
+     "keep": 10,
+     "label": "nightly run",
+     "dry_run": true,
+     "verbose": true,
+     "sources": [
+      "a",
+      "b"
+     ]
+    }
+   }
+  },
+  {
+   "name": "dest only",
+   "args": [
+    "/b"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/b",
+     "keep": null,
+     "label": null,
+     "dry_run": false,
+     "verbose": false,
+     "sources": []
+    }
+   }
+  },
+  {
+   "name": "label with =",
+   "args": [
+    "--label=x=y",
+    "/b"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/b",
+     "keep": null,
+     "label": "x=y",
+     "dry_run": false,
+     "verbose": false,
+     "sources": []
+    }
+   }
+  },
+  {
+   "name": "empty label",
+   "args": [
+    "--label=",
+    "/b",
+    "s"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/b",
+     "keep": null,
+     "label": "",
+     "dry_run": false,
+     "verbose": false,
+     "sources": [
+      "s"
+     ]
+    }
+   }
+  },
+  {
+   "name": "negative keep",
+   "args": [
+    "--keep=-1",
+    "/b"
+   ],
+   "expect": {
+    "stdout_json": {
+     "dest": "/b",
+     "keep": -1,
+     "label": null,
+     "dry_run": false,
+     "verbose": false,
+     "sources": []
+    }
+   }
+  },
+  {
+   "name": "unknown flag",
+   "args": [
+    "--colour",
+    "/b"
+   ],
+   "expect": {
+    "exit": 2,
+    "stdout": "",
+    "stderr_contains": [
+     "--colour"
+    ]
+   }
+  },
+  {
+   "name": "unknown flag with value",
+   "args": [
+    "/b",
+    "--retain=5"
+   ],
+   "expect": {
+    "exit": 2,
+    "stdout": "",
+    "stderr_contains": [
+     "--retain"
+    ]
+   }
+  },
+  {
+   "name": "bad keep",
+   "args": [
+    "--keep=three",
+    "/b"
+   ],
+   "expect": {
+    "exit": 2,
+    "stdout": "",
+    "stderr_contains": [
+     "keep"
+    ]
+   }
+  },
+  {
+   "name": "no dest",
+   "args": [
+    "--verbose"
+   ],
+   "expect": {
+    "exit": 2,
+    "stdout": "",
+    "stderr_contains": [
+     "dest"
+    ]
+   }
+  },
+  {
+   "name": "missing value",
+   "args": [
+    "/b",
+    "--keep"
+   ],
+   "expect": {
+    "exit": 2,
+    "stdout": ""
+   }
+  }
+ ]
+}

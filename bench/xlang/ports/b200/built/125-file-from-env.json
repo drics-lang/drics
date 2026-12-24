@@ -1,0 +1,294 @@
+{
+ "py": {
+  "sigs": [
+   "def sum_from_env(name: str) -> int  # raises ValueError on error"
+  ],
+  "description": "Read the environment variable whose name is given; its value is the path of a text file (used exactly as given, relative paths relative to the current directory). Return the sum of the integers in that file. Lines are separated by \"\\n\"; each line has its surrounding spaces and tabs removed, lines that are then empty are skipped, and every other line must be an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the variable is not set: ValueError(\"NAME is not set\"); its value is empty: ValueError(\"NAME is empty\") (NAME is the variable's name); the file cannot be read: ValueError(\"cannot read PATH\") (PATH is the variable's value); the first bad line gives ValueError(\"line N: not a number\"), where N is its 1-based line number. A file with no numbers gives 0. The function reads files and reads environment variables; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'DRICSBENCH_D125_A'"
+   ],
+   "2": [
+    "'DRICSBENCH_D125_UNSET'"
+   ],
+   "3": [
+    "'DRICSBENCH_D125_BAD'"
+   ],
+   "4": [
+    "'DRICSBENCH_D125_EMPTY'"
+   ],
+   "5": [
+    "'DRICSBENCH_D125_MISSING'"
+   ],
+   "6": [
+    "'DRICSBENCH_D125_BLANK'"
+   ],
+   "7": [
+    "'DRICSBENCH_D125_NEG'"
+   ],
+   "8": [
+    "'DRICSBENCH_D125_SPACES'"
+   ],
+   "9": [
+    "'DRICSBENCH_D125_PLUS'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "60"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "'DRICSBENCH_D125_UNSET is not set'"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'line 3: not a number'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'DRICSBENCH_D125_EMPTY is empty'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'cannot read no-such-file.txt'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "-10"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'cannot read  nums.txt'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'line 1: not a number'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn sum_from_env(name: &str) -> Result<i64, String>"
+  ],
+  "description": "Read the environment variable whose name is given; its value is the path of a text file (used exactly as given, relative paths relative to the current directory). Return the sum of the integers in that file. Lines are separated by \"\\n\"; each line has its surrounding spaces and tabs removed, lines that are then empty are skipped, and every other line must be an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the variable is not set: Err(\"NAME is not set\"); its value is empty: Err(\"NAME is empty\") (NAME is the variable's name); the file cannot be read: Err(\"cannot read PATH\") (PATH is the variable's value); the first bad line gives Err(\"line N: not a number\"), where N is its 1-based line number. A file with no numbers gives 0. The function reads files and reads environment variables; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D125_A\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D125_UNSET\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D125_BAD\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D125_EMPTY\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D125_MISSING\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D125_BLANK\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D125_NEG\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D125_SPACES\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D125_PLUS\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(60)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Err(\"DRICSBENCH_D125_UNSET is not set\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"line 3: not a number\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"DRICSBENCH_D125_EMPTY is empty\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"cannot read no-such-file.txt\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(-10)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"cannot read  nums.txt\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"line 1: not a number\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function sum_from_env(name: string): number"
+  ],
+  "description": "Read the environment variable whose name is given; its value is the path of a text file (used exactly as given, relative paths relative to the current directory). Return the sum of the integers in that file. Lines are separated by \"\\n\"; each line has its surrounding spaces and tabs removed, lines that are then empty are skipped, and every other line must be an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the variable is not set: Error(\"NAME is not set\"); its value is empty: Error(\"NAME is empty\") (NAME is the variable's name); the file cannot be read: Error(\"cannot read PATH\") (PATH is the variable's value); the first bad line gives Error(\"line N: not a number\"), where N is its 1-based line number. A file with no numbers gives 0. The function reads files and reads environment variables; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D125_A\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D125_UNSET\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D125_BAD\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D125_EMPTY\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D125_MISSING\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D125_BLANK\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D125_NEG\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D125_SPACES\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D125_PLUS\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "60"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_D125_UNSET is not set\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 3: not a number\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_D125_EMPTY is empty\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"cannot read no-such-file.txt\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "-10"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot read  nums.txt\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"line 1: not a number\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func sum_from_env(name string) (int, error)"
+  ],
+  "description": "Read the environment variable whose name is given; its value is the path of a text file (used exactly as given, relative paths relative to the current directory). Return the sum of the integers in that file. Lines are separated by \"\\n\"; each line has its surrounding spaces and tabs removed, lines that are then empty are skipped, and every other line must be an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the variable is not set: an error \"NAME is not set\"; its value is empty: an error \"NAME is empty\" (NAME is the variable's name); the file cannot be read: an error \"cannot read PATH\" (PATH is the variable's value); the first bad line gives an error \"line N: not a number\", where N is its 1-based line number. A file with no numbers gives 0. The function reads files and reads environment variables; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D125_A\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D125_UNSET\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D125_BAD\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D125_EMPTY\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D125_MISSING\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D125_BLANK\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D125_NEG\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D125_SPACES\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D125_PLUS\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "60"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_D125_UNSET is not set\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 3: not a number\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_D125_EMPTY is empty\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"cannot read no-such-file.txt\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "-10"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot read  nums.txt\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"line 1: not a number\""
+   }
+  }
+ }
+}

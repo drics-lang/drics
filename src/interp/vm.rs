@@ -230,9 +230,13 @@ fn release(r: &mut Value) {
     }
 }
 
-/// Writes `v` into a register, dropping the old value only when it owns something.
+/// Writes `v` into a register, dropping the old value only when it owns something. With
+/// `--profile`'s memory statistics on, an object is alive from the first write of it.
 #[inline(always)]
 fn set(r: &mut Value, v: Value) {
+    if super::rcstats::on() {
+        super::rcstats::written(&v);
+    }
     release(r);
     std::mem::forget(std::mem::replace(r, v));
 }
@@ -369,8 +373,11 @@ impl<'p> Interp<'p> {
         for (slot, a) in regs.iter_mut().zip(args.iter_mut()) {
             *slot = std::mem::take(a);
         }
+        if let Some(p) = self.profile.as_deref_mut() {
+            p.enter(&f.name);
+        }
         // Pinned indexes belong to the caller's statement, not to this call.
-        let result = if self.pinned.is_empty() {
+        let mut result = if self.pinned.is_empty() {
             self.run(codes, code, &mut regs)
         } else {
             let pinned = std::mem::take(&mut self.pinned);
@@ -378,6 +385,10 @@ impl<'p> Interp<'p> {
             self.pinned = pinned;
             r
         };
+        if let Some(p) = self.profile.as_deref_mut() {
+            p.leave();
+        }
+        self.keep_stack_of(&mut result, None);
         self.stack.pop();
         self.leave();
         self.drop_frame(regs);
@@ -386,7 +397,9 @@ impl<'p> Interp<'p> {
         if !contracts && f.ret.is_some() && quick_match(&value, info.ret) {
             return Ok(value);
         }
-        self.finish_call(f, &kept, value)
+        let mut r = self.finish_call(f, &kept, value);
+        self.keep_stack_of(&mut r, Some((f.name.as_str(), at)));
+        r
     }
 
     /// Calls a function value from the VM: `call_value`, without leaving the VM when the
@@ -864,7 +877,8 @@ impl<'p> Interp<'p> {
                     dst,
                     at,
                 } => {
-                    let f = match std::mem::take(&mut reg!(callee)) {
+                    let fv = std::mem::take(&mut reg!(callee));
+                    let f = match &fv {
                         Value::Func(f) => f,
                         other => {
                             return fail(
@@ -875,7 +889,7 @@ impl<'p> Interp<'p> {
                         }
                     };
                     let mut vals = take_args(regs, args, n);
-                    let v = self.call_func(codes, &f, &mut vals, at)?;
+                    let v = self.call_func(codes, f, &mut vals, at)?;
                     put!(dst, v);
                 }
                 Op::Wrap { kind, dst, src } => {
@@ -977,7 +991,8 @@ impl<'p> Interp<'p> {
                                 if let Value::List(_) = &reg!(p.root) {
                                     let v = std::mem::take(&mut reg!(args));
                                     if let Value::List(items) = &mut reg!(p.root) {
-                                        Arc::make_mut(items).push(v);
+                                        super::rcstats::make_mut(items, super::rcstats::K_LIST)
+                                            .push(v);
                                     }
                                     put!(dst, Value::Unit);
                                     continue;
@@ -985,7 +1000,12 @@ impl<'p> Interp<'p> {
                             }
                             Fast::Pop => {
                                 if let Value::List(items) = &mut reg!(p.root) {
-                                    let v = match Arc::make_mut(items).pop() {
+                                    let v = match super::rcstats::make_mut(
+                                        items,
+                                        super::rcstats::K_LIST,
+                                    )
+                                    .pop()
+                                    {
                                         Some(v) => Value::Some(Box::new(v)),
                                         None => Value::None,
                                     };
@@ -1259,15 +1279,18 @@ impl<'p> Interp<'p> {
                 Op::Spend => self.spend()?,
                 Op::ForPrep { src, state, at } => {
                     let items = match &reg!(src) {
-                        // The list is not copied: each item is, as it is reached.
-                        Value::List(items) => items.clone(),
-                        Value::Str(s) => Arc::new(
+                        // The list is not copied: each item is, as it is reached. (A copy
+                        // of the value, not of its `Arc`, so `--profile` counts the retain.)
+                        Value::List(_) => reg!(src).clone(),
+                        Value::Str(s) => Value::List(Arc::new(
                             s.chars()
                                 .map(|c| Value::Str(crate::interp::Text::from(c.to_string())))
                                 .collect(),
-                        ),
-                        Value::Map(m) => Arc::new(m.iter().map(|(k, _)| k.clone()).collect()),
-                        Value::Set(items) => Arc::new(items.to_vec()),
+                        )),
+                        Value::Map(m) => {
+                            Value::List(Arc::new(m.iter().map(|(k, _)| k.clone()).collect()))
+                        }
+                        Value::Set(items) => Value::List(Arc::new(items.to_vec())),
                         other => {
                             return fail(
                                 "R006",
@@ -1279,7 +1302,7 @@ impl<'p> Interp<'p> {
                             );
                         }
                     };
-                    put!(state, Value::List(items));
+                    put!(state, items);
                     reg!(state + 1) = Value::Int(0);
                 }
                 Op::ForNext { state, var, to } => {

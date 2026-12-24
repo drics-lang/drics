@@ -1,0 +1,83 @@
+type Report {
+    sold: Int
+    lost: Int
+    spoiled: Int
+    orders: Int
+    stock: Int
+}
+
+type Run {
+    report: Report
+    levels: List<Int>
+}
+
+fn valid_policy(start: Int, reorder_at: Int, up_to: Int, lead: Int, shelf: Int, demand: List<Int>) -> Bool {
+    start >= 0 and reorder_at >= 0 and reorder_at < up_to and lead >= 1 and shelf >= 1 and demand.all(fn(d: Int) -> Bool { d >= 0 })
+}
+
+// Batches are parallel lists (arrival day, quantity) with a head index: oldest first.
+fn simulate(start: Int, reorder_at: Int, up_to: Int, lead: Int, shelf: Int, demand: List<Int>) -> Run {
+    let mut day_of = []
+    let mut qty = []
+    let mut head = 0
+    if start > 0 {
+        day_of.push(0)
+        qty.push(start)
+    }
+    let mut due = Map()
+    let mut on_order = 0
+    let mut stock = start
+    let mut sold = 0
+    let mut lost = 0
+    let mut spoiled = 0
+    let mut orders = 0
+    let mut levels = []
+    for (d, want) in demand.enumerate() {
+        while head < qty.len() and day_of[head] <= d - shelf {
+            spoiled += qty[head]
+            stock -= qty[head]
+            head += 1
+        }
+        if let Some(q) = due.get(d) {
+            day_of.push(d)
+            qty.push(q)
+            stock += q
+            on_order -= q
+            due.remove(d)
+        }
+        let take = min(want, stock)
+        sold += take
+        lost += want - take
+        stock -= take
+        let mut rest = take
+        while rest > 0 {
+            if qty[head] <= rest {
+                rest -= qty[head]
+                head += 1
+            } else {
+                qty[head] -= rest
+                rest = 0
+            }
+        }
+        if stock + on_order <= reorder_at {
+            let q = up_to - stock - on_order
+            due[d + lead] = due.get_or(d + lead, 0) + q
+            on_order += q
+            orders += 1
+        }
+        levels.push(stock)
+    }
+    Run { report: Report { sold, lost, spoiled, orders, stock }, levels }
+}
+
+fn run_stock(start: Int, reorder_at: Int, up_to: Int, lead: Int, shelf: Int, demand: List<Int>) -> Report
+    requires valid_policy(start, reorder_at, up_to, lead, shelf, demand)
+{
+    simulate(start, reorder_at, up_to, lead, shelf, demand).report
+}
+
+fn stock_by_day(start: Int, reorder_at: Int, up_to: Int, lead: Int, shelf: Int, demand: List<Int>) -> List<Int>
+    requires valid_policy(start, reorder_at, up_to, lead, shelf, demand)
+{
+    simulate(start, reorder_at, up_to, lead, shelf, demand).levels
+}

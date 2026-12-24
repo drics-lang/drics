@@ -1,0 +1,107 @@
+// DricsBench stdlib 019: a key-value store with ETags and conditional requests.
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Entry { version: Int, value: Str }
+type Saved { key: Str, version: Int }
+type Keys { keys: List<Str> }
+
+fn etag(e: Entry) -> Str { "\"v${e.version}\"" }
+
+fn with_etag(resp: http.Response, tag: Str) -> http.Response {
+    let mut r = resp
+    r.headers.push(("etag", tag))
+    r
+}
+
+fn good_key(k: Str) -> Bool {
+    k.len() >= 1 and k.len() <= 64 and k.chars().all(fn(c) {
+        (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "_" or c == "-"
+    })
+}
+
+fn step(st: Map<Str, Entry>, req: http.Request) -> (Map<Str, Entry>, http.Response) {
+    let path = url.path(req.url)
+    if path == "/kv" {
+        if req.method != "GET" { return (st, problem(405, "method not allowed")) }
+        return (st, http.respond_json(200, Keys { keys: st.keys() }))
+    }
+    let key = match path.strip_prefix("/kv/") { Some(k) => k, None => return (st, problem(404, "not found")) }
+    if req.method != "GET" and req.method != "PUT" and req.method != "DELETE" { return (st, problem(405, "method not allowed")) }
+    if not good_key(key) { return (st, problem(400, "bad key")) }
+    let cur = st.get(key)
+    let if_match = http.header(req.headers, "if-match")
+    let if_none = http.header(req.headers, "if-none-match")
+    if req.method == "GET" {
+        let e = match cur { Some(e) => e, None => return (st, problem(404, "no such key")) }
+        if if_none == Some(etag(e)) { return (st, with_etag(http.respond(304, ""), etag(e))) }
+        return (st, with_etag(http.respond(200, e.value), etag(e)))
+    }
+    if req.method == "DELETE" and cur.is_none() { return (st, problem(404, "no such key")) }
+    if let Some(m) = if_match {
+        let ok = match cur { Some(e) => etag(e) == m, None => false }
+        if not ok { return (st, problem(412, "etag does not match")) }
+    }
+    let mut s = st
+    if req.method == "DELETE" {
+        s.remove(key)
+        return (s, http.respond(204, ""))
+    }
+    if if_none == Some("*") and cur.is_some() { return (st, problem(412, "the key exists")) }
+    let value = match req.body.utf8() { Ok(t) => t, Err(e) => return (st, problem(400, e)) }
+    let version = match cur { Some(e) => e.version + 1, None => 1 }
+    let e = Entry { version, value }
+    s[key] = e
+    let status = if cur.is_some() { 200 } else { 201 }
+    (s, with_etag(http.respond_json(status, Saved { key, version }), etag(e)))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    let start = Map()
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

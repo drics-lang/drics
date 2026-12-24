@@ -6,6 +6,10 @@
 //! lowers the number of errors without adding an error code that was not there
 //! before; otherwise it tries the fixes one at a time and keeps each one that helps.
 //! So it never makes a file worse.
+//!
+//! `drics fix --edition YEAR` runs the registered edition migrations instead
+//! (COMPATIBILITY.md §4.7): from the package's edition in `drics.toml` to `YEAR`,
+//! rewriting every module of the package and the manifest's `edition`.
 
 use std::process::ExitCode;
 
@@ -524,5 +528,375 @@ pub fn command(
     } else {
         eprintln!("{path}: {n} fix(es) applied, {left} error(s) left to fix by hand");
         ExitCode::FAILURE
+    }
+}
+
+// ---------- editions (COMPATIBILITY.md §4; G3 row 12f) ----------
+
+/// The editions, oldest first (COMPATIBILITY.md §4.2). A `drics.toml` without
+/// `edition`, and a lone file, are on the first (§4.3).
+pub const EDITIONS: &[&str] = &["2026"];
+
+/// The edition of new packages, and the newest.
+pub const CURRENT_EDITION: &str = "2026";
+
+/// The edition of a package with no `edition` in its `drics.toml`, and of a lone file.
+pub const FIRST_EDITION: &str = "2026";
+
+/// One edition change's machine-applicable rewrite (§4.7): from the edition before `to`
+/// into `to`. `apply` returns the new text and the number of places it changed.
+pub struct Migration {
+    pub to: &'static str,
+    pub id: &'static str,
+    pub apply: fn(&str) -> (String, usize),
+}
+
+/// The registered migrations, in the order they run. None yet: there is one edition.
+pub const MIGRATIONS: &[Migration] = &[];
+
+/// The editions and migrations in force: the real ones, or in this crate's own unit
+/// tests a second, test-only edition with a migration, which proves the machinery.
+#[cfg(not(test))]
+fn registry() -> (&'static [&'static str], &'static [Migration]) {
+    (EDITIONS, MIGRATIONS)
+}
+
+#[cfg(test)]
+fn registry() -> (&'static [&'static str], &'static [Migration]) {
+    (tests::EDITIONS, tests::MIGRATIONS)
+}
+
+/// True for an edition `drics.toml` may name.
+pub fn is_edition(year: &str) -> bool {
+    registry().0.contains(&year)
+}
+
+/// The editions, for messages: "2026".
+pub fn edition_list() -> String {
+    registry().0.join(", ")
+}
+
+/// What a migration of one text did.
+pub struct Migrated {
+    pub text: String,
+    /// (migration id, number of places), for each migration that changed something.
+    pub applied: Vec<(&'static str, usize)>,
+}
+
+/// Runs the migrations from edition `from` to edition `to`, in order, on one text.
+pub fn migrate(text: &str, from: &str, to: &str) -> Result<Migrated, String> {
+    let (eds, migs) = registry();
+    let pos = |y: &str| {
+        eds.iter()
+            .position(|e| *e == y)
+            .ok_or_else(|| format!("unknown edition `{y}`; the editions are {}", eds.join(", ")))
+    };
+    let (a, b) = (pos(from)?, pos(to)?);
+    if b < a {
+        return Err(format!(
+            "cannot migrate back from edition {from} to {to}: migrations only go forward"
+        ));
+    }
+    let mut out = Migrated {
+        text: text.to_string(),
+        applied: vec![],
+    };
+    for ed in &eds[a + 1..=b] {
+        for m in migs.iter().filter(|m| m.to == *ed) {
+            let (t, n) = (m.apply)(&out.text);
+            if n > 0 {
+                out.text = t;
+                out.applied.push((m.id, n));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What `drics fix --edition` would change: each file (name, before, after), the
+/// manifest among them, and the migrations applied.
+struct EditionPlan {
+    from: String,
+    changed: Vec<(String, String, String)>,
+    applied: Vec<(&'static str, usize)>,
+}
+
+fn plan_edition(path: &str, to: &str) -> Result<EditionPlan, String> {
+    let l = crate::modules::load(path)?;
+    let from = l
+        .manifest
+        .as_ref()
+        .and_then(|m| m.edition.as_ref())
+        .map_or(FIRST_EDITION.to_string(), |(e, _)| e.clone());
+    if !is_edition(&from) {
+        return Err(format!(
+            "drics.toml names the unknown edition `{from}`; the editions are {}",
+            edition_list()
+        ));
+    }
+    let mut files: Vec<(String, String)> = vec![];
+    if l.is_single() {
+        files.push((path.to_string(), l.file.file(0).2.to_string()));
+    } else {
+        for m in l.modules.iter().filter(|m| !m.path.starts_with("std.")) {
+            let (name, _, text) = l.file.file(m.index);
+            files.push((name.to_string(), text.to_string()));
+        }
+    }
+    let mut plan = EditionPlan {
+        from: from.clone(),
+        changed: vec![],
+        applied: vec![],
+    };
+    for (name, before) in files {
+        let out = migrate(&before, &from, to)?;
+        for (id, n) in out.applied {
+            match plan.applied.iter_mut().find(|(i, _)| *i == id) {
+                Some(e) => e.1 += n,
+                None => plan.applied.push((id, n)),
+            }
+        }
+        if out.text != before {
+            plan.changed.push((name, before, out.text));
+        }
+    }
+    // The package's `edition`: written when it changes (§4.7).
+    if from != to
+        && let Some(mf) = &l.manifest_file
+    {
+        let before = std::fs::read_to_string(mf).map_err(|e| format!("cannot read {mf}: {e}"))?;
+        let after = crate::manifest::with_edition(&before, to);
+        if after != before {
+            plan.changed.push((mf.clone(), before, after));
+        }
+    }
+    Ok(plan)
+}
+
+/// `drics fix <file> --edition YEAR [--dry-run] [--check]`: migrates the program of
+/// `path`, every module of its package, from its edition to `YEAR`, and updates its
+/// `drics.toml` (COMPATIBILITY.md §4.7). `--check` changes nothing and fails if the
+/// migration would change a file; `--dry-run` prints the diff.
+pub fn edition_command(path: &str, to: &str, dry_run: bool, check: bool) -> ExitCode {
+    if !is_edition(to) {
+        eprintln!(
+            "error: unknown edition `{to}`; the editions are {}",
+            edition_list()
+        );
+        return ExitCode::from(2);
+    }
+    let plan = match plan_edition(path, to) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let from = &plan.from;
+    let k = plan.changed.len();
+    if k == 0 {
+        if *from == to {
+            eprintln!("{path}: already on edition {to}; nothing to migrate");
+        } else {
+            eprintln!("{path}: edition {from} to {to}: nothing to change");
+        }
+        return ExitCode::SUCCESS;
+    }
+    if dry_run || check {
+        for (name, a, b) in &plan.changed {
+            print!(
+                "{}",
+                unified_diff_labeled(name, &format!("{name} (edition {to})"), a, b)
+            );
+        }
+        eprintln!("{path}: the migration from edition {from} to {to} would change {k} file(s)");
+        return if check {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        };
+    }
+    for (name, _, after) in &plan.changed {
+        if let Err(e) = std::fs::write(name, after) {
+            eprintln!("error: cannot write {name}: {e}");
+            return ExitCode::from(2);
+        }
+    }
+    for (id, n) in &plan.applied {
+        eprintln!("migrated {n} x {id}");
+    }
+    eprintln!("{path}: now on edition {to} (from {from}; {k} file(s) changed)");
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    //! The edition machinery, with a test-only edition `2099` whose migration renames
+    //! the name `async`, as a new keyword would need (COMPATIBILITY.md §4.5).
+
+    use super::*;
+
+    pub(super) const EDITIONS: &[&str] = &["2026", "2099"];
+
+    pub(super) const MIGRATIONS: &[Migration] = &[Migration {
+        to: "2099",
+        id: "async-is-a-keyword",
+        apply: rename_async,
+    }];
+
+    /// Every name `async` becomes `async_`, in the code of string interpolations too;
+    /// the text of strings and comments is left alone.
+    fn rename_async(text: &str) -> (String, usize) {
+        use crate::lexer::{StrPart, Tok, Token, lex};
+        fn names(toks: Vec<Token>, out: &mut Vec<(usize, usize)>) {
+            for t in toks {
+                match t.tok {
+                    Tok::Ident(n) if n == "async" => out.push((t.start, t.end)),
+                    Tok::Str(parts) => {
+                        for p in parts {
+                            if let StrPart::Code(src, at) = p {
+                                names(lex(&src, at).unwrap_or_default(), out);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut at = vec![];
+        names(lex(text, 0).unwrap_or_default(), &mut at);
+        at.sort();
+        let mut out = text.to_string();
+        for (a, b) in at.iter().rev() {
+            out.replace_range(*a..*b, "async_");
+        }
+        (out, at.len())
+    }
+
+    const SRC: &str = "// async in a comment\nfn async(n: Int) -> Int {\n    n + 1\n}\n\nfn main() uses Io {\n    print(\"async ${async(1)}\")\n}\n";
+
+    /// A fresh directory under the system's temporary directory.
+    fn dir(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("drics-edition-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn edition_migrations_run_in_order_and_leave_strings_and_comments() {
+        let out = migrate(SRC, "2026", "2099").unwrap();
+        assert_eq!(out.applied, vec![("async-is-a-keyword", 2)]);
+        assert!(out.text.contains("fn async_(n: Int)"), "{}", out.text);
+        assert!(out.text.contains("// async in a comment"));
+        // The code of an interpolation is migrated; the text of the string is not.
+        assert!(out.text.contains("\"async ${async_(1)}\""), "{}", out.text);
+        // To the same edition: nothing runs.
+        let same = migrate(SRC, "2099", "2099").unwrap();
+        assert!(same.applied.is_empty());
+        assert_eq!(same.text, SRC);
+        assert!(migrate(SRC, "2026", "2026").unwrap().applied.is_empty());
+    }
+
+    #[test]
+    fn edition_migrations_refuse_unknown_editions_and_going_back() {
+        let back = migrate(SRC, "2099", "2026").err().unwrap();
+        assert!(back.contains("cannot migrate back"), "{back}");
+        let unknown = migrate(SRC, "2026", "2030").err().unwrap();
+        assert_eq!(
+            unknown,
+            "unknown edition `2030`; the editions are 2026, 2099"
+        );
+        assert!(is_edition("2099") && !is_edition("2030"));
+    }
+
+    #[test]
+    fn fix_edition_rewrites_a_package_and_its_drics_toml_and_check_changes_nothing() {
+        let d = dir("package");
+        let toml = "# the shop\n[package]\nname = \"shop\"\nversion = \"0.1.0\"\n";
+        std::fs::write(d.join("drics.toml"), toml).unwrap();
+        let main = "import util\n\nfn main() uses Io {\n    print(util.async(1))\n}\n";
+        let util = "pub fn async(n: Int) -> Int {\n    n\n}\n";
+        std::fs::write(d.join("main.drc"), main).unwrap();
+        std::fs::write(d.join("util.drc"), util).unwrap();
+        let entry = d.join("main.drc").to_string_lossy().into_owned();
+        // --check: fails, and writes nothing.
+        assert_eq!(
+            edition_command(&entry, "2099", false, true),
+            ExitCode::FAILURE
+        );
+        assert_eq!(std::fs::read_to_string(d.join("util.drc")).unwrap(), util);
+        let plan = plan_edition(&entry, "2099").unwrap();
+        assert_eq!(plan.from, "2026");
+        assert_eq!(plan.changed.len(), 3, "both modules and drics.toml");
+        // The migration itself.
+        assert_eq!(
+            edition_command(&entry, "2099", false, false),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.join("util.drc")).unwrap(),
+            util.replace("async", "async_")
+        );
+        assert!(
+            std::fs::read_to_string(d.join("main.drc"))
+                .unwrap()
+                .contains("util.async_(1)")
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.join("drics.toml")).unwrap(),
+            "# the shop\n[package]\nedition = \"2099\"\nname = \"shop\"\nversion = \"0.1.0\"\n"
+        );
+        // The package now loads on edition 2099, and the migration is done.
+        let l = crate::modules::load(&entry).unwrap();
+        assert_eq!(
+            l.manifest.unwrap().edition.map(|e| e.0).as_deref(),
+            Some("2099")
+        );
+        assert!(!l.diags.iter().any(|x| x.is_error()), "{:?}", l.diags);
+        assert!(plan_edition(&entry, "2099").unwrap().changed.is_empty());
+        assert_eq!(
+            edition_command(&entry, "2099", false, true),
+            ExitCode::SUCCESS
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn fix_edition_on_a_lone_file_migrates_it_from_the_first_edition() {
+        let d = dir("lone");
+        let f = d.join("one.drc");
+        std::fs::write(&f, SRC).unwrap();
+        let path = f.to_string_lossy().into_owned();
+        assert_eq!(
+            edition_command(&path, "2099", true, false),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), SRC, "--dry-run");
+        assert_eq!(
+            edition_command(&path, "2099", false, false),
+            ExitCode::SUCCESS
+        );
+        let after = std::fs::read_to_string(&f).unwrap();
+        assert!(after.contains("fn async_(n: Int)"), "{after}");
+        // The migrated program still checks.
+        assert!(
+            !crate::frontend(&after).1.iter().any(|x| x.is_error()),
+            "{after}"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn with_edition_replaces_the_value_or_adds_the_key() {
+        let t = "[package]\nname = \"a\"\nedition = \"2026\" # chosen\nversion = \"0.1.0\"\n";
+        assert_eq!(
+            crate::manifest::with_edition(t, "2099"),
+            t.replace("\"2026\"", "\"2099\"")
+        );
+        assert_eq!(
+            crate::manifest::with_edition("[package]", "2026"),
+            "[package]\nedition = \"2026\"\n"
+        );
     }
 }

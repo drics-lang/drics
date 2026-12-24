@@ -1,0 +1,17 @@
+{
+  "id": "004-git-summary",
+  "title": "Summarize a git log",
+  "group": "cli",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG LOG [--since YYYY-MM-DD]`\n\nLOG is a file that holds the output of `git log --numstat --date=iso-strict` (no git is run). Each\ncommit starts with a line `commit <40 hex digits>`, sometimes followed by more text (` (HEAD -> main)`).\nThen come header lines, `Key: value`: `Author: Name <email>`, `Date:` followed by spaces and an RFC 3339\ntimestamp with an offset, and maybe others (`Merge: ...`). Then a blank line and the message, each of\nits lines indented by 4 spaces (blank message lines may be empty). Unless the commit changed no files, a\nblank line and one line per changed file follow: `ADDED<TAB>DELETED<TAB>PATH`, where ADDED and DELETED\nare numbers, or `-` for a binary file (count it as 0). A PATH is any text to the end of the line.\n\nWith `--since DATE`, use only the commits whose date, converted to UTC, falls on DATE or later (UTC).\n\nPrint:\n\n    commits: 5\n    authors: 2\n    Ada Lovelace <ada@example.com>: 3 commits, +40 -7\n    Grace Hopper <grace@example.com>: 2 commits, +3 -1\n    top files: src/parser.rs (3), README.md (2), src/lexer.rs (1)\n    range: 2026-11-02 .. 2026-11-20\n\nAn author is the whole `Name <email>` text. Authors are sorted by their number of commits, most first,\nthen by that text in byte order; the word is always `commits`, and `+A -D` are the lines added and\ndeleted in their commits. `top files` lists the (at most three) paths changed by the most commits, most\nfirst, then by path in byte order; leave the line out when no file was changed. `range` gives the UTC\ndates of the earliest and the latest commit. When no commit is left, print only `commits: 0`.\nA LOG that cannot be read, or a bad `--since` date, is an error: exit with status 1.\n",
+  "example": "\n`r.log`:\n\n    commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n    Author: Zed <z@x.io>\n    Date:   2026-01-01T00:00:00+05:30\n    \n        Rename\n    \n    0\t0\tdocs/{old => new}.md\n    2\t0\tdocs/my file.md\n    \n    commit cccccccccccccccccccccccccccccccccccccccc\n    Author: Amy <a@x.io>\n    Date:   2025-12-31T18:00:00Z\n    \n        Two\n    \n    1\t0\tdocs/my file.md\n    1\t1\tb.txt\n    1\t1\ta.txt\n    \n\n    $ PROG r.log\n    commits: 2\n    authors: 2\n    Amy <a@x.io>: 1 commits, +3 -2\n    Zed <z@x.io>: 1 commits, +2 -0\n    top files: docs/my file.md (2), a.txt (1), b.txt (1)\n    range: 2025-12-31 .. 2025-12-31\n\nWith `--since 2026-11-10`, a commit dated `2026-11-10T00:30:00+02:00` (2026-11-09 in UTC) is left out.\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "parsing",
+    "time",
+    "sorting"
+  ]
+}

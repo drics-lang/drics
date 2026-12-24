@@ -1,0 +1,155 @@
+{
+  "id": "066-sort-versions",
+  "title": "Parse and sort semantic versions",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Version:\n    major: int\n    minor: int\n    patch: int\n    pre: str\n\nParse every text of the list as a version and return the versions sorted from lowest to highest precedence.\n\nA version is \"MAJOR.MINOR.PATCH\" with an optional pre-release \"-PRE\", such as \"1.4.2\" or \"2.0.0-rc.1\". Split the text at its first \"-\": the part before is the core, the part after (if there is a \"-\") is the pre-release, stored in the pre field (\"\" when there is no \"-\"). Errors, checked in this order: the core does not split on \".\" into exactly 3 parts gives ValueError(\"expected major.minor.patch in TEXT\"); a core part that is empty or has a character other than an ASCII digit gives ValueError(\"bad number in TEXT\"); a core part of more than one digit starting with 0 gives ValueError(\"leading zero in TEXT\"); a \"-\" followed by a pre-release that is empty, or that has an empty dot-separated identifier, or a character other than ASCII letters, digits, \".\" and \"-\", gives ValueError(\"bad pre-release in TEXT\"). TEXT is the text as given. The texts are parsed from first to last and the first error is returned. Core numbers have at most 9 digits.\n\nPrecedence: compare major, then minor, then patch numerically. If those are equal, a version with no pre-release comes after one with a pre-release; two pre-releases are compared by their dot-separated identifiers from the left: an identifier of only digits is compared numerically with another such identifier and comes before any other identifier; other identifiers are compared by character code; when all identifiers of the shorter list equal the start of the longer one, the shorter comes first. Numeric identifiers have at most 9 digits and may have leading zeros, so \"1.0.0-01\" and \"1.0.0-1\" have equal precedence. Versions of equal precedence keep their order from the input. The empty list gives the empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def sort_versions(texts: list[str]) -> list[Version]:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "sort_versions",
+      "nparams": 1,
+      "params": [
+        "texts"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.10.0', '1.2.3', '1.2.3-beta.1']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Version(major=1, minor=2, patch=3, pre='beta.1'), Version(major=1, minor=2, patch=3, pre=''), Version(major=1, minor=10, patch=0, pre='')]"
+      },
+      "display": "sort_versions(['1.10.0', '1.2.3', '1.2.3-beta.1']) == [Version(major=1, minor=2, patch=3, pre='beta.1'), Version(major=1, minor=2, patch=3, pre=''), Version(major=1, minor=10, patch=0, pre='')]"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.0.0-alpha.10', '1.0.0-alpha.2', '1.0.0-alpha']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Version(major=1, minor=0, patch=0, pre='alpha'), Version(major=1, minor=0, patch=0, pre='alpha.2'), Version(major=1, minor=0, patch=0, pre='alpha.10')]"
+      },
+      "display": "sort_versions(['1.0.0-alpha.10', '1.0.0-alpha.2', '1.0.0-alpha']) == [Version(major=1, minor=0, patch=0, pre='alpha'), Version(major=1, minor=0, patch=0, pre='alpha.2'), Version(major=1, minor=0, patch=0, pre='alpha.10')]"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.0.0', '1.2', 'x']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'expected major.minor.patch in 1.2'"
+      },
+      "display": "sort_versions(['1.0.0', '1.2', 'x'])  # raises ValueError('expected major.minor.patch in 1.2')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "sort_versions([]) == []"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.02.3']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'leading zero in 1.02.3'"
+      },
+      "display": "sort_versions(['1.02.3'])  # raises ValueError('leading zero in 1.02.3')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.2.3-']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad pre-release in 1.2.3-'"
+      },
+      "display": "sort_versions(['1.2.3-'])  # raises ValueError('bad pre-release in 1.2.3-')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.2.3-a..b']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad pre-release in 1.2.3-a..b'"
+      },
+      "display": "sort_versions(['1.2.3-a..b'])  # raises ValueError('bad pre-release in 1.2.3-a..b')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.2.3-a_b']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad pre-release in 1.2.3-a_b'"
+      },
+      "display": "sort_versions(['1.2.3-a_b'])  # raises ValueError('bad pre-release in 1.2.3-a_b')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1..3', '1.2']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad number in 1..3'"
+      },
+      "display": "sort_versions(['1..3', '1.2'])  # raises ValueError('bad number in 1..3')"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.0.0-01', '1.0.0-1', '1.0.0-001']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Version(major=1, minor=0, patch=0, pre='01'), Version(major=1, minor=0, patch=0, pre='1'), Version(major=1, minor=0, patch=0, pre='001')]"
+      },
+      "display": "sort_versions(['1.0.0-01', '1.0.0-1', '1.0.0-001']) == [Version(major=1, minor=0, patch=0, pre='01'), Version(major=1, minor=0, patch=0, pre='1'), Version(major=1, minor=0, patch=0, pre='001')]"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['1.0.0-beta', '1.0.0-alpha.beta', '1.0.0-1', '1.0.0-a', '1.0.0-B', '1.0.0-a-b.c', '1.0.0-rc.1', '1.0.0-beta.11', '1.0.0-beta.2', '1.0.0']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Version(major=1, minor=0, patch=0, pre='1'), Version(major=1, minor=0, patch=0, pre='B'), Version(major=1, minor=0, patch=0, pre='a'), Version(major=1, minor=0, patch=0, pre='a-b.c'), Version(major=1, minor=0, patch=0, pre='alpha.beta'), Version(major=1, minor=0, patch=0, pre='beta'), Version(major=1, minor=0, patch=0, pre='beta.2'), Version(major=1, minor=0, patch=0, pre='beta.11'), Version(major=1, minor=0, patch=0, pre='rc.1'), Version(major=1, minor=0, patch=0, pre='')]"
+      },
+      "display": "sort_versions(['1.0.0-beta', '1.0.0-alpha.beta', '1.0.0-1', '1.0.0-a', '1.0.0-B', '1.0.0-a-b.c', '1.0.0-rc.1', '1.0.0-beta.11', '1.0.0-beta.2', '1.0.0']) == [Version(major=1, minor=0, patch=0, pre='1'), Version(major=1, minor=0, patch=0, pre='B'), Version(major=1, minor=0, patch=0, pre='a'), Version(major=1, minor=0, patch=0, pre='a-b.c'), Version(major=1, minor=0, patch=0, pre='alpha.beta'), Version(major=1, minor=0, patch=0, pre='beta'), Version(major=1, minor=0, patch=0, pre='beta.2'), Version(major=1, minor=0, patch=0, pre='beta.11'), Version(major=1, minor=0, patch=0, pre='rc.1'), Version(major=1, minor=0, patch=0, pre='')]"
+    },
+    {
+      "call": "sort_versions",
+      "args": [
+        "['10.0.0', '9.99.99', '9.100.0', '0.0.1', '3.4.5', '3.4.5']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[Version(major=0, minor=0, patch=1, pre=''), Version(major=3, minor=4, patch=5, pre=''), Version(major=3, minor=4, patch=5, pre=''), Version(major=9, minor=99, patch=99, pre=''), Version(major=9, minor=100, patch=0, pre=''), Version(major=10, minor=0, patch=0, pre='')]"
+      },
+      "display": "sort_versions(['10.0.0', '9.99.99', '9.100.0', '0.0.1', '3.4.5', '3.4.5']) == [Version(major=0, minor=0, patch=1, pre=''), Version(major=3, minor=4, patch=5, pre=''), Version(major=3, minor=4, patch=5, pre=''), Version(major=9, minor=99, patch=99, pre=''), Version(major=9, minor=100, patch=0, pre=''), Version(major=10, minor=0, patch=0, pre='')]"
+    }
+  ],
+  "spared": []
+}

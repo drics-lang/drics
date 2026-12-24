@@ -1,0 +1,482 @@
+{
+ "py": {
+  "sigs": [
+   "def run_robot(width: int, height: int, obstacles: list[Pos], commands: str) -> RobotEnd  # raises ValueError on error"
+  ],
+  "description": "Declare these types exactly:\n\n@dataclass\nclass Pos:\n    x: int\n    y: int\n\n@dataclass\nclass RobotEnd:\n    x: int\n    y: int\n    heading: Heading\n    blocked: int\n\nclass Heading(Enum):\n    NORTH = auto()\n    EAST = auto()\n    SOUTH = auto()\n    WEST = auto()\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives ValueError(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "3",
+    "3",
+    "[]",
+    "'FFRF'"
+   ],
+   "2": [
+    "3",
+    "3",
+    "[Pos(x=0, y=1)]",
+    "'FRFLF'"
+   ],
+   "3": [
+    "5",
+    "5",
+    "[]",
+    "'FFxF'"
+   ],
+   "4": [
+    "1",
+    "1",
+    "[]",
+    "''"
+   ],
+   "5": [
+    "1",
+    "1",
+    "[]",
+    "'FBLFRRB'"
+   ],
+   "6": [
+    "4",
+    "2",
+    "[]",
+    "'LLLLFFFFFFRB'"
+   ],
+   "7": [
+    "5",
+    "5",
+    "[Pos(x=2, y=2), Pos(x=1, y=3)]",
+    "'FFRFFLFLB'"
+   ],
+   "8": [
+    "5",
+    "5",
+    "[]",
+    "'RRFF'"
+   ],
+   "9": [
+    "3",
+    "3",
+    "[]",
+    "'FfF'"
+   ],
+   "10": [
+    "3",
+    "3",
+    "[]",
+    "'FFFRFFFRFFFRFFF'"
+   ],
+   "11": [
+    "10",
+    "10",
+    "[Pos(x=0, y=1), Pos(x=3, y=8), Pos(x=6, y=6), Pos(x=9, y=4), Pos(x=2, y=2), Pos(x=5, y=9), Pos(x=8, y=7), Pos(x=1, y=5), Pos(x=4, y=3), Pos(x=7, y=1), Pos(x=0, y=8), Pos(x=3, y=6), Pos(x=6, y=4), Pos(x=9, y=2), Pos(x=2, y=9), Pos(x=5, y=7), Pos(x=8, y=5), Pos(x=1, y=3), Pos(x=4, y=1), Pos(x=7, y=8), Pos(x=0, y=6), Pos(x=3, y=4), Pos(x=6, y=2), Pos(x=9, y=9), Pos(x=2, y=7)]",
+    "'FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "RobotEnd(x=1, y=2, heading=Heading.EAST, blocked=0)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "RobotEnd(x=1, y=1, heading=Heading.NORTH, blocked=1)"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad command x at 2'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "RobotEnd(x=0, y=0, heading=Heading.NORTH, blocked=0)"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "RobotEnd(x=0, y=0, heading=Heading.EAST, blocked=4)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "RobotEnd(x=0, y=1, heading=Heading.EAST, blocked=6)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "RobotEnd(x=1, y=2, heading=Heading.WEST, blocked=3)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "RobotEnd(x=0, y=0, heading=Heading.SOUTH, blocked=2)"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad command f at 1'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "RobotEnd(x=0, y=0, heading=Heading.WEST, blocked=4)"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "RobotEnd(x=1, y=2, heading=Heading.WEST, blocked=40)"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn run_robot(width: i64, height: i64, obstacles: &[Pos], commands: &str) -> Result<RobotEnd, String>"
+  ],
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Pos {\n    x: i64,\n    y: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct RobotEnd {\n    x: i64,\n    y: i64,\n    heading: Heading,\n    blocked: i64,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Heading {\n    North,\n    East,\n    South,\n    West,\n}\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives Err(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "3",
+    "3",
+    "&[]",
+    "\"FFRF\""
+   ],
+   "2": [
+    "3",
+    "3",
+    "&[Pos { x: 0, y: 1 }]",
+    "\"FRFLF\""
+   ],
+   "3": [
+    "5",
+    "5",
+    "&[]",
+    "\"FFxF\""
+   ],
+   "4": [
+    "1",
+    "1",
+    "&[]",
+    "\"\""
+   ],
+   "5": [
+    "1",
+    "1",
+    "&[]",
+    "\"FBLFRRB\""
+   ],
+   "6": [
+    "4",
+    "2",
+    "&[]",
+    "\"LLLLFFFFFFRB\""
+   ],
+   "7": [
+    "5",
+    "5",
+    "&[Pos { x: 2, y: 2 }, Pos { x: 1, y: 3 }]",
+    "\"FFRFFLFLB\""
+   ],
+   "8": [
+    "5",
+    "5",
+    "&[]",
+    "\"RRFF\""
+   ],
+   "9": [
+    "3",
+    "3",
+    "&[]",
+    "\"FfF\""
+   ],
+   "10": [
+    "3",
+    "3",
+    "&[]",
+    "\"FFFRFFFRFFFRFFF\""
+   ],
+   "11": [
+    "10",
+    "10",
+    "&[Pos { x: 0, y: 1 }, Pos { x: 3, y: 8 }, Pos { x: 6, y: 6 }, Pos { x: 9, y: 4 }, Pos { x: 2, y: 2 }, Pos { x: 5, y: 9 }, Pos { x: 8, y: 7 }, Pos { x: 1, y: 5 }, Pos { x: 4, y: 3 }, Pos { x: 7, y: 1 }, Pos { x: 0, y: 8 }, Pos { x: 3, y: 6 }, Pos { x: 6, y: 4 }, Pos { x: 9, y: 2 }, Pos { x: 2, y: 9 }, Pos { x: 5, y: 7 }, Pos { x: 8, y: 5 }, Pos { x: 1, y: 3 }, Pos { x: 4, y: 1 }, Pos { x: 7, y: 8 }, Pos { x: 0, y: 6 }, Pos { x: 3, y: 4 }, Pos { x: 6, y: 2 }, Pos { x: 9, y: 9 }, Pos { x: 2, y: 7 }]",
+    "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::East, blocked: 0 })"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 1, y: 1, heading: Heading::North, blocked: 1 })"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad command x at 2\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::North, blocked: 0 })"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::East, blocked: 4 })"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 0, y: 1, heading: Heading::East, blocked: 6 })"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 3 })"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::South, blocked: 2 })"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad command f at 1\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::West, blocked: 4 })"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 40 })"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function run_robot(width: number, height: number, obstacles: Pos[], commands: string): RobotEnd"
+  ],
+  "description": "Declare these types exactly:\n\nexport interface Pos {\n  x: number;\n  y: number;\n}\n\nexport interface RobotEnd {\n  x: number;\n  y: number;\n  heading: Heading;\n  blocked: number;\n}\n\nexport type Heading = \"North\" | \"East\" | \"South\" | \"West\";\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives Error(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "3",
+    "3",
+    "[]",
+    "\"FFRF\""
+   ],
+   "2": [
+    "3",
+    "3",
+    "[{ x: 0, y: 1 }]",
+    "\"FRFLF\""
+   ],
+   "3": [
+    "5",
+    "5",
+    "[]",
+    "\"FFxF\""
+   ],
+   "4": [
+    "1",
+    "1",
+    "[]",
+    "\"\""
+   ],
+   "5": [
+    "1",
+    "1",
+    "[]",
+    "\"FBLFRRB\""
+   ],
+   "6": [
+    "4",
+    "2",
+    "[]",
+    "\"LLLLFFFFFFRB\""
+   ],
+   "7": [
+    "5",
+    "5",
+    "[{ x: 2, y: 2 }, { x: 1, y: 3 }]",
+    "\"FFRFFLFLB\""
+   ],
+   "8": [
+    "5",
+    "5",
+    "[]",
+    "\"RRFF\""
+   ],
+   "9": [
+    "3",
+    "3",
+    "[]",
+    "\"FfF\""
+   ],
+   "10": [
+    "3",
+    "3",
+    "[]",
+    "\"FFFRFFFRFFFRFFF\""
+   ],
+   "11": [
+    "10",
+    "10",
+    "[{ x: 0, y: 1 }, { x: 3, y: 8 }, { x: 6, y: 6 }, { x: 9, y: 4 }, { x: 2, y: 2 }, { x: 5, y: 9 }, { x: 8, y: 7 }, { x: 1, y: 5 }, { x: 4, y: 3 }, { x: 7, y: 1 }, { x: 0, y: 8 }, { x: 3, y: 6 }, { x: 6, y: 4 }, { x: 9, y: 2 }, { x: 2, y: 9 }, { x: 5, y: 7 }, { x: 8, y: 5 }, { x: 1, y: 3 }, { x: 4, y: 1 }, { x: 7, y: 8 }, { x: 0, y: 6 }, { x: 3, y: 4 }, { x: 6, y: 2 }, { x: 9, y: 9 }, { x: 2, y: 7 }]",
+    "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ x: 1, y: 2, heading: \"East\", blocked: 0 }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ x: 1, y: 1, heading: \"North\", blocked: 1 }"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad command x at 2\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{ x: 0, y: 0, heading: \"North\", blocked: 0 }"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{ x: 0, y: 0, heading: \"East\", blocked: 4 }"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "{ x: 0, y: 1, heading: \"East\", blocked: 6 }"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "{ x: 1, y: 2, heading: \"West\", blocked: 3 }"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "{ x: 0, y: 0, heading: \"South\", blocked: 2 }"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad command f at 1\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "{ x: 0, y: 0, heading: \"West\", blocked: 4 }"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "{ x: 1, y: 2, heading: \"West\", blocked: 40 }"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func run_robot(width int, height int, obstacles []Pos, commands string) (RobotEnd, error)"
+  ],
+  "description": "Declare these types exactly:\n\ntype Pos struct {\n\tx int\n\ty int\n}\n\ntype RobotEnd struct {\n\tx int\n\ty int\n\theading Heading\n\tblocked int\n}\n\ntype Heading int\n\nconst (\n\tNorth Heading = iota\n\tEast\n\tSouth\n\tWest\n)\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives an error \"bad command C at N\", where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "3",
+    "3",
+    "[]Pos{}",
+    "\"FFRF\""
+   ],
+   "2": [
+    "3",
+    "3",
+    "[]Pos{Pos{x: 0, y: 1}}",
+    "\"FRFLF\""
+   ],
+   "3": [
+    "5",
+    "5",
+    "[]Pos{}",
+    "\"FFxF\""
+   ],
+   "4": [
+    "1",
+    "1",
+    "[]Pos{}",
+    "\"\""
+   ],
+   "5": [
+    "1",
+    "1",
+    "[]Pos{}",
+    "\"FBLFRRB\""
+   ],
+   "6": [
+    "4",
+    "2",
+    "[]Pos{}",
+    "\"LLLLFFFFFFRB\""
+   ],
+   "7": [
+    "5",
+    "5",
+    "[]Pos{Pos{x: 2, y: 2}, Pos{x: 1, y: 3}}",
+    "\"FFRFFLFLB\""
+   ],
+   "8": [
+    "5",
+    "5",
+    "[]Pos{}",
+    "\"RRFF\""
+   ],
+   "9": [
+    "3",
+    "3",
+    "[]Pos{}",
+    "\"FfF\""
+   ],
+   "10": [
+    "3",
+    "3",
+    "[]Pos{}",
+    "\"FFFRFFFRFFFRFFF\""
+   ],
+   "11": [
+    "10",
+    "10",
+    "[]Pos{Pos{x: 0, y: 1}, Pos{x: 3, y: 8}, Pos{x: 6, y: 6}, Pos{x: 9, y: 4}, Pos{x: 2, y: 2}, Pos{x: 5, y: 9}, Pos{x: 8, y: 7}, Pos{x: 1, y: 5}, Pos{x: 4, y: 3}, Pos{x: 7, y: 1}, Pos{x: 0, y: 8}, Pos{x: 3, y: 6}, Pos{x: 6, y: 4}, Pos{x: 9, y: 2}, Pos{x: 2, y: 9}, Pos{x: 5, y: 7}, Pos{x: 8, y: 5}, Pos{x: 1, y: 3}, Pos{x: 4, y: 1}, Pos{x: 7, y: 8}, Pos{x: 0, y: 6}, Pos{x: 3, y: 4}, Pos{x: 6, y: 2}, Pos{x: 9, y: 9}, Pos{x: 2, y: 7}}",
+    "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 1, y: 2, heading: East, blocked: 0}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 1, y: 1, heading: North, blocked: 1}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad command x at 2\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 0, y: 0, heading: North, blocked: 0}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 0, y: 0, heading: East, blocked: 4}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 0, y: 1, heading: East, blocked: 6}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 1, y: 2, heading: West, blocked: 3}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 0, y: 0, heading: South, blocked: 2}"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad command f at 1\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 0, y: 0, heading: West, blocked: 4}"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "RobotEnd{x: 1, y: 2, heading: West, blocked: 40}"
+   }
+  }
+ }
+}

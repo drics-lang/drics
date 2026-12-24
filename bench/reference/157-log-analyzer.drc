@@ -1,0 +1,113 @@
+enum Lvl {
+    Debug,
+    Info,
+    Warning,
+    Critical,
+}
+
+type LogEntry {
+    time: Int
+    level: Lvl
+    source: Str
+    message: Str
+}
+
+type Stat {
+    entries: Int
+    warning: Int
+    critical: Int
+    first: Int
+    last: Int
+}
+
+fn all_digits(s: Str) -> Bool {
+    s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn source_ok(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c) { (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "-" })
+}
+
+fn parse_level(s: Str) -> Option<Lvl> {
+    match s {
+        "DEBUG" => Some(Debug),
+        "INFO" => Some(Info),
+        "WARNING" => Some(Warning),
+        "CRITICAL" => Some(Critical),
+        _ => None,
+    }
+}
+
+fn parse_log_line(line: Str) -> Result<LogEntry, Str> {
+    let (t, rest) = line.split_once(" ").ok_or("missing level")?
+    if t.len() < 1 or t.len() > 9 or not all_digits(t) {
+        return Err("bad time")
+    }
+    let (lv, rest2) = rest.split_once(" ").ok_or("missing source")?
+    let level = parse_level(lv).ok_or("bad level ${lv}")?
+    let (src, msg) = rest2.split_once(": ").ok_or("missing message")?
+    if not source_ok(src) {
+        return Err("bad source")
+    }
+    Ok(LogEntry { time: t.parse_int()?, level: level, source: src, message: msg })
+}
+
+fn is_blank(s: Str) -> Bool {
+    s.chars().all(fn(c) { c == " " })
+}
+
+fn trim_st(s: Str) -> Str {
+    let cs = s.chars()
+    let mut a = 0
+    let mut b = cs.len()
+    while a < b and (cs[a] == " " or cs[a] == "\t") { a += 1 }
+    while b > a and (cs[b - 1] == " " or cs[b - 1] == "\t") { b -= 1 }
+    cs.slice(a, b).join("")
+}
+
+fn folder_of(path: Str) -> Str {
+    let cs = path.chars()
+    let mut cut = 0
+    for (i, c) in cs.enumerate() {
+        if c == "/" { cut = i + 1 }
+    }
+    cs.slice(0, cut).join("")
+}
+
+fn analyze_logs(index_path: Str) -> Result<List<Str>, Str> uses File {
+    let index = read_file(index_path).or_err("cannot read ${index_path}")?
+    let folder = folder_of(index_path)
+    let mut names = []
+    let mut seen = Set()
+    for ln in index.split("\n") {
+        let n = trim_st(ln)
+        if n.is_empty() or seen.contains(n) { continue }
+        seen.insert(n)
+        names.push(n)
+    }
+    let mut stats: Map<Str, Stat> = Map()
+    let mut total = 0
+    for name in names {
+        let text = read_file(folder + name).or_err("cannot read ${name}")?
+        for (i, ln) in text.split("\n").enumerate() {
+            if is_blank(ln) { continue }
+            let e = parse_log_line(ln).map_err(fn(m) { "${name}:${i + 1}: ${m}" })?
+            let w = match e.level { Warning => 1, _ => 0 }
+            let c = match e.level { Critical => 1, _ => 0 }
+            let s = match stats.get(e.source) {
+                Some(o) => Stat { entries: o.entries + 1, warning: o.warning + w, critical: o.critical + c,
+                                  first: min(o.first, e.time), last: max(o.last, e.time) },
+                None => Stat { entries: 1, warning: w, critical: c, first: e.time, last: e.time },
+            }
+            stats[e.source] = s
+            total += 1
+        }
+    }
+    let mut out = []
+    for k in stats {
+        let s = stats[k]
+        out.push("${k} entries=${s.entries} warning=${s.warning} critical=${s.critical} first=${s.first} last=${s.last}")
+    }
+    out.push("TOTAL entries=${total} files=${names.len()}")
+    Ok(out)
+}

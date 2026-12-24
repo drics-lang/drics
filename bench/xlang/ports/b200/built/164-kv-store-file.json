@@ -1,0 +1,778 @@
+{
+ "py": {
+  "sigs": [
+   "def replay(commands_path: str, snapshot_path: str) -> str  # raises ValueError on error",
+   "def apply_commands(lines: list[str]) -> dict[str, str]  # raises ValueError on error"
+  ],
+  "description": "Write two functions for a small key-value store with nested transactions.\n\napply_commands(lines) runs the commands in lines, numbered from 1, against a store that starts empty, and returns the final store as a map from key to value. A line that is empty or starts with \"#\" is skipped. A KEY is one or more characters other than space. The commands are, exactly:\n- \"set KEY VALUE\": VALUE is everything after the space that follows KEY (it may contain spaces and may be empty, as in \"set k \"); \"set KEY\" with no second space is a bad command.\n- \"del KEY\": removes KEY (a missing key is fine).\n- \"incr KEY N\": N is an optional \"-\" followed by 1 to 12 ASCII digits. A missing KEY counts as 0; otherwise its value must be an integer in the same form, else ValueError(\"line L: not an integer: KEY\"). The new value is the sum written in decimal with no leading zeros (\"-3\", \"0\", \"15\").\n- \"begin\" starts a transaction (transactions nest); \"commit\" ends the innermost one, keeping its changes; \"rollback\" ends it, undoing every change made since its \"begin\" (including those of transactions committed inside it). \"commit\" or \"rollback\" with no open transaction gives ValueError(\"line L: no transaction\"). Any other line, or a command with missing or extra parts, gives ValueError(\"line L: bad command\"). A transaction still open after the last line gives ValueError(\"unclosed transaction\"). The first error stops everything.\n\nreplay(commands_path, snapshot_path) reads the file at commands_path, splits it on \"\\n\" (a final \"\\n\" does not add a line; lines are not trimmed) and runs apply_commands on the lines. It then writes the snapshot file at snapshot_path: one line \"KEY=VALUE\\n\" per key, in code-point order of KEY (an empty store gives an empty file), then reads the snapshot file back and returns its content. Errors: ValueError(\"cannot read PATH\") for the commands file or the snapshot read-back, ValueError(\"cannot write PATH\") if the snapshot cannot be written (PATH as given), and apply_commands' errors unchanged. apply_commands must be pure and is tested alone. The hidden tests include 3,000 commands. `replay` reads files; it must not do any other I/O or change global state. `apply_commands` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/cmds.txt'",
+    "'$DIR/snap1.txt'"
+   ],
+   "2": [
+    "['set a 1', 'begin', 'set a 2', 'begin', 'del a', 'rollback', 'incr a 5', 'commit', 'begin', 'set b x', 'rollback']"
+   ],
+   "3": [
+    "'$DIR/bad.txt'",
+    "'$DIR/snap2.txt'"
+   ],
+   "4": [
+    "'$DIR/tx.txt'",
+    "'$DIR/snap3.txt'"
+   ],
+   "5": [
+    "'$DIR/open.txt'",
+    "'$DIR/snap4.txt'"
+   ],
+   "6": [
+    "'$DIR/empty.txt'",
+    "'$DIR/snap5.txt'"
+   ],
+   "7": [
+    "'$DIR/none.txt'",
+    "'$DIR/snap6.txt'"
+   ],
+   "8": [
+    "'$DIR/cmds.txt'",
+    "'$DIR/no/such/dir/snap.txt'"
+   ],
+   "9": [
+    "'$DIR/big.txt'",
+    "'$DIR/snap7.txt'"
+   ],
+   "10": [
+    "['set k ', 'set  x', 'x']"
+   ],
+   "11": [
+    "['set k  two  spaces ']"
+   ],
+   "12": [
+    "['del']"
+   ],
+   "13": [
+    "['begin x']"
+   ],
+   "14": [
+    "['commit']"
+   ],
+   "15": [
+    "['begin', 'commit', 'rollback']"
+   ],
+   "16": [
+    "['incr n -007', 'incr n 2', 'incr m 0', 'incr z -0']"
+   ],
+   "17": [
+    "['set n 007', 'incr n 1']"
+   ],
+   "18": [
+    "['set n +7', 'incr n 1']"
+   ],
+   "19": [
+    "['incr n 1234567890123']"
+   ],
+   "20": [
+    "['incr n']"
+   ],
+   "21": [
+    "['incr n --1']"
+   ],
+   "22": [
+    "['# set a 1', '', ' set a 1']"
+   ],
+   "23": [
+    "[]"
+   ],
+   "24": [
+    "['begin', 'begin', 'set q 1', 'commit', 'set r 2']"
+   ],
+   "25": [
+    "['SET a 1']"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'name=Ada Lovelace\\nvisits=5\\n'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{'a': '7'}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'line 4: not an integer: a'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "'a=2\\nb=x\\n'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'unclosed transaction'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "''"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/none.txt'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'cannot write $DIR/no/such/dir/snap.txt'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'line 2: bad command'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "{'k': ' two  spaces '}"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'line 1: no transaction'"
+   },
+   "15": {
+    "kind": "raises",
+    "message": "'line 3: no transaction'"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "{'n': '-5', 'm': '0', 'z': '0'}"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "{'n': '8'}"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "'line 2: not an integer: n'"
+   },
+   "19": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   },
+   "20": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   },
+   "22": {
+    "kind": "raises",
+    "message": "'line 3: bad command'"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "{}"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "'unclosed transaction'"
+   },
+   "25": {
+    "kind": "raises",
+    "message": "'line 1: bad command'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn replay(commands_path: &str, snapshot_path: &str) -> Result<String, String>",
+   "fn apply_commands(lines: &[String]) -> Result<HashMap<String, String>, String>"
+  ],
+  "description": "Write two functions for a small key-value store with nested transactions.\n\napply_commands(lines) runs the commands in lines, numbered from 1, against a store that starts empty, and returns the final store as a map from key to value. A line that is empty or starts with \"#\" is skipped. A KEY is one or more characters other than space. The commands are, exactly:\n- \"set KEY VALUE\": VALUE is everything after the space that follows KEY (it may contain spaces and may be empty, as in \"set k \"); \"set KEY\" with no second space is a bad command.\n- \"del KEY\": removes KEY (a missing key is fine).\n- \"incr KEY N\": N is an optional \"-\" followed by 1 to 12 ASCII digits. A missing KEY counts as 0; otherwise its value must be an integer in the same form, else Err(\"line L: not an integer: KEY\"). The new value is the sum written in decimal with no leading zeros (\"-3\", \"0\", \"15\").\n- \"begin\" starts a transaction (transactions nest); \"commit\" ends the innermost one, keeping its changes; \"rollback\" ends it, undoing every change made since its \"begin\" (including those of transactions committed inside it). \"commit\" or \"rollback\" with no open transaction gives Err(\"line L: no transaction\"). Any other line, or a command with missing or extra parts, gives Err(\"line L: bad command\"). A transaction still open after the last line gives Err(\"unclosed transaction\"). The first error stops everything.\n\nreplay(commands_path, snapshot_path) reads the file at commands_path, splits it on \"\\n\" (a final \"\\n\" does not add a line; lines are not trimmed) and runs apply_commands on the lines. It then writes the snapshot file at snapshot_path: one line \"KEY=VALUE\\n\" per key, in code-point order of KEY (an empty store gives an empty file), then reads the snapshot file back and returns Ok(its content). Errors: Err(\"cannot read PATH\") for the commands file or the snapshot read-back, Err(\"cannot write PATH\") if the snapshot cannot be written (PATH as given), and apply_commands' errors unchanged. apply_commands must be pure and is tested alone. The hidden tests include 3,000 commands. `replay` reads files; it must not do any other I/O or change global state. `apply_commands` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/snap1.txt\""
+   ],
+   "2": [
+    "&[\"set a 1\".to_string(), \"begin\".to_string(), \"set a 2\".to_string(), \"begin\".to_string(), \"del a\".to_string(), \"rollback\".to_string(), \"incr a 5\".to_string(), \"commit\".to_string(), \"begin\".to_string(), \"set b x\".to_string(), \"rollback\".to_string()]"
+   ],
+   "3": [
+    "\"$DIR/bad.txt\"",
+    "\"$DIR/snap2.txt\""
+   ],
+   "4": [
+    "\"$DIR/tx.txt\"",
+    "\"$DIR/snap3.txt\""
+   ],
+   "5": [
+    "\"$DIR/open.txt\"",
+    "\"$DIR/snap4.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/snap5.txt\""
+   ],
+   "7": [
+    "\"$DIR/none.txt\"",
+    "\"$DIR/snap6.txt\""
+   ],
+   "8": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/no/such/dir/snap.txt\""
+   ],
+   "9": [
+    "\"$DIR/big.txt\"",
+    "\"$DIR/snap7.txt\""
+   ],
+   "10": [
+    "&[\"set k \".to_string(), \"set  x\".to_string(), \"x\".to_string()]"
+   ],
+   "11": [
+    "&[\"set k  two  spaces \".to_string()]"
+   ],
+   "12": [
+    "&[\"del\".to_string()]"
+   ],
+   "13": [
+    "&[\"begin x\".to_string()]"
+   ],
+   "14": [
+    "&[\"commit\".to_string()]"
+   ],
+   "15": [
+    "&[\"begin\".to_string(), \"commit\".to_string(), \"rollback\".to_string()]"
+   ],
+   "16": [
+    "&[\"incr n -007\".to_string(), \"incr n 2\".to_string(), \"incr m 0\".to_string(), \"incr z -0\".to_string()]"
+   ],
+   "17": [
+    "&[\"set n 007\".to_string(), \"incr n 1\".to_string()]"
+   ],
+   "18": [
+    "&[\"set n +7\".to_string(), \"incr n 1\".to_string()]"
+   ],
+   "19": [
+    "&[\"incr n 1234567890123\".to_string()]"
+   ],
+   "20": [
+    "&[\"incr n\".to_string()]"
+   ],
+   "21": [
+    "&[\"incr n --1\".to_string()]"
+   ],
+   "22": [
+    "&[\"# set a 1\".to_string(), \"\".to_string(), \" set a 1\".to_string()]"
+   ],
+   "23": [
+    "&[]"
+   ],
+   "24": [
+    "&[\"begin\".to_string(), \"begin\".to_string(), \"set q 1\".to_string(), \"commit\".to_string(), \"set r 2\".to_string()]"
+   ],
+   "25": [
+    "&[\"SET a 1\".to_string()]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(\"name=Ada Lovelace\\nvisits=5\\n\".to_string())"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"a\".to_string(), \"7\".to_string())]))"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"line 4: not an integer: a\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(\"a=2\\nb=x\\n\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"unclosed transaction\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(\"\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/none.txt\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"cannot write $DIR/no/such/dir/snap.txt\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(\"c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"line 2: bad command\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"k\".to_string(), \" two  spaces \".to_string())]))"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"line 1: no transaction\".to_string())"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Err(\"line 3: no transaction\".to_string())"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"n\".to_string(), \"-5\".to_string()), (\"m\".to_string(), \"0\".to_string()), (\"z\".to_string(), \"0\".to_string())]))"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"n\".to_string(), \"8\".to_string())]))"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Err(\"line 2: not an integer: n\".to_string())"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Err(\"line 3: bad command\".to_string())"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::<String, String>::new())"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Err(\"unclosed transaction\".to_string())"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad command\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function replay(commands_path: string, snapshot_path: string): string",
+   "export function apply_commands(lines: string[]): Map<string, string>"
+  ],
+  "description": "Write two functions for a small key-value store with nested transactions.\n\napply_commands(lines) runs the commands in lines, numbered from 1, against a store that starts empty, and returns the final store as a map from key to value. A line that is empty or starts with \"#\" is skipped. A KEY is one or more characters other than space. The commands are, exactly:\n- \"set KEY VALUE\": VALUE is everything after the space that follows KEY (it may contain spaces and may be empty, as in \"set k \"); \"set KEY\" with no second space is a bad command.\n- \"del KEY\": removes KEY (a missing key is fine).\n- \"incr KEY N\": N is an optional \"-\" followed by 1 to 12 ASCII digits. A missing KEY counts as 0; otherwise its value must be an integer in the same form, else Error(\"line L: not an integer: KEY\"). The new value is the sum written in decimal with no leading zeros (\"-3\", \"0\", \"15\").\n- \"begin\" starts a transaction (transactions nest); \"commit\" ends the innermost one, keeping its changes; \"rollback\" ends it, undoing every change made since its \"begin\" (including those of transactions committed inside it). \"commit\" or \"rollback\" with no open transaction gives Error(\"line L: no transaction\"). Any other line, or a command with missing or extra parts, gives Error(\"line L: bad command\"). A transaction still open after the last line gives Error(\"unclosed transaction\"). The first error stops everything.\n\nreplay(commands_path, snapshot_path) reads the file at commands_path, splits it on \"\\n\" (a final \"\\n\" does not add a line; lines are not trimmed) and runs apply_commands on the lines. It then writes the snapshot file at snapshot_path: one line \"KEY=VALUE\\n\" per key, in code-point order of KEY (an empty store gives an empty file), then reads the snapshot file back and returns its content. Errors: Error(\"cannot read PATH\") for the commands file or the snapshot read-back, Error(\"cannot write PATH\") if the snapshot cannot be written (PATH as given), and apply_commands' errors unchanged. apply_commands must be pure and is tested alone. The hidden tests include 3,000 commands. `replay` reads files; it must not do any other I/O or change global state. `apply_commands` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/snap1.txt\""
+   ],
+   "2": [
+    "[\"set a 1\", \"begin\", \"set a 2\", \"begin\", \"del a\", \"rollback\", \"incr a 5\", \"commit\", \"begin\", \"set b x\", \"rollback\"]"
+   ],
+   "3": [
+    "\"$DIR/bad.txt\"",
+    "\"$DIR/snap2.txt\""
+   ],
+   "4": [
+    "\"$DIR/tx.txt\"",
+    "\"$DIR/snap3.txt\""
+   ],
+   "5": [
+    "\"$DIR/open.txt\"",
+    "\"$DIR/snap4.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/snap5.txt\""
+   ],
+   "7": [
+    "\"$DIR/none.txt\"",
+    "\"$DIR/snap6.txt\""
+   ],
+   "8": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/no/such/dir/snap.txt\""
+   ],
+   "9": [
+    "\"$DIR/big.txt\"",
+    "\"$DIR/snap7.txt\""
+   ],
+   "10": [
+    "[\"set k \", \"set  x\", \"x\"]"
+   ],
+   "11": [
+    "[\"set k  two  spaces \"]"
+   ],
+   "12": [
+    "[\"del\"]"
+   ],
+   "13": [
+    "[\"begin x\"]"
+   ],
+   "14": [
+    "[\"commit\"]"
+   ],
+   "15": [
+    "[\"begin\", \"commit\", \"rollback\"]"
+   ],
+   "16": [
+    "[\"incr n -007\", \"incr n 2\", \"incr m 0\", \"incr z -0\"]"
+   ],
+   "17": [
+    "[\"set n 007\", \"incr n 1\"]"
+   ],
+   "18": [
+    "[\"set n +7\", \"incr n 1\"]"
+   ],
+   "19": [
+    "[\"incr n 1234567890123\"]"
+   ],
+   "20": [
+    "[\"incr n\"]"
+   ],
+   "21": [
+    "[\"incr n --1\"]"
+   ],
+   "22": [
+    "[\"# set a 1\", \"\", \" set a 1\"]"
+   ],
+   "23": [
+    "[]"
+   ],
+   "24": [
+    "[\"begin\", \"begin\", \"set q 1\", \"commit\", \"set r 2\"]"
+   ],
+   "25": [
+    "[\"SET a 1\"]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"name=Ada Lovelace\\nvisits=5\\n\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "new Map([[\"a\", \"7\"]])"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 4: not an integer: a\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"a=2\\nb=x\\n\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"unclosed transaction\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.txt\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot write $DIR/no/such/dir/snap.txt\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"line 2: bad command\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "new Map([[\"k\", \" two  spaces \"]])"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"line 1: no transaction\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"line 3: no transaction\""
+   },
+   "16": {
+    "kind": "returns",
+    "value": "new Map([[\"n\", \"-5\"], [\"m\", \"0\"], [\"z\", \"0\"]])"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "new Map([[\"n\", \"8\"]])"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"line 2: not an integer: n\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "20": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "22": {
+    "kind": "raises",
+    "message": "\"line 3: bad command\""
+   },
+   "23": {
+    "kind": "returns",
+    "value": "new Map()"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"unclosed transaction\""
+   },
+   "25": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func replay(commands_path string, snapshot_path string) (string, error)",
+   "func apply_commands(lines []string) (map[string]string, error)"
+  ],
+  "description": "Write two functions for a small key-value store with nested transactions.\n\napply_commands(lines) runs the commands in lines, numbered from 1, against a store that starts empty, and returns the final store as a map from key to value. A line that is empty or starts with \"#\" is skipped. A KEY is one or more characters other than space. The commands are, exactly:\n- \"set KEY VALUE\": VALUE is everything after the space that follows KEY (it may contain spaces and may be empty, as in \"set k \"); \"set KEY\" with no second space is a bad command.\n- \"del KEY\": removes KEY (a missing key is fine).\n- \"incr KEY N\": N is an optional \"-\" followed by 1 to 12 ASCII digits. A missing KEY counts as 0; otherwise its value must be an integer in the same form, else an error \"line L: not an integer: KEY\". The new value is the sum written in decimal with no leading zeros (\"-3\", \"0\", \"15\").\n- \"begin\" starts a transaction (transactions nest); \"commit\" ends the innermost one, keeping its changes; \"rollback\" ends it, undoing every change made since its \"begin\" (including those of transactions committed inside it). \"commit\" or \"rollback\" with no open transaction gives an error \"line L: no transaction\". Any other line, or a command with missing or extra parts, gives an error \"line L: bad command\". A transaction still open after the last line gives an error \"unclosed transaction\". The first error stops everything.\n\nreplay(commands_path, snapshot_path) reads the file at commands_path, splits it on \"\\n\" (a final \"\\n\" does not add a line; lines are not trimmed) and runs apply_commands on the lines. It then writes the snapshot file at snapshot_path: one line \"KEY=VALUE\\n\" per key, in code-point order of KEY (an empty store gives an empty file), then reads the snapshot file back and returns its content with a nil error. Errors: an error \"cannot read PATH\" for the commands file or the snapshot read-back, an error \"cannot write PATH\" if the snapshot cannot be written (PATH as given), and apply_commands' errors unchanged. apply_commands must be pure and is tested alone. The hidden tests include 3,000 commands. `replay` reads files; it must not do any other I/O or change global state. `apply_commands` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/snap1.txt\""
+   ],
+   "2": [
+    "[]string{\"set a 1\", \"begin\", \"set a 2\", \"begin\", \"del a\", \"rollback\", \"incr a 5\", \"commit\", \"begin\", \"set b x\", \"rollback\"}"
+   ],
+   "3": [
+    "\"$DIR/bad.txt\"",
+    "\"$DIR/snap2.txt\""
+   ],
+   "4": [
+    "\"$DIR/tx.txt\"",
+    "\"$DIR/snap3.txt\""
+   ],
+   "5": [
+    "\"$DIR/open.txt\"",
+    "\"$DIR/snap4.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/snap5.txt\""
+   ],
+   "7": [
+    "\"$DIR/none.txt\"",
+    "\"$DIR/snap6.txt\""
+   ],
+   "8": [
+    "\"$DIR/cmds.txt\"",
+    "\"$DIR/no/such/dir/snap.txt\""
+   ],
+   "9": [
+    "\"$DIR/big.txt\"",
+    "\"$DIR/snap7.txt\""
+   ],
+   "10": [
+    "[]string{\"set k \", \"set  x\", \"x\"}"
+   ],
+   "11": [
+    "[]string{\"set k  two  spaces \"}"
+   ],
+   "12": [
+    "[]string{\"del\"}"
+   ],
+   "13": [
+    "[]string{\"begin x\"}"
+   ],
+   "14": [
+    "[]string{\"commit\"}"
+   ],
+   "15": [
+    "[]string{\"begin\", \"commit\", \"rollback\"}"
+   ],
+   "16": [
+    "[]string{\"incr n -007\", \"incr n 2\", \"incr m 0\", \"incr z -0\"}"
+   ],
+   "17": [
+    "[]string{\"set n 007\", \"incr n 1\"}"
+   ],
+   "18": [
+    "[]string{\"set n +7\", \"incr n 1\"}"
+   ],
+   "19": [
+    "[]string{\"incr n 1234567890123\"}"
+   ],
+   "20": [
+    "[]string{\"incr n\"}"
+   ],
+   "21": [
+    "[]string{\"incr n --1\"}"
+   ],
+   "22": [
+    "[]string{\"# set a 1\", \"\", \" set a 1\"}"
+   ],
+   "23": [
+    "[]string{}"
+   ],
+   "24": [
+    "[]string{\"begin\", \"begin\", \"set q 1\", \"commit\", \"set r 2\"}"
+   ],
+   "25": [
+    "[]string{\"SET a 1\"}"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"name=Ada Lovelace\\nvisits=5\\n\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "map[string]string{\"a\": \"7\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 4: not an integer: a\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"a=2\\nb=x\\n\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"unclosed transaction\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.txt\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot write $DIR/no/such/dir/snap.txt\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"line 2: bad command\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "map[string]string{\"k\": \" two  spaces \"}"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"line 1: no transaction\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"line 3: no transaction\""
+   },
+   "16": {
+    "kind": "returns",
+    "value": "map[string]string{\"n\": \"-5\", \"m\": \"0\", \"z\": \"0\"}"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "map[string]string{\"n\": \"8\"}"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"line 2: not an integer: n\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "20": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   },
+   "22": {
+    "kind": "raises",
+    "message": "\"line 3: bad command\""
+   },
+   "23": {
+    "kind": "returns",
+    "value": "map[string]string{}"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"unclosed transaction\""
+   },
+   "25": {
+    "kind": "raises",
+    "message": "\"line 1: bad command\""
+   }
+  }
+ }
+}

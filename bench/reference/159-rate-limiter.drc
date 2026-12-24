@@ -1,0 +1,41 @@
+fn first_decrease(xs: List<Int>) -> Option<Int> {
+    for i in range(1, xs.len()) {
+        if xs[i] < xs[i - 1] { return Some(i) }
+    }
+    None
+}
+
+fn rate_limit(times: List<Int>, limit: Int, window: Int) -> Result<List<Bool>, Str>
+    requires limit >= 1 and window >= 1
+{
+    if let Some(i) = first_decrease(times) {
+        return Err("time goes backwards at index ${i}")
+    }
+    // The allowed times, oldest first; `head` skips those that left the window.
+    let mut allowed = []
+    let mut head = 0
+    let mut out = []
+    for t in times {
+        while head < allowed.len() and allowed[head] <= t - window { head += 1 }
+        if allowed.len() - head < limit {
+            allowed.push(t)
+            out.push(true)
+        } else {
+            out.push(false)
+        }
+    }
+    Ok(out)
+}
+
+fn check_quota(history: List<Int>, limit: Int, window: Int) -> Result<Bool, Str> uses Clock
+    requires limit >= 1 and window >= 1
+{
+    let now = now_ms()
+    if let Some(i) = first_decrease(history) {
+        return Err("history not sorted at index ${i}")
+    }
+    if history.any(fn(u) { u > now }) {
+        return Err("history in the future")
+    }
+    Ok(history.count(fn(u) { u > now - window and u <= now }) < limit)
+}

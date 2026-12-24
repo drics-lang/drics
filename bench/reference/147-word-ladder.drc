@@ -1,0 +1,81 @@
+type Ladder {
+    steps: Int
+    ways: Int
+}
+
+fn differs_by_one(a: List<Str>, b: List<Str>) -> Bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let mut diff = 0
+    for i in range(0, a.len()) {
+        if a[i] != b[i] {
+            diff += 1
+            if diff > 1 {
+                return false
+            }
+        }
+    }
+    diff == 1
+}
+
+fn one_letter_moves(word: Str, words: List<Str>) -> List<Str> {
+    let w = word.chars()
+    words.unique().filter(fn(x: Str) -> Bool { differs_by_one(w, x.chars()) }).sort()
+}
+
+fn ladder(start: Str, goal: Str, words: List<Str>) -> Ladder {
+    if start == goal {
+        return Ladder { steps: 1, ways: 1 }
+    }
+    let size = start.chars().len()
+    let mut pool = Set()
+    for w in words {
+        if w.chars().len() == size {
+            pool.insert(w)
+        }
+    }
+    if not pool.contains(goal) {
+        return Ladder { steps: 0, ways: 0 }
+    }
+    let letters = "abcdefghijklmnopqrstuvwxyz".chars()
+    let mut dist = Map()
+    let mut ways = Map()
+    dist[start] = 1
+    ways[start] = 1
+    let mut frontier = [start]
+    while not frontier.is_empty() and not dist.contains(goal) {
+        let mut next = []
+        for u in frontier {
+            let du = dist[u]
+            let wu = ways[u]
+            let cs = u.chars()
+            for i in range(0, size) {
+                for ch in letters {
+                    if ch == cs[i] {
+                        continue
+                    }
+                    let mut vs = cs
+                    vs[i] = ch
+                    let v = vs.join("")
+                    if not pool.contains(v) {
+                        continue
+                    }
+                    if not dist.contains(v) {
+                        dist[v] = du + 1
+                        ways[v] = 0
+                        next.push(v)
+                    }
+                    if dist[v] == du + 1 {
+                        ways[v] = ways[v] + wu
+                    }
+                }
+            }
+        }
+        frontier = next
+    }
+    match dist.get(goal) {
+        Some(d) => Ladder { steps: d, ways: ways[goal] },
+        None => Ladder { steps: 0, ways: 0 },
+    }
+}

@@ -1,0 +1,66 @@
+fn bucket(flag: Str, user: Str) -> Int {
+    let mut h = 0
+    for c in (flag + ":" + user).chars() {
+        h = (h * 31 + c.code()) % 1000003
+    }
+    h % 100
+}
+
+fn names_of(kind: Str, rest: Str) -> Result<List<Str>, Str> {
+    let names = rest.split("|")
+    if names.any(fn(n) { n.is_empty() }) {
+        return Err("empty name in ${kind}")
+    }
+    Ok(names)
+}
+
+fn clause_holds(flag: Str, body: Str, user: Str, groups: Set<Str>) -> Result<Bool, Str> {
+    if body.is_empty() { return Err("empty clause") }
+    if body == "on" { return Ok(true) }
+    if body == "off" { return Ok(false) }
+    if let Some(rest) = body.strip_prefix("users:") {
+        let names = names_of("users", rest)?
+        return Ok(names.contains(user))
+    }
+    if let Some(rest) = body.strip_prefix("groups:") {
+        let names = names_of("groups", rest)?
+        return Ok(names.any(fn(n) { groups.contains(n) }))
+    }
+    if let Some(n) = body.strip_prefix("percent:") {
+        let digits = n.chars().all(fn(c) { c >= "0" and c <= "9" })
+        if n.len() < 1 or n.len() > 3 or not digits {
+            return Err("bad percent ${n}")
+        }
+        let p = n.parse_int()?
+        if p > 100 { return Err("bad percent ${n}") }
+        return Ok(bucket(flag, user) < p)
+    }
+    Err("unknown clause ${body}")
+}
+
+fn eval_rule(flag: Str, rule: Str, user: Str, groups: List<Str>) -> Result<Bool, Str> {
+    let mut gs = Set()
+    for g in groups { gs.insert(g) }
+    let mut all = true
+    for clause in rule.split(";") {
+        let (neg, body) = match clause.strip_prefix("!") {
+            Some(b) => (true, b),
+            None => (false, clause),
+        }
+        let v = clause_holds(flag, body, user, gs)?
+        if v == neg { all = false }
+    }
+    Ok(all)
+}
+
+fn enabled_flags(flags: List<Str>, user: Str, groups: List<Str>) -> Result<List<Str>, Str> uses Env {
+    let mut out = []
+    for f in flags {
+        if out.contains(f) { continue }
+        if let Some(rule) = env_var("DRICSBENCH_FLAG_" + f.upper()) {
+            let on = eval_rule(f, rule, user, groups).map_err(fn(m) { "${f}: ${m}" })?
+            if on { out.push(f) }
+        }
+    }
+    Ok(out)
+}

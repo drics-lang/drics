@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def shell_words(line: str) -> list[str]  # raises ValueError on error"
+  ],
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives ValueError(\"trailing backslash\"); a single quote that is never closed gives ValueError(\"unterminated single quote\"); a double quote that is never closed gives ValueError(\"unterminated double quote\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "\"ls -la  'my file'\""
+   ],
+   "2": [
+    "'echo \"a \\\\\"b\\\\\" \\\\c\" \\'\\''"
+   ],
+   "3": [
+    "\"say 'hi\""
+   ],
+   "4": [
+    "''"
+   ],
+   "5": [
+    "'a\\\\ b c\\\\\\\\'"
+   ],
+   "6": [
+    "'x\\\\'"
+   ],
+   "7": [
+    "'a\\'b c\\'\"d\"'"
+   ],
+   "8": [
+    "'\"open'"
+   ],
+   "9": [
+    "\"'\\\\'\""
+   ],
+   "10": [
+    "'\"\\\\\\\\\\\\\"\"'"
+   ],
+   "11": [
+    "'\\t one\\ttwo three\\t'"
+   ],
+   "12": [
+    "'\\'a\"b\\' \"c\\'d\"'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['ls', '-la', 'my file']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "['echo', 'a \"b\" \\\\c', '']"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'unterminated single quote'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "['a b', 'c\\\\']"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'trailing backslash'"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "['ab cd']"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'unterminated double quote'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "['\\\\']"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "['\\\\\"']"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "['one', 'two', 'three']"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "['a\"b', \"c'd\"]"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn shell_words(line: &str) -> Result<Vec<String>, String>"
+  ],
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives Err(\"trailing backslash\"); a single quote that is never closed gives Err(\"unterminated single quote\"); a double quote that is never closed gives Err(\"unterminated double quote\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"ls -la  'my file'\""
+   ],
+   "2": [
+    "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+   ],
+   "3": [
+    "\"say 'hi\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"a\\\\ b c\\\\\\\\\""
+   ],
+   "6": [
+    "\"x\\\\\""
+   ],
+   "7": [
+    "\"a'b c'\\\"d\\\"\""
+   ],
+   "8": [
+    "\"\\\"open\""
+   ],
+   "9": [
+    "\"'\\\\'\""
+   ],
+   "10": [
+    "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+   ],
+   "11": [
+    "\"\\t one\\ttwo three\\t\""
+   ],
+   "12": [
+    "\"'a\\\"b' \\\"c'd\\\"\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"ls\".to_string(), \"-la\".to_string(), \"my file\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(vec![\"echo\".to_string(), \"a \\\"b\\\" \\\\c\".to_string(), \"\".to_string()])"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"unterminated single quote\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(vec![\"a b\".to_string(), \"c\\\\\".to_string()])"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"trailing backslash\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(vec![\"ab cd\".to_string()])"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"unterminated double quote\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(vec![\"\\\\\".to_string()])"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(vec![\"\\\\\\\"\".to_string()])"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(vec![\"one\".to_string(), \"two\".to_string(), \"three\".to_string()])"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(vec![\"a\\\"b\".to_string(), \"c'd\".to_string()])"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function shell_words(line: string): string[]"
+  ],
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives Error(\"trailing backslash\"); a single quote that is never closed gives Error(\"unterminated single quote\"); a double quote that is never closed gives Error(\"unterminated double quote\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"ls -la  'my file'\""
+   ],
+   "2": [
+    "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+   ],
+   "3": [
+    "\"say 'hi\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"a\\\\ b c\\\\\\\\\""
+   ],
+   "6": [
+    "\"x\\\\\""
+   ],
+   "7": [
+    "\"a'b c'\\\"d\\\"\""
+   ],
+   "8": [
+    "\"\\\"open\""
+   ],
+   "9": [
+    "\"'\\\\'\""
+   ],
+   "10": [
+    "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+   ],
+   "11": [
+    "\"\\t one\\ttwo three\\t\""
+   ],
+   "12": [
+    "\"'a\\\"b' \\\"c'd\\\"\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"ls\", \"-la\", \"my file\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[\"echo\", \"a \\\"b\\\" \\\\c\", \"\"]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unterminated single quote\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[\"a b\", \"c\\\\\"]"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"trailing backslash\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[\"ab cd\"]"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"unterminated double quote\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[\"\\\\\"]"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[\"\\\\\\\"\"]"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "[\"one\", \"two\", \"three\"]"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "[\"a\\\"b\", \"c'd\"]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func shell_words(line string) ([]string, error)"
+  ],
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives an error \"trailing backslash\"; a single quote that is never closed gives an error \"unterminated single quote\"; a double quote that is never closed gives an error \"unterminated double quote\". The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"ls -la  'my file'\""
+   ],
+   "2": [
+    "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+   ],
+   "3": [
+    "\"say 'hi\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"a\\\\ b c\\\\\\\\\""
+   ],
+   "6": [
+    "\"x\\\\\""
+   ],
+   "7": [
+    "\"a'b c'\\\"d\\\"\""
+   ],
+   "8": [
+    "\"\\\"open\""
+   ],
+   "9": [
+    "\"'\\\\'\""
+   ],
+   "10": [
+    "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+   ],
+   "11": [
+    "\"\\t one\\ttwo three\\t\""
+   ],
+   "12": [
+    "\"'a\\\"b' \\\"c'd\\\"\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"ls\", \"-la\", \"my file\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]string{\"echo\", \"a \\\"b\\\" \\\\c\", \"\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unterminated single quote\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[]string{\"a b\", \"c\\\\\"}"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"trailing backslash\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]string{\"ab cd\"}"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"unterminated double quote\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]string{\"\\\\\"}"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[]string{\"\\\\\\\"\"}"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "[]string{\"one\", \"two\", \"three\"}"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "[]string{\"a\\\"b\", \"c'd\"}"
+   }
+  }
+ }
+}

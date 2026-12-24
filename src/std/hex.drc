@@ -1,11 +1,16 @@
-// std.hex: bytes as hexadecimal text, and back (RFC 0011, 9.4). Pure, and written in Drics,
-// so it behaves the same on every engine.
-//
-//     import std.hex
-//     hex.encode("hi".bytes())       // "6869"
-//     hex.decode("6869")             // Ok(b"68 69")
+//! std.hex: bytes as hexadecimal text, and back (RFC 0011, 9.4). Pure, and written in Drics,
+//! so it behaves the same on every engine.
+//!
+//! ```drics
+//! expect hex.encode("hi".bytes()) == "6869"
+//! expect hex.decode("6869") == Ok("hi".bytes())
+//! ```
 
-// Two lowercase hex digits for each byte.
+/// Two lowercase hex digits for each byte.
+///
+/// ```drics
+/// expect hex.encode(Bytes.from_list([0, 255])) == "00ff"
+/// ```
 pub fn encode(b: Bytes) -> Str {
     let digits = "0123456789abcdef"
     let mut out = []
@@ -21,7 +26,12 @@ fn digit(c: Str) -> Option<Int> {
     if c.len() == 1 { lower } else { None }
 }
 
-// The bytes that pairs of hex digits spell, in either case.
+/// The bytes that pairs of hex digits spell, in either case.
+///
+/// ```drics
+/// expect hex.decode("FF") == Ok(Bytes.from_list([255]))
+/// expect hex.decode("abc").is_err()
+/// ```
 pub fn decode(s: Str) -> Result<Bytes, Str> {
     let cs = s.chars()
     if cs.len() % 2 != 0 {

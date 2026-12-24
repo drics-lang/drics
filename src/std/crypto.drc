@@ -1,20 +1,22 @@
-// std.crypto: MACs, constant-time comparison and password hashes (RFC 0011, 9.5; release
-// 0.9.16). Every function is a thin call into a vendored, audited crate (`ring`, `argon2`):
-// nothing here is written in the toolchain, and there are no raw ciphers to misuse.
-//
-//     import std.crypto
-//
-//     let tag = crypto.hmac_sha256(key, body.bytes())
-//     crypto.equal(tag, given)                    // constant time: never `==` for secrets
-//     let stored = crypto.password_hash(pw)       // uses Random, for its salt
-//     crypto.password_verify(pw, stored)          // true
-//
-// `password_hash` is Argon2id with OWASP's parameters (19 MiB, 2 passes, 1 lane), a 16-byte
-// salt from the operating system and a 32-byte tag, as a PHC string:
-// "$argon2id$v=19$m=19456,t=2,p=1$<salt>$<tag>". The salt is a secret's: it never comes from
-// `--seed`, and a trace keeps the hash only as its SHA-256 and never the password (a replay
-// that needs it stops with R700). Only `drics test` draws it from its seed, so tests repeat.
-// For random secrets, use `random.token`. `drics build` refuses this module (E651).
+//! std.crypto: MACs, constant-time comparison and password hashes (RFC 0011, 9.5; release
+//! 0.9.16). Every function is a thin call into a vendored, audited crate (`ring`, `argon2`):
+//! nothing here is written in the toolchain, and there are no raw ciphers to misuse.
+//!
+//! ```drics
+//! let key = "k".bytes()
+//! let tag = crypto.hmac_sha256(key, "body".bytes())
+//! expect crypto.equal(tag, crypto.hmac_sha256(key, "body".bytes())) // constant time: never `==` for secrets
+//! let stored = crypto.password_hash("pw")                            // uses Random, for its salt
+//! expect crypto.password_verify("pw", stored)
+//! expect not crypto.password_verify("other", stored)
+//! ```
+//!
+//! `password_hash` is Argon2id with OWASP's parameters (19 MiB, 2 passes, 1 lane), a 16-byte
+//! salt from the operating system and a 32-byte tag, as a PHC string:
+//! "$argon2id$v=19$m=19456,t=2,p=1$<salt>$<tag>". The salt is a secret's: it never comes from
+//! `--seed`, and a trace keeps the hash only as its SHA-256 and never the password (a replay
+//! that needs it stops with R700). Only `drics test` draws it from its seed, so tests repeat.
+//! For random secrets, use `random.token`. `drics build` refuses this module (E651).
 
 intrinsic fn __crypto_hmac_sha256(key: Bytes, message: Bytes) -> Bytes
 
@@ -24,24 +26,29 @@ intrinsic fn __crypto_password_hash(password: Str) -> Str uses Random
 
 intrinsic fn __crypto_password_verify(password: Str, hash: Str) -> Bool
 
-// HMAC-SHA256 (RFC 2104): a 32-byte tag of `message` under `key`.
+/// HMAC-SHA256 (RFC 2104): a 32-byte tag of `message` under `key`.
 pub fn hmac_sha256(key: Bytes, message: Bytes) -> Bytes {
     __crypto_hmac_sha256(key, message)
 }
 
-// True when `a` and `b` are the same bytes, in a time that does not depend on where they
-// differ: compare MACs, tokens and hashes with this, not `==`.
+/// True when `a` and `b` are the same bytes, in a time that does not depend on where they
+/// differ: compare MACs, tokens and hashes with this, not `==`.
+///
+/// ```drics
+/// expect crypto.equal("a".bytes(), "a".bytes())
+/// expect not crypto.equal("a".bytes(), "b".bytes())
+/// ```
 pub fn equal(a: Bytes, b: Bytes) -> Bool {
     __crypto_equal(a, b)
 }
 
-// An Argon2id hash of `password`, with a fresh salt, to store.
+/// An Argon2id hash of `password`, with a fresh salt, to store.
 pub fn password_hash(password: Str) -> Str uses Random {
     __crypto_password_hash(password)
 }
 
-// True when `hash` is the Argon2id PHC string of `password` (in constant time). Any other
-// string is false, and so is one that asks for more than 256 MiB, 16 passes or 16 lanes.
+/// True when `hash` is the Argon2id PHC string of `password` (in constant time). Any other
+/// string is false, and so is one that asks for more than 256 MiB, 16 passes or 16 lanes.
 pub fn password_verify(password: Str, hash: Str) -> Bool {
     __crypto_password_verify(password, hash)
 }

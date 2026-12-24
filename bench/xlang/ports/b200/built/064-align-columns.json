@@ -1,0 +1,362 @@
+{
+ "py": {
+  "sigs": [
+   "def align_columns(rows: list[list[str]], aligns: str) -> list[str]  # raises ValueError on error"
+  ],
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return ValueError(\"bad alignment X\") where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "[['name', 'qty'], ['apple', '3'], ['kiwi', '12']]",
+    "'lr'"
+   ],
+   "2": [
+    "[['a', 'bbb', 'c'], ['dddd']]",
+    "'rc'"
+   ],
+   "3": [
+    "[['x']]",
+    "'lx'"
+   ],
+   "4": [
+    "[]",
+    "'l'"
+   ],
+   "5": [
+    "[[]]",
+    "''"
+   ],
+   "6": [
+    "[['ab', 'c'], ['', 'defg']]",
+    "'cc'"
+   ],
+   "7": [
+    "[['a', 'b'], ['ccc', 'dd']]",
+    "''"
+   ],
+   "8": [
+    "[['1', '22', '333'], ['4444', '5', '']]",
+    "'rrr'"
+   ],
+   "9": [
+    "[['ok']]",
+    "'lrlq'"
+   ],
+   "10": [
+    "[['', ''], ['', '']]",
+    "'rl'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['name   qty', 'apple    3', 'kiwi    12']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "['   a  bbb  c', 'dddd']"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad alignment x'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "['']"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "['ab   c', '    defg']"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "['a    b', 'ccc  dd']"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "['   1  22  333', '4444   5']"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad alignment q'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "['', '']"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn align_columns(rows: &[Vec<String>], aligns: &str) -> Result<Vec<String>, String>"
+  ],
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return Err(\"bad alignment X\") where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "&[vec![\"name\".to_string(), \"qty\".to_string()], vec![\"apple\".to_string(), \"3\".to_string()], vec![\"kiwi\".to_string(), \"12\".to_string()]]",
+    "\"lr\""
+   ],
+   "2": [
+    "&[vec![\"a\".to_string(), \"bbb\".to_string(), \"c\".to_string()], vec![\"dddd\".to_string()]]",
+    "\"rc\""
+   ],
+   "3": [
+    "&[vec![\"x\".to_string()]]",
+    "\"lx\""
+   ],
+   "4": [
+    "&[]",
+    "\"l\""
+   ],
+   "5": [
+    "&[Vec::<String>::new()]",
+    "\"\""
+   ],
+   "6": [
+    "&[vec![\"ab\".to_string(), \"c\".to_string()], vec![\"\".to_string(), \"defg\".to_string()]]",
+    "\"cc\""
+   ],
+   "7": [
+    "&[vec![\"a\".to_string(), \"b\".to_string()], vec![\"ccc\".to_string(), \"dd\".to_string()]]",
+    "\"\""
+   ],
+   "8": [
+    "&[vec![\"1\".to_string(), \"22\".to_string(), \"333\".to_string()], vec![\"4444\".to_string(), \"5\".to_string(), \"\".to_string()]]",
+    "\"rrr\""
+   ],
+   "9": [
+    "&[vec![\"ok\".to_string()]]",
+    "\"lrlq\""
+   ],
+   "10": [
+    "&[vec![\"\".to_string(), \"\".to_string()], vec![\"\".to_string(), \"\".to_string()]]",
+    "\"rl\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"name   qty\".to_string(), \"apple    3\".to_string(), \"kiwi    12\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(vec![\"   a  bbb  c\".to_string(), \"dddd\".to_string()])"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad alignment x\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(vec![\"\".to_string()])"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(vec![\"ab   c\".to_string(), \"    defg\".to_string()])"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(vec![\"a    b\".to_string(), \"ccc  dd\".to_string()])"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(vec![\"   1  22  333\".to_string(), \"4444   5\".to_string()])"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad alignment q\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(vec![\"\".to_string(), \"\".to_string()])"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function align_columns(rows: string[][], aligns: string): string[]"
+  ],
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return Error(\"bad alignment X\") where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "[[\"name\", \"qty\"], [\"apple\", \"3\"], [\"kiwi\", \"12\"]]",
+    "\"lr\""
+   ],
+   "2": [
+    "[[\"a\", \"bbb\", \"c\"], [\"dddd\"]]",
+    "\"rc\""
+   ],
+   "3": [
+    "[[\"x\"]]",
+    "\"lx\""
+   ],
+   "4": [
+    "[]",
+    "\"l\""
+   ],
+   "5": [
+    "[[]]",
+    "\"\""
+   ],
+   "6": [
+    "[[\"ab\", \"c\"], [\"\", \"defg\"]]",
+    "\"cc\""
+   ],
+   "7": [
+    "[[\"a\", \"b\"], [\"ccc\", \"dd\"]]",
+    "\"\""
+   ],
+   "8": [
+    "[[\"1\", \"22\", \"333\"], [\"4444\", \"5\", \"\"]]",
+    "\"rrr\""
+   ],
+   "9": [
+    "[[\"ok\"]]",
+    "\"lrlq\""
+   ],
+   "10": [
+    "[[\"\", \"\"], [\"\", \"\"]]",
+    "\"rl\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"name   qty\", \"apple    3\", \"kiwi    12\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[\"   a  bbb  c\", \"dddd\"]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad alignment x\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[\"\"]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[\"ab   c\", \"    defg\"]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[\"a    b\", \"ccc  dd\"]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[\"   1  22  333\", \"4444   5\"]"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad alignment q\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[\"\", \"\"]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func align_columns(rows [][]string, aligns string) ([]string, error)"
+  ],
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return an error \"bad alignment X\" where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "[][]string{[]string{\"name\", \"qty\"}, []string{\"apple\", \"3\"}, []string{\"kiwi\", \"12\"}}",
+    "\"lr\""
+   ],
+   "2": [
+    "[][]string{[]string{\"a\", \"bbb\", \"c\"}, []string{\"dddd\"}}",
+    "\"rc\""
+   ],
+   "3": [
+    "[][]string{[]string{\"x\"}}",
+    "\"lx\""
+   ],
+   "4": [
+    "[][]string{}",
+    "\"l\""
+   ],
+   "5": [
+    "[][]string{[]string{}}",
+    "\"\""
+   ],
+   "6": [
+    "[][]string{[]string{\"ab\", \"c\"}, []string{\"\", \"defg\"}}",
+    "\"cc\""
+   ],
+   "7": [
+    "[][]string{[]string{\"a\", \"b\"}, []string{\"ccc\", \"dd\"}}",
+    "\"\""
+   ],
+   "8": [
+    "[][]string{[]string{\"1\", \"22\", \"333\"}, []string{\"4444\", \"5\", \"\"}}",
+    "\"rrr\""
+   ],
+   "9": [
+    "[][]string{[]string{\"ok\"}}",
+    "\"lrlq\""
+   ],
+   "10": [
+    "[][]string{[]string{\"\", \"\"}, []string{\"\", \"\"}}",
+    "\"rl\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"name   qty\", \"apple    3\", \"kiwi    12\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]string{\"   a  bbb  c\", \"dddd\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad alignment x\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[]string{\"\"}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[]string{\"ab   c\", \"    defg\"}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]string{\"a    b\", \"ccc  dd\"}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]string{\"   1  22  333\", \"4444   5\"}"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad alignment q\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[]string{\"\", \"\"}"
+   }
+  }
+ }
+}

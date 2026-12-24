@@ -4335,3 +4335,509 @@ fn a_let_with_a_written_function_type_keeps_its_own_effects() {
     let bad = "fn id<T>(x: T) -> T { x }\nfn main() uses Io {\n  let f = fn(u: Unit) -> Int { print(\"x\")\n 1 }\n  let a: (Fn(Unit) -> Int) = id(f)\n  let b: (Fn(Unit) -> Int uses Io) = id(f)\n  let c: (Fn(Unit) -> Int) = b\n}\n";
     assert_eq!(check_codes(bad), vec!["E025", "E025"]);
 }
+
+// ---------- std.http and std.url (RFC 0011, 7.1 and 7.2; 0.9.19) ----------
+
+/// Loads a program that imports standard modules, from a file under the test directory, and
+/// runs `main` in a sandbox of `allow` (or none): the printed lines, or the run-time error's
+/// code and message.
+fn run_std(name: &str, src: &str, allow: Option<&str>) -> Result<Vec<String>, (String, String)> {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lang-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.drc");
+    std::fs::write(&path, src).unwrap();
+    let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+    let errors: Vec<_> = loaded.diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected check errors: {errors:?}");
+    let prog = loaded.prog.unwrap();
+    let mut it = Interp::new(&prog, false);
+    it.grants = allow.map(|a| drics::sandbox::Grants::parse([a]).unwrap());
+    it.set_source_file(&loaded.file);
+    match it.run_main() {
+        Ok(_) => Ok(it.output),
+        Err(d) => Err((d.code.to_string(), d.msg)),
+    }
+}
+
+#[test]
+fn net_grants_name_hosts_and_ports() {
+    use drics::sandbox::Grants;
+    let g = Grants::parse(["Net:api.example.com:443,Net:[::1]:8080,Net:LOCALHOST,Net:0x7f.1:9"])
+        .unwrap();
+    assert!(g.allows_net("api.example.com", 443));
+    assert!(g.allows_net("v2.api.example.com", 443));
+    assert!(!g.allows_net("api.example.com", 8443));
+    assert!(!g.allows_net("example.com", 443));
+    assert!(g.allows_net("[::1]", 8080) && !g.allows_net("[::1]", 80));
+    assert!(g.allows_net("localhost", 1) && g.allows_net("localhost", 65535));
+    // The grant's host is read as a URL's: `0x7f.1` is 127.0.0.1, and an IP covers only itself.
+    assert!(g.allows_net("127.0.0.1", 9) && !g.allows_net("10.127.0.0.1", 9));
+    assert!(g.names_host_port("127.0.0.1", 9) && !g.names_host_port("localhost", 9));
+    assert!(g.names_host("localhost", 80) && !g.names_host("v2.api.example.com", 443));
+    for bad in [
+        "Net:h:99999",
+        "Net:h:0",
+        "Net:h:x",
+        "Net:[::1",
+        "Net:[::1]x",
+        "Net:a b",
+        "Net:é.com",
+    ] {
+        let e = Grants::parse([bad]).unwrap_err();
+        assert_eq!(e.to_diag().code, "E444", "{bad}");
+        assert!(e.fix.unwrap().contains("`Net:HOST:PORT`"), "{bad}");
+    }
+}
+
+#[test]
+fn http_refusals_have_their_own_codes() {
+    let get = |name: &str, url: &str, allow: Option<&str>| {
+        let src = format!(
+            "import std.http\n\nfn main() -> Result<Unit, Str> uses Io, Net {{\n    print(http.get(\"{url}\")?.status)\n    Ok(())\n}}\n"
+        );
+        run_std(name, &src, allow).unwrap_err()
+    };
+    let (code, msg) = get("r703", "https://[::ffff:10.0.0.1]:8443/", None);
+    assert_eq!(code, "R703");
+    assert_eq!(
+        msg,
+        "`http.send` refused to connect to `[::ffff:a00:1]:8443`: `[::ffff:a00:1]` is a private address"
+    );
+    let (code, msg) = get(
+        "r708",
+        "http://example.com/",
+        Some("Io,Net:example.com:443,Net"),
+    );
+    assert_eq!(code, "R708");
+    assert_eq!(
+        msg,
+        "`http.send` refused plain `http` to `example.com:80`: plain http is allowed only to a host that a `Net:` grant names"
+    );
+    let (code, msg) = get("r015", "https://example.com/", Some("Io,Net:example.org"));
+    assert_eq!(code, "R015");
+    assert_eq!(
+        msg,
+        "`http.send` was denied: `example.com:443` is not one of the granted hosts `example.org`"
+    );
+    let src = "import std.http\n\nfn main() -> Result<Unit, Str> uses Io, Net {\n    let mut req = http.request(\"GET\", \"https://example.com/\")\n    req.headers.push((\"content-length\", \"0\"))\n    print(http.send(req)?.status)\n    Ok(())\n}\n";
+    let (code, msg) = run_std("r707", src, None).unwrap_err();
+    assert_eq!(code, "R707");
+    assert_eq!(
+        msg,
+        "`http.send`: the header `content-length` is one the client writes itself"
+    );
+}
+
+#[test]
+fn static_net_checks_name_the_url_and_the_test() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lang-e443");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.drc");
+    std::fs::write(
+        &path,
+        "import std.http\n\nfn main() -> Result<Unit, Str> uses Io, Net {\n    let r = http.send(http.request(\"PUT\", \"https://other.example.net:8443/x\"))?\n    print(r.status)\n    Ok(())\n}\n\ntest \"live\" uses Net {\n    expect http.get(\"https://example.com/\").is_ok()\n}\n",
+    )
+    .unwrap();
+    let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+    let prog = loaded.prog.unwrap();
+    let g = drics::sandbox::Grants::parse(["Io,Net:example.net:443"]).unwrap();
+    let d = drics::sandbox::check(&prog, &g, drics::sandbox::Roots::Main, |at| {
+        loaded.file.line_col(at).0
+    });
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, "E443");
+    assert_eq!(
+        d[0].msg,
+        "the URL at line 4 goes to `other.example.net:8443`, which is outside the granted `Net` hosts `example.net:443`"
+    );
+    assert_eq!(
+        d[0].fix.as_deref(),
+        Some("change the URL, or grant it with `--allow Net:other.example.net:8443`")
+    );
+    let d = drics::sandbox::test_net_denials(&prog, |at| loaded.file.line_col(at).0);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].code, "E440");
+    assert_eq!(
+        d[0].msg,
+        "this test needs `Net`, which `drics test` does not grant unless asked"
+    );
+}
+
+#[test]
+fn http_requests_are_built_and_read_purely() {
+    let src = "import std.http\n\ntype Ask {\n    q: Str\n    n: Int\n}\n\nfn main() uses Io {\n    let r = http.request(\"GET\", \"https://example.com/\")\n    print((r.method, r.headers.len(), r.body.len(), r.timeout_ms))\n    let mut j = http.with_json(r, Ask { q: \"a\\\"b\", n: 2 })\n    print(j.body.utf8())\n    print(j.headers)\n    j = http.with_json(j, [1, 2])\n    print(j.headers.len())\n    print(http.header([(\"Content-Type\", \"a\"), (\"content-type\", \"b\")], \"CONTENT-TYPE\"))\n    print(http.header([], \"x\"))\n    let a: Result<Ask, Str> = http.json(\"{\\\"q\\\":\\\"x\\\",\\\"n\\\":1}\".bytes())\n    print(a)\n    let bad: Result<Ask, Str> = http.json(Bytes.from_list([255]))\n    print(bad.is_err())\n}\n";
+    assert_eq!(
+        run_std("http-pure", src, None).unwrap(),
+        vec![
+            "(\"GET\", 0, 0, 30000)",
+            "Ok(\"{\\\"q\\\":\\\"a\\\\\\\"b\\\",\\\"n\\\":2}\")",
+            "[(\"content-type\", \"application/json\")]",
+            "1",
+            "Some(\"a\")",
+            "None",
+            "Ok(Ask { q: \"x\", n: 1 })",
+            "true",
+        ]
+    );
+}
+
+#[test]
+fn e015_offers_len_for_length_and_its_misspellings() {
+    for m in ["lenght", "length", "lenth", "size", "sise"] {
+        let src = format!("fn main() uses Io {{\n    let xs = [1, 2]\n    print(xs.{m}())\n}}\n");
+        let (_, diags) = drics::frontend(&src);
+        assert_eq!(diags.len(), 1, "{m}: {diags:?}");
+        assert_eq!(diags[0].code, "E015");
+        assert_eq!(
+            diags[0].fix.as_deref(),
+            Some("did you mean `.len()`?"),
+            "{m}"
+        );
+        let fixed = drics::fix::fix_source(&src, Some("E015")).text;
+        assert!(fixed.contains("print(xs.len())"), "{m}: {fixed}");
+    }
+    // A name far from all of them gets no such advice.
+    let (_, diags) = drics::frontend("fn main() uses Io {\n    print([1].lengthiness())\n}\n");
+    assert_ne!(diags[0].fix.as_deref(), Some("did you mean `.len()`?"));
+}
+
+#[test]
+fn proc_grants_name_programs_resolved_once() {
+    use drics::sandbox::Grants;
+    let g = Grants::parse(["Proc:sh,Proc:/bin/sh"]).unwrap();
+    let resolved = g.proc_resolved();
+    assert_eq!(resolved.len(), 2);
+    // A bare name is looked up on PATH when the grants are read, and fixed as an absolute path.
+    assert_eq!(resolved[0].0, "sh");
+    assert!(resolved[0].1.is_absolute(), "{resolved:?}");
+    assert_eq!(resolved[1].1, std::path::PathBuf::from("/bin/sh"));
+    assert!(g.allows_proc_name("sh") && g.allows_proc_name("/bin/sh"));
+    assert!(!g.allows_proc_name("bash") && !g.allows_proc_name("/bin/sh2"));
+    assert!(!g.allows_any_proc());
+    assert!(Grants::parse(["Proc"]).unwrap().allows_any_proc());
+    for (bad, why) in [
+        ("Proc:drics-no-such-program", "was not found on PATH"),
+        ("Proc:./sh", "is a relative path"),
+        ("Proc:bin/sh", "is a relative path"),
+        ("Proc:/nonexistent/sh", "is not an executable file"),
+        ("Proc:", "name a program after the `:`"),
+    ] {
+        let e = Grants::parse([bad]).unwrap_err();
+        assert_eq!(e.to_diag().code, "E444", "{bad}");
+        assert!(
+            e.fix.as_deref().unwrap().contains(why),
+            "{bad}: {:?}",
+            e.fix
+        );
+    }
+}
+
+#[test]
+fn proc_refusals_have_their_own_codes() {
+    let run1 = |name: &str, body: &str, allow: Option<&str>| {
+        let src = format!(
+            "import std.proc\n\nfn main() -> Result<Unit, Str> uses Io, Proc {{\n{body}\n    Ok(())\n}}\n"
+        );
+        run_std(name, &src, allow)
+    };
+    // A relative program, and a NUL byte, which `execve` cannot pass: R710.
+    let (code, msg) = run1(
+        "r710",
+        "    print(proc.run(proc.command(\"./tool\", []))?.code)",
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(code, "R710");
+    assert_eq!(
+        msg,
+        "`proc.run` refused the command: the program `./tool` is a relative path, which would depend on the current directory"
+    );
+    let (code, msg) = run1(
+        "r710-nul",
+        "    print(proc.run(proc.command(\"printf\", [\"a${from_code(0)}b\"]))?.code)",
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(code, "R710");
+    assert_eq!(
+        msg,
+        "`proc.run` refused the command: argument 1 has a NUL byte"
+    );
+    let (code, msg) = run1(
+        "r710-env",
+        "    let mut c = proc.command(\"printf\", [])\n    c.env.push((\"A=B\", \"x\"))\n    print(proc.run(c)?.code)",
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(code, "R710");
+    assert!(msg.contains("`A=B` is empty or has `=`"), "{msg}");
+    // Output over `max_output`: R709.
+    let (code, msg) = run1(
+        "r709",
+        "    let mut c = proc.command(\"head\", [\"-c\", \"4096\", \"/dev/zero\"])\n    c.max_output = 100\n    print(proc.run(c)?.code)",
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(code, "R709");
+    assert_eq!(
+        msg,
+        "`proc.run`: the output of `head` is over the limit of 100 bytes"
+    );
+    // A program outside the grants, named at run time: R015.
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lang-r015-proc");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = format!("Io,Proc:printf,File:{}", dir.display());
+    let (code, msg) = run1(
+        "r015-proc",
+        &format!(
+            "    let p = [\"printf\", \"head\"][1]\n    let mut c = proc.command(p, [])\n    c.dir = Some(\"{}\")\n    print(proc.run(c)?.code)",
+            dir.display()
+        ),
+        Some(&file),
+    )
+    .unwrap_err();
+    assert_eq!(code, "R015");
+    assert_eq!(
+        msg,
+        "`proc.run` was denied: `head` is not one of the granted programs `printf`"
+    );
+    // A working directory outside the `File` grants: R015.
+    let (code, msg) = run1(
+        "r015-dir",
+        "    let mut c = proc.command(\"printf\", [\"x\"])\n    c.dir = Some(\"/\")\n    print(proc.run(c)?.code)",
+        Some(&file),
+    )
+    .unwrap_err();
+    assert_eq!(code, "R015");
+    assert!(
+        msg.starts_with("`proc.run` was denied: its working directory `/` is not inside a `File` grant for reading and writing"),
+        "{msg}"
+    );
+    // `inherit_path` reads `PATH`: R015 without `Env:PATH`.
+    let (code, msg) = run1(
+        "r015-path",
+        &format!(
+            "    let mut c = proc.command(\"printf\", [\"x\"])\n    c.dir = Some(\"{}\")\n    c.inherit_path = true\n    print(proc.run(c)?.code)",
+            dir.display()
+        ),
+        Some(&file),
+    )
+    .unwrap_err();
+    assert_eq!(code, "R015");
+    assert_eq!(
+        msg,
+        "`proc.run` was denied: `inherit_path` reads `PATH`, and this run does not grant `Env:PATH`"
+    );
+    // A program that is not on PATH is an `Err`, not a stop.
+    let out = run1(
+        "proc-missing",
+        "    print(proc.run(proc.command(\"drics-no-such-program\", [])))",
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        out,
+        vec!["Err(\"proc: `drics-no-such-program` was not found on PATH\")"]
+    );
+}
+
+#[test]
+fn static_proc_checks_name_the_program_and_the_test() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lang-e702");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.drc");
+    std::fs::write(
+        &path,
+        "import std.proc\n\nfn main() -> Result<Unit, Str> uses Io, Proc {\n    print(proc.run(proc.command(\"head\", [\"x\"]))?.code)\n    print(proc.run(proc.command(\"printf\", [\"x\"]))?.code)\n    Ok(())\n}\n\ntest \"runs\" uses Proc {\n    expect proc.run(proc.command(\"printf\", [])).is_ok()\n}\n",
+    )
+    .unwrap();
+    let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+    let prog = loaded.prog.unwrap();
+    let g = drics::sandbox::Grants::parse(["Io,Proc:printf"]).unwrap();
+    let d = drics::sandbox::check(&prog, &g, drics::sandbox::Roots::Main, |at| {
+        loaded.file.line_col(at).0
+    });
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, "E702");
+    assert_eq!(
+        d[0].msg,
+        "the program `head` at line 4 is not one of the granted programs `printf`"
+    );
+    assert_eq!(
+        d[0].fix.as_deref(),
+        Some("grant it with `--allow Proc:head`, or change the call")
+    );
+    // The whole of `Proc` covers every literal.
+    let all = drics::sandbox::Grants::parse(["Io,Proc"]).unwrap();
+    assert!(drics::sandbox::check(&prog, &all, drics::sandbox::Roots::Main, |_| 1).is_empty());
+    let d = drics::sandbox::test_net_denials(&prog, |at| loaded.file.line_col(at).0);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].code, "E440");
+    assert_eq!(
+        d[0].msg,
+        "this test needs `Proc`, which `drics test` does not grant unless asked"
+    );
+}
+
+#[test]
+fn proc_commands_are_built_purely_and_run_without_a_shell() {
+    let src = "import std.proc\n\nfn main() -> Result<Unit, Str> uses Io, Proc {\n    let c = proc.command(\"printf\", [\"%s|\", \"a;b\", \"$(x)\"])\n    print((c.program, c.args.len(), c.env.len(), c.inherit_path, c.dir, c.stdin.len(), c.timeout_ms, c.max_output, c.secret.len()))\n    let out = proc.run(c)?\n    print((out.code, out.signal, out.stdout, out.timed_out, out.lossy))\n    Ok(())\n}\n";
+    assert_eq!(
+        run_std("proc-pure", src, None).unwrap(),
+        vec![
+            "(\"printf\", 3, 0, false, None, 0, 30000, 16777216, 0)",
+            "(0, None, \"a;b|$(x)|\", false, false)",
+        ]
+    );
+}
+
+#[test]
+fn http_text_reads_a_body_as_strict_utf8() {
+    let src = "import std.http\n\nfn main() uses Io {\n    print(http.text(http.Response { status: 200, headers: [], body: \"h\u{e9}llo\".bytes() }))\n    print(http.text(http.Response { status: 404, headers: [], body: Bytes.from_list([]) }))\n    print(http.text(http.Response { status: 200, headers: [], body: Bytes.from_list([104, 255, 105]) }))\n    print(http.text(http.Response { status: 200, headers: [], body: Bytes.from_list([237, 160, 128]) }))\n}\n";
+    assert_eq!(
+        run_std("http-text", src, None).unwrap(),
+        vec![
+            "Ok(\"h\u{e9}llo\")",
+            "Ok(\"\")",
+            "Err(\"http: the body is not text: invalid UTF-8 at byte 1\")",
+            "Err(\"http: the body is not text: invalid UTF-8 at byte 0\")",
+        ]
+    );
+}
+
+#[test]
+fn listen_grants_name_ports_and_addresses() {
+    use drics::sandbox::Grants;
+    let g = Grants::parse(["Net.listen:8080,Net.listen:[::1]:9,Net.listen:0.0.0.0:80"]).unwrap();
+    let a = |s: &str| s.parse::<std::net::SocketAddr>().unwrap();
+    // `Net.listen:PORT` is loopback only, IPv4 and IPv6.
+    assert!(g.allows_listen(a("127.0.0.1:8080")) && g.allows_listen(a("[::1]:8080")));
+    assert!(!g.allows_listen(a("10.0.0.1:8080")) && !g.allows_listen(a("0.0.0.0:8080")));
+    // `Net.listen:ADDR:PORT` is that address and port.
+    assert!(g.allows_listen(a("[::1]:9")) && !g.allows_listen(a("127.0.0.1:9")));
+    assert!(g.allows_listen(a("0.0.0.0:80")) && g.names_listen(a("0.0.0.0:80")));
+    assert!(!g.names_listen(a("127.0.0.1:8080")));
+    // Listening is not connecting: no host is granted.
+    assert!(g.has("Net") && !g.allows_net("example.com", 443) && !g.allows_net("127.0.0.1", 8080));
+    // And the whole of `Net` grants no listening.
+    assert!(
+        !Grants::parse(["Net"])
+            .unwrap()
+            .allows_listen(a("127.0.0.1:8080"))
+    );
+    assert_eq!(
+        g.listen_grants_shown(),
+        "Net.listen:8080, Net.listen:[::1]:9, Net.listen:0.0.0.0:80"
+    );
+    for bad in [
+        "Net.listen:",
+        "Net.listen:x",
+        "Net.listen:example.com:80",
+        "Net.listen:99999",
+        "Net.listen:::1:80",
+    ] {
+        let e = Grants::parse([bad]).unwrap_err();
+        assert_eq!(e.to_diag().code, "E444", "{bad}");
+        assert!(e.fix.unwrap().contains("`Net.listen:PORT`"), "{bad}");
+    }
+}
+
+#[test]
+fn listening_off_loopback_is_r711_and_listening_ungranted_is_r015() {
+    let serve = |name: &str, addr: &str, allow: Option<&str>| {
+        let src = format!(
+            "import std.http\n\nfn h(r: http.Request) -> http.Response {{\n    http.respond(200, r.url)\n}}\n\nfn main() -> Result<Unit, Str> uses Net {{\n    http.serve(\"{addr}\", h)\n}}\n"
+        );
+        run_std(name, &src, allow)
+    };
+    let (code, msg) = serve("r711", "0.0.0.0:0", None).unwrap_err();
+    assert_eq!(code, "R711");
+    assert_eq!(
+        msg,
+        "`http.serve` refused to listen on `0.0.0.0:0`: it is not a loopback address, and no `Net.listen:` grant names it"
+    );
+    // A loopback grant does not cover another address.
+    let (code, _) = serve("r711-grant", "[::]:0", Some("Net.listen:0")).unwrap_err();
+    assert_eq!(code, "R711");
+    // `Net` is for connecting: listening needs `Net.listen:`.
+    let (code, msg) = serve("r015-listen", "127.0.0.1:0", Some("Net")).unwrap_err();
+    assert_eq!(code, "R015");
+    assert_eq!(
+        msg,
+        "`http.serve` was denied: this run does not grant listening (`Net.listen:`), and `Net` grants are for connecting only"
+    );
+    let (code, msg) = serve("r015-port", ":0", Some("Net.listen:8080")).unwrap_err();
+    assert_eq!(code, "R015");
+    assert_eq!(
+        msg,
+        "`http.serve` was denied: `127.0.0.1:0` is not one of the granted listen addresses `Net.listen:8080`"
+    );
+    let src = "import std.tcp\n\nfn main() -> Result<Unit, Str> uses Net {\n    let l = tcp.listen(\"10.1.2.3:0\")?\n    tcp.close(tcp.accept(l)?)\n    Ok(())\n}\n";
+    let (code, msg) = run_std("r711-tcp", src, None).unwrap_err();
+    assert_eq!(code, "R711");
+    assert!(
+        msg.starts_with("`tcp.listen` refused to listen on `10.1.2.3:0`"),
+        "{msg}"
+    );
+    // An address that is not one is an `Err`, not a stop.
+    let src = "import std.tcp\n\nfn main() uses Io, Net {\n    print(tcp.listen(\"example.com:80\").is_err())\n}\n";
+    assert_eq!(run_std("listen-name", src, None).unwrap(), vec!["true"]);
+}
+
+#[test]
+fn static_listen_checks_name_the_address_and_the_test() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lang-e443-listen");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.drc");
+    std::fs::write(
+        &path,
+        "import std.http\nimport std.tcp\n\nfn h(r: http.Request) -> http.Response {\n    http.respond(200, r.url)\n}\n\nfn main() -> Result<Unit, Str> uses Net {\n    let l = tcp.listen(\"9090\")?\n    tcp.close(tcp.accept(l)?)\n    http.serve(\"0.0.0.0:8080\", h)\n}\n\ntest \"serves\" uses Net {\n    expect http.serve(\":8080\", h).is_ok()\n}\n",
+    )
+    .unwrap();
+    let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+    let prog = loaded.prog.unwrap();
+    let g = drics::sandbox::Grants::parse(["Net.listen:8080"]).unwrap();
+    let d = drics::sandbox::check(&prog, &g, drics::sandbox::Roots::Main, |at| {
+        loaded.file.line_col(at).0
+    });
+    let shown: Vec<_> = d
+        .iter()
+        .map(|d| (d.code, d.msg.as_str(), d.fix.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            (
+                "E443",
+                "the listen address `9090` at line 9 is outside the granted `Net.listen` addresses `Net.listen:8080`",
+                Some("change the address, or grant it with `--allow Net.listen:9090`")
+            ),
+            (
+                "E443",
+                "the listen address `0.0.0.0:8080` at line 11 is outside the granted `Net.listen` addresses `Net.listen:8080`",
+                Some("change the address, or grant it with `--allow Net.listen:0.0.0.0:8080`")
+            ),
+        ]
+    );
+    // `drics test` denies `Net` for a test that serves.
+    let d = drics::sandbox::test_net_denials(&prog, |at| loaded.file.line_col(at).0);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].code, "E440");
+}
+
+#[test]
+fn a_pure_handler_is_tested_by_calling_it() {
+    let src = "import std.http\nimport std.url\n\ntype Item {\n    id: Int\n}\n\nfn handle(n: Int, req: http.Request) -> (Int, http.Response) {\n    if req.method == \"POST\" and url.path(req.url) == \"/items\" {\n        return (n + 1, http.respond_json(201, Item { id: n + 1 }))\n    }\n    (n, http.respond(404, \"no ${url.path(req.url)}\"))\n}\n\nfn main() uses Io {\n    let (n, r) = handle(0, http.request(\"POST\", \"/items?x=1\"))\n    print((n, r.status, r.headers, r.body.utf8()))\n    let (m, r) = handle(n, http.request(\"GET\", \"/nope\"))\n    print((m, r.status, r.headers, r.body.utf8()))\n    let l = http.limits()\n    print((l.max_line, l.max_head, l.max_headers, l.max_body, l.read_timeout_ms, l.write_timeout_ms, l.idle_timeout_ms, l.max_conns, l.max_keep_alive, l.max_requests))\n}\n";
+    assert_eq!(
+        run_std("pure-handler", src, None).unwrap(),
+        vec![
+            "(1, 201, [(\"content-type\", \"application/json\")], Ok(\"{\\\"id\\\":1}\"))",
+            "(1, 404, [(\"content-type\", \"text/plain; charset=utf-8\")], Ok(\"no /nope\"))",
+            "(8192, 65536, 256, 67108864, 30000, 30000, 5000, 128, 100, 0)",
+        ]
+    );
+}

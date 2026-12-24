@@ -14,7 +14,7 @@ and the only way to know is to read its body, and the bodies of everything it ca
 | `File` | reading and writing files: `read_file`, `write_file`, `std.fs` |
 | `Clock` | the current time: `now_ms`, `time.now`, `time.sleep` |
 | `Env` | environment variables, `args()`, the current directory |
-| `Net` | the network (reserved: no built-in uses it yet) |
+| `Net` | the network: `std.http` |
 | `Random` | random numbers: `std.random` |
 
 `drics effects` prints this list. A function declares its effects with `uses`:

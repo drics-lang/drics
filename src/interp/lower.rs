@@ -519,6 +519,10 @@ pub struct Chunk {
     pub tys: Vec<RegTy>,
     /// The static types of the parameters' registers, `0..n` (after the captures).
     pub param_tys: Vec<RegTy>,
+    /// For each instruction, the start of the innermost expression it was made from (0.9.23):
+    /// the `.drc` line of `drics build -g`'s `#line` for instructions with no span of their
+    /// own. The VM does not read it.
+    pub spans: Vec<Span>,
 }
 
 /// The static type of a register's value, as far as the typed IR tracks it: the
@@ -603,6 +607,8 @@ struct Lower<'a, 'p> {
     pinned: Vec<((Span, Span), Reg)>,
     /// The functions without code, with why, for `DRICS_VM_REPORT`.
     report: Vec<String>,
+    /// The start of the expression being lowered, for `Chunk::spans`.
+    at: Span,
 }
 
 /// Moves on the last use (DOGFOOD.md, F2), for the VM's code only: a `Copy` of a value
@@ -727,6 +733,7 @@ pub fn moves(c: &mut Chunk) {
 /// Lowers a function of the program. Its parameters are registers `0..n`.
 pub fn lower_fn(it: &Interp<'_>, f: &FnDecl) -> (Res<Chunk>, Vec<String>) {
     let mut l = Lower::new(it);
+    l.at = f.at;
     l.c.param_tys = f.params.iter().map(|p| RegTy::of(Some(&p.ty))).collect();
     let r = (|| {
         for p in &f.params {
@@ -746,6 +753,7 @@ pub fn lower_fn(it: &Interp<'_>, f: &FnDecl) -> (Res<Chunk>, Vec<String>) {
 /// its frame starts with them, then its parameters.
 fn lower_lambda(it: &Interp<'_>, lam: &Lambda, captures: &[String]) -> (Res<Chunk>, Vec<String>) {
     let mut l = Lower::new(it);
+    l.at = lam.at;
     l.c.param_tys = captures
         .iter()
         .map(|_| RegTy::Other)
@@ -882,6 +890,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             loops: vec![],
             pinned: vec![],
             report: vec![],
+            at: 0,
         }
     }
 
@@ -1008,6 +1017,7 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     fn emit(&mut self, op: Op) -> usize {
         self.c.ops.push(op);
+        self.c.spans.push(self.at);
         self.c.ops.len() - 1
     }
 
@@ -1450,6 +1460,13 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     /// An expression whose value is not used.
     fn effect(&mut self, e: &Expr) -> Res<()> {
+        let outer = std::mem::replace(&mut self.at, e.at);
+        let r = self.effect_at(e);
+        self.at = outer;
+        r
+    }
+
+    fn effect_at(&mut self, e: &Expr) -> Res<()> {
         if self.pinned_reg(e).is_some() {
             return Ok(());
         }
@@ -1737,6 +1754,13 @@ impl<'a, 'p> Lower<'a, 'p> {
 
     /// Evaluates `e`. With `dst`, its value ends up there, owned.
     fn expr(&mut self, e: &Expr, dst: Option<Reg>) -> Res<Opnd> {
+        let outer = std::mem::replace(&mut self.at, e.at);
+        let r = self.expr_at(e, dst);
+        self.at = outer;
+        r
+    }
+
+    fn expr_at(&mut self, e: &Expr, dst: Option<Reg>) -> Res<Opnd> {
         if let Some(r) = self.pinned_reg(e) {
             let o = Opnd {
                 reg: r,

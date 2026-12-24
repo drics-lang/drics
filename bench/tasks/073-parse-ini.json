@@ -1,0 +1,99 @@
+{
+  "id": "073-parse-ini",
+  "title": "Parse an INI file",
+  "difficulty": "hard",
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives Err(\"line L: bad section header\"); an empty section name gives Err(\"line L: empty section name\"); a line with no \"=\" gives Err(\"line L: expected key = value\"); an empty key gives Err(\"line L: empty key\"); a key line before any header gives Err(\"line L: key outside section\"); a key already set in the same section gives Err(\"line L: duplicate key KEY\"). When several apply to one key line, report the first in the order listed here. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "parse_ini",
+    "params": [
+      {
+        "name": "text",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Map<Str, Map<Str, Str>>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Map<Str, Str>> = Map(); m[\"server\"] = { let mut m: Map<Str, Str> = Map(); m[\"host\"] = \"example.com\"; m[\"port\"] = \"8080\"; m }; m[\"empty\"] = { let mut m: Map<Str, Str> = Map(); m }; m })"
+    },
+    {
+      "args": [
+        "\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Map<Str, Str>> = Map(); m[\"a\"] = { let mut m: Map<Str, Str> = Map(); m[\"x\"] = \"1\"; m[\"z\"] = \"a=b\"; m }; m[\"b\"] = { let mut m: Map<Str, Str> = Map(); m[\"y\"] = \"\"; m }; m })"
+    },
+    {
+      "args": [
+        "\"[a]\\nkey value\""
+      ],
+      "expected": "Err(\"line 2: expected key = value\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Map<Str, Str>> = Map(); m })"
+    },
+    {
+      "args": [
+        "\"x = 1\""
+      ],
+      "expected": "Err(\"line 1: key outside section\")"
+    },
+    {
+      "args": [
+        "\"[a\\nx=1\""
+      ],
+      "expected": "Err(\"line 1: bad section header\")"
+    },
+    {
+      "args": [
+        "\"[  ]\""
+      ],
+      "expected": "Err(\"line 1: empty section name\")"
+    },
+    {
+      "args": [
+        "\"[a]\\n = 3\""
+      ],
+      "expected": "Err(\"line 2: empty key\")"
+    },
+    {
+      "args": [
+        "\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\""
+      ],
+      "expected": "Err(\"line 6: duplicate key k\")"
+    },
+    {
+      "args": [
+        "\"   [ sp ace ]   \\n  k  =  v v  \""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Map<Str, Str>> = Map(); m[\"sp ace\"] = { let mut m: Map<Str, Str> = Map(); m[\"k\"] = \"v v\"; m }; m })"
+    },
+    {
+      "args": [
+        "\"[a]\\nx=1\\nbad\\n[c\""
+      ],
+      "expected": "Err(\"line 3: expected key = value\")"
+    },
+    {
+      "args": [
+        "\"[a]b]\\nq=[x]\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Map<Str, Str>> = Map(); m[\"a]b\"] = { let mut m: Map<Str, Str> = Map(); m[\"q\"] = \"[x]\"; m }; m })"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "maps",
+    "result"
+  ]
+}

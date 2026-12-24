@@ -44,8 +44,19 @@ Int `+`, `-`, `*`, `/` and `%` are checked. ...
   commit messages. A conformance test names the paragraph it checks (docs/PRODUCTION.md section 2.2).
 - Text that is not under an ID, such as chapter introductions, notes in diagnostics.md sections 9.3
   and 9.4, and examples, is informative.
-- Code examples use the fence `drics`. A comment such as `// R005` gives the diagnostic the line
-  produces.
+- Code examples use the fence `drics`, and are whole programs that `docs/reference/check_reference.py`
+  checks against the binary with the conventions of the Book (`docs/book/check_book.py`): a comment
+  `// error: E003`, `// warning: W004` or `// runtime error: R005` at the end of a line gives the
+  diagnostic that line produces, `// output: TEXT` lines give what `drics run` prints, a block with
+  `test "` must pass `drics test`, and a block with no marker must check clean and be in the
+  formatter's layout. An HTML comment `<!-- ref: ... -->` before a block takes the Book's directives
+  (`as=`, `run=`, `test=`, `exit=`, `nofmt`, `nocheck`) and `covers=label,label`. A ```console block is
+  a transcript of `drics` commands, checked the same way.
+- A paragraph is tested when a test of `tests/*.rs` cites its ID in a comment, when its row in
+  [conformance.md](conformance.md) names an existing test, when its text names an existing test in
+  backquotes ("Tested by `name`"), or when a passing example follows it (before the next ID or
+  heading) or names it with `covers=` or a `// [label]` comment. `check_reference.py` lists the
+  paragraphs that nothing tests; at 1.0 there are none (docs/PRODUCTION.md section 14).
 
 ## Chapters
 
@@ -60,16 +71,16 @@ Int `+`, `-`, `*`, `/` and `%` are checked. ...
 | 7 | [Built-in functions and methods](builtins.md) | 64 | v0.2, with v0.5 revisions, and **7.6, added in 0.9.1**: `big`, `Heap()`, BigInt's methods, `parse_big`, `split_once`, `slice_from`, `List.min`/`max`, `Result.or_err`, `Option.or_else` and the heap's methods |
 | 8 | [Tests](tests.md) | 12 | v0.2, with [test.uses], [test.run] and [test.in-file] **revised for 0.9.x** (modules, budgets, compact output) |
 | 9 | [Diagnostics](diagnostics.md) | 10 (+ table of all 118 codes, two of them retired) | **Revised for 0.9.3**: P011, E032 (W007 retired), E600 to E616, W600 and W601; the fix ids of 0.9.x; the edit keys `file` and `applicability` |
-| 10 | [Conformance](conformance.md) | | 491 paragraphs, 121 untested |
+| 10 | [Conformance](conformance.md) | | 582 paragraphs, 2 untested (`check_reference.py`, December 24, 2026) |
 | 11 | [Enums](enums.md) | 15 | v0.2, with [enum.eq] revised for v0.5, [enum.exhaustive] for 0.8.1 and [enum.variant.global] for 0.9.x |
 | 12 | [Tooling](tooling.md) | 51 | v0.6, v0.7 and v0.8, with **0.9.x**: entry files of a program of modules, `fix --likely`, `test --verbose`/`--compact`, the trace's `"module"`, and **12.13, the engines (0.9.3)** |
 | 13 | [Modules](modules.md) | 40 | **New for 0.9.0** (RFC 0009), revised for 0.9.1 and 0.9.2: files, roots and paths, `import`, `as`, qualified names, `pub`, cycles, `drics.toml` and effect budgets, and the tools across modules |
 
-**Not yet specified, because the prototype does not have them:** user-defined traits, `Set`, sized
+**Not yet specified, because the prototype does not have them:** user-defined traits, sized
 numeric types, user-defined methods, build profiles, declared test fakes (`with Db = ...`; only
 recorded ones exist), capability passing, type invariants (RFC 0008 part B), proofs of loops,
-package dependencies (`[dependencies]` is E612), the standard-library modules (`http`, `sql`, `ui`
-are only reserved, E613), `drics context`, and `drics mcp`. When a feature lands, new paragraphs get new IDs, and paragraphs it changes are
+package dependencies (`[dependencies]` is E612), the reserved modules `sql` and `ui` (E613) and `drics context`; `drics mcp` exists but has no paragraphs yet (`Set<T>` since 0.9.10 and the `std.` modules of 0.9.10 to 0.9.21 are
+specified in [types.builtin] and builtins.md sections 7.7 to 7.18). When a feature lands, new paragraphs get new IDs, and paragraphs it changes are
 revised in place.
 
 ## What changed in 0.9.0 to 0.9.3

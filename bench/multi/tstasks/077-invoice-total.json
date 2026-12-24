@@ -1,0 +1,168 @@
+{
+  "id": "077-invoice-total",
+  "title": "Invoice total with discounts",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport interface Line {\n  sku: string;\n  qty: number;\n  unit_cents: number;\n}\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives Error(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives Error(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives Error(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function invoice_total(lines: Line[], coupon: string): number"
+  ],
+  "functions": [
+    {
+      "name": "invoice_total",
+      "nparams": 2,
+      "params": [
+        "lines",
+        "coupon"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"pen\", qty: 2, unit_cents: 150 }, { sku: \"pad\", qty: 1, unit_cents: 399 }]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "699"
+      },
+      "display": "invoice_total([{ sku: \"pen\", qty: 2, unit_cents: 150 }, { sku: \"pad\", qty: 1, unit_cents: 399 }], \"\")  // returns 699"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"pen\", qty: 10, unit_cents: 155 }, { sku: \"ink\", qty: 4, unit_cents: 1000 }]",
+        "\"SAVE5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4895"
+      },
+      "display": "invoice_total([{ sku: \"pen\", qty: 10, unit_cents: 155 }, { sku: \"ink\", qty: 4, unit_cents: 1000 }], \"SAVE5\")  // returns 4895"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"pen\", qty: 1, unit_cents: 100 }, { sku: \"pad\", qty: 0, unit_cents: 50 }, { sku: \"cup\", qty: 1, unit_cents: -1 }]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 2: bad quantity\""
+      },
+      "display": "invoice_total([{ sku: \"pen\", qty: 1, unit_cents: 100 }, { sku: \"pad\", qty: 0, unit_cents: 50 }, { sku: \"cup\", qty: 1, unit_cents: -1 }], \"\")  // throws Error(\"line 2: bad quantity\")"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"a\", qty: 1, unit_cents: -5 }, { sku: \"b\", qty: -1, unit_cents: 5 }]",
+        "\"BOGUS\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: bad price\""
+      },
+      "display": "invoice_total([{ sku: \"a\", qty: 1, unit_cents: -5 }, { sku: \"b\", qty: -1, unit_cents: 5 }], \"BOGUS\")  // throws Error(\"line 1: bad price\")"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"a\", qty: 1, unit_cents: 5 }]",
+        "\"save5\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unknown coupon save5\""
+      },
+      "display": "invoice_total([{ sku: \"a\", qty: 1, unit_cents: 5 }], \"save5\")  // throws Error(\"unknown coupon save5\")"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], \"\")  // returns 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "\"SAVE5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], \"SAVE5\")  // returns 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[]",
+        "\"HALF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "invoice_total([], \"HALF\")  // returns 0"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"a\", qty: 9, unit_cents: 555 }, { sku: \"b\", qty: 10, unit_cents: 555 }, { sku: \"c\", qty: 11, unit_cents: 7 }]",
+        "\"HALF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "5029"
+      },
+      "display": "invoice_total([{ sku: \"a\", qty: 9, unit_cents: 555 }, { sku: \"b\", qty: 10, unit_cents: 555 }, { sku: \"c\", qty: 11, unit_cents: 7 }], \"HALF\")  // returns 5029"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"a\", qty: 1, unit_cents: 5000 }]",
+        "\"SAVE5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4500"
+      },
+      "display": "invoice_total([{ sku: \"a\", qty: 1, unit_cents: 5000 }], \"SAVE5\")  // returns 4500"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"a\", qty: 1, unit_cents: 4999 }]",
+        "\"SAVE5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4999"
+      },
+      "display": "invoice_total([{ sku: \"a\", qty: 1, unit_cents: 4999 }], \"SAVE5\")  // returns 4999"
+    },
+    {
+      "call": "invoice_total",
+      "args": [
+        "[{ sku: \"free\", qty: 3, unit_cents: 0 }, { sku: \"x\", qty: 1, unit_cents: -1 }]",
+        "\"HALF\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 2: bad price\""
+      },
+      "display": "invoice_total([{ sku: \"free\", qty: 3, unit_cents: 0 }, { sku: \"x\", qty: 1, unit_cents: -1 }], \"HALF\")  // throws Error(\"line 2: bad price\")"
+    }
+  ],
+  "spared": []
+}

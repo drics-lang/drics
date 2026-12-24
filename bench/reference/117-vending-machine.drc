@@ -1,0 +1,54 @@
+type VmEvent { kind: Str, amount: Int }
+
+enum VmState { Idle, Collecting, SoldOut }
+
+type Vending { state: VmState, credit: Int, stock: Int, returned: Int }
+
+fn run_vending(price: Int, stock: Int, events: List<VmEvent>) -> Result<Vending, Str> {
+    let mut m = Vending { state: if stock == 0 { SoldOut } else { Idle }, credit: 0, stock, returned: 0 }
+    for (n, e) in events.enumerate() {
+        match e.kind {
+            "coin" => {
+                if not [5, 10, 25].contains(e.amount) {
+                    return Err("bad coin at ${n}")
+                }
+                match m.state {
+                    SoldOut => { m.returned = m.returned + e.amount },
+                    _ => {
+                        m.credit = m.credit + e.amount
+                        m.state = Collecting
+                    },
+                }
+            },
+            "buy" => {
+                let collecting = match m.state { Collecting => true, _ => false }
+                if collecting and m.credit >= price {
+                    m.stock = m.stock - 1
+                    m.returned = m.returned + m.credit - price
+                    m.credit = 0
+                    m.state = if m.stock == 0 { SoldOut } else { Idle }
+                }
+            },
+            "refund" => {
+                m.returned = m.returned + m.credit
+                m.credit = 0
+                match m.state {
+                    Collecting => { m.state = Idle },
+                    _ => {},
+                }
+            },
+            "restock" => {
+                if e.amount < 1 {
+                    return Err("bad restock at ${n}")
+                }
+                m.stock = m.stock + e.amount
+                match m.state {
+                    SoldOut => { m.state = Idle },
+                    _ => {},
+                }
+            },
+            _ => { return Err("unknown event at ${n}") },
+        }
+    }
+    Ok(m)
+}

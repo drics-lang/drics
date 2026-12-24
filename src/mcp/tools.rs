@@ -1296,7 +1296,9 @@ impl Ctx<'_> {
         let caps = crate::sandbox::capabilities(prog);
         let draws = |needs: &[crate::sandbox::Need]| needs.iter().any(|n| n.effect == "Random");
         if tests {
-            args.extend(["--json".into(), "--verbose".into()]);
+            // One test at a time: the jail's address-space limit (`jail::MEMORY_KB`) has
+            // room for one interpreter stack, and `drics test` runs one per CPU (0.9.22).
+            args.extend(["--json".into(), "--verbose".into(), "-j".into(), "1".into()]);
             let tests_draw = caps.tests.iter().any(|(_, n)| draws(n));
             if a.flag("props") {
                 args.push("--props".into());

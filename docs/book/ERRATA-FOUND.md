@@ -52,3 +52,17 @@ follows the binary in every case below. Nothing here was edited outside docs/boo
     budget `none`) in its module table. README's sample output has none because its example imports
     no std module. Not wrong, but noisy for users; worth a sentence in README, or leaving std rows
     out.
+
+## Status in 0.9.19
+
+1. Fixed: docs/reference/tests.md [test.try] now says `?` in a test fails it with R014.
+2, 3. Fixed in README's Strings paragraph.
+4. The help text now says "--emit-c writes the C instead: to OUT with -o, else to FILE.c"
+   (pending Hardik's approval: help text).
+5. Fixed: SECURITY.md says 0.9.19. 6. Fixed: the guide's title says 0.9.19.
+7, 8. README's native section now names `env_var`, `now_ms` and generic records and enums.
+9. Not changed; a proposal is in docs/APPROVALS.md (pending, 0.9.19).
+10. E015 now offers `.len()` for `.lenght()`, `.length()`, `.size()` and near misspellings, with a
+    `rename` edit, within the same distance as every "did you mean" (`diag::closest`: about a third
+    of the name's length). Pending Hardik's approval (a message change).
+11. README's modules section now says that each imported std module gets a row, with budget `none`.

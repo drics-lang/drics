@@ -1,0 +1,20 @@
+fn sum_from_env(name: Str) -> Result<Int, Str> uses File, Env {
+    let path = env_var(name).ok_or("${name} is not set")?
+    if path.is_empty() {
+        return Err("${name} is empty")
+    }
+    let text = read_file(path).or_err("cannot read ${path}")?
+    let mut total = 0
+    for (i, raw) in text.split("\n").enumerate() {
+        let line = raw.trim()
+        if line.is_empty() {
+            continue
+        }
+        let body = line.strip_prefix("-").unwrap_or(line)
+        if body.is_empty() or not body.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+            return Err("line ${i + 1}: not a number")
+        }
+        total += line.parse_int()?
+    }
+    Ok(total)
+}

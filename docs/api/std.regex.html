@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.regex - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.regex</code></h1>
+<p>std.regex: regular expressions with a linear-time engine (RFC 0011, 5; release 0.9.13). Pure. The engine is the vendored <code>regex</code> crate: every search takes time linear in the text, so no pattern makes a run hang (no ReDoS). The syntax is RE2's, the common part of every regex dialect, without backreferences (<code>\1</code>) or look-around (<code>(?=...)</code>), which need backtracking.</p>
+<pre><code class="language-drics">let re = regex.new(&quot;(?P&lt;key&gt;\\w+)=(?P&lt;value&gt;\\d+)&quot;)?
+expect regex.is_match(re, &quot;a=1&quot;)
+let key = match regex.find(re, &quot;x a=1&quot;) {
+    Some(m) =&gt; m.named[&quot;key&quot;],
+    None =&gt; &quot;&quot;,
+}
+expect key == &quot;a&quot;
+expect regex.replace_all(re, &quot;a=1 b=2&quot;, &quot;$2&quot;) == &quot;1 2&quot;
+expect regex.split(regex.new(&quot;,\\s*&quot;)?, &quot;a, b,c&quot;) == [&quot;a&quot;, &quot;b&quot;, &quot;c&quot;]</code></pre>
+<p>A pattern in a string literal needs <code>\\</code> for each backslash (<code>&quot;\\d+&quot;</code>). A literal pattern that is invalid is an error before the run (E700); another one is an <code>Err</code> from <code>new</code>. A pattern is at most 4 KiB, and compiles to at most 1 MiB. Positions count characters, as every Drics index does. Iterating over all matches (<code>find_all</code>, <code>replace_all</code>, <code>split</code>) can take O(m * n * n) time in the worst case, as the engine documents. <code>drics build</code> does not link the engine yet, so native code refuses this module (E651).</p>
+<p>Source: <code>src/std/regex.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-regex">type <code>Regex</code></a>: A compiled pattern. It is opaque: only <code>new</code> makes one, and it cannot be compared, printed as data or encoded; it prints as <code>&lt;regex &quot;pattern&quot;&gt;</code>.</li>
+<li><a href="#type-match">type <code>Match</code></a>: One match: its text, where it starts and ends (<code>text.slice(start, end)</code>), every group in order (<code>None</code> for a group that took no part in the match), and the named groups (<code>(?P&lt;name&gt;...)</code>) that did.</li>
+<li><a href="#fn-new">fn <code>new</code></a>: The pattern compiled, or why it is not a regex: &quot;the regex <code>(a</code> is invalid: unclosed group&quot;. Flags go inside: <code>(?i)</code> ignores case, <code>(?m)</code> makes <code>^</code> and <code>$</code> match at line ends, <code>(?s)</code> lets <code>.</code> match a line end, <code>(?x)</code> allows spaces and <code>#</code> comments.</li>
+<li><a href="#fn-is_match">fn <code>is_match</code></a>: True if <code>re</code> matches anywhere in <code>text</code>.</li>
+<li><a href="#fn-find">fn <code>find</code></a>: The first match, leftmost, with its groups.</li>
+<li><a href="#fn-find_all">fn <code>find_all</code></a>: Every match, left to right, not overlapping. An empty match is never next to the one before.</li>
+<li><a href="#fn-replace_all">fn <code>replace_all</code></a>: <code>text</code> with every match replaced by <code>with</code>, where <code>$1</code> is group 1, <code>$name</code> the group <code>name</code> and <code>$$</code> a <code>$</code>. Write <code>${1}</code> (in a literal, &quot;\${1}&quot;) when a letter, digit or <code>_</code> follows.</li>
+<li><a href="#fn-split">fn <code>split</code></a>: The parts of <code>text</code> between the matches, empty ones included.</li>
+<li><a href="#fn-escape">fn <code>escape</code></a>: A pattern that matches <code>text</code> and nothing else: <code>regex.escape(&quot;1+1&quot;)</code> is &quot;1\\+1&quot;.</li>
+</ul>
+<h2 id="type-regex">type <code>Regex</code></h2>
+<pre><code class="language-drics">pub type Regex {
+
+}</code></pre>
+<p>Line 27.</p>
+<p>A compiled pattern. It is opaque: only <code>new</code> makes one, and it cannot be compared, printed as data or encoded; it prints as <code>&lt;regex &quot;pattern&quot;&gt;</code>.</p>
+<h2 id="type-match">type <code>Match</code></h2>
+<pre><code class="language-drics">pub type Match {
+    text: Str,
+    start: Int,
+    end: Int,
+    groups: List&lt;Option&lt;Str&gt;&gt;,
+    named: Map&lt;Str, Str&gt;,
+}</code></pre>
+<p>Line 32.</p>
+<p>One match: its text, where it starts and ends (<code>text.slice(start, end)</code>), every group in order (<code>None</code> for a group that took no part in the match), and the named groups (<code>(?P&lt;name&gt;...)</code>) that did.</p>
+<h2 id="fn-new">fn <code>new</code></h2>
+<pre><code class="language-drics">pub fn new(pattern: Str) -&gt; Result&lt;Regex, Str&gt;</code></pre>
+<p>Effects: pure. Line 57.</p>
+<p>The pattern compiled, or why it is not a regex: &quot;the regex <code>(a</code> is invalid: unclosed group&quot;. Flags go inside: <code>(?i)</code> ignores case, <code>(?m)</code> makes <code>^</code> and <code>$</code> match at line ends, <code>(?s)</code> lets <code>.</code> match a line end, <code>(?x)</code> allows spaces and <code>#</code> comments.</p>
+<h2 id="fn-is_match">fn <code>is_match</code></h2>
+<pre><code class="language-drics">pub fn is_match(re: Regex, text: Str) -&gt; Bool</code></pre>
+<p>Effects: pure. Line 62.</p>
+<p>True if <code>re</code> matches anywhere in <code>text</code>.</p>
+<h2 id="fn-find">fn <code>find</code></h2>
+<pre><code class="language-drics">pub fn find(re: Regex, text: Str) -&gt; Option&lt;Match&gt;</code></pre>
+<p>Effects: pure. Line 67.</p>
+<p>The first match, leftmost, with its groups.</p>
+<h2 id="fn-find_all">fn <code>find_all</code></h2>
+<pre><code class="language-drics">pub fn find_all(re: Regex, text: Str) -&gt; List&lt;Match&gt;</code></pre>
+<p>Effects: pure. Line 80.</p>
+<p>Every match, left to right, not overlapping. An empty match is never next to the one before.</p>
+<pre><code class="language-drics">let re = regex.new(&quot;\\d+&quot;)?
+expect regex.find_all(re, &quot;a1 b22&quot;).len() == 2</code></pre>
+<h2 id="fn-replace_all">fn <code>replace_all</code></h2>
+<pre><code class="language-drics">pub fn replace_all(re: Regex, text: Str, with: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 86.</p>
+<p><code>text</code> with every match replaced by <code>with</code>, where <code>$1</code> is group 1, <code>$name</code> the group <code>name</code> and <code>$$</code> a <code>$</code>. Write <code>${1}</code> (in a literal, &quot;\${1}&quot;) when a letter, digit or <code>_</code> follows.</p>
+<h2 id="fn-split">fn <code>split</code></h2>
+<pre><code class="language-drics">pub fn split(re: Regex, text: Str) -&gt; List&lt;Str&gt;</code></pre>
+<p>Effects: pure. Line 91.</p>
+<p>The parts of <code>text</code> between the matches, empty ones included.</p>
+<h2 id="fn-escape">fn <code>escape</code></h2>
+<pre><code class="language-drics">pub fn escape(text: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 100.</p>
+<p>A pattern that matches <code>text</code> and nothing else: <code>regex.escape(&quot;1+1&quot;)</code> is &quot;1\\+1&quot;.</p>
+<pre><code class="language-drics">expect regex.escape(&quot;a.b&quot;) == &quot;a\\.b&quot;</code></pre>
+</body>
+</html>

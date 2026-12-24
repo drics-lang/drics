@@ -1,0 +1,155 @@
+{
+  "id": "073-parse-ini",
+  "title": "Parse an INI file",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives Error(\"line L: bad section header\"); an empty section name gives Error(\"line L: empty section name\"); a line with no \"=\" gives Error(\"line L: expected key = value\"); an empty key gives Error(\"line L: empty key\"); a key line before any header gives Error(\"line L: key outside section\"); a key already set in the same section gives Error(\"line L: duplicate key KEY\"). When several apply to one key line, report the first in the order listed here. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function parse_ini(text: string): Map<string, Map<string, string>>"
+  ],
+  "functions": [
+    {
+      "name": "parse_ini",
+      "nparams": 1,
+      "params": [
+        "text"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[\"server\", new Map([[\"host\", \"example.com\"], [\"port\", \"8080\"]])], [\"empty\", new Map()]])"
+      },
+      "display": "parse_ini(\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\")  // returns new Map([[\"server\", new Map([[\"host\", \"example.com\"], [\"port\", \"8080\"]])], [\"empty\", new Map()]])"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[\"a\", new Map([[\"x\", \"1\"], [\"z\", \"a=b\"]])], [\"b\", new Map([[\"y\", \"\"]])]])"
+      },
+      "display": "parse_ini(\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\")  // returns new Map([[\"a\", new Map([[\"x\", \"1\"], [\"z\", \"a=b\"]])], [\"b\", new Map([[\"y\", \"\"]])]])"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a]\\nkey value\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 2: expected key = value\""
+      },
+      "display": "parse_ini(\"[a]\\nkey value\")  // throws Error(\"line 2: expected key = value\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map()"
+      },
+      "display": "parse_ini(\"\")  // returns new Map()"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"x = 1\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: key outside section\""
+      },
+      "display": "parse_ini(\"x = 1\")  // throws Error(\"line 1: key outside section\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a\\nx=1\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: bad section header\""
+      },
+      "display": "parse_ini(\"[a\\nx=1\")  // throws Error(\"line 1: bad section header\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[  ]\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: empty section name\""
+      },
+      "display": "parse_ini(\"[  ]\")  // throws Error(\"line 1: empty section name\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a]\\n = 3\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 2: empty key\""
+      },
+      "display": "parse_ini(\"[a]\\n = 3\")  // throws Error(\"line 2: empty key\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 6: duplicate key k\""
+      },
+      "display": "parse_ini(\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\")  // throws Error(\"line 6: duplicate key k\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"   [ sp ace ]   \\n  k  =  v v  \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[\"sp ace\", new Map([[\"k\", \"v v\"]])]])"
+      },
+      "display": "parse_ini(\"   [ sp ace ]   \\n  k  =  v v  \")  // returns new Map([[\"sp ace\", new Map([[\"k\", \"v v\"]])]])"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a]\\nx=1\\nbad\\n[c\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 3: expected key = value\""
+      },
+      "display": "parse_ini(\"[a]\\nx=1\\nbad\\n[c\")  // throws Error(\"line 3: expected key = value\")"
+    },
+    {
+      "call": "parse_ini",
+      "args": [
+        "\"[a]b]\\nq=[x]\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[\"a]b\", new Map([[\"q\", \"[x]\"]])]])"
+      },
+      "display": "parse_ini(\"[a]b]\\nq=[x]\")  // returns new Map([[\"a]b\", new Map([[\"q\", \"[x]\"]])]])"
+    }
+  ],
+  "spared": []
+}

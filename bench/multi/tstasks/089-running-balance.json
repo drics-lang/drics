@@ -1,0 +1,156 @@
+{
+  "id": "089-running-balance",
+  "title": "Running balance",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport type Txn =\n  | { kind: \"Deposit\"; amount: number }\n  | { kind: \"Withdraw\"; amount: number }\n  | { kind: \"Fee\" };\n\nApply the transactions to an account that starts with start cents (start is 0 or more) and return the balance after each transaction. Deposit(amount) adds amount. Withdraw(amount) subtracts amount, and a withdrawal of more than 1000 also costs a fee of 25 at the same time. Fee subtracts 25. Check each transaction in order, and stop at the first problem: a Deposit or Withdraw whose amount is 0 or less gives Error(\"bad amount at txn N\"); otherwise a transaction that would leave the balance below 0 gives Error(\"overdraft at txn N\"), where N is the 1-based position of the transaction. No transactions gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function running_balance(start: number, txns: Txn[]): number[]"
+  ],
+  "functions": [
+    {
+      "name": "running_balance",
+      "nparams": 2,
+      "params": [
+        "start",
+        "txns"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "running_balance",
+      "args": [
+        "100",
+        "[{ kind: \"Deposit\", amount: 50 }, { kind: \"Withdraw\", amount: 30 }, { kind: \"Fee\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[150, 120, 95]"
+      },
+      "display": "running_balance(100, [{ kind: \"Deposit\", amount: 50 }, { kind: \"Withdraw\", amount: 30 }, { kind: \"Fee\" }])  // returns [150, 120, 95]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "2000",
+        "[{ kind: \"Withdraw\", amount: 1001 }, { kind: \"Withdraw\", amount: 1000 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 2\""
+      },
+      "display": "running_balance(2000, [{ kind: \"Withdraw\", amount: 1001 }, { kind: \"Withdraw\", amount: 1000 }])  // throws Error(\"overdraft at txn 2\")"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "running_balance(0, [])  // returns []"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[{ kind: \"Withdraw\", amount: 1000 }, { kind: \"Withdraw\", amount: 25 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[25, 0]"
+      },
+      "display": "running_balance(1025, [{ kind: \"Withdraw\", amount: 1000 }, { kind: \"Withdraw\", amount: 25 }])  // returns [25, 0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1026",
+        "[{ kind: \"Withdraw\", amount: 1001 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[0]"
+      },
+      "display": "running_balance(1026, [{ kind: \"Withdraw\", amount: 1001 }])  // returns [0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[{ kind: \"Withdraw\", amount: 1001 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 1\""
+      },
+      "display": "running_balance(1025, [{ kind: \"Withdraw\", amount: 1001 }])  // throws Error(\"overdraft at txn 1\")"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "10",
+        "[{ kind: \"Fee\" }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 1\""
+      },
+      "display": "running_balance(10, [{ kind: \"Fee\" }])  // throws Error(\"overdraft at txn 1\")"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "25",
+        "[{ kind: \"Fee\" }, { kind: \"Deposit\", amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad amount at txn 2\""
+      },
+      "display": "running_balance(25, [{ kind: \"Fee\" }, { kind: \"Deposit\", amount: 0 }])  // throws Error(\"bad amount at txn 2\")"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "5",
+        "[{ kind: \"Withdraw\", amount: -3 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad amount at txn 1\""
+      },
+      "display": "running_balance(5, [{ kind: \"Withdraw\", amount: -3 }])  // throws Error(\"bad amount at txn 1\")"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[{ kind: \"Deposit\", amount: 3000 }, { kind: \"Withdraw\", amount: 1500 }, { kind: \"Fee\" }, { kind: \"Fee\" }, { kind: \"Withdraw\", amount: 1400 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[3000, 1475, 1450, 1425, 0]"
+      },
+      "display": "running_balance(0, [{ kind: \"Deposit\", amount: 3000 }, { kind: \"Withdraw\", amount: 1500 }, { kind: \"Fee\" }, { kind: \"Fee\" }, { kind: \"Withdraw\", amount: 1400 }])  // returns [3000, 1475, 1450, 1425, 0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[{ kind: \"Deposit\", amount: 2 }, { kind: \"Deposit\", amount: 3 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 5 }, { kind: \"Deposit\", amount: 6 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 8 }, { kind: \"Deposit\", amount: 9 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 11 }, { kind: \"Deposit\", amount: 12 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 14 }, { kind: \"Deposit\", amount: 15 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 17 }, { kind: \"Deposit\", amount: 18 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 20 }, { kind: \"Deposit\", amount: 21 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 23 }, { kind: \"Deposit\", amount: 24 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 26 }, { kind: \"Deposit\", amount: 27 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 29 }, { kind: \"Deposit\", amount: 30 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"overdraft at txn 3\""
+      },
+      "display": "running_balance(0, [{ kind: \"Deposit\", amount: 2 }, { kind: \"Deposit\", amount: 3 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 5 }, { kind: \"Deposit\", amount: 6 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 8 }, { kind: \"Deposit\", amount: 9 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 11 }, { kind: \"Deposit\", amount: 12 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 14 }, { kind: \"Deposit\", amount: 15 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 17 }, { kind: \"Deposit\", amount: 18 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 20 }, { kind: \"Deposit\", amount: 21 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 23 }, { kind: \"Deposit\", amount: 24 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 26 }, { kind: \"Deposit\", amount: 27 }, { kind: \"Fee\" }, { kind: \"Deposit\", amount: 29 }, { kind: \"Deposit\", amount: 30 }])  // throws Error(\"overdraft at txn 3\")"
+    }
+  ],
+  "spared": []
+}

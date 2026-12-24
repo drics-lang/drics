@@ -1,0 +1,426 @@
+{
+ "py": {
+  "sigs": [
+   "def column_max(path: str, column: str) -> int  # raises ValueError on error"
+  ],
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: ValueError(\"cannot read PATH\") (PATH as given); the file is empty: ValueError(\"empty file\"); no header name equals column: ValueError(\"no column COLUMN\") (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives ValueError(\"line N: wrong field count\"), and otherwise a field that is not an integer gives ValueError(\"line N: bad number\"), where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives ValueError(\"no rows\"). The function reads files; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/scores.csv'",
+    "'score'"
+   ],
+   "2": [
+    "'$DIR/scores.csv'",
+    "'age'"
+   ],
+   "3": [
+    "'$DIR/badrow.csv'",
+    "'b'"
+   ],
+   "4": [
+    "'$DIR/scores.csv'",
+    "'name'"
+   ],
+   "5": [
+    "'$DIR/neg.csv'",
+    "'t'"
+   ],
+   "6": [
+    "'$DIR/empty.csv'",
+    "'x'"
+   ],
+   "7": [
+    "'$DIR/header_only.csv'",
+    "'x'"
+   ],
+   "8": [
+    "'$DIR/missing.csv'",
+    "'x'"
+   ],
+   "9": [
+    "'$DIR/blanks.csv'",
+    "'v'"
+   ],
+   "10": [
+    "'$DIR/badrow.csv'",
+    "'a'"
+   ],
+   "11": [
+    "'$DIR/plus.csv'",
+    "'n'"
+   ],
+   "12": [
+    "'$DIR/dup.csv'",
+    "'k'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "91"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "'no column age'"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'line 3: wrong field count'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'line 2: bad number'"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "-3"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'empty file'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'no rows'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/missing.csv'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "50"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'line 3: wrong field count'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'line 3: bad number'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn column_max(path: &str, column: &str) -> Result<i64, String>"
+  ],
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: Err(\"cannot read PATH\") (PATH as given); the file is empty: Err(\"empty file\"); no header name equals column: Err(\"no column COLUMN\") (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives Err(\"line N: wrong field count\"), and otherwise a field that is not an integer gives Err(\"line N: bad number\"), where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives Err(\"no rows\"). The function reads files; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/scores.csv\"",
+    "\"score\""
+   ],
+   "2": [
+    "\"$DIR/scores.csv\"",
+    "\"age\""
+   ],
+   "3": [
+    "\"$DIR/badrow.csv\"",
+    "\"b\""
+   ],
+   "4": [
+    "\"$DIR/scores.csv\"",
+    "\"name\""
+   ],
+   "5": [
+    "\"$DIR/neg.csv\"",
+    "\"t\""
+   ],
+   "6": [
+    "\"$DIR/empty.csv\"",
+    "\"x\""
+   ],
+   "7": [
+    "\"$DIR/header_only.csv\"",
+    "\"x\""
+   ],
+   "8": [
+    "\"$DIR/missing.csv\"",
+    "\"x\""
+   ],
+   "9": [
+    "\"$DIR/blanks.csv\"",
+    "\"v\""
+   ],
+   "10": [
+    "\"$DIR/badrow.csv\"",
+    "\"a\""
+   ],
+   "11": [
+    "\"$DIR/plus.csv\"",
+    "\"n\""
+   ],
+   "12": [
+    "\"$DIR/dup.csv\"",
+    "\"k\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(91)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Err(\"no column age\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"line 3: wrong field count\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"line 2: bad number\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(-3)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"empty file\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"no rows\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/missing.csv\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(50)"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"line 3: wrong field count\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"line 3: bad number\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(3)"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function column_max(path: string, column: string): number"
+  ],
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: Error(\"cannot read PATH\") (PATH as given); the file is empty: Error(\"empty file\"); no header name equals column: Error(\"no column COLUMN\") (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives Error(\"line N: wrong field count\"), and otherwise a field that is not an integer gives Error(\"line N: bad number\"), where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives Error(\"no rows\"). The function reads files; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/scores.csv\"",
+    "\"score\""
+   ],
+   "2": [
+    "\"$DIR/scores.csv\"",
+    "\"age\""
+   ],
+   "3": [
+    "\"$DIR/badrow.csv\"",
+    "\"b\""
+   ],
+   "4": [
+    "\"$DIR/scores.csv\"",
+    "\"name\""
+   ],
+   "5": [
+    "\"$DIR/neg.csv\"",
+    "\"t\""
+   ],
+   "6": [
+    "\"$DIR/empty.csv\"",
+    "\"x\""
+   ],
+   "7": [
+    "\"$DIR/header_only.csv\"",
+    "\"x\""
+   ],
+   "8": [
+    "\"$DIR/missing.csv\"",
+    "\"x\""
+   ],
+   "9": [
+    "\"$DIR/blanks.csv\"",
+    "\"v\""
+   ],
+   "10": [
+    "\"$DIR/badrow.csv\"",
+    "\"a\""
+   ],
+   "11": [
+    "\"$DIR/plus.csv\"",
+    "\"n\""
+   ],
+   "12": [
+    "\"$DIR/dup.csv\"",
+    "\"k\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "91"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"no column age\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 3: wrong field count\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"line 2: bad number\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "-3"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty file\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"no rows\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/missing.csv\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "50"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"line 3: wrong field count\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"line 3: bad number\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func column_max(path string, column string) (int, error)"
+  ],
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: an error \"cannot read PATH\" (PATH as given); the file is empty: an error \"empty file\"; no header name equals column: an error \"no column COLUMN\" (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives an error \"line N: wrong field count\", and otherwise a field that is not an integer gives an error \"line N: bad number\", where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives an error \"no rows\". The function reads files; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/scores.csv\"",
+    "\"score\""
+   ],
+   "2": [
+    "\"$DIR/scores.csv\"",
+    "\"age\""
+   ],
+   "3": [
+    "\"$DIR/badrow.csv\"",
+    "\"b\""
+   ],
+   "4": [
+    "\"$DIR/scores.csv\"",
+    "\"name\""
+   ],
+   "5": [
+    "\"$DIR/neg.csv\"",
+    "\"t\""
+   ],
+   "6": [
+    "\"$DIR/empty.csv\"",
+    "\"x\""
+   ],
+   "7": [
+    "\"$DIR/header_only.csv\"",
+    "\"x\""
+   ],
+   "8": [
+    "\"$DIR/missing.csv\"",
+    "\"x\""
+   ],
+   "9": [
+    "\"$DIR/blanks.csv\"",
+    "\"v\""
+   ],
+   "10": [
+    "\"$DIR/badrow.csv\"",
+    "\"a\""
+   ],
+   "11": [
+    "\"$DIR/plus.csv\"",
+    "\"n\""
+   ],
+   "12": [
+    "\"$DIR/dup.csv\"",
+    "\"k\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "91"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"no column age\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 3: wrong field count\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"line 2: bad number\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "-3"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty file\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"no rows\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/missing.csv\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "50"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"line 3: wrong field count\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"line 3: bad number\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3"
+   }
+  }
+ }
+}

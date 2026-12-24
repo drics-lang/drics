@@ -1,0 +1,19 @@
+type Event {
+    id: Str
+    ts: Int
+    payload: Str
+}
+
+fn keep_latest(events: List<Event>) -> List<Event> {
+    let mut latest: Map<Str, Event> = Map()
+    for e in events {
+        let keep = match latest.get(e.id) {
+            Some(old) => e.ts >= old.ts,
+            None => true,
+        }
+        if keep {
+            latest[e.id] = e
+        }
+    }
+    latest.values().sort_by(fn(e) { (e.ts, e.id) })
+}

@@ -1,0 +1,119 @@
+// DricsBench stdlib 015: a to-do list HTTP API.
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Todo { id: Int, title: Str, done: Bool }
+type State { todos: List<Todo>, next: Int }
+
+fn init() -> State { State { todos: [], next: 1 } }
+
+fn title_of(v: json.Value) -> Option<Str> {
+    match v {
+        json.Str(s) => if s.trim().is_empty() { None } else { Some(s.trim()) },
+        _ => None,
+    }
+}
+
+fn step(st: State, req: http.Request) -> (State, http.Response) {
+    let path = url.path(req.url)
+    if path == "/todos" {
+        if req.method == "GET" {
+            let mut items = st.todos
+            for (k, v) in url.query(req.url) {
+                if k == "done" {
+                    if v != "true" and v != "false" { return (st, problem(400, "done must be true or false")) }
+                    items = items.filter(fn(t) { t.done == (v == "true") })
+                    break
+                }
+            }
+            return (st, http.respond_json(200, items))
+        }
+        if req.method != "POST" { return (st, problem(405, "method not allowed")) }
+        let obj = match body_json(req) { Some(json.Obj(o)) => o, _ => return (st, problem(400, "body must be a JSON object")) }
+        let title = match field(obj, "title").and_then(title_of) { Some(t) => t, None => return (st, problem(400, "bad title")) }
+        let done = match field(obj, "done") {
+            None => false,
+            Some(json.Bool(b)) => b,
+            Some(_) => return (st, problem(400, "done must be a bool")),
+        }
+        let t = Todo { id: st.next, title, done }
+        let mut s = st
+        s.todos.push(t)
+        s.next += 1
+        return (s, http.respond_json(201, t))
+    }
+    let raw = match path.strip_prefix("/todos/") { Some(r) => r, None => return (st, problem(404, "not found")) }
+    if raw.contains("/") { return (st, problem(404, "not found")) }
+    if req.method != "GET" and req.method != "PATCH" and req.method != "DELETE" { return (st, problem(405, "method not allowed")) }
+    let mut pos = -1
+    if not raw.is_empty() and raw.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+        let id = raw.parse_int().unwrap_or(-1)
+        for (i, t) in st.todos.enumerate() { if t.id == id { pos = i } }
+    }
+    if pos < 0 { return (st, problem(404, "no such todo")) }
+    if req.method == "GET" { return (st, http.respond_json(200, st.todos[pos])) }
+    let mut s = st
+    if req.method == "DELETE" {
+        s.todos.remove(pos)
+        return (s, http.respond(204, ""))
+    }
+    let obj = match body_json(req) { Some(json.Obj(o)) => o, _ => return (st, problem(400, "body must be a JSON object")) }
+    let mut t = st.todos[pos]
+    if let Some(v) = field(obj, "title") {
+        t.title = match title_of(v) { Some(x) => x, None => return (st, problem(400, "bad title")) }
+    }
+    if let Some(v) = field(obj, "done") {
+        t.done = match v { json.Bool(b) => b, _ => return (st, problem(400, "done must be a bool")) }
+    }
+    s.todos[pos] = t
+    (s, http.respond_json(200, t))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", init(), step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = init()
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

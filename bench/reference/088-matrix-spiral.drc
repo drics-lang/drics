@@ -1,0 +1,37 @@
+fn spiral_order(grid: List<List<Int>>) -> Result<List<Int>, Str> {
+    let mut out = []
+    if grid.is_empty() {
+        return Ok(out)
+    }
+    let width = grid[0].len()
+    if grid.any(fn(row) { row.len() != width }) {
+        return Err("ragged grid")
+    }
+    let mut top = 0
+    let mut bottom = grid.len() - 1
+    let mut left = 0
+    let mut right = width - 1
+    while top <= bottom and left <= right {
+        for c in range(left, right + 1) {
+            out.push(grid[top][c])
+        }
+        for r in range(top + 1, bottom + 1) {
+            out.push(grid[r][right])
+        }
+        if top < bottom {
+            for c in range(left, right).reverse() {
+                out.push(grid[bottom][c])
+            }
+        }
+        if left < right {
+            for r in range(top + 1, bottom).reverse() {
+                out.push(grid[r][left])
+            }
+        }
+        top += 1
+        bottom -= 1
+        left += 1
+        right -= 1
+    }
+    Ok(out)
+}

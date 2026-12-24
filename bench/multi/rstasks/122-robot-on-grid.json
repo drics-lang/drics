@@ -1,0 +1,180 @@
+{
+  "id": "122-robot-on-grid",
+  "title": "A robot on a grid with obstacles",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Pos {\n    x: i64,\n    y: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct RobotEnd {\n    x: i64,\n    y: i64,\n    heading: Heading,\n    blocked: i64,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Heading {\n    North,\n    East,\n    South,\n    West,\n}\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives Err(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn run_robot(width: i64, height: i64, obstacles: &[Pos], commands: &str) -> Result<RobotEnd, String>"
+  ],
+  "functions": [
+    {
+      "name": "run_robot",
+      "nparams": 4,
+      "params": [
+        "width",
+        "height",
+        "obstacles",
+        "commands"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "&[]",
+        "\"FFRF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::East, blocked: 0 })"
+      },
+      "display": "run_robot(3, 3, &[], \"FFRF\") == Ok(RobotEnd { x: 1, y: 2, heading: Heading::East, blocked: 0 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "&[Pos { x: 0, y: 1 }]",
+        "\"FRFLF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 1, y: 1, heading: Heading::North, blocked: 1 })"
+      },
+      "display": "run_robot(3, 3, &[Pos { x: 0, y: 1 }], \"FRFLF\") == Ok(RobotEnd { x: 1, y: 1, heading: Heading::North, blocked: 1 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "&[]",
+        "\"FFxF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad command x at 2\".to_string())"
+      },
+      "display": "run_robot(5, 5, &[], \"FFxF\") == Err(\"bad command x at 2\".to_string())"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "1",
+        "1",
+        "&[]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::North, blocked: 0 })"
+      },
+      "display": "run_robot(1, 1, &[], \"\") == Ok(RobotEnd { x: 0, y: 0, heading: Heading::North, blocked: 0 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "1",
+        "1",
+        "&[]",
+        "\"FBLFRRB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::East, blocked: 4 })"
+      },
+      "display": "run_robot(1, 1, &[], \"FBLFRRB\") == Ok(RobotEnd { x: 0, y: 0, heading: Heading::East, blocked: 4 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "4",
+        "2",
+        "&[]",
+        "\"LLLLFFFFFFRB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 0, y: 1, heading: Heading::East, blocked: 6 })"
+      },
+      "display": "run_robot(4, 2, &[], \"LLLLFFFFFFRB\") == Ok(RobotEnd { x: 0, y: 1, heading: Heading::East, blocked: 6 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "&[Pos { x: 2, y: 2 }, Pos { x: 1, y: 3 }]",
+        "\"FFRFFLFLB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 3 })"
+      },
+      "display": "run_robot(5, 5, &[Pos { x: 2, y: 2 }, Pos { x: 1, y: 3 }], \"FFRFFLFLB\") == Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 3 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "&[]",
+        "\"RRFF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::South, blocked: 2 })"
+      },
+      "display": "run_robot(5, 5, &[], \"RRFF\") == Ok(RobotEnd { x: 0, y: 0, heading: Heading::South, blocked: 2 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "&[]",
+        "\"FfF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad command f at 1\".to_string())"
+      },
+      "display": "run_robot(3, 3, &[], \"FfF\") == Err(\"bad command f at 1\".to_string())"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "&[]",
+        "\"FFFRFFFRFFFRFFF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 0, y: 0, heading: Heading::West, blocked: 4 })"
+      },
+      "display": "run_robot(3, 3, &[], \"FFFRFFFRFFFRFFF\") == Ok(RobotEnd { x: 0, y: 0, heading: Heading::West, blocked: 4 })"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "10",
+        "10",
+        "&[Pos { x: 0, y: 1 }, Pos { x: 3, y: 8 }, Pos { x: 6, y: 6 }, Pos { x: 9, y: 4 }, Pos { x: 2, y: 2 }, Pos { x: 5, y: 9 }, Pos { x: 8, y: 7 }, Pos { x: 1, y: 5 }, Pos { x: 4, y: 3 }, Pos { x: 7, y: 1 }, Pos { x: 0, y: 8 }, Pos { x: 3, y: 6 }, Pos { x: 6, y: 4 }, Pos { x: 9, y: 2 }, Pos { x: 2, y: 9 }, Pos { x: 5, y: 7 }, Pos { x: 8, y: 5 }, Pos { x: 1, y: 3 }, Pos { x: 4, y: 1 }, Pos { x: 7, y: 8 }, Pos { x: 0, y: 6 }, Pos { x: 3, y: 4 }, Pos { x: 6, y: 2 }, Pos { x: 9, y: 9 }, Pos { x: 2, y: 7 }]",
+        "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 40 })"
+      },
+      "display": "run_robot(10, 10, &[Pos { x: 0, y: 1 }, Pos { x: 3, y: 8 }, Pos { x: 6, y: 6 }, Pos { x: 9, y: 4 }, Pos { x: 2, y: 2 }, Pos { x: 5, y: 9 }, Pos { x: 8, y: 7 }, Pos { x: 1, y: 5 }, Pos { x: 4, y: 3 }, Pos { x: 7, y: 1 }, Pos { x: 0, y: 8 }, Pos { x: 3, y: 6 }, Pos { x: 6, y: 4 }, Pos { x: 9, y: 2 }, Pos { x: 2, y: 9 }, Pos { x: 5, y: 7 }, Pos { x: 8, y: 5 }, Pos { x: 1, y: 3 }, Pos { x: 4, y: 1 }, Pos { x: 7, y: 8 }, Pos { x: 0, y: 6 }, Pos { x: 3, y: 4 }, Pos { x: 6, y: 2 }, Pos { x: 9, y: 9 }, Pos { x: 2, y: 7 }], \"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\") == Ok(RobotEnd { x: 1, y: 2, heading: Heading::West, blocked: 40 })"
+    }
+  ],
+  "spared": []
+}

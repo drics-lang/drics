@@ -1,0 +1,38 @@
+// DricsBench stdlib 008: meeting times across time zones.
+import std.json
+import std.time
+
+type Meeting { title: Str, start: Str, minutes: Int }
+type Doc { zones: List<Str>, meetings: List<Meeting> }
+
+fn pad2(n: Int) -> Str { n.to_str().pad_start(2, "0") }
+
+fn offset(t: time.Instant, zone: Str) -> Result<Str, Str> {
+    let wall = time.in_zone(t, zone)?
+    let as_utc = time.from_zone(wall, "UTC")?
+    let mins = (as_utc.ns - t.ns) / 60000000000
+    let sign = if mins < 0 { "-" } else { "+" }
+    Ok("UTC${sign}${pad2(mins.abs() / 60)}:${pad2(mins.abs() % 60)}")
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let doc: Doc = json.decode(read_file(args()[0])?)?
+    for z in doc.zones {
+        if time.in_zone(time.Instant { ns: 0 }, z).is_err() { return Err("unknown time zone: ${z}") }
+    }
+    let mut out = []
+    for m in doc.meetings {
+        out.push(m.title)
+        let s = time.parse_rfc3339(m.start)?
+        let e = time.add(s, time.minutes(m.minutes))
+        for z in doc.zones {
+            let ls = time.in_zone(s, z)?
+            let le = time.in_zone(e, z)?
+            let days = time.days_between(ls.date, le.date)
+            let extra = if days > 0 { " +${days}d" } else { "" }
+            out.push("  ${z}: ${time.format(ls, "%Y-%m-%d %H:%M")?}-${time.format(le, "%H:%M")?}${extra} (${offset(s, z)?})")
+        }
+    }
+    print(out.join("\n"))
+    Ok(())
+}

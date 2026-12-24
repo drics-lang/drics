@@ -1,0 +1,30 @@
+// DricsBench stdlib 026: follow a paginated API.
+import std.http
+import std.url
+
+type Item { id: Int, value: Int }
+type Page { items: List<Item>, next_cursor: Option<Str> }
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let base = args()[0]
+    let mut seen: Map<Int, Int> = Map()
+    let mut pages = 0
+    let mut cursor: Option<Str> = None
+    while true {
+        let mut q = [("limit", "50")]
+        if let Some(c) = cursor { q.push(("cursor", c)) }
+        let resp = http.get(base + "/items?" + url.encode_query(q))?
+        if resp.status != 200 { return Err("the API answered ${resp.status}") }
+        let page: Page = http.json(resp.body)?
+        pages += 1
+        for it in page.items { if not seen.contains(it.id) { seen[it.id] = it.value } }
+        cursor = page.next_cursor
+        if cursor.is_none() { break }
+    }
+    let mut out = ["pages: ${pages}", "items: ${seen.len()}", "sum: ${seen.values().sum()}"]
+    if let Some(best) = seen.entries().sort_by(fn(e) { (-e.1, e.0) }).first() {
+        out.push("max: id ${best.0} (value ${best.1})")
+    }
+    print(out.join("\n"))
+    Ok(())
+}

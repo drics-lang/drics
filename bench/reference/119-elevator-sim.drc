@@ -1,0 +1,40 @@
+type Call { at: Int, floor: Int }
+
+type Stop { tick: Int, floor: Int }
+
+fn elevator_stops(start: Int, calls: List<Call>) -> List<Stop> {
+    let last = calls.map(fn(c) { c.at }).max().unwrap_or(-1)
+    let mut pending = Set()
+    let mut floor = start
+    let mut direction = 0
+    let mut stops = []
+    let mut t = 0
+    while t <= last or not pending.is_empty() {
+        for c in calls {
+            if c.at == t {
+                pending.insert(c.floor)
+            }
+        }
+        if pending.contains(floor) {
+            pending.remove(floor)
+            stops.push(Stop { tick: t, floor })
+        } else if pending.is_empty() {
+            direction = 0
+        } else {
+            let fs = pending.to_list()
+            let above = fs.filter(fn(f) { f > floor })
+            let below = fs.filter(fn(f) { f < floor })
+            let keep = (direction == 1 and not above.is_empty()) or (direction == -1 and not below.is_empty())
+            if not keep {
+                direction = match (above.min(), below.max()) {
+                    (Some(a), Some(b)) => if a - floor <= floor - b { 1 } else { -1 },
+                    (Some(_), None) => 1,
+                    _ => -1,
+                }
+            }
+            floor += direction
+        }
+        t += 1
+    }
+    stops
+}

@@ -40,9 +40,35 @@ compiler it used.
 | `-O0` ... `-O3` | the C compiler's optimization level (default `-O2`) |
 | `--release` | the release profile (see contracts, below) |
 | `--emit-c` | write the C source instead of a binary; no C compiler needed |
+| `-g` | debug information: gdb, lldb and perf show `.drc` files and lines (0.9.23) |
 
 A native binary behaves like `drics run`: the same output, and the same run-time errors (R001,
 R003, R005, ...) with the same messages and exit status.
+
+## Debugging a native binary: `-g`
+
+With `-g`, `drics build` marks every line of the C it writes with the `.drc` line it comes from
+(C's `#line` directive) and asks the C compiler for debug information, so a debugger and a
+profiler see your Drics source, not the C:
+
+```console
+$ drics build -g -O0 fib.drc -o fib-debug
+...
+```
+
+```sh
+gdb ./fib-debug
+(gdb) break fib.drc:4     # stop in `fib`, at its `if`
+(gdb) run
+(gdb) bt                  # each frame at its .drc line: fib.drc:4, fib.drc:9, ...
+perf record ./fib-debug && perf report   # time by function and .drc line
+```
+
+The frames are still named after the C functions (`drc_f0`, ...), but their files and lines are
+your program's. `-O0` steps line by line best; `-O2` works too, with the usual surprises of
+optimized code. The binary is larger, since it carries the debug information, and it is
+reproducible: the same command gives the same bytes in any directory. Without `-g`, nothing
+changes. A run-time error names its `.drc` line either way, as `drics run` does.
 
 ## Contracts in native code
 
@@ -91,7 +117,7 @@ Refused today:
 - `env_var` and `now_ms` (use `env_vars()` for the environment).
 - `Set` and `Bytes`, and the list methods `chunks`, `windows`, `unique`, `flat_map`,
   `filter_map`, `group_by` and `sum_by`.
-- `std.regex`, `std.time`, `std.random`, `std.hash` and `std.crypto`.
+- `std.regex`, `std.time`, `std.random`, `std.hash`, `std.crypto`, `std.http` and `std.url`.
 - Generic records and enums, and a generic function used as a value.
 
 (`std.json`, `std.csv`, `std.path`, `std.base64` and `std.hex` are written in Drics and build.)

@@ -1,0 +1,110 @@
+{
+  "id": "089-running-balance",
+  "title": "Running balance",
+  "difficulty": "medium",
+  "description": "Declare this type exactly:\n\nenum Txn {\n    Deposit(Int),\n    Withdraw(Int),\n    Fee,\n}\n\nApply the transactions to an account that starts with start cents (start is 0 or more) and return the balance after each transaction. Deposit(amount) adds amount. Withdraw(amount) subtracts amount, and a withdrawal of more than 1000 also costs a fee of 25 at the same time. Fee subtracts 25. Check each transaction in order, and stop at the first problem: a Deposit or Withdraw whose amount is 0 or less gives Err(\"bad amount at txn N\"); otherwise a transaction that would leave the balance below 0 gives Err(\"overdraft at txn N\"), where N is the 1-based position of the transaction. No transactions gives an empty list. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "running_balance",
+    "params": [
+      {
+        "name": "start",
+        "type": "Int"
+      },
+      {
+        "name": "txns",
+        "type": "List<Txn>"
+      }
+    ],
+    "returns": "Result<List<Int>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Txn {\n    Deposit(Int),\n    Withdraw(Int),\n    Fee,\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "100",
+        "[Deposit(50), Withdraw(30), Fee]"
+      ],
+      "expected": "Ok([150, 120, 95])"
+    },
+    {
+      "args": [
+        "2000",
+        "[Withdraw(1001), Withdraw(1000)]"
+      ],
+      "expected": "Err(\"overdraft at txn 2\")"
+    },
+    {
+      "args": [
+        "0",
+        "[]"
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "1025",
+        "[Withdraw(1000), Withdraw(25)]"
+      ],
+      "expected": "Ok([25, 0])"
+    },
+    {
+      "args": [
+        "1026",
+        "[Withdraw(1001)]"
+      ],
+      "expected": "Ok([0])"
+    },
+    {
+      "args": [
+        "1025",
+        "[Withdraw(1001)]"
+      ],
+      "expected": "Err(\"overdraft at txn 1\")"
+    },
+    {
+      "args": [
+        "10",
+        "[Fee]"
+      ],
+      "expected": "Err(\"overdraft at txn 1\")"
+    },
+    {
+      "args": [
+        "25",
+        "[Fee, Deposit(0)]"
+      ],
+      "expected": "Err(\"bad amount at txn 2\")"
+    },
+    {
+      "args": [
+        "5",
+        "[Withdraw(-3)]"
+      ],
+      "expected": "Err(\"bad amount at txn 1\")"
+    },
+    {
+      "args": [
+        "0",
+        "[Deposit(3000), Withdraw(1500), Fee, Fee, Withdraw(1400)]"
+      ],
+      "expected": "Ok([3000, 1475, 1450, 1425, 0])"
+    },
+    {
+      "args": [
+        "0",
+        "[Deposit(2), Deposit(3), Fee, Deposit(5), Deposit(6), Fee, Deposit(8), Deposit(9), Fee, Deposit(11), Deposit(12), Fee, Deposit(14), Deposit(15), Fee, Deposit(17), Deposit(18), Fee, Deposit(20), Deposit(21), Fee, Deposit(23), Deposit(24), Fee, Deposit(26), Deposit(27), Fee, Deposit(29), Deposit(30)]"
+      ],
+      "expected": "Err(\"overdraft at txn 3\")"
+    }
+  ],
+  "tags": [
+    "enums",
+    "result",
+    "fold"
+  ]
+}

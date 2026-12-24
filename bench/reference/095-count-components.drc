@@ -1,0 +1,22 @@
+fn find(parent: List<Int>, x: Int) -> Int {
+    let mut v = x
+    while parent[v] != v { v = parent[v] }
+    v
+}
+
+fn count_components(n: Int, edges: List<List<Int>>) -> Int {
+    let mut parent = range(0, n)
+    let mut comps = n
+    for e in edges {
+        let ra = find(parent, e[0])
+        let rb = find(parent, e[1])
+        if ra != rb {
+            parent[ra] = rb
+            comps -= 1
+        }
+        // compress both paths
+        parent[e[0]] = rb
+        parent[e[1]] = rb
+    }
+    comps
+}

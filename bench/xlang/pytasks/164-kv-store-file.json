@@ -1,0 +1,327 @@
+{
+  "id": "164-kv-store-file",
+  "title": "Replay a key-value command file to a snapshot",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Write two functions for a small key-value store with nested transactions.\n\napply_commands(lines) runs the commands in lines, numbered from 1, against a store that starts empty, and returns the final store as a map from key to value. A line that is empty or starts with \"#\" is skipped. A KEY is one or more characters other than space. The commands are, exactly:\n- \"set KEY VALUE\": VALUE is everything after the space that follows KEY (it may contain spaces and may be empty, as in \"set k \"); \"set KEY\" with no second space is a bad command.\n- \"del KEY\": removes KEY (a missing key is fine).\n- \"incr KEY N\": N is an optional \"-\" followed by 1 to 12 ASCII digits. A missing KEY counts as 0; otherwise its value must be an integer in the same form, else ValueError(\"line L: not an integer: KEY\"). The new value is the sum written in decimal with no leading zeros (\"-3\", \"0\", \"15\").\n- \"begin\" starts a transaction (transactions nest); \"commit\" ends the innermost one, keeping its changes; \"rollback\" ends it, undoing every change made since its \"begin\" (including those of transactions committed inside it). \"commit\" or \"rollback\" with no open transaction gives ValueError(\"line L: no transaction\"). Any other line, or a command with missing or extra parts, gives ValueError(\"line L: bad command\"). A transaction still open after the last line gives ValueError(\"unclosed transaction\"). The first error stops everything.\n\nreplay(commands_path, snapshot_path) reads the file at commands_path, splits it on \"\\n\" (a final \"\\n\" does not add a line; lines are not trimmed) and runs apply_commands on the lines. It then writes the snapshot file at snapshot_path: one line \"KEY=VALUE\\n\" per key, in code-point order of KEY (an empty store gives an empty file), then reads the snapshot file back and returns its content. Errors: ValueError(\"cannot read PATH\") for the commands file or the snapshot read-back, ValueError(\"cannot write PATH\") if the snapshot cannot be written (PATH as given), and apply_commands' errors unchanged. apply_commands must be pure and is tested alone. The hidden tests include 3,000 commands. `replay` reads files; it must not do any other I/O or change global state. `apply_commands` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def replay(commands_path: str, snapshot_path: str) -> str:  # raises ValueError on error",
+    "def apply_commands(lines: list[str]) -> dict[str, str]:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "replay",
+      "nparams": 2,
+      "params": [
+        "commands_path",
+        "snapshot_path"
+      ]
+    },
+    {
+      "name": "apply_commands",
+      "nparams": 1,
+      "params": [
+        "lines"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/cmds.txt'",
+        "'$DIR/snap1.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'name=Ada Lovelace\\nvisits=5\\n'"
+      },
+      "display": "replay('$DIR/cmds.txt', '$DIR/snap1.txt') == 'name=Ada Lovelace\\nvisits=5\\n'"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['set a 1', 'begin', 'set a 2', 'begin', 'del a', 'rollback', 'incr a 5', 'commit', 'begin', 'set b x', 'rollback']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'a': '7'}"
+      },
+      "display": "apply_commands(['set a 1', 'begin', 'set a 2', 'begin', 'del a', 'rollback', 'incr a 5', 'commit', 'begin', 'set b x', 'rollback']) == {'a': '7'}"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/bad.txt'",
+        "'$DIR/snap2.txt'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 4: not an integer: a'"
+      },
+      "display": "replay('$DIR/bad.txt', '$DIR/snap2.txt')  # raises ValueError('line 4: not an integer: a')"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/tx.txt'",
+        "'$DIR/snap3.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'a=2\\nb=x\\n'"
+      },
+      "display": "replay('$DIR/tx.txt', '$DIR/snap3.txt') == 'a=2\\nb=x\\n'"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/open.txt'",
+        "'$DIR/snap4.txt'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unclosed transaction'"
+      },
+      "display": "replay('$DIR/open.txt', '$DIR/snap4.txt')  # raises ValueError('unclosed transaction')"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/empty.txt'",
+        "'$DIR/snap5.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "''"
+      },
+      "display": "replay('$DIR/empty.txt', '$DIR/snap5.txt') == ''"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/none.txt'",
+        "'$DIR/snap6.txt'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot read $DIR/none.txt'"
+      },
+      "display": "replay('$DIR/none.txt', '$DIR/snap6.txt')  # raises ValueError('cannot read $DIR/none.txt')"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/cmds.txt'",
+        "'$DIR/no/such/dir/snap.txt'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot write $DIR/no/such/dir/snap.txt'"
+      },
+      "display": "replay('$DIR/cmds.txt', '$DIR/no/such/dir/snap.txt')  # raises ValueError('cannot write $DIR/no/such/dir/snap.txt')"
+    },
+    {
+      "call": "replay",
+      "args": [
+        "'$DIR/big.txt'",
+        "'$DIR/snap7.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n'"
+      },
+      "display": "replay('$DIR/big.txt', '$DIR/snap7.txt') == 'c13=0\\nc16=-4\\nc19=-8\\nc3=0\\nc6=9\\nc9=5\\nk12=value 2966 here\\nk16=value 2988 here\\nk19=value 2967 here\\nk2=value 2986 here\\nk22=value 2996 here\\nk26=value 2968 here\\nk29=value 2997 here\\nk32=value 2926 here\\nk36=value 2998 here\\nk39=value 2927 here\\nk42=value 2956 here\\nk46=value 2928 here\\nk49=value 2957 here\\nk6=value 2958 here\\nk9=value 2987 here\\n'"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['set k ', 'set  x', 'x']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: bad command'"
+      },
+      "display": "apply_commands(['set k ', 'set  x', 'x'])  # raises ValueError('line 2: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['set k  two  spaces ']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'k': ' two  spaces '}"
+      },
+      "display": "apply_commands(['set k  two  spaces ']) == {'k': ' two  spaces '}"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['del']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['del'])  # raises ValueError('line 1: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['begin x']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['begin x'])  # raises ValueError('line 1: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['commit']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: no transaction'"
+      },
+      "display": "apply_commands(['commit'])  # raises ValueError('line 1: no transaction')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['begin', 'commit', 'rollback']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: no transaction'"
+      },
+      "display": "apply_commands(['begin', 'commit', 'rollback'])  # raises ValueError('line 3: no transaction')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['incr n -007', 'incr n 2', 'incr m 0', 'incr z -0']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'n': '-5', 'm': '0', 'z': '0'}"
+      },
+      "display": "apply_commands(['incr n -007', 'incr n 2', 'incr m 0', 'incr z -0']) == {'n': '-5', 'm': '0', 'z': '0'}"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['set n 007', 'incr n 1']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'n': '8'}"
+      },
+      "display": "apply_commands(['set n 007', 'incr n 1']) == {'n': '8'}"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['set n +7', 'incr n 1']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: not an integer: n'"
+      },
+      "display": "apply_commands(['set n +7', 'incr n 1'])  # raises ValueError('line 2: not an integer: n')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['incr n 1234567890123']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['incr n 1234567890123'])  # raises ValueError('line 1: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['incr n']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['incr n'])  # raises ValueError('line 1: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['incr n --1']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['incr n --1'])  # raises ValueError('line 1: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['# set a 1', '', ' set a 1']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: bad command'"
+      },
+      "display": "apply_commands(['# set a 1', '', ' set a 1'])  # raises ValueError('line 3: bad command')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{}"
+      },
+      "display": "apply_commands([]) == {}"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['begin', 'begin', 'set q 1', 'commit', 'set r 2']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unclosed transaction'"
+      },
+      "display": "apply_commands(['begin', 'begin', 'set q 1', 'commit', 'set r 2'])  # raises ValueError('unclosed transaction')"
+    },
+    {
+      "call": "apply_commands",
+      "args": [
+        "['SET a 1']"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad command'"
+      },
+      "display": "apply_commands(['SET a 1'])  # raises ValueError('line 1: bad command')"
+    }
+  ],
+  "files": {
+    "cmds.txt": "set name Ada Lovelace\nset lang drics\nincr visits 2\n# a comment\n\nincr visits 3\ndel lang\n",
+    "tx.txt": "set a 1\nbegin\nset a 2\nset b x\nbegin\ndel a\nrollback\ncommit\nbegin\nincr a 10\nrollback\n",
+    "bad.txt": "set a 1\nincr a 1\nset a one\nincr a 1\n",
+    "open.txt": "begin\nset a 1\n",
+    "empty.txt": "",
+    "big.txt": "begin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k28\n# note 5\nset k42 value 6 here\nset k49 value 7 here\nset k6 value 8 here\nrollback\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k48\n# note 15\nset k12 value 16 here\nset k19 value 17 here\nset k26 value 18 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k18\n# note 25\nset k32 value 26 here\nset k39 value 27 here\nset k46 value 28 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k38\n# note 35\nset k2 value 36 here\nset k9 value 37 here\nset k16 value 38 here\nrollback\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k8\n# note 45\nset k22 value 46 here\nset k29 value 47 here\nset k36 value 48 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k28\n# note 55\nset k42 value 56 here\nset k49 value 57 here\nset k6 value 58 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k48\n# note 65\nset k12 value 66 here\nset k19 value 67 here\nset k26 value 68 here\nrollback\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k18\n# note 75\nset k32 value 76 here\nset k39 value 77 here\nset k46 value 78 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k38\n# note 85\nset k2 value 86 here\nset k9 value 87 here\nset k16 value 88 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k8\n# note 95\nset k22 value 96 here\nset k29 value 97 here\nset k36 value 98 here\nrollback\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k28\n# note 105\nset k42 value 106 here\nset k49 value 107 here\nset k6 value 108 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k48\n# note 115\nset k12 value 116 here\nset k19 value 117 here\nset k26 value 118 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k18\n# note 125\nset k32 value 126 here\nset k39 value 127 here\nset k46 value 128 here\nrollback\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k38\n# note 135\nset k2 value 136 here\nset k9 value 137 here\nset k16 value 138 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k8\n# note 145\nset k22 value 146 here\nset k29 value 147 here\nset k36 value 148 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k28\n# note 155\nset k42 value 156 here\nset k49 value 157 here\nset k6 value 158 here\nrollback\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k48\n# note 165\nset k12 value 166 here\nset k19 value 167 here\nset k26 value 168 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k18\n# note 175\nset k32 value 176 here\nset k39 value 177 here\nset k46 value 178 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k38\n# note 185\nset k2 value 186 here\nset k9 value 187 here\nset k16 value 188 here\nrollback\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k8\n# note 195\nset k22 value 196 here\nset k29 value 197 here\nset k36 value 198 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k28\n# note 205\nset k42 value 206 here\nset k49 value 207 here\nset k6 value 208 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k48\n# note 215\nset k12 value 216 here\nset k19 value 217 here\nset k26 value 218 here\nrollback\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k18\n# note 225\nset k32 value 226 here\nset k39 value 227 here\nset k46 value 228 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k38\n# note 235\nset k2 value 236 here\nset k9 value 237 here\nset k16 value 238 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k8\n# note 245\nset k22 value 246 here\nset k29 value 247 here\nset k36 value 248 here\nrollback\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k28\n# note 255\nset k42 value 256 here\nset k49 value 257 here\nset k6 value 258 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k48\n# note 265\nset k12 value 266 here\nset k19 value 267 here\nset k26 value 268 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k18\n# note 275\nset k32 value 276 here\nset k39 value 277 here\nset k46 value 278 here\nrollback\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k38\n# note 285\nset k2 value 286 here\nset k9 value 287 here\nset k16 value 288 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k8\n# note 295\nset k22 value 296 here\nset k29 value 297 here\nset k36 value 298 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k28\n# note 305\nset k42 value 306 here\nset k49 value 307 here\nset k6 value 308 here\nrollback\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k48\n# note 315\nset k12 value 316 here\nset k19 value 317 here\nset k26 value 318 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k18\n# note 325\nset k32 value 326 here\nset k39 value 327 here\nset k46 value 328 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k38\n# note 335\nset k2 value 336 here\nset k9 value 337 here\nset k16 value 338 here\nrollback\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k8\n# note 345\nset k22 value 346 here\nset k29 value 347 here\nset k36 value 348 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k28\n# note 355\nset k42 value 356 here\nset k49 value 357 here\nset k6 value 358 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k48\n# note 365\nset k12 value 366 here\nset k19 value 367 here\nset k26 value 368 here\nrollback\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k18\n# note 375\nset k32 value 376 here\nset k39 value 377 here\nset k46 value 378 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k38\n# note 385\nset k2 value 386 here\nset k9 value 387 here\nset k16 value 388 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k8\n# note 395\nset k22 value 396 here\nset k29 value 397 here\nset k36 value 398 here\nrollback\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k28\n# note 405\nset k42 value 406 here\nset k49 value 407 here\nset k6 value 408 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k48\n# note 415\nset k12 value 416 here\nset k19 value 417 here\nset k26 value 418 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k18\n# note 425\nset k32 value 426 here\nset k39 value 427 here\nset k46 value 428 here\nrollback\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k38\n# note 435\nset k2 value 436 here\nset k9 value 437 here\nset k16 value 438 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k8\n# note 445\nset k22 value 446 here\nset k29 value 447 here\nset k36 value 448 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k28\n# note 455\nset k42 value 456 here\nset k49 value 457 here\nset k6 value 458 here\nrollback\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k48\n# note 465\nset k12 value 466 here\nset k19 value 467 here\nset k26 value 468 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k18\n# note 475\nset k32 value 476 here\nset k39 value 477 here\nset k46 value 478 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k38\n# note 485\nset k2 value 486 here\nset k9 value 487 here\nset k16 value 488 here\nrollback\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k8\n# note 495\nset k22 value 496 here\nset k29 value 497 here\nset k36 value 498 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k28\n# note 505\nset k42 value 506 here\nset k49 value 507 here\nset k6 value 508 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k48\n# note 515\nset k12 value 516 here\nset k19 value 517 here\nset k26 value 518 here\nrollback\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k18\n# note 525\nset k32 value 526 here\nset k39 value 527 here\nset k46 value 528 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k38\n# note 535\nset k2 value 536 here\nset k9 value 537 here\nset k16 value 538 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k8\n# note 545\nset k22 value 546 here\nset k29 value 547 here\nset k36 value 548 here\nrollback\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k28\n# note 555\nset k42 value 556 here\nset k49 value 557 here\nset k6 value 558 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k48\n# note 565\nset k12 value 566 here\nset k19 value 567 here\nset k26 value 568 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k18\n# note 575\nset k32 value 576 here\nset k39 value 577 here\nset k46 value 578 here\nrollback\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k38\n# note 585\nset k2 value 586 here\nset k9 value 587 here\nset k16 value 588 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k8\n# note 595\nset k22 value 596 here\nset k29 value 597 here\nset k36 value 598 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k28\n# note 605\nset k42 value 606 here\nset k49 value 607 here\nset k6 value 608 here\nrollback\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k48\n# note 615\nset k12 value 616 here\nset k19 value 617 here\nset k26 value 618 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k18\n# note 625\nset k32 value 626 here\nset k39 value 627 here\nset k46 value 628 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k38\n# note 635\nset k2 value 636 here\nset k9 value 637 here\nset k16 value 638 here\nrollback\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k8\n# note 645\nset k22 value 646 here\nset k29 value 647 here\nset k36 value 648 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k28\n# note 655\nset k42 value 656 here\nset k49 value 657 here\nset k6 value 658 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k48\n# note 665\nset k12 value 666 here\nset k19 value 667 here\nset k26 value 668 here\nrollback\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k18\n# note 675\nset k32 value 676 here\nset k39 value 677 here\nset k46 value 678 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k38\n# note 685\nset k2 value 686 here\nset k9 value 687 here\nset k16 value 688 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k8\n# note 695\nset k22 value 696 here\nset k29 value 697 here\nset k36 value 698 here\nrollback\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k28\n# note 705\nset k42 value 706 here\nset k49 value 707 here\nset k6 value 708 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k48\n# note 715\nset k12 value 716 here\nset k19 value 717 here\nset k26 value 718 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k18\n# note 725\nset k32 value 726 here\nset k39 value 727 here\nset k46 value 728 here\nrollback\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k38\n# note 735\nset k2 value 736 here\nset k9 value 737 here\nset k16 value 738 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k8\n# note 745\nset k22 value 746 here\nset k29 value 747 here\nset k36 value 748 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k28\n# note 755\nset k42 value 756 here\nset k49 value 757 here\nset k6 value 758 here\nrollback\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k48\n# note 765\nset k12 value 766 here\nset k19 value 767 here\nset k26 value 768 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k18\n# note 775\nset k32 value 776 here\nset k39 value 777 here\nset k46 value 778 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k38\n# note 785\nset k2 value 786 here\nset k9 value 787 here\nset k16 value 788 here\nrollback\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k8\n# note 795\nset k22 value 796 here\nset k29 value 797 here\nset k36 value 798 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k28\n# note 805\nset k42 value 806 here\nset k49 value 807 here\nset k6 value 808 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k48\n# note 815\nset k12 value 816 here\nset k19 value 817 here\nset k26 value 818 here\nrollback\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k18\n# note 825\nset k32 value 826 here\nset k39 value 827 here\nset k46 value 828 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k38\n# note 835\nset k2 value 836 here\nset k9 value 837 here\nset k16 value 838 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k8\n# note 845\nset k22 value 846 here\nset k29 value 847 here\nset k36 value 848 here\nrollback\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k28\n# note 855\nset k42 value 856 here\nset k49 value 857 here\nset k6 value 858 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k48\n# note 865\nset k12 value 866 here\nset k19 value 867 here\nset k26 value 868 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k18\n# note 875\nset k32 value 876 here\nset k39 value 877 here\nset k46 value 878 here\nrollback\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k38\n# note 885\nset k2 value 886 here\nset k9 value 887 here\nset k16 value 888 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k8\n# note 895\nset k22 value 896 here\nset k29 value 897 here\nset k36 value 898 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k28\n# note 905\nset k42 value 906 here\nset k49 value 907 here\nset k6 value 908 here\nrollback\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k48\n# note 915\nset k12 value 916 here\nset k19 value 917 here\nset k26 value 918 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k18\n# note 925\nset k32 value 926 here\nset k39 value 927 here\nset k46 value 928 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k38\n# note 935\nset k2 value 936 here\nset k9 value 937 here\nset k16 value 938 here\nrollback\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k8\n# note 945\nset k22 value 946 here\nset k29 value 947 here\nset k36 value 948 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k28\n# note 955\nset k42 value 956 here\nset k49 value 957 here\nset k6 value 958 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k48\n# note 965\nset k12 value 966 here\nset k19 value 967 here\nset k26 value 968 here\nrollback\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k18\n# note 975\nset k32 value 976 here\nset k39 value 977 here\nset k46 value 978 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k38\n# note 985\nset k2 value 986 here\nset k9 value 987 here\nset k16 value 988 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k8\n# note 995\nset k22 value 996 here\nset k29 value 997 here\nset k36 value 998 here\nrollback\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k28\n# note 1005\nset k42 value 1006 here\nset k49 value 1007 here\nset k6 value 1008 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k48\n# note 1015\nset k12 value 1016 here\nset k19 value 1017 here\nset k26 value 1018 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k18\n# note 1025\nset k32 value 1026 here\nset k39 value 1027 here\nset k46 value 1028 here\nrollback\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k38\n# note 1035\nset k2 value 1036 here\nset k9 value 1037 here\nset k16 value 1038 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k8\n# note 1045\nset k22 value 1046 here\nset k29 value 1047 here\nset k36 value 1048 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k28\n# note 1055\nset k42 value 1056 here\nset k49 value 1057 here\nset k6 value 1058 here\nrollback\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k48\n# note 1065\nset k12 value 1066 here\nset k19 value 1067 here\nset k26 value 1068 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k18\n# note 1075\nset k32 value 1076 here\nset k39 value 1077 here\nset k46 value 1078 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k38\n# note 1085\nset k2 value 1086 here\nset k9 value 1087 here\nset k16 value 1088 here\nrollback\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k8\n# note 1095\nset k22 value 1096 here\nset k29 value 1097 here\nset k36 value 1098 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k28\n# note 1105\nset k42 value 1106 here\nset k49 value 1107 here\nset k6 value 1108 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k48\n# note 1115\nset k12 value 1116 here\nset k19 value 1117 here\nset k26 value 1118 here\nrollback\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k18\n# note 1125\nset k32 value 1126 here\nset k39 value 1127 here\nset k46 value 1128 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k38\n# note 1135\nset k2 value 1136 here\nset k9 value 1137 here\nset k16 value 1138 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k8\n# note 1145\nset k22 value 1146 here\nset k29 value 1147 here\nset k36 value 1148 here\nrollback\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k28\n# note 1155\nset k42 value 1156 here\nset k49 value 1157 here\nset k6 value 1158 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k48\n# note 1165\nset k12 value 1166 here\nset k19 value 1167 here\nset k26 value 1168 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k18\n# note 1175\nset k32 value 1176 here\nset k39 value 1177 here\nset k46 value 1178 here\nrollback\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k38\n# note 1185\nset k2 value 1186 here\nset k9 value 1187 here\nset k16 value 1188 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k8\n# note 1195\nset k22 value 1196 here\nset k29 value 1197 here\nset k36 value 1198 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k28\n# note 1205\nset k42 value 1206 here\nset k49 value 1207 here\nset k6 value 1208 here\nrollback\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k48\n# note 1215\nset k12 value 1216 here\nset k19 value 1217 here\nset k26 value 1218 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k18\n# note 1225\nset k32 value 1226 here\nset k39 value 1227 here\nset k46 value 1228 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k38\n# note 1235\nset k2 value 1236 here\nset k9 value 1237 here\nset k16 value 1238 here\nrollback\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k8\n# note 1245\nset k22 value 1246 here\nset k29 value 1247 here\nset k36 value 1248 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k28\n# note 1255\nset k42 value 1256 here\nset k49 value 1257 here\nset k6 value 1258 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k48\n# note 1265\nset k12 value 1266 here\nset k19 value 1267 here\nset k26 value 1268 here\nrollback\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k18\n# note 1275\nset k32 value 1276 here\nset k39 value 1277 here\nset k46 value 1278 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k38\n# note 1285\nset k2 value 1286 here\nset k9 value 1287 here\nset k16 value 1288 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k8\n# note 1295\nset k22 value 1296 here\nset k29 value 1297 here\nset k36 value 1298 here\nrollback\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k28\n# note 1305\nset k42 value 1306 here\nset k49 value 1307 here\nset k6 value 1308 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k48\n# note 1315\nset k12 value 1316 here\nset k19 value 1317 here\nset k26 value 1318 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k18\n# note 1325\nset k32 value 1326 here\nset k39 value 1327 here\nset k46 value 1328 here\nrollback\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k38\n# note 1335\nset k2 value 1336 here\nset k9 value 1337 here\nset k16 value 1338 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k8\n# note 1345\nset k22 value 1346 here\nset k29 value 1347 here\nset k36 value 1348 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k28\n# note 1355\nset k42 value 1356 here\nset k49 value 1357 here\nset k6 value 1358 here\nrollback\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k48\n# note 1365\nset k12 value 1366 here\nset k19 value 1367 here\nset k26 value 1368 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k18\n# note 1375\nset k32 value 1376 here\nset k39 value 1377 here\nset k46 value 1378 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k38\n# note 1385\nset k2 value 1386 here\nset k9 value 1387 here\nset k16 value 1388 here\nrollback\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k8\n# note 1395\nset k22 value 1396 here\nset k29 value 1397 here\nset k36 value 1398 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k28\n# note 1405\nset k42 value 1406 here\nset k49 value 1407 here\nset k6 value 1408 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k48\n# note 1415\nset k12 value 1416 here\nset k19 value 1417 here\nset k26 value 1418 here\nrollback\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k18\n# note 1425\nset k32 value 1426 here\nset k39 value 1427 here\nset k46 value 1428 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k38\n# note 1435\nset k2 value 1436 here\nset k9 value 1437 here\nset k16 value 1438 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k8\n# note 1445\nset k22 value 1446 here\nset k29 value 1447 here\nset k36 value 1448 here\nrollback\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k28\n# note 1455\nset k42 value 1456 here\nset k49 value 1457 here\nset k6 value 1458 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k48\n# note 1465\nset k12 value 1466 here\nset k19 value 1467 here\nset k26 value 1468 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k18\n# note 1475\nset k32 value 1476 here\nset k39 value 1477 here\nset k46 value 1478 here\nrollback\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k38\n# note 1485\nset k2 value 1486 here\nset k9 value 1487 here\nset k16 value 1488 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k8\n# note 1495\nset k22 value 1496 here\nset k29 value 1497 here\nset k36 value 1498 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k28\n# note 1505\nset k42 value 1506 here\nset k49 value 1507 here\nset k6 value 1508 here\nrollback\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k48\n# note 1515\nset k12 value 1516 here\nset k19 value 1517 here\nset k26 value 1518 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k18\n# note 1525\nset k32 value 1526 here\nset k39 value 1527 here\nset k46 value 1528 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k38\n# note 1535\nset k2 value 1536 here\nset k9 value 1537 here\nset k16 value 1538 here\nrollback\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k8\n# note 1545\nset k22 value 1546 here\nset k29 value 1547 here\nset k36 value 1548 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k28\n# note 1555\nset k42 value 1556 here\nset k49 value 1557 here\nset k6 value 1558 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k48\n# note 1565\nset k12 value 1566 here\nset k19 value 1567 here\nset k26 value 1568 here\nrollback\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k18\n# note 1575\nset k32 value 1576 here\nset k39 value 1577 here\nset k46 value 1578 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k38\n# note 1585\nset k2 value 1586 here\nset k9 value 1587 here\nset k16 value 1588 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k8\n# note 1595\nset k22 value 1596 here\nset k29 value 1597 here\nset k36 value 1598 here\nrollback\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k28\n# note 1605\nset k42 value 1606 here\nset k49 value 1607 here\nset k6 value 1608 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k48\n# note 1615\nset k12 value 1616 here\nset k19 value 1617 here\nset k26 value 1618 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k18\n# note 1625\nset k32 value 1626 here\nset k39 value 1627 here\nset k46 value 1628 here\nrollback\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k38\n# note 1635\nset k2 value 1636 here\nset k9 value 1637 here\nset k16 value 1638 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k8\n# note 1645\nset k22 value 1646 here\nset k29 value 1647 here\nset k36 value 1648 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k28\n# note 1655\nset k42 value 1656 here\nset k49 value 1657 here\nset k6 value 1658 here\nrollback\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k48\n# note 1665\nset k12 value 1666 here\nset k19 value 1667 here\nset k26 value 1668 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k18\n# note 1675\nset k32 value 1676 here\nset k39 value 1677 here\nset k46 value 1678 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k38\n# note 1685\nset k2 value 1686 here\nset k9 value 1687 here\nset k16 value 1688 here\nrollback\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k8\n# note 1695\nset k22 value 1696 here\nset k29 value 1697 here\nset k36 value 1698 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k28\n# note 1705\nset k42 value 1706 here\nset k49 value 1707 here\nset k6 value 1708 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k48\n# note 1715\nset k12 value 1716 here\nset k19 value 1717 here\nset k26 value 1718 here\nrollback\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k18\n# note 1725\nset k32 value 1726 here\nset k39 value 1727 here\nset k46 value 1728 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k38\n# note 1735\nset k2 value 1736 here\nset k9 value 1737 here\nset k16 value 1738 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k8\n# note 1745\nset k22 value 1746 here\nset k29 value 1747 here\nset k36 value 1748 here\nrollback\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k28\n# note 1755\nset k42 value 1756 here\nset k49 value 1757 here\nset k6 value 1758 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k48\n# note 1765\nset k12 value 1766 here\nset k19 value 1767 here\nset k26 value 1768 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k18\n# note 1775\nset k32 value 1776 here\nset k39 value 1777 here\nset k46 value 1778 here\nrollback\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k38\n# note 1785\nset k2 value 1786 here\nset k9 value 1787 here\nset k16 value 1788 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k8\n# note 1795\nset k22 value 1796 here\nset k29 value 1797 here\nset k36 value 1798 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k28\n# note 1805\nset k42 value 1806 here\nset k49 value 1807 here\nset k6 value 1808 here\nrollback\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k48\n# note 1815\nset k12 value 1816 here\nset k19 value 1817 here\nset k26 value 1818 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k18\n# note 1825\nset k32 value 1826 here\nset k39 value 1827 here\nset k46 value 1828 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k38\n# note 1835\nset k2 value 1836 here\nset k9 value 1837 here\nset k16 value 1838 here\nrollback\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k8\n# note 1845\nset k22 value 1846 here\nset k29 value 1847 here\nset k36 value 1848 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k28\n# note 1855\nset k42 value 1856 here\nset k49 value 1857 here\nset k6 value 1858 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k48\n# note 1865\nset k12 value 1866 here\nset k19 value 1867 here\nset k26 value 1868 here\nrollback\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k18\n# note 1875\nset k32 value 1876 here\nset k39 value 1877 here\nset k46 value 1878 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k38\n# note 1885\nset k2 value 1886 here\nset k9 value 1887 here\nset k16 value 1888 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k8\n# note 1895\nset k22 value 1896 here\nset k29 value 1897 here\nset k36 value 1898 here\nrollback\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k28\n# note 1905\nset k42 value 1906 here\nset k49 value 1907 here\nset k6 value 1908 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k48\n# note 1915\nset k12 value 1916 here\nset k19 value 1917 here\nset k26 value 1918 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k18\n# note 1925\nset k32 value 1926 here\nset k39 value 1927 here\nset k46 value 1928 here\nrollback\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k38\n# note 1935\nset k2 value 1936 here\nset k9 value 1937 here\nset k16 value 1938 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k8\n# note 1945\nset k22 value 1946 here\nset k29 value 1947 here\nset k36 value 1948 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k28\n# note 1955\nset k42 value 1956 here\nset k49 value 1957 here\nset k6 value 1958 here\nrollback\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k48\n# note 1965\nset k12 value 1966 here\nset k19 value 1967 here\nset k26 value 1968 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k18\n# note 1975\nset k32 value 1976 here\nset k39 value 1977 here\nset k46 value 1978 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k38\n# note 1985\nset k2 value 1986 here\nset k9 value 1987 here\nset k16 value 1988 here\nrollback\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k8\n# note 1995\nset k22 value 1996 here\nset k29 value 1997 here\nset k36 value 1998 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k28\n# note 2005\nset k42 value 2006 here\nset k49 value 2007 here\nset k6 value 2008 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k48\n# note 2015\nset k12 value 2016 here\nset k19 value 2017 here\nset k26 value 2018 here\nrollback\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k18\n# note 2025\nset k32 value 2026 here\nset k39 value 2027 here\nset k46 value 2028 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k38\n# note 2035\nset k2 value 2036 here\nset k9 value 2037 here\nset k16 value 2038 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k8\n# note 2045\nset k22 value 2046 here\nset k29 value 2047 here\nset k36 value 2048 here\nrollback\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k28\n# note 2055\nset k42 value 2056 here\nset k49 value 2057 here\nset k6 value 2058 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k48\n# note 2065\nset k12 value 2066 here\nset k19 value 2067 here\nset k26 value 2068 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k18\n# note 2075\nset k32 value 2076 here\nset k39 value 2077 here\nset k46 value 2078 here\nrollback\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k38\n# note 2085\nset k2 value 2086 here\nset k9 value 2087 here\nset k16 value 2088 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k8\n# note 2095\nset k22 value 2096 here\nset k29 value 2097 here\nset k36 value 2098 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k28\n# note 2105\nset k42 value 2106 here\nset k49 value 2107 here\nset k6 value 2108 here\nrollback\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k48\n# note 2115\nset k12 value 2116 here\nset k19 value 2117 here\nset k26 value 2118 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k18\n# note 2125\nset k32 value 2126 here\nset k39 value 2127 here\nset k46 value 2128 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k38\n# note 2135\nset k2 value 2136 here\nset k9 value 2137 here\nset k16 value 2138 here\nrollback\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k8\n# note 2145\nset k22 value 2146 here\nset k29 value 2147 here\nset k36 value 2148 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k28\n# note 2155\nset k42 value 2156 here\nset k49 value 2157 here\nset k6 value 2158 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k48\n# note 2165\nset k12 value 2166 here\nset k19 value 2167 here\nset k26 value 2168 here\nrollback\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k18\n# note 2175\nset k32 value 2176 here\nset k39 value 2177 here\nset k46 value 2178 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k38\n# note 2185\nset k2 value 2186 here\nset k9 value 2187 here\nset k16 value 2188 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k8\n# note 2195\nset k22 value 2196 here\nset k29 value 2197 here\nset k36 value 2198 here\nrollback\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k28\n# note 2205\nset k42 value 2206 here\nset k49 value 2207 here\nset k6 value 2208 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k48\n# note 2215\nset k12 value 2216 here\nset k19 value 2217 here\nset k26 value 2218 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k18\n# note 2225\nset k32 value 2226 here\nset k39 value 2227 here\nset k46 value 2228 here\nrollback\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k38\n# note 2235\nset k2 value 2236 here\nset k9 value 2237 here\nset k16 value 2238 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k8\n# note 2245\nset k22 value 2246 here\nset k29 value 2247 here\nset k36 value 2248 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k28\n# note 2255\nset k42 value 2256 here\nset k49 value 2257 here\nset k6 value 2258 here\nrollback\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k48\n# note 2265\nset k12 value 2266 here\nset k19 value 2267 here\nset k26 value 2268 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k18\n# note 2275\nset k32 value 2276 here\nset k39 value 2277 here\nset k46 value 2278 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k38\n# note 2285\nset k2 value 2286 here\nset k9 value 2287 here\nset k16 value 2288 here\nrollback\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k8\n# note 2295\nset k22 value 2296 here\nset k29 value 2297 here\nset k36 value 2298 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k28\n# note 2305\nset k42 value 2306 here\nset k49 value 2307 here\nset k6 value 2308 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k48\n# note 2315\nset k12 value 2316 here\nset k19 value 2317 here\nset k26 value 2318 here\nrollback\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k18\n# note 2325\nset k32 value 2326 here\nset k39 value 2327 here\nset k46 value 2328 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k38\n# note 2335\nset k2 value 2336 here\nset k9 value 2337 here\nset k16 value 2338 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k8\n# note 2345\nset k22 value 2346 here\nset k29 value 2347 here\nset k36 value 2348 here\nrollback\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k28\n# note 2355\nset k42 value 2356 here\nset k49 value 2357 here\nset k6 value 2358 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k48\n# note 2365\nset k12 value 2366 here\nset k19 value 2367 here\nset k26 value 2368 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k18\n# note 2375\nset k32 value 2376 here\nset k39 value 2377 here\nset k46 value 2378 here\nrollback\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k38\n# note 2385\nset k2 value 2386 here\nset k9 value 2387 here\nset k16 value 2388 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k8\n# note 2395\nset k22 value 2396 here\nset k29 value 2397 here\nset k36 value 2398 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k28\n# note 2405\nset k42 value 2406 here\nset k49 value 2407 here\nset k6 value 2408 here\nrollback\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k48\n# note 2415\nset k12 value 2416 here\nset k19 value 2417 here\nset k26 value 2418 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k18\n# note 2425\nset k32 value 2426 here\nset k39 value 2427 here\nset k46 value 2428 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k38\n# note 2435\nset k2 value 2436 here\nset k9 value 2437 here\nset k16 value 2438 here\nrollback\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k8\n# note 2445\nset k22 value 2446 here\nset k29 value 2447 here\nset k36 value 2448 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k28\n# note 2455\nset k42 value 2456 here\nset k49 value 2457 here\nset k6 value 2458 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k48\n# note 2465\nset k12 value 2466 here\nset k19 value 2467 here\nset k26 value 2468 here\nrollback\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k18\n# note 2475\nset k32 value 2476 here\nset k39 value 2477 here\nset k46 value 2478 here\ncommit\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k38\n# note 2485\nset k2 value 2486 here\nset k9 value 2487 here\nset k16 value 2488 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k8\n# note 2495\nset k22 value 2496 here\nset k29 value 2497 here\nset k36 value 2498 here\nrollback\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k28\n# note 2505\nset k42 value 2506 here\nset k49 value 2507 here\nset k6 value 2508 here\ncommit\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k48\n# note 2515\nset k12 value 2516 here\nset k19 value 2517 here\nset k26 value 2518 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k18\n# note 2525\nset k32 value 2526 here\nset k39 value 2527 here\nset k46 value 2528 here\nrollback\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k38\n# note 2535\nset k2 value 2536 here\nset k9 value 2537 here\nset k16 value 2538 here\ncommit\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k8\n# note 2545\nset k22 value 2546 here\nset k29 value 2547 here\nset k36 value 2548 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k28\n# note 2555\nset k42 value 2556 here\nset k49 value 2557 here\nset k6 value 2558 here\nrollback\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k48\n# note 2565\nset k12 value 2566 here\nset k19 value 2567 here\nset k26 value 2568 here\ncommit\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k18\n# note 2575\nset k32 value 2576 here\nset k39 value 2577 here\nset k46 value 2578 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k38\n# note 2585\nset k2 value 2586 here\nset k9 value 2587 here\nset k16 value 2588 here\nrollback\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k8\n# note 2595\nset k22 value 2596 here\nset k29 value 2597 here\nset k36 value 2598 here\ncommit\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k28\n# note 2605\nset k42 value 2606 here\nset k49 value 2607 here\nset k6 value 2608 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k48\n# note 2615\nset k12 value 2616 here\nset k19 value 2617 here\nset k26 value 2618 here\nrollback\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k18\n# note 2625\nset k32 value 2626 here\nset k39 value 2627 here\nset k46 value 2628 here\ncommit\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k38\n# note 2635\nset k2 value 2636 here\nset k9 value 2637 here\nset k16 value 2638 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k8\n# note 2645\nset k22 value 2646 here\nset k29 value 2647 here\nset k36 value 2648 here\nrollback\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k28\n# note 2655\nset k42 value 2656 here\nset k49 value 2657 here\nset k6 value 2658 here\ncommit\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k48\n# note 2665\nset k12 value 2666 here\nset k19 value 2667 here\nset k26 value 2668 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k18\n# note 2675\nset k32 value 2676 here\nset k39 value 2677 here\nset k46 value 2678 here\nrollback\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k38\n# note 2685\nset k2 value 2686 here\nset k9 value 2687 here\nset k16 value 2688 here\ncommit\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k8\n# note 2695\nset k22 value 2696 here\nset k29 value 2697 here\nset k36 value 2698 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k28\n# note 2705\nset k42 value 2706 here\nset k49 value 2707 here\nset k6 value 2708 here\nrollback\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k48\n# note 2715\nset k12 value 2716 here\nset k19 value 2717 here\nset k26 value 2718 here\ncommit\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k18\n# note 2725\nset k32 value 2726 here\nset k39 value 2727 here\nset k46 value 2728 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k38\n# note 2735\nset k2 value 2736 here\nset k9 value 2737 here\nset k16 value 2738 here\nrollback\nbegin\nincr c3 5\nincr c6 6\nincr c9 -6\ndel k8\n# note 2745\nset k22 value 2746 here\nset k29 value 2747 here\nset k36 value 2748 here\ncommit\nbegin\nincr c13 2\nincr c16 3\nincr c19 4\ndel k28\n# note 2755\nset k42 value 2756 here\nset k49 value 2757 here\nset k6 value 2758 here\ncommit\nbegin\nincr c3 -1\nincr c6 0\nincr c9 1\ndel k48\n# note 2765\nset k12 value 2766 here\nset k19 value 2767 here\nset k26 value 2768 here\nrollback\nbegin\nincr c13 -4\nincr c16 -3\nincr c19 -2\ndel k18\n# note 2775\nset k32 value 2776 here\nset k39 value 2777 here\nset k46 value 2778 here\ncommit\nbegin\nincr c3 6\nincr c6 -6\nincr c9 -5\ndel k38\n# note 2785\nset k2 value 2786 here\nset k9 value 2787 here\nset k16 value 2788 here\ncommit\nbegin\nincr c13 3\nincr c16 4\nincr c19 5\ndel k8\n# note 2795\nset k22 value 2796 here\nset k29 value 2797 here\nset k36 value 2798 here\nrollback\nbegin\nincr c3 0\nincr c6 1\nincr c9 2\ndel k28\n# note 2805\nset k42 value 2806 here\nset k49 value 2807 here\nset k6 value 2808 here\ncommit\nbegin\nincr c13 -3\nincr c16 -2\nincr c19 -1\ndel k48\n# note 2815\nset k12 value 2816 here\nset k19 value 2817 here\nset k26 value 2818 here\ncommit\nbegin\nincr c3 -6\nincr c6 -5\nincr c9 -4\ndel k18\n# note 2825\nset k32 value 2826 here\nset k39 value 2827 here\nset k46 value 2828 here\nrollback\nbegin\nincr c13 4\nincr c16 5\nincr c19 6\ndel k38\n# note 2835\nset k2 value 2836 here\nset k9 value 2837 here\nset k16 value 2838 here\ncommit\nbegin\nincr c3 1\nincr c6 2\nincr c9 3\ndel k8\n# note 2845\nset k22 value 2846 here\nset k29 value 2847 here\nset k36 value 2848 here\ncommit\nbegin\nincr c13 -2\nincr c16 -1\nincr c19 0\ndel k28\n# note 2855\nset k42 value 2856 here\nset k49 value 2857 here\nset k6 value 2858 here\nrollback\nbegin\nincr c3 -5\nincr c6 -4\nincr c9 -3\ndel k48\n# note 2865\nset k12 value 2866 here\nset k19 value 2867 here\nset k26 value 2868 here\ncommit\nbegin\nincr c13 5\nincr c16 6\nincr c19 -6\ndel k18\n# note 2875\nset k32 value 2876 here\nset k39 value 2877 here\nset k46 value 2878 here\ncommit\nbegin\nincr c3 2\nincr c6 3\nincr c9 4\ndel k38\n# note 2885\nset k2 value 2886 here\nset k9 value 2887 here\nset k16 value 2888 here\nrollback\nbegin\nincr c13 -1\nincr c16 0\nincr c19 1\ndel k8\n# note 2895\nset k22 value 2896 here\nset k29 value 2897 here\nset k36 value 2898 here\ncommit\nbegin\nincr c3 -4\nincr c6 -3\nincr c9 -2\ndel k28\n# note 2905\nset k42 value 2906 here\nset k49 value 2907 here\nset k6 value 2908 here\ncommit\nbegin\nincr c13 6\nincr c16 -6\nincr c19 -5\ndel k48\n# note 2915\nset k12 value 2916 here\nset k19 value 2917 here\nset k26 value 2918 here\nrollback\nbegin\nincr c3 3\nincr c6 4\nincr c9 5\ndel k18\n# note 2925\nset k32 value 2926 here\nset k39 value 2927 here\nset k46 value 2928 here\ncommit\nbegin\nincr c13 0\nincr c16 1\nincr c19 2\ndel k38\n# note 2935\nset k2 value 2936 here\nset k9 value 2937 here\nset k16 value 2938 here\ncommit\nbegin\nincr c3 -3\nincr c6 -2\nincr c9 -1\ndel k8\n# note 2945\nset k22 value 2946 here\nset k29 value 2947 here\nset k36 value 2948 here\nrollback\nbegin\nincr c13 -6\nincr c16 -5\nincr c19 -4\ndel k28\n# note 2955\nset k42 value 2956 here\nset k49 value 2957 here\nset k6 value 2958 here\ncommit\nbegin\nincr c3 4\nincr c6 5\nincr c9 6\ndel k48\n# note 2965\nset k12 value 2966 here\nset k19 value 2967 here\nset k26 value 2968 here\ncommit\nbegin\nincr c13 1\nincr c16 2\nincr c19 3\ndel k18\n# note 2975\nset k32 value 2976 here\nset k39 value 2977 here\nset k46 value 2978 here\nrollback\nbegin\nincr c3 -2\nincr c6 -1\nincr c9 0\ndel k38\n# note 2985\nset k2 value 2986 here\nset k9 value 2987 here\nset k16 value 2988 here\ncommit\nbegin\nincr c13 -5\nincr c16 -4\nincr c19 -3\ndel k8\n# note 2995\nset k22 value 2996 here\nset k29 value 2997 here\nset k36 value 2998 here\ncommit\n"
+  },
+  "shown_files": [
+    "cmds.txt",
+    "bad.txt"
+  ],
+  "spared": []
+}

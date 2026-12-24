@@ -1,0 +1,474 @@
+{
+ "py": {
+  "sigs": [
+   "def run_vending(price: int, stock: int, events: list[VmEvent]) -> Vending  # raises ValueError on error"
+  ],
+  "description": "Declare these types exactly:\n\n@dataclass\nclass VmEvent:\n    kind: str\n    amount: int\n\n@dataclass\nclass Vending:\n    state: VmState\n    credit: int\n    stock: int\n    returned: int\n\nclass VmState(Enum):\n    IDLE = auto()\n    COLLECTING = auto()\n    SOLD_OUT = auto()\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or ValueError(\"bad coin at N\"). In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or ValueError(\"bad restock at N\"); stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives ValueError(\"unknown event at N\"). The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "30",
+    "2",
+    "[VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0)]"
+   ],
+   "2": [
+    "10",
+    "0",
+    "[VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=3)]"
+   ],
+   "3": [
+    "10",
+    "5",
+    "[VmEvent(kind='coin', amount=5), VmEvent(kind='coin', amount=1)]"
+   ],
+   "4": [
+    "10",
+    "1",
+    "[]"
+   ],
+   "5": [
+    "10",
+    "0",
+    "[]"
+   ],
+   "6": [
+    "20",
+    "1",
+    "[VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5)]"
+   ],
+   "7": [
+    "15",
+    "1",
+    "[VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='refund', amount=0)]"
+   ],
+   "8": [
+    "5",
+    "3",
+    "[VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=2), VmEvent(kind='buy', amount=99)]"
+   ],
+   "9": [
+    "5",
+    "3",
+    "[VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=0)]"
+   ],
+   "10": [
+    "5",
+    "3",
+    "[VmEvent(kind='coin', amount=5), VmEvent(kind='kick', amount=0), VmEvent(kind='coin', amount=3)]"
+   ],
+   "11": [
+    "25",
+    "2",
+    "[VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0)]"
+   ],
+   "12": [
+    "10",
+    "1",
+    "[VmEvent(kind='Coin', amount=10)]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.IDLE, credit=0, stock=1, returned=5)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.IDLE, credit=0, stock=3, returned=5)"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad coin at 1'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.IDLE, credit=0, stock=1, returned=0)"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=0)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.IDLE, credit=0, stock=4, returned=0)"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad restock at 1'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'unknown event at 1'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'unknown event at 0'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn run_vending(price: i64, stock: i64, events: &[VmEvent]) -> Result<Vending, String>"
+  ],
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct VmEvent {\n    kind: String,\n    amount: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Vending {\n    state: VmState,\n    credit: i64,\n    stock: i64,\n    returned: i64,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum VmState {\n    Idle,\n    Collecting,\n    SoldOut,\n}\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or Err(\"bad coin at N\"). In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or Err(\"bad restock at N\"); stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives Err(\"unknown event at N\"). The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "30",
+    "2",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }]"
+   ],
+   "2": [
+    "10",
+    "0",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 3 }]"
+   ],
+   "3": [
+    "10",
+    "5",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"coin\".to_string(), amount: 1 }]"
+   ],
+   "4": [
+    "10",
+    "1",
+    "&[]"
+   ],
+   "5": [
+    "10",
+    "0",
+    "&[]"
+   ],
+   "6": [
+    "20",
+    "1",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }]"
+   ],
+   "7": [
+    "15",
+    "1",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]"
+   ],
+   "8": [
+    "5",
+    "3",
+    "&[VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 2 }, VmEvent { kind: \"buy\".to_string(), amount: 99 }]"
+   ],
+   "9": [
+    "5",
+    "3",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 0 }]"
+   ],
+   "10": [
+    "5",
+    "3",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"kick\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 3 }]"
+   ],
+   "11": [
+    "25",
+    "2",
+    "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]"
+   ],
+   "12": [
+    "10",
+    "1",
+    "&[VmEvent { kind: \"Coin\".to_string(), amount: 10 }]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 5 })"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 3, returned: 5 })"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad coin at 1\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 0 })"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 0 })"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 4, returned: 0 })"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad restock at 1\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"unknown event at 1\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"unknown event at 0\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function run_vending(price: number, stock: number, events: VmEvent[]): Vending"
+  ],
+  "description": "Declare these types exactly:\n\nexport interface VmEvent {\n  kind: string;\n  amount: number;\n}\n\nexport interface Vending {\n  state: VmState;\n  credit: number;\n  stock: number;\n  returned: number;\n}\n\nexport type VmState = \"Idle\" | \"Collecting\" | \"SoldOut\";\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or Error(\"bad coin at N\"). In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or Error(\"bad restock at N\"); stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives Error(\"unknown event at N\"). The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "30",
+    "2",
+    "[{ kind: \"coin\", amount: 25 }, { kind: \"coin\", amount: 10 }, { kind: \"buy\", amount: 0 }]"
+   ],
+   "2": [
+    "10",
+    "0",
+    "[{ kind: \"coin\", amount: 5 }, { kind: \"restock\", amount: 3 }]"
+   ],
+   "3": [
+    "10",
+    "5",
+    "[{ kind: \"coin\", amount: 5 }, { kind: \"coin\", amount: 1 }]"
+   ],
+   "4": [
+    "10",
+    "1",
+    "[]"
+   ],
+   "5": [
+    "10",
+    "0",
+    "[]"
+   ],
+   "6": [
+    "20",
+    "1",
+    "[{ kind: \"coin\", amount: 10 }, { kind: \"buy\", amount: 0 }, { kind: \"coin\", amount: 25 }, { kind: \"buy\", amount: 0 }, { kind: \"refund\", amount: 0 }, { kind: \"coin\", amount: 5 }]"
+   ],
+   "7": [
+    "15",
+    "1",
+    "[{ kind: \"coin\", amount: 25 }, { kind: \"buy\", amount: 0 }, { kind: \"buy\", amount: 0 }, { kind: \"coin\", amount: 10 }, { kind: \"refund\", amount: 0 }]"
+   ],
+   "8": [
+    "5",
+    "3",
+    "[{ kind: \"buy\", amount: 0 }, { kind: \"refund\", amount: 0 }, { kind: \"coin\", amount: 5 }, { kind: \"restock\", amount: 2 }, { kind: \"buy\", amount: 99 }]"
+   ],
+   "9": [
+    "5",
+    "3",
+    "[{ kind: \"coin\", amount: 5 }, { kind: \"restock\", amount: 0 }]"
+   ],
+   "10": [
+    "5",
+    "3",
+    "[{ kind: \"coin\", amount: 5 }, { kind: \"kick\", amount: 0 }, { kind: \"coin\", amount: 3 }]"
+   ],
+   "11": [
+    "25",
+    "2",
+    "[{ kind: \"coin\", amount: 25 }, { kind: \"buy\", amount: 0 }, { kind: \"coin\", amount: 25 }, { kind: \"coin\", amount: 10 }, { kind: \"buy\", amount: 0 }, { kind: \"coin\", amount: 10 }, { kind: \"buy\", amount: 0 }, { kind: \"refund\", amount: 0 }]"
+   ],
+   "12": [
+    "10",
+    "1",
+    "[{ kind: \"Coin\", amount: 10 }]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ state: \"Idle\", credit: 0, stock: 1, returned: 5 }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ state: \"Idle\", credit: 0, stock: 3, returned: 5 }"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad coin at 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{ state: \"Idle\", credit: 0, stock: 1, returned: 0 }"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{ state: \"SoldOut\", credit: 0, stock: 0, returned: 0 }"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "{ state: \"SoldOut\", credit: 0, stock: 0, returned: 20 }"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "{ state: \"SoldOut\", credit: 0, stock: 0, returned: 20 }"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "{ state: \"Idle\", credit: 0, stock: 4, returned: 0 }"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad restock at 1\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"unknown event at 1\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "{ state: \"SoldOut\", credit: 0, stock: 0, returned: 20 }"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"unknown event at 0\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func run_vending(price int, stock int, events []VmEvent) (Vending, error)"
+  ],
+  "description": "Declare these types exactly:\n\ntype VmEvent struct {\n\tkind string\n\tamount int\n}\n\ntype Vending struct {\n\tstate VmState\n\tcredit int\n\tstock int\n\treturned int\n}\n\ntype VmState int\n\nconst (\n\tIdle VmState = iota\n\tCollecting\n\tSoldOut\n)\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or an error \"bad coin at N\". In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or an error \"bad restock at N\"; stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives an error \"unknown event at N\". The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "30",
+    "2",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 25}, VmEvent{kind: \"coin\", amount: 10}, VmEvent{kind: \"buy\", amount: 0}}"
+   ],
+   "2": [
+    "10",
+    "0",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 5}, VmEvent{kind: \"restock\", amount: 3}}"
+   ],
+   "3": [
+    "10",
+    "5",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 5}, VmEvent{kind: \"coin\", amount: 1}}"
+   ],
+   "4": [
+    "10",
+    "1",
+    "[]VmEvent{}"
+   ],
+   "5": [
+    "10",
+    "0",
+    "[]VmEvent{}"
+   ],
+   "6": [
+    "20",
+    "1",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 10}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"coin\", amount: 25}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"refund\", amount: 0}, VmEvent{kind: \"coin\", amount: 5}}"
+   ],
+   "7": [
+    "15",
+    "1",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 25}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"coin\", amount: 10}, VmEvent{kind: \"refund\", amount: 0}}"
+   ],
+   "8": [
+    "5",
+    "3",
+    "[]VmEvent{VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"refund\", amount: 0}, VmEvent{kind: \"coin\", amount: 5}, VmEvent{kind: \"restock\", amount: 2}, VmEvent{kind: \"buy\", amount: 99}}"
+   ],
+   "9": [
+    "5",
+    "3",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 5}, VmEvent{kind: \"restock\", amount: 0}}"
+   ],
+   "10": [
+    "5",
+    "3",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 5}, VmEvent{kind: \"kick\", amount: 0}, VmEvent{kind: \"coin\", amount: 3}}"
+   ],
+   "11": [
+    "25",
+    "2",
+    "[]VmEvent{VmEvent{kind: \"coin\", amount: 25}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"coin\", amount: 25}, VmEvent{kind: \"coin\", amount: 10}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"coin\", amount: 10}, VmEvent{kind: \"buy\", amount: 0}, VmEvent{kind: \"refund\", amount: 0}}"
+   ],
+   "12": [
+    "10",
+    "1",
+    "[]VmEvent{VmEvent{kind: \"Coin\", amount: 10}}"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Vending{state: Idle, credit: 0, stock: 1, returned: 5}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Vending{state: Idle, credit: 0, stock: 3, returned: 5}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad coin at 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Vending{state: Idle, credit: 0, stock: 1, returned: 0}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Vending{state: SoldOut, credit: 0, stock: 0, returned: 0}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Vending{state: SoldOut, credit: 0, stock: 0, returned: 20}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Vending{state: SoldOut, credit: 0, stock: 0, returned: 20}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Vending{state: Idle, credit: 0, stock: 4, returned: 0}"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad restock at 1\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"unknown event at 1\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Vending{state: SoldOut, credit: 0, stock: 0, returned: 20}"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"unknown event at 0\""
+   }
+  }
+ }
+}

@@ -1,0 +1,20 @@
+enum Tree {
+    Leaf(Int),
+    Node(List<Tree>),
+}
+
+type LeafAt {
+    value: Int
+    depth: Int
+}
+
+fn walk(t: Tree, depth: Int) -> List<LeafAt> {
+    match t {
+        Leaf(v) => [LeafAt { value: v, depth }],
+        Node(children) => children.flat_map(fn(c) { walk(c, depth + 1) }),
+    }
+}
+
+fn flatten(t: Tree) -> List<LeafAt> {
+    walk(t, 0)
+}

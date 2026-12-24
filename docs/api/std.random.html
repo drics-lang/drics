@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.random - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.random</code></h1>
+<p>std.random: random numbers (RFC 0011, 9.5; release 0.9.14). Every function but the <code>Rng</code> ones uses the <code>Random</code> effect, so a function that draws says so in its signature, and a pure function, a contract or <code>--props</code> never sees a draw.</p>
+<pre><code class="language-drics">let die = random.int(1, 7)                 // 1 to 6
+expect die &gt;= 1 and die &lt;= 6
+let x = random.float()                     // 0.0 &lt;= x &lt; 1.0
+expect x &gt;= 0.0 and x &lt; 1.0
+expect random.shuffle([1, 2, 3]).len() == 3
+expect random.uuid().len() == 36           // &quot;1b4e28ba-2fa1-41d2-883f-0016d3cca427&quot;
+let g = random.seeded(42)                  // pure: the same numbers on every run
+let (n, g2) = random.next_int(g, 0, 100)
+expect random.next_int(random.seeded(42), 0, 100).0 == n</code></pre>
+<p>Every draw is one journal event (<code>random.int</code>, ...), so <code>drics replay</code> gives the same numbers again. Without a seed, every draw comes from the operating system's CSPRNG (through the vendored <code>ring</code> crate; since 0.9.16). <code>--seed N</code> on <code>run</code> and <code>test</code> makes the draws the same on every run, from ChaCha20 (RFC 8439) keyed by the seed, and <code>drics test</code> seeds them with 1 unless told otherwise: seeded numbers are not for secrets. <code>token</code> is for secrets, so it is never seeded: it comes from the operating system even under <code>--seed</code>, and a trace keeps it only as its SHA-256 (a replay that needs it stops with R700). Only <code>drics test</code> draws tokens from its seed, so tests repeat. <code>drics build</code> does not compile this module (E651).</p>
+<p>Source: <code>src/std/random.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-rng">type <code>Rng</code></a>: A seeded generator, as a value: each draw gives the next generator back. It is opaque: only <code>seeded</code> makes one, and it cannot be compared or encoded; it prints as <code>&lt;random.Rng&gt;</code>.</li>
+<li><a href="#fn-int">fn <code>int</code></a>: A uniform Int with lo &lt;= n &lt; hi, with no modulo bias.</li>
+<li><a href="#fn-float">fn <code>float</code></a>: A uniform Float with 0.0 &lt;= x &lt; 1.0 (53 random bits).</li>
+<li><a href="#fn-bytes">fn <code>bytes</code></a>: <code>n</code> random bytes (at most 16 MiB).</li>
+<li><a href="#fn-shuffle">fn <code>shuffle</code></a>: The items of <code>xs</code> in a uniformly random order.</li>
+<li><a href="#fn-pick">fn <code>pick</code></a>: One item of <code>xs</code>, each as likely as the others; <code>None</code> for an empty list (and no draw).</li>
+<li><a href="#fn-uuid">fn <code>uuid</code></a>: A random UUID, version 4 (RFC 9562), in lower case: &quot;xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx&quot;.</li>
+<li><a href="#fn-token">fn <code>token</code></a>: <code>n_bytes</code> random bytes from the operating system as URL-safe base64 without padding (RFC 4648, 5): 16 bytes give 22 characters. For secrets: never seeded (see the top of this module).</li>
+<li><a href="#fn-seeded">fn <code>seeded</code></a>: A generator that gives the same numbers for the same seed, on every run, engine and machine. <code>seeded(n)</code> gives the numbers that <code>--seed n</code> gives <code>random.int</code> and <code>random.float</code>.</li>
+<li><a href="#fn-next_int">fn <code>next_int</code></a>: A uniform Int with lo &lt;= n &lt; hi, and the generator to draw the next number from.</li>
+<li><a href="#fn-next_float">fn <code>next_float</code></a>: A uniform Float with 0.0 &lt;= x &lt; 1.0, and the generator to draw the next number from.</li>
+</ul>
+<h2 id="type-rng">type <code>Rng</code></h2>
+<pre><code class="language-drics">pub type Rng {
+
+}</code></pre>
+<p>Line 48.</p>
+<p>A seeded generator, as a value: each draw gives the next generator back. It is opaque: only <code>seeded</code> makes one, and it cannot be compared or encoded; it prints as <code>&lt;random.Rng&gt;</code>.</p>
+<h2 id="fn-int">fn <code>int</code></h2>
+<pre><code class="language-drics">pub fn int(lo: Int, hi: Int) -&gt; Int uses Random
+    requires lo &lt; hi</code></pre>
+<p>Effects: Random. Contracts: 1 <code>requires</code>, 0 <code>ensures</code>. Line 51.</p>
+<p>A uniform Int with lo &lt;= n &lt; hi, with no modulo bias.</p>
+<h2 id="fn-float">fn <code>float</code></h2>
+<pre><code class="language-drics">pub fn float() -&gt; Float uses Random</code></pre>
+<p>Effects: Random. Line 58.</p>
+<p>A uniform Float with 0.0 &lt;= x &lt; 1.0 (53 random bits).</p>
+<h2 id="fn-bytes">fn <code>bytes</code></h2>
+<pre><code class="language-drics">pub fn bytes(n: Int) -&gt; Bytes uses Random
+    requires n &gt;= 0</code></pre>
+<p>Effects: Random. Contracts: 1 <code>requires</code>, 0 <code>ensures</code>. Line 63.</p>
+<p><code>n</code> random bytes (at most 16 MiB).</p>
+<h2 id="fn-shuffle">fn <code>shuffle</code></h2>
+<pre><code class="language-drics">pub fn shuffle&lt;T&gt;(xs: List&lt;T&gt;) -&gt; List&lt;T&gt; uses Random</code></pre>
+<p>Effects: Random. Line 70.</p>
+<p>The items of <code>xs</code> in a uniformly random order.</p>
+<h2 id="fn-pick">fn <code>pick</code></h2>
+<pre><code class="language-drics">pub fn pick&lt;T&gt;(xs: List&lt;T&gt;) -&gt; Option&lt;T&gt; uses Random</code></pre>
+<p>Effects: Random. Line 76.</p>
+<p>One item of <code>xs</code>, each as likely as the others; <code>None</code> for an empty list (and no draw).</p>
+<h2 id="fn-uuid">fn <code>uuid</code></h2>
+<pre><code class="language-drics">pub fn uuid() -&gt; Str uses Random</code></pre>
+<p>Effects: Random. Line 84.</p>
+<p>A random UUID, version 4 (RFC 9562), in lower case: &quot;xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx&quot;.</p>
+<h2 id="fn-token">fn <code>token</code></h2>
+<pre><code class="language-drics">pub fn token(n_bytes: Int) -&gt; Str uses Random
+    requires n_bytes &gt;= 0</code></pre>
+<p>Effects: Random. Contracts: 1 <code>requires</code>, 0 <code>ensures</code>. Line 90.</p>
+<p><code>n_bytes</code> random bytes from the operating system as URL-safe base64 without padding (RFC 4648, 5): 16 bytes give 22 characters. For secrets: never seeded (see the top of this module).</p>
+<h2 id="fn-seeded">fn <code>seeded</code></h2>
+<pre><code class="language-drics">pub fn seeded(seed: Int) -&gt; Rng</code></pre>
+<p>Effects: pure. Line 98.</p>
+<p>A generator that gives the same numbers for the same seed, on every run, engine and machine. <code>seeded(n)</code> gives the numbers that <code>--seed n</code> gives <code>random.int</code> and <code>random.float</code>.</p>
+<h2 id="fn-next_int">fn <code>next_int</code></h2>
+<pre><code class="language-drics">pub fn next_int(g: Rng, lo: Int, hi: Int) -&gt; Tuple&lt;Int, Rng&gt;
+    requires lo &lt; hi</code></pre>
+<p>Effects: pure. Contracts: 1 <code>requires</code>, 0 <code>ensures</code>. Line 103.</p>
+<p>A uniform Int with lo &lt;= n &lt; hi, and the generator to draw the next number from.</p>
+<h2 id="fn-next_float">fn <code>next_float</code></h2>
+<pre><code class="language-drics">pub fn next_float(g: Rng) -&gt; Tuple&lt;Float, Rng&gt;</code></pre>
+<p>Effects: pure. Line 115.</p>
+<p>A uniform Float with 0.0 &lt;= x &lt; 1.0, and the generator to draw the next number from.</p>
+<pre><code class="language-drics">let (x, _) = random.next_float(random.seeded(1))
+expect x &gt;= 0.0 and x &lt; 1.0</code></pre>
+</body>
+</html>

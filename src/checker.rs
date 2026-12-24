@@ -6,6 +6,9 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
 use crate::builtins::{self, is_effect_var};
+
+/// What other languages call `.len()`, for E015's "did you mean".
+const LENGTH_NAMES: &[&str] = &["length", "size"];
 use crate::diag::{Diag, Edit, closest, closest_unique};
 use crate::types::{Bound, Facts, key};
 
@@ -1631,6 +1634,17 @@ impl<'p> Checker<'p> {
                             d = d
                                 .with_fix(format!("did you mean `.{s}()`?"))
                                 .with_rename(*name_at, name, only);
+                        } else if args.is_empty()
+                            && closest(name, LENGTH_NAMES.iter().copied()).is_some()
+                        {
+                            // `.length()`, `.size()` and their misspellings (`.lenght()`), within
+                            // the same distance as any "did you mean" (`diag::closest`): `.len()`
+                            // is too short to be near them (docs/book/ERRATA-FOUND.md, 10).
+                            d = d.with_fix("did you mean `.len()`?").with_rename(
+                                *name_at,
+                                name,
+                                Some("len"),
+                            );
                         } else if self.fns.contains_key(name.as_str()) {
                             d = d.with_fix(format!(
                                 "`{name}` is a function: call it as `{name}(value, ...)`"

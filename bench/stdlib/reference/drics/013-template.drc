@@ -1,0 +1,88 @@
+// DricsBench stdlib 013: fill in a text template from JSON variables.
+import std.json
+
+fn is_word(c: Str) -> Bool { (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "_" }
+
+fn lookup(vars: json.Value, path: Str) -> Result<Str, Str> {
+    let mut v = vars
+    for key in path.split(".") {
+        let obj = match v { json.Obj(o) => o, _ => return Err("missing variable: ${path}") }
+        let mut next = None
+        for (k, x) in obj { if k == key and next.is_none() { next = Some(x) } }
+        v = next.ok_or("missing variable: ${path}")?
+    }
+    match v {
+        json.Null => Ok(""),
+        json.Bool(b) => Ok(if b { "true" } else { "false" }),
+        json.Int(n) => Ok(n.to_str()),
+        json.Big(n) => Ok(n.to_str()),
+        json.Str(s) => Ok(s),
+        _ => Err("not printable: ${path}"),
+    }
+}
+
+fn render(tpl: Str, vars: json.Value) -> Result<Str, Str> {
+    let cs = tpl.chars()
+    let n = cs.len()
+    let mut out = []
+    let mut line = 1
+    let mut i = 0
+    let mut start = 0
+    while i < n {
+        if cs[i] == "\n" {
+            line += 1
+            i += 1
+            continue
+        }
+        if not (cs[i] == "{" and i + 1 < n and cs[i + 1] == "{") {
+            i += 1
+            continue
+        }
+        out.push(cs.slice(start, i).join(""))
+        let bad = "bad placeholder at line ${line}"
+        let mut j = i + 2
+        while j < n and cs[j] == " " { j += 1 }
+        let p0 = j
+        while j < n and (is_word(cs[j]) or cs[j] == ".") { j += 1 }
+        let path = cs.slice(p0, j).join("")
+        if path.is_empty() or path.split(".").any(fn(k) { k.is_empty() }) { return Err(bad) }
+        let mut filters = []
+        let mut closed = false
+        while j < n {
+            while j < n and cs[j] == " " { j += 1 }
+            if j + 1 < n and cs[j] == "}" and cs[j + 1] == "}" {
+                closed = true
+                j += 2
+                break
+            }
+            if j >= n or cs[j] != "|" { return Err(bad) }
+            j += 1
+            while j < n and cs[j] == " " { j += 1 }
+            let f0 = j
+            while j < n and is_word(cs[j]) { j += 1 }
+            if j == f0 { return Err(bad) }
+            filters.push(cs.slice(f0, j).join(""))
+        }
+        if not closed { return Err(bad) }
+        let mut v = lookup(vars, path)?
+        for f in filters {
+            if f == "upper" { v = v.upper() } else if f == "lower" { v = v.lower() } else if f == "trim" { v = v.trim() } else {
+                return Err("unknown filter: ${f}")
+            }
+        }
+        out.push(v)
+        i = j
+        start = j
+    }
+    out.push(cs.slice(start, n).join(""))
+    Ok(out.join(""))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let vars: json.Value = json.decode(read_file(args()[0])?)?
+    match vars { json.Obj(_) => {}, _ => return Err("the variables must be a JSON object") }
+    let tpl = read_stdin()?
+    let text = render(tpl, vars)?
+    if text.ends_with("\n") { print(text.slice(0, text.len() - 1)) } else if not text.is_empty() { print(text) }
+    Ok(())
+}

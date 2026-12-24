@@ -1,0 +1,46 @@
+type Repeat {
+    start: Int
+    period: Int
+}
+
+fn valid_row(rule: Int, cells: Str) -> Bool {
+    rule >= 0 and rule <= 255 and not cells.is_empty() and cells.chars().all(fn(c: Str) -> Bool { c == "#" or c == "." })
+}
+
+fn step(rule: Int, row: List<Bool>) -> List<Bool> {
+    let n = row.len()
+    range(0, n).map(fn(i: Int) -> Bool {
+        let left = if row[(i + n - 1) % n] { 4 } else { 0 }
+        let me = if row[i] { 2 } else { 0 }
+        let right = if row[(i + 1) % n] { 1 } else { 0 }
+        (rule / 2.pow(left + me + right)) % 2 == 1
+    })
+}
+
+fn show(row: List<Bool>) -> Str {
+    row.map(fn(b: Bool) -> Str { if b { "#" } else { "." } }).join("")
+}
+
+fn next_row(rule: Int, cells: Str) -> Str
+    requires valid_row(rule, cells)
+{
+    show(step(rule, cells.chars().map(fn(c: Str) -> Bool { c == "#" })))
+}
+
+fn find_repeat(rule: Int, cells: Str) -> Repeat
+    requires valid_row(rule, cells)
+{
+    let mut row = cells.chars().map(fn(c: Str) -> Bool { c == "#" })
+    let mut seen = Map()
+    let mut g = 0
+    while true {
+        let key = show(row)
+        if let Some(first) = seen.get(key) {
+            return Repeat { start: first, period: g - first }
+        }
+        seen[key] = g
+        row = step(rule, row)
+        g += 1
+    }
+    Repeat { start: 0, period: 0 }
+}

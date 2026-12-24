@@ -1,14 +1,15 @@
-// std.base64: bytes as base64 text (RFC 4648), and back (RFC 0011, 9.4). Pure, and written in
-// Drics, so it behaves the same on every engine.
-//
-//     import std.base64
-//     base64.encode("hi".bytes())        // "aGk="
-//     base64.decode("aGk=")              // Ok(b"68 69")
-//     base64.encode_url(b)               // the URL-safe alphabet (`-` and `_`), no padding
-//
-// `decode` takes the standard alphabet with its `=` padding, and `decode_url` the URL-safe one
-// with or without it. Both are strict: a character outside the alphabet, a wrong length, or
-// padding that leaves bits set is an error (RFC 4648, 3.3 and 3.5).
+//! std.base64: bytes as base64 text (RFC 4648), and back (RFC 0011, 9.4). Pure, and written in
+//! Drics, so it behaves the same on every engine.
+//!
+//! ```drics
+//! expect base64.encode("hi".bytes()) == "aGk="
+//! expect base64.decode("aGk=") == Ok("hi".bytes())
+//! expect base64.encode_url(Bytes.from_list([251, 255])) == "-_8"
+//! ```
+//!
+//! `decode` takes the standard alphabet with its `=` padding, and `decode_url` the URL-safe one
+//! with or without it. Both are strict: a character outside the alphabet, a wrong length, or
+//! padding that leaves bits set is an error (RFC 4648, 3.3 and 3.5).
 
 fn standard() -> Str {
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -45,12 +46,12 @@ fn encode_with(b: Bytes, digits: Str, pad: Bool) -> Str {
     out.join("")
 }
 
-// Base64 text with the standard alphabet and `=` padding.
+/// Base64 text with the standard alphabet and `=` padding.
 pub fn encode(b: Bytes) -> Str {
     encode_with(b, standard(), true)
 }
 
-// Base64 text with the URL-safe alphabet (`-` for `+`, `_` for `/`) and no padding.
+/// Base64 text with the URL-safe alphabet (`-` for `+`, `_` for `/`) and no padding.
 pub fn encode_url(b: Bytes) -> Str {
     encode_with(b, url_safe(), false)
 }
@@ -110,12 +111,17 @@ fn decode_with(s: Str, digits: Str, who: Str, need_pad: Bool) -> Result<Bytes, S
     Ok(Bytes.from_list(out))
 }
 
-// The bytes of base64 text with the standard alphabet and `=` padding.
+/// The bytes of base64 text with the standard alphabet and `=` padding.
 pub fn decode(s: Str) -> Result<Bytes, Str> {
     decode_with(s, standard(), "base64", true)
 }
 
-// The bytes of base64 text with the URL-safe alphabet; the `=` padding may be left out.
+/// The bytes of base64 text with the URL-safe alphabet; the `=` padding may be left out.
+///
+/// ```drics
+/// expect base64.decode_url("-_8") == Ok(Bytes.from_list([251, 255]))
+/// expect base64.decode_url("aGk").is_ok()
+/// ```
 pub fn decode_url(s: Str) -> Result<Bytes, Str> {
     decode_with(s, url_safe(), "base64 (URL-safe)", false)
 }

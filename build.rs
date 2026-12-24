@@ -2,9 +2,14 @@
 //! (RFC 0010, Section 5.2 and open question 4): `src/text.rs`, `src/bigint.rs` and
 //! `src/rt.rs`, the interpreter's own text and BigInt code and its C interface, compiled by the same `rustc` that
 //! builds `drics`, with `std` only and no crate, as `--crate-type staticlib` with
-//! `panic=abort`. The library goes to `OUT_DIR/libdrics_rt.a`, and its path is compiled into
-//! `drics` as `DRICS_RT_LIB` (`native::runtime_lib` also looks next to the `drics`
-//! executable, and at `DRICS_RT`, for a `drics` that was moved or installed).
+//! `panic=abort`. The library goes to `OUT_DIR/libdrics_rt.a`, and `DRICS_RT_LIB` names it
+//! for `include_bytes!` in `native.rs`: `drics` carries the library's bytes, not its path,
+//! and writes them out on first use (0.9.25, G3 row 9a, reproducible builds).
+//!
+//! The library is built with `--remap-path-prefix`, so that the paths of its sources (in the
+//! panic locations a `panic=abort` library keeps) are `drics/src/...` and `drics-out/...`
+//! wherever the tree and `OUT_DIR` are. The `drics` crate's own paths are relative already;
+//! docs/RELEASE.md gives the `RUSTFLAGS` that map the vendored crates' absolute paths.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -40,8 +45,10 @@ fn main() {
         "-Copt-level=2",
         "-Cdebuginfo=0",
         "--cap-lints=allow",
-        "-o",
     ])
+    .arg(remap(&src, "drics/src"))
+    .arg(remap(&out, "drics-out"))
+    .arg("-o")
     .arg(&lib)
     .arg(&root);
     if let (Ok(target), Ok(host)) = (std::env::var("TARGET"), std::env::var("HOST"))
@@ -52,4 +59,9 @@ fn main() {
     let status = cmd.status().expect("rustc runs");
     assert!(status.success(), "building drics_rt failed");
     println!("cargo:rustc-env=DRICS_RT_LIB={}", lib.display());
+}
+
+/// `--remap-path-prefix=FROM=TO`, with `FROM` as rustc sees the path.
+fn remap(from: &std::path::Path, to: &str) -> String {
+    format!("--remap-path-prefix={}={to}", from.display())
 }

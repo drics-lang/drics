@@ -1,0 +1,222 @@
+{
+  "id": "135-unit-convert",
+  "title": "Add and convert quantities with units",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\nenum Dim {\n    Length,\n    Mass,\n    Time,\n}\n\ntype Unit {\n    dim: Dim\n    scale: Int\n}\n\nWrite three functions.\n\nunit_info(name) gives the unit with that name, or None for an unknown name. The units, with their size in the smallest unit of their dimension: Length: mm 1, cm 10, m 1000, km 1000000; Mass: mg 1, g 1000, kg 1000000; Time: s 1, min 60, h 3600, day 86400.\n\nformat_ratio(num, den) writes num / den as a fraction in lowest terms: \"p\" when it is a whole number, otherwise \"p/q\" with q > 0, the sign (if negative) in front of p. 0 is \"0\". den is never 0.\n\nconvert(src) evaluates a text such as \"3 km + 200 m in cm\". It is split into words on spaces (runs of spaces count as one; leading and trailing spaces are ignored). The form is a term, then any number of `+` or `-` followed by a term, then `in` and a target unit, and nothing after it; a term is an amount (1 to 9 decimal digits, no sign) followed by a unit. The result is the total converted to the target unit, written as format_ratio of the value, a space and the target unit, for example \"3/2 h\". Reading the words left to right, the first problem is reported: a unit word that is not a unit gives Err(\"unknown unit X\"); a unit (the target included) whose dimension differs from the first unit's gives Err(\"incompatible units A and B\"), A being the first unit and B this one; any other problem (a missing or malformed amount, a missing unit, an operator other than `+`, `-` or `in`, a missing `in` or target, words after the target) gives Err(\"syntax error\"). Inputs keep the total, in the smallest unit, within -10^15 to 10^15. Every function must be pure: none may declare or use any effects.",
+  "function": {
+    "name": "convert",
+    "params": [
+      {
+        "name": "src",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Dim {\n    Length,\n    Mass,\n    Time,\n}",
+    "type Unit {\n    dim: Dim\n    scale: Int\n}"
+  ],
+  "also": [
+    {
+      "name": "unit_info",
+      "params": [
+        {
+          "name": "name",
+          "type": "Str"
+        }
+      ],
+      "returns": "Option<Unit>",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    },
+    {
+      "name": "format_ratio",
+      "params": [
+        {
+          "name": "num",
+          "type": "Int"
+        },
+        {
+          "name": "den",
+          "type": "Int"
+        }
+      ],
+      "returns": "Str",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    }
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"3 km + 200 m in cm\""
+      ],
+      "expected": "Ok(\"320000 cm\")"
+    },
+    {
+      "args": [
+        "\"90 min - 30 s in h\""
+      ],
+      "expected": "Ok(\"179/120 h\")"
+    },
+    {
+      "call": "unit_info",
+      "args": [
+        "\"kg\""
+      ],
+      "expected": "Some(Unit { dim: Mass, scale: 1000000 })"
+    },
+    {
+      "args": [
+        "\"5 kg + 3 m in g\""
+      ],
+      "expected": "Err(\"incompatible units kg and m\")"
+    },
+    {
+      "args": [
+        "\"5 lb in kg\""
+      ],
+      "expected": "Err(\"unknown unit lb\")"
+    },
+    {
+      "args": [
+        "\"1 m in kg\""
+      ],
+      "expected": "Err(\"incompatible units m and kg\")"
+    },
+    {
+      "args": [
+        "\"3 km\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"3 km + in m\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"3 km in m extra\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"3 km * 2 m in m\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"-3 km in m\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"1.5 km in m\""
+      ],
+      "expected": "Err(\"syntax error\")"
+    },
+    {
+      "args": [
+        "\"1 m - 2 km in m\""
+      ],
+      "expected": "Ok(\"-1999 m\")"
+    },
+    {
+      "args": [
+        "\"1 s - 1 s in h\""
+      ],
+      "expected": "Ok(\"0 h\")"
+    },
+    {
+      "args": [
+        "\"1 day in min\""
+      ],
+      "expected": "Ok(\"1440 min\")"
+    },
+    {
+      "args": [
+        "\"1 mg + 1 g in kg\""
+      ],
+      "expected": "Ok(\"1001/1000000 kg\")"
+    },
+    {
+      "args": [
+        "\"3 lb + 2 kg in zz\""
+      ],
+      "expected": "Err(\"unknown unit lb\")"
+    },
+    {
+      "args": [
+        "\"3 kg + 2 zz in m\""
+      ],
+      "expected": "Err(\"unknown unit zz\")"
+    },
+    {
+      "args": [
+        "\"3 kg + 2 m in zz\""
+      ],
+      "expected": "Err(\"incompatible units kg and m\")"
+    },
+    {
+      "args": [
+        "\"  1  h   in  s \""
+      ],
+      "expected": "Ok(\"3600 s\")"
+    },
+    {
+      "call": "format_ratio",
+      "args": [
+        "6",
+        "-4"
+      ],
+      "expected": "\"-3/2\""
+    },
+    {
+      "call": "format_ratio",
+      "args": [
+        "-10",
+        "5"
+      ],
+      "expected": "\"-2\""
+    },
+    {
+      "call": "unit_info",
+      "args": [
+        "\"lb\""
+      ],
+      "expected": "None"
+    },
+    {
+      "call": "unit_info",
+      "args": [
+        "\"min\""
+      ],
+      "expected": "Some(Unit { dim: Time, scale: 60 })"
+    },
+    {
+      "args": [
+        "\"37 cm + 74 m + 111 km + 148 mm + 185 cm + 222 m + 259 km + 296 mm + 333 cm + 370 m + 407 km + 444 mm + 481 cm + 518 m + 555 km + 592 mm + 629 cm + 666 m + 703 km + 740 mm + 777 cm + 814 m + 851 km + 888 mm + 925 cm + 962 m + 999 km + 36 mm + 73 cm + 110 m + 147 km + 184 mm + 221 cm + 258 m + 295 km + 332 mm + 369 cm + 406 m + 443 km + 480 mm + 517 cm + 554 m + 591 km + 628 mm + 665 cm + 702 m + 739 km + 776 mm + 813 cm + 850 m + 887 km + 924 mm + 961 cm + 998 m + 35 km + 72 mm + 109 cm + 146 m + 183 km + 220 mm + 257 cm + 294 m + 331 km + 368 mm + 405 cm + 442 m + 479 km + 516 mm + 553 cm + 590 m + 627 km + 664 mm + 701 cm + 738 m + 775 km + 812 mm + 849 cm + 886 m + 923 km + 960 mm + 997 cm + 34 m + 71 km + 108 mm + 145 cm + 182 m + 219 km + 256 mm + 293 cm + 330 m + 367 km + 404 mm + 441 cm + 478 m + 515 km + 552 mm + 589 cm + 626 m + 663 km + 700 mm + 737 cm + 774 m + 811 km + 848 mm + 885 cm + 922 m + 959 km + 996 mm + 33 cm + 70 m + 107 km + 144 mm + 181 cm + 218 m + 255 km + 292 mm + 329 cm + 366 m + 403 km + 440 mm + 477 cm + 514 m + 551 km + 588 mm + 625 cm + 662 m + 699 km + 736 mm + 773 cm + 810 m + 847 km + 884 mm + 921 cm + 958 m + 995 km + 32 mm + 69 cm + 106 m + 143 km + 180 mm + 217 cm + 254 m + 291 km + 328 mm + 365 cm + 402 m + 439 km + 476 mm + 513 cm + 550 m + 587 km + 624 mm + 661 cm + 698 m + 735 km + 772 mm + 809 cm + 846 m + 883 km + 920 mm + 957 cm + 994 m + 31 km + 68 mm + 105 cm + 142 m + 179 km + 216 mm + 253 cm + 290 m + 327 km + 364 mm + 401 cm + 438 m + 475 km + 512 mm + 549 cm + 586 m + 623 km + 660 mm + 697 cm + 734 m + 771 km + 808 mm + 845 cm + 882 m + 919 km + 956 mm + 993 cm + 30 m + 67 km + 104 mm + 141 cm + 178 m + 215 km + 252 mm + 289 cm + 326 m + 363 km + 400 mm + 437 cm + 474 m + 511 km + 548 mm + 585 cm + 622 m + 659 km + 696 mm + 733 cm + 770 m + 807 km + 844 mm + 881 cm + 918 m + 955 km + 992 mm + 29 cm + 66 m + 103 km + 140 mm + 177 cm + 214 m + 251 km + 288 mm + 325 cm + 362 m + 399 km + 436 mm + 473 cm + 510 m + 547 km + 584 mm + 621 cm + 658 m + 695 km + 732 mm + 769 cm + 806 m + 843 km + 880 mm + 917 cm + 954 m + 991 km + 28 mm + 65 cm + 102 m + 139 km + 176 mm + 213 cm + 250 m + 287 km + 324 mm + 361 cm + 398 m + 435 km + 472 mm + 509 cm + 546 m + 583 km + 620 mm + 657 cm + 694 m + 731 km + 768 mm + 805 cm + 842 m + 879 km + 916 mm + 953 cm + 990 m + 27 km + 64 mm + 101 cm + 138 m + 175 km + 212 mm + 249 cm + 286 m + 323 km + 360 mm + 397 cm + 434 m + 471 km + 508 mm + 545 cm + 582 m + 619 km + 656 mm + 693 cm + 730 m + 767 km + 804 mm + 841 cm + 878 m + 915 km + 952 mm + 989 cm + 26 m + 63 km + 100 mm + 137 cm + 174 m + 211 km + 248 mm + 285 cm + 322 m + 359 km + 396 mm + 433 cm + 470 m + 507 km + 544 mm + 581 cm + 618 m + 655 km + 692 mm + 729 cm + 766 m + 803 km + 840 mm + 877 cm + 914 m + 951 km + 988 mm + 25 cm + 62 m + 99 km + 136 mm + 173 cm + 210 m + 247 km + 284 mm + 321 cm + 358 m + 395 km + 432 mm + 469 cm + 506 m + 543 km + 580 mm + 617 cm + 654 m + 691 km + 728 mm + 765 cm + 802 m + 839 km + 876 mm + 913 cm + 950 m + 987 km + 24 mm + 61 cm + 98 m + 135 km + 172 mm + 209 cm + 246 m + 283 km + 320 mm + 357 cm + 394 m + 431 km + 468 mm + 505 cm + 542 m + 579 km + 616 mm + 653 cm + 690 m + 727 km + 764 mm + 801 cm + 838 m + 875 km + 912 mm + 949 cm + 986 m + 23 km + 60 mm + 97 cm + 134 m + 171 km + 208 mm + 245 cm + 282 m + 319 km + 356 mm + 393 cm + 430 m + 467 km + 504 mm + 541 cm + 578 m + 615 km + 652 mm + 689 cm + 726 m + 763 km - 999999999 mm in km\""
+      ],
+      "expected": "Ok(\"49751552601/1000000 km\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "records",
+    "enum",
+    "arithmetic",
+    "result"
+  ]
+}

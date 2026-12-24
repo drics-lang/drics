@@ -1,0 +1,49 @@
+// Zone conversions against the tz test data (RFC 0011, 14, the 0.9.13 row): for 20 zones with
+// unusual histories, an instant about every 407 days from 1900 to 2049, its wall time there
+// (`in_zone`) and that wall time back (`from_zone`, the earlier instant in a fold). tests/time.rs
+// compares the output with tests/std/tz_cross.txt, which Python's `zoneinfo` wrote from the
+// system's tz database 2026f, an implementation independent of jiff.
+import std.time
+
+fn main() uses Io {
+    let zones = [
+        "Europe/Berlin",
+        "America/New_York",
+        "Australia/Lord_Howe",
+        "Pacific/Apia",
+        "Europe/London",
+        "Asia/Kolkata",
+        "America/Sao_Paulo",
+        "Europe/Moscow",
+        "Africa/Casablanca",
+        "Asia/Tehran",
+        "America/Santiago",
+        "Pacific/Chatham",
+        "Europe/Dublin",
+        "America/St_Johns",
+        "Asia/Gaza",
+        "Antarctica/Troll",
+        "America/Nuuk",
+        "Pacific/Kiritimati",
+        "Asia/Pyongyang",
+        "Africa/Cairo",
+    ]
+    for z in zones {
+        let mut t = -2208988800
+        while t < 2524608000 {
+            let i = time.Instant { ns: t * 1000000000 }
+            match time.in_zone(i, z) {
+                Ok(dt) => {
+                    let f = time.format(dt, "%Y-%m-%d %H:%M:%S").unwrap_or("?")
+                    let back = match time.from_zone(dt, z) {
+                        Ok(b) => time.format_rfc3339(b),
+                        Err(e) => e,
+                    }
+                    print("${z} ${t} ${f} ${back}")
+                },
+                Err(e) => print(e),
+            }
+       continue     t += 35199731
+        }
+    }
+}

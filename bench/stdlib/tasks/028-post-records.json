@@ -1,0 +1,18 @@
+{
+  "id": "028-post-records",
+  "title": "Create records through an API",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG BASE_URL USERS_CSV`\n\nCreate the users listed in a CSV file through an API. The API token is the environment variable\n`API_TOKEN`.\n\nUSERS_CSV starts with the header `name,email,plan`, then one user per line (CSV as in RFC 4180: a field\nmay be quoted with `\"`, so a name may hold a comma; `\"\"` inside quotes is one `\"`). For each user, in\norder, send `POST BASE_URL/users` with the JSON body {\"name\": NAME, \"email\": EMAIL, \"plan\": PLAN}\n(exactly these three keys, all strings) and the headers `content-type: application/json`,\n`authorization: Bearer TOKEN` and `idempotency-key: KEY`, where KEY is the lowercase hex SHA-256 of the\nemail in lowercase. Then print:\n- 201 {\"id\": N}: `created EMAIL id=N`\n- 409 {\"error\": TEXT, \"id\": N}: `exists EMAIL id=N`\n- 422 {\"error\": TEXT}: `rejected EMAIL: TEXT`\n- any other status, or no answer: `failed EMAIL: STATUS` (or `failed EMAIL: error`), and stop: send no\n  more requests.\nFinally, also after a stop, print `created A, existing B, rejected C, failed D`. Exit with status 0 if\nevery user was created or existed already, else 1. If `API_TOKEN` is not set or the file cannot be\nread, exit with status 1 without sending anything.\n",
+  "example": "\n`users.csv`:\n\n    name,email,plan\n    Ada Lovelace,Ada@Example.com,pro\n    \"Hopper, Grace\",grace@example.com,team\n    Bob,bob@example.com,gold\n\n    $ API_TOKEN=tok-7f3a PROG http://127.0.0.1:8123 users.csv\n    created Ada@Example.com id=100\n    exists grace@example.com id=7\n    rejected bob@example.com: unknown plan gold\n    created 1, existing 1, rejected 1, failed 0\n    (exit status 1)\n",
+  "drics_allow": "Io,Env,File:$DIR,Net:127.0.0.1:$FPORT",
+  "tags": [
+    "agent",
+    "http",
+    "csv",
+    "json",
+    "hashing"
+  ]
+}

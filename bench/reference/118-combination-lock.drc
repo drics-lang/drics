@@ -1,0 +1,45 @@
+enum LockState { Locked, Unlocked, Alarm }
+
+fn lock_trace(code: List<Int>, keys: List<Int>) -> Result<List<LockState>, Str> {
+    for (i, k) in keys.enumerate() {
+        if k < -1 or k > 9 {
+            return Err("bad key at ${i}")
+        }
+    }
+    let mut state = Locked
+    let mut buffer = []
+    let mut failures = 0
+    let mut out = []
+    for k in keys {
+        match state {
+            Locked => {
+                if k == -1 {
+                    buffer = []
+                } else {
+                    buffer.push(k)
+                    if buffer.len() == code.len() {
+                        if buffer == code {
+                            state = Unlocked
+                            failures = 0
+                        } else {
+                            failures += 1
+                            if failures == 3 {
+                                state = Alarm
+                            }
+                        }
+                        buffer = []
+                    }
+                }
+            },
+            Unlocked => {
+                if k == -1 {
+                    state = Locked
+                    buffer = []
+                }
+            },
+            Alarm => {},
+        }
+        out.push(state)
+    }
+    Ok(out)
+}

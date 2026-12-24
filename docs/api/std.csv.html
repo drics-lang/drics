@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.csv - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.csv</code></h1>
+<p>std.csv: comma-separated values (RFC 4180), and records of them (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine.</p>
+<pre><code class="language-drics">type Sale { item: Str, qty: Int, price: Option&lt;Float&gt; }
+
+test &quot;csv&quot; {
+    expect csv.parse(&quot;a,\&quot;b,c\&quot;\n1,2\n&quot;) == Ok([[&quot;a&quot;, &quot;b,c&quot;], [&quot;1&quot;, &quot;2&quot;]])
+    let sales: List&lt;Sale&gt; = csv.decode(&quot;item,qty,price\npen,2,1.5\ncap,1,\n&quot;)?
+    expect sales[1].price == None
+    expect csv.encode(sales) == &quot;item,qty,price\npen,2,1.5\ncap,1,\n&quot;
+}</code></pre>
+<p>A field may be quoted, and then hold commas, quotes (doubled: <code>&quot;&quot;</code>) and line ends. Records end with LF or CRLF, and the last line end may be left out. <code>format</code> and <code>encode</code> end each record with LF, and quote a field only when it must be. Errors say where they are: &quot;line 2, column 5: this quote is never closed&quot;.</p>
+<p>Source: <code>src/std/csv.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-parse">fn <code>parse</code></a>: Every record of <code>text</code>, each a list of its fields. A blank line is a record of one empty field, so <code>format(parse(t)?)</code> gives <code>t</code> back for any <code>t</code> that <code>format</code> writes.</li>
+<li><a href="#fn-decode">fn <code>decode</code></a>: The records of <code>text</code> as values of a record type: the first record names the columns, and each field of <code>T</code> reads the column of its name (<code>type_</code> reads <code>type</code>). A cell becomes an Int, Float, Bool (<code>true</code> or <code>false</code>), Str or BigInt; an <code>Option</code> field is <code>None</code> for an empty cell or a missing column. Columns that no field names are ignored, and so are blank lines. An error names the line and the column: &quot;line 4, column price: expected Int, found \&quot;abc\&quot;&quot;.</li>
+<li><a href="#fn-format">fn <code>format</code></a>: CSV text of the records: fields joined by <code>,</code>, each record ended by LF.</li>
+<li><a href="#fn-encode">fn <code>encode</code></a>: CSV text of values of a record type: a header of the field names, then one record each.</li>
+</ul>
+<h2 id="fn-parse">fn <code>parse</code></h2>
+<pre><code class="language-drics">pub fn parse(text: Str) -&gt; Result&lt;List&lt;List&lt;Str&gt;&gt;, Str&gt;</code></pre>
+<p>Effects: pure. Line 22.</p>
+<p>Every record of <code>text</code>, each a list of its fields. A blank line is a record of one empty field, so <code>format(parse(t)?)</code> gives <code>t</code> back for any <code>t</code> that <code>format</code> writes.</p>
+<h2 id="fn-decode">fn <code>decode</code></h2>
+<pre><code class="language-drics">pub fn decode&lt;T: Data&gt;(text: Str) -&gt; Result&lt;List&lt;T&gt;, Str&gt;</code></pre>
+<p>Effects: pure. Line 33.</p>
+<p>The records of <code>text</code> as values of a record type: the first record names the columns, and each field of <code>T</code> reads the column of its name (<code>type_</code> reads <code>type</code>). A cell becomes an Int, Float, Bool (<code>true</code> or <code>false</code>), Str or BigInt; an <code>Option</code> field is <code>None</code> for an empty cell or a missing column. Columns that no field names are ignored, and so are blank lines. An error names the line and the column: &quot;line 4, column price: expected Int, found \&quot;abc\&quot;&quot;.</p>
+<h2 id="fn-format">fn <code>format</code></h2>
+<pre><code class="language-drics">pub fn format(rows: List&lt;List&lt;Str&gt;&gt;) -&gt; Str</code></pre>
+<p>Effects: pure. Line 74.</p>
+<p>CSV text of the records: fields joined by <code>,</code>, each record ended by LF.</p>
+<pre><code class="language-drics">expect csv.format([[&quot;a&quot;, &quot;b,c&quot;]]) == &quot;a,\&quot;b,c\&quot;\n&quot;</code></pre>
+<h2 id="fn-encode">fn <code>encode</code></h2>
+<pre><code class="language-drics">pub fn encode&lt;T: Data&gt;(rows: List&lt;T&gt;) -&gt; Str</code></pre>
+<p>Effects: pure. Line 83.</p>
+<p>CSV text of values of a record type: a header of the field names, then one record each.</p>
+</body>
+</html>

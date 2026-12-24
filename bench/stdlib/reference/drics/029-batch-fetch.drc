@@ -1,0 +1,27 @@
+// DricsBench stdlib 029: fetch a list of URLs in parallel, report in order.
+import std.hash
+import std.hex
+import std.http
+
+fn main() -> Result<Unit, Str> uses Io, Env, File, Net {
+    let urls = read_file(args()[0])?.split("\n").map(fn(l) { l.trim() }).filter(fn(l) { not l.is_empty() })
+    let reqs = urls.map(fn(u) {
+        let mut r = http.request("GET", u)
+        r.timeout_ms = 2000
+        r
+    })
+    let mut out = []
+    let mut ok = 0
+    for (u, res) in urls.zip(http.send_all(reqs)) {
+        match res {
+            Ok(resp) => {
+                out.push("${resp.status} ${resp.body.len()} ${hex.encode(hash.sha256(resp.body)).slice(0, 12)} ${u}")
+                if resp.status >= 200 and resp.status <= 299 { ok += 1 }
+            },
+            Err(_) => out.push("ERR - - ${u}"),
+        }
+    }
+    out.push("ok: ${ok}, failed: ${urls.len() - ok}")
+    print(out.join("\n"))
+    Ok(())
+}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.url - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.url</code></h1>
+<p>std.url: URLs (RFC 0011, 7.2; release 0.9.19). Pure.</p>
+<pre><code class="language-drics">let u = url.parse(&quot;https://api.example.com/v1/items?city=S%C3%A3o+Paulo#top&quot;)?
+expect u.host == &quot;api.example.com&quot;
+expect u.query == [(&quot;city&quot;, &quot;São Paulo&quot;)]
+expect url.format(u) == &quot;https://api.example.com/v1/items?city=S%C3%A3o+Paulo#top&quot;
+expect url.encode_query([(&quot;q&quot;, &quot;a&amp;b c&quot;)]) == &quot;q=a%26b+c&quot;
+expect url.escape(&quot;a b/c&quot;) == &quot;a%20b%2Fc&quot;                // for one path segment
+expect url.unescape(&quot;a%20b&quot;) == Ok(&quot;a b&quot;)</code></pre>
+<p><code>parse</code> follows the WHATWG URL Standard for the schemes http, https, ws, wss and ftp: the scheme and host are lowercased, <code>\</code> is <code>/</code>, an IPv4 address in any of its forms (<code>0x7f.1</code>, <code>2130706433</code>) becomes four decimals, an IPv6 address its shortest form, a default port is dropped (<code>port</code> is None), the path's <code>.</code> and <code>..</code> are resolved, and the path and fragment are kept percent-encoded, as the standard keeps them. The query is decoded into pairs, as a form is (<code>+</code> is a space). The parser is the one the <code>Net</code> sandbox uses to read a URL's host, in Rust, so the two never disagree about where a URL goes. It is stricter than the standard in three ways: a host that is not ASCII is refused (write its <code>xn--</code> form), a URL with credentials (<code>user:pass@</code>) is refused, and other schemes are refused. <code>format(parse(s)?)</code> parses back to the same <code>Url</code>. <code>drics build</code> does not compile this module yet (E651).</p>
+<p>Source: <code>src/std/url.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-url">type <code>Url</code></a>: A parsed URL. <code>port</code> is None for the scheme's default port; <code>path</code> and <code>fragment</code> are percent-encoded; <code>query</code> is decoded.</li>
+<li><a href="#fn-parse">fn <code>parse</code></a>: The parts of the absolute URL <code>s</code>, or why it is not one.</li>
+<li><a href="#fn-format">fn <code>format</code></a>: The URL as text: the inverse of <code>parse</code> for every <code>Url</code> that <code>parse</code> gave.</li>
+<li><a href="#fn-query">fn <code>query</code></a>: The pairs of a query, decoded as a form is (<code>+</code> is a space, <code>%XX</code> a byte; text that is not UTF-8 becomes U+FFFD): from <code>&quot;a=1&amp;b=x%20y&quot;</code>, <code>&quot;?a=1&quot;</code>, a request target <code>&quot;/p?a=1&quot;</code> or a whole URL. A pair without <code>=</code> has the value <code>&quot;&quot;</code>; empty pairs are skipped.</li>
+<li><a href="#fn-path">fn <code>path</code></a>: The path of a request target: <code>&quot;/items/7?x=1&quot;</code> gives <code>&quot;/items/7&quot;</code>.</li>
+<li><a href="#fn-encode_query">fn <code>encode_query</code></a>: Pairs as a query, encoded as a form is: <code>[(&quot;q&quot;, &quot;a b&quot;), (&quot;n&quot;, &quot;1&quot;)]</code> gives <code>&quot;q=a+b&amp;n=1&quot;</code>.</li>
+<li><a href="#fn-escape">fn <code>escape</code></a>: <code>s</code> percent-encoded for one path segment: every byte but the unreserved <code>A-Z a-z 0-9 - . _ ~</code> becomes <code>%XX</code>, so <code>/</code>, <code>?</code> and <code>#</code> can never end the segment.</li>
+<li><a href="#fn-unescape">fn <code>unescape</code></a>: <code>s</code> with each <code>%XX</code> decoded: the inverse of <code>escape</code>. A <code>%</code> without two hex digits after it, or bytes that are not UTF-8, are an error. <code>+</code> stays <code>+</code> (use <code>query</code> for forms).</li>
+</ul>
+<h2 id="type-url">type <code>Url</code></h2>
+<pre><code class="language-drics">pub type Url {
+    scheme: Str,
+    host: Str,
+    port: Option&lt;Int&gt;,
+    path: Str,
+    query: List&lt;Tuple&lt;Str, Str&gt;&gt;,
+    fragment: Option&lt;Str&gt;,
+}</code></pre>
+<p>Line 28.</p>
+<p>A parsed URL. <code>port</code> is None for the scheme's default port; <code>path</code> and <code>fragment</code> are percent-encoded; <code>query</code> is decoded.</p>
+<h2 id="fn-parse">fn <code>parse</code></h2>
+<pre><code class="language-drics">pub fn parse(s: Str) -&gt; Result&lt;Url, Str&gt;</code></pre>
+<p>Effects: pure. Line 38.</p>
+<p>The parts of the absolute URL <code>s</code>, or why it is not one.</p>
+<h2 id="fn-format">fn <code>format</code></h2>
+<pre><code class="language-drics">pub fn format(u: Url) -&gt; Str</code></pre>
+<p>Effects: pure. Line 45.</p>
+<p>The URL as text: the inverse of <code>parse</code> for every <code>Url</code> that <code>parse</code> gave.</p>
+<h2 id="fn-query">fn <code>query</code></h2>
+<pre><code class="language-drics">pub fn query(s: Str) -&gt; List&lt;Tuple&lt;Str, Str&gt;&gt;</code></pre>
+<p>Effects: pure. Line 60.</p>
+<p>The pairs of a query, decoded as a form is (<code>+</code> is a space, <code>%XX</code> a byte; text that is not UTF-8 becomes U+FFFD): from <code>&quot;a=1&amp;b=x%20y&quot;</code>, <code>&quot;?a=1&quot;</code>, a request target <code>&quot;/p?a=1&quot;</code> or a whole URL. A pair without <code>=</code> has the value <code>&quot;&quot;</code>; empty pairs are skipped.</p>
+<pre><code class="language-drics">expect url.query(&quot;a=1&amp;b=x+y&quot;) == [(&quot;a&quot;, &quot;1&quot;), (&quot;b&quot;, &quot;x y&quot;)]</code></pre>
+<h2 id="fn-path">fn <code>path</code></h2>
+<pre><code class="language-drics">pub fn path(target: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 80.</p>
+<p>The path of a request target: <code>&quot;/items/7?x=1&quot;</code> gives <code>&quot;/items/7&quot;</code>.</p>
+<pre><code class="language-drics">expect url.path(&quot;/items/7?x=1&quot;) == &quot;/items/7&quot;</code></pre>
+<h2 id="fn-encode_query">fn <code>encode_query</code></h2>
+<pre><code class="language-drics">pub fn encode_query(pairs: List&lt;Tuple&lt;Str, Str&gt;&gt;) -&gt; Str</code></pre>
+<p>Effects: pure. Line 92.</p>
+<p>Pairs as a query, encoded as a form is: <code>[(&quot;q&quot;, &quot;a b&quot;), (&quot;n&quot;, &quot;1&quot;)]</code> gives <code>&quot;q=a+b&amp;n=1&quot;</code>.</p>
+<h2 id="fn-escape">fn <code>escape</code></h2>
+<pre><code class="language-drics">pub fn escape(s: Str) -&gt; Str</code></pre>
+<p>Effects: pure. Line 98.</p>
+<p><code>s</code> percent-encoded for one path segment: every byte but the unreserved <code>A-Z a-z 0-9 - . _ ~</code> becomes <code>%XX</code>, so <code>/</code>, <code>?</code> and <code>#</code> can never end the segment.</p>
+<h2 id="fn-unescape">fn <code>unescape</code></h2>
+<pre><code class="language-drics">pub fn unescape(s: Str) -&gt; Result&lt;Str, Str&gt;</code></pre>
+<p>Effects: pure. Line 110.</p>
+<p><code>s</code> with each <code>%XX</code> decoded: the inverse of <code>escape</code>. A <code>%</code> without two hex digits after it, or bytes that are not UTF-8, are an error. <code>+</code> stays <code>+</code> (use <code>query</code> for forms).</p>
+</body>
+</html>

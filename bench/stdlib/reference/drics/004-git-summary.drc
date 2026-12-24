@@ -1,0 +1,84 @@
+// DricsBench stdlib 004: summarize a `git log --numstat` file.
+import std.regex
+import std.time
+
+type Change { added: Int, deleted: Int, path: Str }
+type Stat { commits: Int, added: Int, deleted: Int }
+type Commit { author: Str, when: time.Instant, files: List<Change> }
+
+fn count(s: Str) -> Int { if s == "-" { 0 } else { s.parse_int().unwrap_or(0) } }
+
+fn day(t: time.Instant) -> Str { time.format(time.utc(t), "%Y-%m-%d").unwrap_or("?") }
+
+fn parse_log(text: Str) -> Result<List<Commit>, Str> {
+    let start = regex.new("^commit [0-9a-f]{40}( |$)")?
+    let stat = regex.new("^([0-9]+|-)\t([0-9]+|-)\t(.+)$")?
+    let mut commits = []
+    let mut cur: Option<Commit> = None
+    for line in text.split("\n") {
+        if regex.is_match(start, line) {
+            if let Some(c) = cur { commits.push(c) }
+            cur = Some(Commit { author: "", when: time.Instant { ns: 0 }, files: [] })
+            continue
+        }
+        let mut c = match cur { Some(c) => c, None => continue }
+        if line.starts_with(" ") or line.is_empty() { continue }
+        if let Some(a) = line.strip_prefix("Author:") {
+            c.author = a.trim()
+        } else if let Some(d) = line.strip_prefix("Date:") {
+            c.when = time.parse_rfc3339(d.trim())?
+        } else if let Some(m) = regex.find(stat, line) {
+            c.files.push(Change { added: count(m.groups[0].unwrap_or("-")), deleted: count(m.groups[1].unwrap_or("-")),
+                                  path: m.groups[2].unwrap_or("") })
+        }
+        cur = Some(c)
+    }
+    if let Some(c) = cur { commits.push(c) }
+    Ok(commits)
+}
+
+fn parse_day(s: Str) -> Result<time.Date, Str> {
+    let re = regex.new("^([0-9]{4})-([0-9]{2})-([0-9]{2})$")?
+    let m = regex.find(re, s).ok_or("bad date: ${s}")?
+    time.date(m.groups[0].unwrap_or("").parse_int()?, m.groups[1].unwrap_or("").parse_int()?, m.groups[2].unwrap_or("").parse_int()?)
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    let mut since: Option<time.Date> = None
+    if argv.len() == 3 and argv[1] == "--since" {
+        since = Some(parse_day(argv[2])?)
+    } else if argv.len() != 1 {
+        return Err("usage: PROG LOG [--since YYYY-MM-DD]")
+    }
+    let all = parse_log(read_file(argv[0])?)?
+    let commits = match since {
+        Some(d) => all.filter(fn(c) { time.utc(c.when).date >= d }),
+        None => all,
+    }
+    let mut out = ["commits: ${commits.len()}"]
+    if commits.is_empty() {
+        print(out.join("\n"))
+        return Ok(())
+    }
+    let mut authors: Map<Str, Stat> = Map()
+    let mut files: Map<Str, Int> = Map()
+    for c in commits {
+        let s = authors.get_or(c.author, Stat { commits: 0, added: 0, deleted: 0 })
+        authors[c.author] = Stat { commits: s.commits + 1, added: s.added + c.files.sum_by(fn(f) { f.added }),
+                                   deleted: s.deleted + c.files.sum_by(fn(f) { f.deleted }) }
+        for p in c.files.map(fn(f) { f.path }).unique() { files[p] = files.get_or(p, 0) + 1 }
+    }
+    out.push("authors: ${authors.len()}")
+    for (name, s) in authors.entries().sort_by(fn(e) { (-e.1.commits, e.0) }) {
+        out.push("${name}: ${s.commits} commits, +${s.added} -${s.deleted}")
+    }
+    if not files.is_empty() {
+        let top = files.entries().sort_by(fn(e) { (-e.1, e.0) }).take(3).map(fn(e) { "${e.0} (${e.1})" })
+        out.push("top files: ${top.join(", ")}")
+    }
+    let times = commits.map(fn(c) { c.when.ns })
+    out.push("range: ${day(time.Instant { ns: times.min().unwrap_or(0) })} .. ${day(time.Instant { ns: times.max().unwrap_or(0) })}")
+    print(out.join("\n"))
+    Ok(())
+}

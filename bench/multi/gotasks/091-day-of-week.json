@@ -1,0 +1,156 @@
+{
+  "id": "091-day-of-week",
+  "title": "Day of the week",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Weekday int\n\nconst (\n\tMonday Weekday = iota\n\tTuesday\n\tWednesday\n\tThursday\n\tFriday\n\tSaturday\n\tSunday\n)\n\nCheck a date written \"YYYY-MM-DD\" and return its day of the week in the Gregorian calendar (2000-01-01 was a Saturday). Report the first of these problems: the text is not exactly 10 characters with \"-\" at positions 4 and 7 (0-based) and ASCII digits everywhere else gives an error \"bad format\"; a year below 1583 gives an error \"bad year\"; a month outside 01 to 12 gives an error \"bad month\"; a day below 01 or beyond the last day of that month (February has 29 days in a leap year, else 28) gives an error \"bad day\". A leap year is one divisible by 4 but not by 100, or divisible by 400. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func day_of_week(date string) (Weekday, error)"
+  ],
+  "functions": [
+    {
+      "name": "day_of_week",
+      "nparams": 1,
+      "params": [
+        "date"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2000-01-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Saturday"
+      },
+      "display": "day_of_week(\"2000-01-01\") == Saturday"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2024-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Thursday"
+      },
+      "display": "day_of_week(\"2024-02-29\") == Thursday"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2023-02-29\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad day\""
+      },
+      "display": "day_of_week(\"2023-02-29\")  // returns an error: \"bad day\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1583-01-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Saturday"
+      },
+      "display": "day_of_week(\"1583-01-01\") == Saturday"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1582-12-31\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad year\""
+      },
+      "display": "day_of_week(\"1582-12-31\")  // returns an error: \"bad year\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"9999-12-31\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Friday"
+      },
+      "display": "day_of_week(\"9999-12-31\") == Friday"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1900-02-29\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad day\""
+      },
+      "display": "day_of_week(\"1900-02-29\")  // returns an error: \"bad day\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2026-13-01\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad month\""
+      },
+      "display": "day_of_week(\"2026-13-01\")  // returns an error: \"bad month\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2026-04-31\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad day\""
+      },
+      "display": "day_of_week(\"2026-04-31\")  // returns an error: \"bad day\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"0000-99-99\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad year\""
+      },
+      "display": "day_of_week(\"0000-99-99\")  // returns an error: \"bad year\""
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2400-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Tuesday"
+      },
+      "display": "day_of_week(\"2400-02-29\") == Tuesday"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\" 2026-01-1\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad format\""
+      },
+      "display": "day_of_week(\" 2026-01-1\")  // returns an error: \"bad format\""
+    }
+  ],
+  "spared": []
+}

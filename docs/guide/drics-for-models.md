@@ -1,4 +1,4 @@
-# Drics for models (prototype 0.9.15)
+# Drics for models (prototype 0.9.24)
 
 Drics (`.drc`): Rust-like syntax, value semantics, effects in signatures. Nothing unlisted exists. Full rules: [docs/reference/](../reference/index.md).
 
@@ -78,7 +78,7 @@ A file holds `import`s first, then only `fn`, `type`, `enum` and `test`: no glob
 
 ## Effects
 
-`Io` (print), `File`, `Clock`, `Env`, `Net`, `Random`. Without `uses` a function is pure. Declare every effect
+`Io` (print), `File`, `Clock`, `Env`, `Net`, `Proc` (run programs), `Random`. Without `uses` a function is pure. Declare every effect
 the body needs, and its callers too; tests too: `test "reads" uses File { ... }`. A parameter `Fn(Int) -> Int` takes only pure functions; an
 **effect variable** `uses e` gives a higher-order function the effects of its argument. A literal's
 effects are **inferred**; the enclosing function still declares them.
@@ -201,28 +201,24 @@ call path). Never edit `drics.toml` to pass a check: keep the effect in a module
 the value in. A test may use an effect its module may not, if the test declares it (`uses File`).
 `drics capabilities main.drc` shows each module's budget and what uses it.
 
-## JSON, CSV, files, regexes, time and randomness
+## The standard library
 
-`import std.json`, then the type you annotate is what `decode` reads (records, enums, lists, `Option`, `json.Value`):
+Rules: (1) `import std.x` binds `x`; call `x.f(..)`, never a method (`regex.find_all(re, s)`, not
+`re.find_all(s)`). (2) Errors are `Result<T, Str>`; a non-200 status or non-zero exit is not an error
+(check `resp.status`, `out.code`). (3) Decode by annotating: `let o: Order = json.decode(t)?` (`type_` reads `"type"`).
 
-```drics
-import std.json
+- `json`: `decode encode pretty to_value from_value pointer`, `json.Value`.
+- `cli`: `let o: Opts = cli.decode(args())?`: `--max-count 5`/`=5` sets `max_count`, a `Bool` is a switch, an `Option` may be absent, a last `List<Str>` takes the positionals; `cli.usage(o)`.
+- `csv`: `decode(text)` (header names fields), `encode(rows)`, `parse` (all `Str`), `format`. `base64`, `hex`: `encode(bytes) decode(s)`; `s.bytes()`, `b.utf8()`.
+- `regex` (RE2): `new(p)?`, `is_match find find_all replace_all(re, s, "$1") split escape`; `m.text`, `m.groups[0]`.
+- `time`: `now()` (Clock), `parse_rfc3339(s)?`, `format_rfc3339(t)`, `in_zone(t, "Europe/Berlin")?`, `format(dt, "%Y-%m-%d")?`, `seconds add since`.
+- `random` (`uses Random`): `int(lo, hi)` (`hi` excluded), `float shuffle pick uuid`, `token(16)` for secrets. `hash.sha256(b)`; `crypto`: `hmac_sha256 equal password_hash password_verify`.
+- `path`: `join parent name ext normalize glob_match`. `fs` (`uses File`): `walk(dir)?` (each path `Ok`), `list stat exists make_dir remove rename copy read_bytes`; text stays `read_file`.
+- `url`: `parse(s)?` (`.host .port .path .query`), `format query encode_query escape unescape`.
+- `http` (`uses Net`): `let mut r = http.request("GET", url)`, `r.headers.push((k, v))`, `send(r)?`, `get(url)?`, `json(resp.body)?`, `text(resp)?`, `with_json(r, v)`, `send_all(rs)`; https only, private addresses refused. Server: `serve("127.0.0.1:8080", handle)`, `respond(404, "no")`, `respond_json`; test `handle` directly. `tcp`: `connect read write listen accept`.
+- `proc` (`uses Proc`): `let mut c = proc.command("git", ["log", "--", p])` (a list, no shell), `c.dir`, `c.env.push((k, v))` (starts empty), `proc.run(c)?`.
 
-type Item { name: Str, qty: Int, note: Option<Str> }
-
-fn load(text: Str) -> Result<List<Item>, Str> {
-    let items: List<Item> = json.decode(text)?
-    Ok(items)
-}
-```
-
-`json.encode(x)` / `json.pretty(x)`; `import std.csv`: `csv.decode(text)` (header row names the fields), `csv.parse` (all `Str`).
-
-`import std.fs` (`uses File`): `fs.walk(dir)?` (each path `Ok`, sorted; `Err` for an unreadable folder), `fs.list`, `fs.stat(p)?` (`None` if missing), `fs.remove`; text stays `read_file`. `import std.path`: `path.join(a, b)`, `path.ext(p) == ".md"`.
-`import std.regex` (RE2, no backreferences): `let re = regex.new("(\\d+)-(\\d+)")?`, `regex.find(re, s)` (`Option<Match>`: `.text`, `.groups[0]`, `.named["k"]`), `find_all`, `replace_all(re, s, "$2")`, `split`, `is_match`.
-These are module functions, not methods: `regex.find_all(re, s)`, never `re.find_all(s)` (E015, whose fix gives the call).
-ASCII words: `regex.find_all(regex.new("[A-Za-z]+")?, s).map(fn(m) { m.text })`.
-`import std.time`: `time.now()` (Clock), `time.parse_rfc3339(s)?`, `time.in_zone(t, "Europe/Berlin")?`. `import std.random` (`uses Random`): `random.int(lo, hi)` (`hi` excluded), `random.token(16)` for secrets; `std.crypto`: `password_hash(pw)`, `password_verify(pw, h)`, `equal(a, b)` for MACs.
+Tests answer `Net` and `Proc` from a trace: `drics test --fakes t.json`.
 
 ## Tools
 
@@ -232,7 +228,18 @@ gives its type, the allowed effects and the names that fit. `drics capabilities 
 effects it needs; `run`/`test --allow Io,File:./data` grants only those. `run --record t.json` logs
 every effect; `replay f.drc t.json --check` reruns offline; `test --fakes t.json` fakes tests' effects
 with it. `test --props` tries contracts on generated inputs (`--props=extreme` adds the largest Ints);
-`check --prove` proves them (z3), effectful functions too.
+`check --prove` proves them (z3), effectful functions too. `test f.drc --filter NAME` runs the tests
+whose name has NAME in it (`--list` names them); tests run in parallel (`-j 1` for one at a time),
+each on its own, results in order. `test --coverage` lists the statements no test ran, per function
+(`--coverage-out f.lcov`). Doc comments are `///` above a `pub` item (`//!` for the module); a
+```` ```drics ```` block in one is a doc test that imports the module (`expect m.f(1) == 2`), run by
+`test f.drc --doc` (`drics no-run` only checks it); `drics doc f.drc -o api` writes HTML pages
+(`--format md`). The std API is in [docs/api/](../api/index.md). Slow? `run f.drc --profile` prints
+each function's calls (exact) and self/total time; `--profile-out f.folded` writes flame-graph
+stacks. `build f.drc -g` makes a native binary that gdb and perf map to `.drc` lines. In an editor,
+`drics lsp` completes names (locals first; after `json.` the module's items) and renames across files.
+`fix f.drc --edition 2026` migrates a package's edition (`edition = "2026"` in `drics.toml`; one so far).
+An agent skill with this loop and the traps: [docs/skill/drics/](../skill/drics/SKILL.md).
 
 ## Traps
 

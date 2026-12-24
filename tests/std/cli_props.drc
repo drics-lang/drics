@@ -1,0 +1,50 @@
+// The round-trip law of std.cli for `drics test --props`: the arguments that spell a record,
+// flags as `--name=v` and positionals after `--`, decode to the record again.
+import std.cli
+
+type Opts {
+    name: Str
+    count: Int
+    ratio: Option<Float>
+    label: Option<Str>
+    verbose: Bool
+    rest: List<Str>
+}
+
+fn spell(o: Opts) -> List<Str> {
+    let mut a = ["--count=${o.count}"]
+    match o.ratio {
+        Some(r) => a.push("--ratio=${r}"),
+        None => {},
+    }
+    match o.label {
+        Some(l) => {
+            a.push("--label")
+            a.push(l)
+        },
+        None => {},
+    }
+    if o.verbose {
+        a.push("--verbose")
+    }
+    a.push("--")
+    a.push(o.name)
+    for r in o.rest {
+        a.push(r)
+    }
+    a
+}
+
+fn finite(o: Opts) -> Bool {
+    match o.ratio {
+        Some(r) => r == r and r - r == 0.0,
+        None => true,
+    }
+}
+
+fn cli_roundtrip(o: Opts) -> Bool
+    requires finite(o)
+    ensures result
+{
+    cli.decode(spell(o)) == Ok(o)
+}

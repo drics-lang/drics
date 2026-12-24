@@ -1,0 +1,17 @@
+fn slugify(text: Str) -> Str {
+    let mut out = []
+    let mut pending = false
+    for c in text.chars() {
+        let low = if c >= "A" and c <= "Z" { c.lower() } else { c }
+        if (low >= "a" and low <= "z") or (low >= "0" and low <= "9") {
+            if pending and not out.is_empty() {
+                out.push("-")
+            }
+            pending = false
+            out.push(low)
+        } else {
+            pending = true
+        }
+    }
+    out.join("")
+}

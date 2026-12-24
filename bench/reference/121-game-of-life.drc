@@ -1,0 +1,26 @@
+fn alive_at(g: List<List<Bool>>, r: Int, c: Int) -> Bool {
+    r >= 0 and r < g.len() and c >= 0 and c < g[r].len() and g[r][c]
+}
+
+fn life(grid: List<Str>, steps: Int) -> List<Str>
+    requires steps >= 0
+{
+    let mut g = grid.map(fn(row) { row.chars().map(fn(ch) { ch == "#" }) })
+    for _ in range(0, steps) {
+        let old = g
+        for r in range(0, old.len()) {
+            for c in range(0, old[r].len()) {
+                let mut n = 0
+                for dr in [-1, 0, 1] {
+                    for dc in [-1, 0, 1] {
+                        if (dr != 0 or dc != 0) and alive_at(old, r + dr, c + dc) {
+                            n += 1
+                        }
+                    }
+                }
+                g[r][c] = n == 3 or (old[r][c] and n == 2)
+            }
+        }
+    }
+    g.map(fn(row) { row.map(fn(b) { if b { "#" } else { "." } }).join("") })
+}

@@ -1,0 +1,21 @@
+fn chain_of(managers: Map<Str, Str>, name: Str) -> Option<List<Str>> {
+    if not managers.contains(name) and not managers.values().contains(name) {
+        return None
+    }
+    let mut chain = [name]
+    let mut cur = name
+    while managers.contains(cur) {
+        cur = managers[cur]
+        if chain.contains(cur) {
+            return None
+        }
+        chain.push(cur)
+    }
+    Some(chain)
+}
+
+fn lowest_common(managers: Map<Str, Str>, a: Str, b: Str) -> Option<Str> {
+    let ca = chain_of(managers, a)?
+    let cb = chain_of(managers, b)?
+    ca.find(fn(p) { cb.contains(p) })
+}

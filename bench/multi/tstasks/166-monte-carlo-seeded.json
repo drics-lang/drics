@@ -1,0 +1,264 @@
+{
+  "id": "166-monte-carlo-seeded",
+  "title": "Seeded gambler's ruin simulation",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\nexport interface Game {\n  start: number;\n  target: number;\n  win_percent: number;\n  max_rounds: number;\n}\n\nexport interface RuinStats {\n  wins: number;\n  losses: number;\n  unfinished: number;\n  rounds: number;\n  final_state: number;\n}\n\nWrite two functions for a reproducible Monte Carlo simulation.\n\nminstd_next(state) is one step of the MINSTD generator: it returns state * 48271 % 2147483647. minstd_next: The function must check the precondition 1 <= state < 2147483647 with `assert` from `node:assert`, so that callers who break it get an AssertionError.\n\nsimulate_ruin(seed, trials, g) plays `trials` games of gambler's ruin with one generator whose state starts at seed. Each game starts with g.start coins and 0 rounds played. While the coins are above 0 and below g.target and fewer than g.max_rounds rounds have been played in this game, play a round: advance the state with minstd_next, draw r = state % 100, win a coin if r < g.win_percent and lose one otherwise. A game that ends with g.target coins is a win, one that ends with 0 coins a loss, and any other (it ran out of rounds) is unfinished. The generator continues from game to game. Return the number of wins, losses and unfinished games, the total number of rounds over all games, and the final generator state (seed if no round was played). simulate_ruin: The function must check the precondition 1 <= seed < 2147483647, trials >= 0, 0 < g.start < g.target, 0 <= g.win_percent <= 100 and g.max_rounds >= 0 with `assert` from `node:assert`, so that callers who break it get an AssertionError. Every product stays below 2^47. The hidden tests include about 50,000 rounds. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "signatures": [
+    "export function simulate_ruin(seed: number, trials: number, g: Game): RuinStats",
+    "export function minstd_next(state: number): number"
+  ],
+  "functions": [
+    {
+      "name": "simulate_ruin",
+      "nparams": 3,
+      "params": [
+        "seed",
+        "trials",
+        "g"
+      ]
+    },
+    {
+      "name": "minstd_next",
+      "nparams": 1,
+      "params": [
+        "state"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "1",
+        "3",
+        "{ start: 2, target: 4, win_percent: 50, max_rounds: 100 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 2, losses: 1, unfinished: 0, rounds: 16, final_state: 1098894339 }"
+      },
+      "display": "simulate_ruin(1, 3, { start: 2, target: 4, win_percent: 50, max_rounds: 100 })  // returns { wins: 2, losses: 1, unfinished: 0, rounds: 16, final_state: 1098894339 }"
+    },
+    {
+      "call": "minstd_next",
+      "args": [
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "48271"
+      },
+      "display": "minstd_next(1)  // returns 48271"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "42",
+        "2",
+        "{ start: 1, target: 2, win_percent: 0, max_rounds: 5 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 0, losses: 2, unfinished: 0, rounds: 2, final_state: 1226992407 }"
+      },
+      "display": "simulate_ruin(42, 2, { start: 1, target: 2, win_percent: 0, max_rounds: 5 })  // returns { wins: 0, losses: 2, unfinished: 0, rounds: 2, final_state: 1226992407 }"
+    },
+    {
+      "call": "minstd_next",
+      "args": [
+        "48271"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "182605794"
+      },
+      "display": "minstd_next(48271)  // returns 182605794"
+    },
+    {
+      "call": "minstd_next",
+      "args": [
+        "2147483646"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2147435376"
+      },
+      "display": "minstd_next(2147483646)  // returns 2147435376"
+    },
+    {
+      "call": "minstd_next",
+      "args": [
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "minstd_next(0)  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "minstd_next",
+      "args": [
+        "2147483647"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "minstd_next(2147483647)  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "7",
+        "0",
+        "{ start: 3, target: 6, win_percent: 50, max_rounds: 10 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 0, losses: 0, unfinished: 0, rounds: 0, final_state: 7 }"
+      },
+      "display": "simulate_ruin(7, 0, { start: 3, target: 6, win_percent: 50, max_rounds: 10 })  // returns { wins: 0, losses: 0, unfinished: 0, rounds: 0, final_state: 7 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "7",
+        "5",
+        "{ start: 3, target: 6, win_percent: 50, max_rounds: 0 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 0, losses: 0, unfinished: 5, rounds: 0, final_state: 7 }"
+      },
+      "display": "simulate_ruin(7, 5, { start: 3, target: 6, win_percent: 50, max_rounds: 0 })  // returns { wins: 0, losses: 0, unfinished: 5, rounds: 0, final_state: 7 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "7",
+        "4",
+        "{ start: 1, target: 3, win_percent: 100, max_rounds: 10 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 4, losses: 0, unfinished: 0, rounds: 8, final_state: 1688048241 }"
+      },
+      "display": "simulate_ruin(7, 4, { start: 1, target: 3, win_percent: 100, max_rounds: 10 })  // returns { wins: 4, losses: 0, unfinished: 0, rounds: 8, final_state: 1688048241 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "123456",
+        "50",
+        "{ start: 5, target: 10, win_percent: 50, max_rounds: 8 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 2, losses: 1, unfinished: 47, rounds: 391, final_state: 2103781450 }"
+      },
+      "display": "simulate_ruin(123456, 50, { start: 5, target: 10, win_percent: 50, max_rounds: 8 })  // returns { wins: 2, losses: 1, unfinished: 47, rounds: 391, final_state: 2103781450 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "99",
+        "20",
+        "{ start: 10, target: 12, win_percent: 45, max_rounds: 1000 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 12, losses: 8, unfinished: 0, rounds: 606, final_state: 395405189 }"
+      },
+      "display": "simulate_ruin(99, 20, { start: 10, target: 12, win_percent: 45, max_rounds: 1000 })  // returns { wins: 12, losses: 8, unfinished: 0, rounds: 606, final_state: 395405189 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "2147483646",
+        "10",
+        "{ start: 2, target: 5, win_percent: 60, max_rounds: 30 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 4, losses: 6, unfinished: 0, rounds: 50, final_state: 471658787 }"
+      },
+      "display": "simulate_ruin(2147483646, 10, { start: 2, target: 5, win_percent: 60, max_rounds: 30 })  // returns { wins: 4, losses: 6, unfinished: 0, rounds: 50, final_state: 471658787 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "20260101",
+        "200",
+        "{ start: 15, target: 30, win_percent: 50, max_rounds: 2000 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 112, losses: 88, unfinished: 0, rounds: 41726, final_state: 19332527 }"
+      },
+      "display": "simulate_ruin(20260101, 200, { start: 15, target: 30, win_percent: 50, max_rounds: 2000 })  // returns { wins: 112, losses: 88, unfinished: 0, rounds: 41726, final_state: 19332527 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "5",
+        "400",
+        "{ start: 3, target: 8, win_percent: 49, max_rounds: 500 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ wins: 147, losses: 253, unfinished: 0, rounds: 6124, final_state: 2055966641 }"
+      },
+      "display": "simulate_ruin(5, 400, { start: 3, target: 8, win_percent: 49, max_rounds: 500 })  // returns { wins: 147, losses: 253, unfinished: 0, rounds: 6124, final_state: 2055966641 }"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "0",
+        "1",
+        "{ start: 1, target: 2, win_percent: 50, max_rounds: 5 }"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "simulate_ruin(0, 1, { start: 1, target: 2, win_percent: 50, max_rounds: 5 })  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "1",
+        "-1",
+        "{ start: 1, target: 2, win_percent: 50, max_rounds: 5 }"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "simulate_ruin(1, -1, { start: 1, target: 2, win_percent: 50, max_rounds: 5 })  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "1",
+        "1",
+        "{ start: 2, target: 2, win_percent: 50, max_rounds: 5 }"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "simulate_ruin(1, 1, { start: 2, target: 2, win_percent: 50, max_rounds: 5 })  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "simulate_ruin",
+      "args": [
+        "1",
+        "1",
+        "{ start: 1, target: 2, win_percent: 101, max_rounds: 5 }"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "simulate_ruin(1, 1, { start: 1, target: 2, win_percent: 101, max_rounds: 5 })  // throws AssertionError: precondition broken"
+    }
+  ],
+  "spared": []
+}

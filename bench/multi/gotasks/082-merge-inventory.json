@@ -1,0 +1,133 @@
+{
+  "id": "082-merge-inventory",
+  "title": "Merge two inventories",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Stock struct {\n\tsku string\n\tqty int\n}\n\nMerge two stock lists. A sku may appear several times in either list, and a qty may be negative (a correction). The total of a sku is the sum of all its quantities in both lists. Return one Stock per sku with its total, sorted by sku in ascending code-point order, leaving out skus whose total is 0. If any total is negative, return an error with the message \"negative stock for SKU\", naming the smallest such sku in the same order. Skus are compared exactly. Two empty lists give an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func merge_inventory(a []Stock, b []Stock) ([]Stock, error)"
+  ],
+  "functions": [
+    {
+      "name": "merge_inventory",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"b\", qty: 2}, Stock{sku: \"a\", qty: 1}}",
+        "[]Stock{Stock{sku: \"b\", qty: 3}, Stock{sku: \"c\", qty: 4}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{Stock{sku: \"a\", qty: 1}, Stock{sku: \"b\", qty: 5}, Stock{sku: \"c\", qty: 4}}"
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"b\", qty: 2}, Stock{sku: \"a\", qty: 1}}, []Stock{Stock{sku: \"b\", qty: 3}, Stock{sku: \"c\", qty: 4}}) == []Stock{Stock{sku: \"a\", qty: 1}, Stock{sku: \"b\", qty: 5}, Stock{sku: \"c\", qty: 4}}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"x\", qty: 5}, Stock{sku: \"y\", qty: 1}}",
+        "[]Stock{Stock{sku: \"x\", qty: -5}, Stock{sku: \"y\", qty: 1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{Stock{sku: \"y\", qty: 2}}"
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"x\", qty: 5}, Stock{sku: \"y\", qty: 1}}, []Stock{Stock{sku: \"x\", qty: -5}, Stock{sku: \"y\", qty: 1}}) == []Stock{Stock{sku: \"y\", qty: 2}}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"q\", qty: 1}, Stock{sku: \"p\", qty: -2}}",
+        "[]Stock{Stock{sku: \"r\", qty: -1}, Stock{sku: \"p\", qty: 1}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"negative stock for p\""
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"q\", qty: 1}, Stock{sku: \"p\", qty: -2}}, []Stock{Stock{sku: \"r\", qty: -1}, Stock{sku: \"p\", qty: 1}})  // returns an error: \"negative stock for p\""
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{}",
+        "[]Stock{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{}"
+      },
+      "display": "merge_inventory([]Stock{}, []Stock{}) == []Stock{}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{}",
+        "[]Stock{Stock{sku: \"a\", qty: 0}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{}"
+      },
+      "display": "merge_inventory([]Stock{}, []Stock{Stock{sku: \"a\", qty: 0}}) == []Stock{}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"A\", qty: 1}, Stock{sku: \"a\", qty: 2}}",
+        "[]Stock{Stock{sku: \"A\", qty: -1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{Stock{sku: \"a\", qty: 2}}"
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"A\", qty: 1}, Stock{sku: \"a\", qty: 2}}, []Stock{Stock{sku: \"A\", qty: -1}}) == []Stock{Stock{sku: \"a\", qty: 2}}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"z\", qty: 3}, Stock{sku: \"z\", qty: 3}, Stock{sku: \"z\", qty: -6}}",
+        "[]Stock{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{}"
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"z\", qty: 3}, Stock{sku: \"z\", qty: 3}, Stock{sku: \"z\", qty: -6}}, []Stock{}) == []Stock{}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"s0\", qty: 0}, Stock{sku: \"s1\", qty: 1}, Stock{sku: \"s2\", qty: 2}, Stock{sku: \"s3\", qty: 3}, Stock{sku: \"s4\", qty: 4}, Stock{sku: \"s5\", qty: 5}, Stock{sku: \"s6\", qty: 6}, Stock{sku: \"s7\", qty: 7}, Stock{sku: \"s8\", qty: 8}, Stock{sku: \"s0\", qty: 9}, Stock{sku: \"s1\", qty: 10}, Stock{sku: \"s2\", qty: 11}, Stock{sku: \"s3\", qty: 12}, Stock{sku: \"s4\", qty: 13}, Stock{sku: \"s5\", qty: 14}, Stock{sku: \"s6\", qty: 15}, Stock{sku: \"s7\", qty: 16}, Stock{sku: \"s8\", qty: 17}, Stock{sku: \"s0\", qty: 18}, Stock{sku: \"s1\", qty: 19}, Stock{sku: \"s2\", qty: 20}, Stock{sku: \"s3\", qty: 21}, Stock{sku: \"s4\", qty: 22}, Stock{sku: \"s5\", qty: 23}, Stock{sku: \"s6\", qty: 24}, Stock{sku: \"s7\", qty: 25}, Stock{sku: \"s8\", qty: 26}, Stock{sku: \"s0\", qty: 27}, Stock{sku: \"s1\", qty: 28}, Stock{sku: \"s2\", qty: 29}}",
+        "[]Stock{Stock{sku: \"s0\", qty: 0}, Stock{sku: \"s1\", qty: -1}, Stock{sku: \"s2\", qty: -2}, Stock{sku: \"s3\", qty: -3}, Stock{sku: \"s0\", qty: -4}, Stock{sku: \"s1\", qty: -5}, Stock{sku: \"s2\", qty: -6}, Stock{sku: \"s3\", qty: -7}, Stock{sku: \"s0\", qty: -8}, Stock{sku: \"s1\", qty: -9}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stock{Stock{sku: \"s0\", qty: 42}, Stock{sku: \"s1\", qty: 43}, Stock{sku: \"s2\", qty: 54}, Stock{sku: \"s3\", qty: 26}, Stock{sku: \"s4\", qty: 39}, Stock{sku: \"s5\", qty: 42}, Stock{sku: \"s6\", qty: 45}, Stock{sku: \"s7\", qty: 48}, Stock{sku: \"s8\", qty: 51}}"
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"s0\", qty: 0}, Stock{sku: \"s1\", qty: 1}, Stock{sku: \"s2\", qty: 2}, Stock{sku: \"s3\", qty: 3}, Stock{sku: \"s4\", qty: 4}, Stock{sku: \"s5\", qty: 5}, Stock{sku: \"s6\", qty: 6}, Stock{sku: \"s7\", qty: 7}, Stock{sku: \"s8\", qty: 8}, Stock{sku: \"s0\", qty: 9}, Stock{sku: \"s1\", qty: 10}, Stock{sku: \"s2\", qty: 11}, Stock{sku: \"s3\", qty: 12}, Stock{sku: \"s4\", qty: 13}, Stock{sku: \"s5\", qty: 14}, Stock{sku: \"s6\", qty: 15}, Stock{sku: \"s7\", qty: 16}, Stock{sku: \"s8\", qty: 17}, Stock{sku: \"s0\", qty: 18}, Stock{sku: \"s1\", qty: 19}, Stock{sku: \"s2\", qty: 20}, Stock{sku: \"s3\", qty: 21}, Stock{sku: \"s4\", qty: 22}, Stock{sku: \"s5\", qty: 23}, Stock{sku: \"s6\", qty: 24}, Stock{sku: \"s7\", qty: 25}, Stock{sku: \"s8\", qty: 26}, Stock{sku: \"s0\", qty: 27}, Stock{sku: \"s1\", qty: 28}, Stock{sku: \"s2\", qty: 29}}, []Stock{Stock{sku: \"s0\", qty: 0}, Stock{sku: \"s1\", qty: -1}, Stock{sku: \"s2\", qty: -2}, Stock{sku: \"s3\", qty: -3}, Stock{sku: \"s0\", qty: -4}, Stock{sku: \"s1\", qty: -5}, Stock{sku: \"s2\", qty: -6}, Stock{sku: \"s3\", qty: -7}, Stock{sku: \"s0\", qty: -8}, Stock{sku: \"s1\", qty: -9}}) == []Stock{Stock{sku: \"s0\", qty: 42}, Stock{sku: \"s1\", qty: 43}, Stock{sku: \"s2\", qty: 54}, Stock{sku: \"s3\", qty: 26}, Stock{sku: \"s4\", qty: 39}, Stock{sku: \"s5\", qty: 42}, Stock{sku: \"s6\", qty: 45}, Stock{sku: \"s7\", qty: 48}, Stock{sku: \"s8\", qty: 51}}"
+    },
+    {
+      "call": "merge_inventory",
+      "args": [
+        "[]Stock{Stock{sku: \"m\", qty: 1}}",
+        "[]Stock{Stock{sku: \"m\", qty: -2}, Stock{sku: \"n\", qty: -1}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"negative stock for m\""
+      },
+      "display": "merge_inventory([]Stock{Stock{sku: \"m\", qty: 1}}, []Stock{Stock{sku: \"m\", qty: -2}, Stock{sku: \"n\", qty: -1}})  // returns an error: \"negative stock for m\""
+    }
+  ],
+  "spared": []
+}

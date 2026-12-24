@@ -235,6 +235,9 @@ pub fn journal_args(name: &str, args: &[Value]) -> Vec<Value> {
             args.first().map(|v| v.show()).unwrap_or_default(),
         ))],
         "__crypto_password_hash" => args.iter().map(|_| redacted("withheld")).collect(),
+        "__http_send" | "__http_send_all" => crate::stdhttp::journal_args(name, args),
+        "__proc_run" => crate::stdproc::journal_args(args),
+        "__http_reply" => crate::stdserve::journal_reply(args),
         _ => args.to_vec(),
     }
 }
@@ -269,6 +272,21 @@ pub fn redacted_what(v: &Value) -> Option<&str> {
     }
 }
 
+/// True if `v` is or holds a `{"$redacted": ...}` value: a result the trace cannot answer
+/// with (`http.send` with a `set-cookie` header, say).
+pub fn has_redacted(v: &Value) -> bool {
+    if redacted_what(v).is_some() {
+        return true;
+    }
+    match v {
+        Value::Ok(x) | Value::Err(x) | Value::Some(x) => has_redacted(x),
+        Value::Tuple(xs) => xs.iter().any(has_redacted),
+        Value::List(xs) => xs.iter().any(has_redacted),
+        Value::Variant(_, xs) => xs.iter().any(has_redacted),
+        _ => false,
+    }
+}
+
 /// A secret result as the trace keeps it: `{"$redacted": "sha256:<hex>"}` of its text.
 pub fn redact(v: &Value) -> Value {
     let text = match v {
@@ -286,7 +304,7 @@ pub fn redact(v: &Value) -> Value {
 pub fn redacted_calls(events: &[Event]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for e in events {
-        if redacted_what(&e.result).is_some() && !out.contains(&e.call) {
+        if has_redacted(&e.result) && !out.contains(&e.call) {
             out.push(e.call.clone());
         }
     }
@@ -404,7 +422,17 @@ impl Fakes {
     }
 
     fn key(name: &str, args: &[Value]) -> Vec<Value> {
+        // `http.send`: the method, URL and body (RFC 0011, 3.5).
+        if let Some(k) = crate::stdhttp::fakes_key(name, args) {
+            return k;
+        }
+        // The server and `std.tcp` (RFC 0011, Appendix A; 0.9.21).
+        if let Some(k) = crate::stdtcp::fakes_key(name, args) {
+            return k;
+        }
         match name {
+            // `proc.run`: the program and its arguments (RFC 0011, Appendix A; 0.9.20).
+            "proc.run" => crate::stdproc::fakes_key(args),
             // A write is answered by its path, whatever it writes (RFC 0011, 3.5).
             "write_file" | "fs.write_bytes" | "fs.append" => args.iter().take(1).cloned().collect(),
             // Draws and the clock are one sequence each, whatever they are asked (RFC 0011, 3.5).
@@ -426,9 +454,19 @@ impl Fakes {
         }
     }
 
+    /// True if the trace has answers for this call, used up or not.
+    pub fn knows(&self, name: &str, args: &[Value]) -> bool {
+        self.find(name, &Self::key(name, args)).is_some()
+    }
+
     pub fn answer(&mut self, name: &str, args: &[Value]) -> Option<Value> {
         let i = self.find(name, &Self::key(name, args))?;
         let (_, _, results, used) = &mut self.answers[i];
+        // The calls that a loop makes until they end (`http.next`, `tcp.read`, `tcp.accept`)
+        // are not answered again when their answers run out (0.9.21): the loop ends.
+        if *used >= results.len() && crate::stdtcp::fakes_end(name).is_some() {
+            return None;
+        }
         let v = results[(*used).min(results.len() - 1)].clone();
         *used += 1;
         Some(v)

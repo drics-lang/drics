@@ -1,0 +1,167 @@
+{
+  "id": "038-eval-let",
+  "title": "Evaluate an expression tree with let",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Expr interface{ isExpr() }\n\ntype Num struct{ n int }\n\ntype Var struct{ name string }\n\ntype Add struct{ left Expr; right Expr }\n\ntype Sub struct{ left Expr; right Expr }\n\ntype Mul struct{ left Expr; right Expr }\n\ntype Div struct{ left Expr; right Expr }\n\ntype Let struct{ name string; value Expr; body Expr }\n\nfunc (Num) isExpr() {}\nfunc (Var) isExpr() {}\nfunc (Add) isExpr() {}\nfunc (Sub) isExpr() {}\nfunc (Mul) isExpr() {}\nfunc (Div) isExpr() {}\nfunc (Let) isExpr() {}\n\nEvaluate the expression. Num{n} is n. Add, Sub, Mul and Div are +, -, * and / on int; Div rounds toward zero (as Go's `/` does), and a divisor of 0 gives an error \"division by zero\". Let{name, value, body} evaluates value, then evaluates body with name bound to that value; the binding is visible only inside body, and an inner Let with the same name hides the outer one inside its own body. value is evaluated even if body never uses name. Var{name} is the value of the innermost enclosing Let that binds name, or an error \"unbound variable: NAME\" if there is none. Evaluate the left operand before the right one, and a Let's value before its body, and return the first error met. The tests never overflow a 64-bit integer. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func eval_expr(e Expr) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "eval_expr",
+      "nparams": 1,
+      "params": [
+        "e"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "eval_expr",
+      "args": [
+        "Add{left: Num{n: 2}, right: Mul{left: Num{n: 3}, right: Num{n: 4}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "14"
+      },
+      "display": "eval_expr(Add{left: Num{n: 2}, right: Mul{left: Num{n: 3}, right: Num{n: 4}}}) == 14"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div{left: Num{n: 1}, right: Num{n: 0}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr(Div{left: Num{n: 1}, right: Num{n: 0}})  // returns an error: \"division by zero\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"x\", value: Num{n: 5}, body: Add{left: Var{name: \"x\"}, right: Var{name: \"x\"}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "10"
+      },
+      "display": "eval_expr(Let{name: \"x\", value: Num{n: 5}, body: Add{left: Var{name: \"x\"}, right: Var{name: \"x\"}}}) == 10"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Var{name: \"y\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: y\""
+      },
+      "display": "eval_expr(Var{name: \"y\"})  // returns an error: \"unbound variable: y\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div{left: Num{n: -7}, right: Num{n: 2}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "eval_expr(Div{left: Num{n: -7}, right: Num{n: 2}}) == -3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"x\", value: Num{n: 1}, body: Let{name: \"x\", value: Num{n: 2}, body: Var{name: \"x\"}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2"
+      },
+      "display": "eval_expr(Let{name: \"x\", value: Num{n: 1}, body: Let{name: \"x\", value: Num{n: 2}, body: Var{name: \"x\"}}}) == 2"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Add{left: Let{name: \"x\", value: Num{n: 1}, body: Var{name: \"x\"}}, right: Var{name: \"x\"}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: x\""
+      },
+      "display": "eval_expr(Add{left: Let{name: \"x\", value: Num{n: 1}, body: Var{name: \"x\"}}, right: Var{name: \"x\"}})  // returns an error: \"unbound variable: x\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Sub{left: Var{name: \"a\"}, right: Div{left: Num{n: 1}, right: Num{n: 0}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: a\""
+      },
+      "display": "eval_expr(Sub{left: Var{name: \"a\"}, right: Div{left: Num{n: 1}, right: Num{n: 0}}})  // returns an error: \"unbound variable: a\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"x\", value: Div{left: Num{n: 4}, right: Num{n: 0}}, body: Var{name: \"zz\"}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr(Let{name: \"x\", value: Div{left: Num{n: 4}, right: Num{n: 0}}, body: Var{name: \"zz\"}})  // returns an error: \"division by zero\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"x\", value: Num{n: 3}, body: Let{name: \"y\", value: Mul{left: Var{name: \"x\"}, right: Num{n: 2}}, body: Sub{left: Var{name: \"y\"}, right: Var{name: \"x\"}}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "eval_expr(Let{name: \"x\", value: Num{n: 3}, body: Let{name: \"y\", value: Mul{left: Var{name: \"x\"}, right: Num{n: 2}}, body: Sub{left: Var{name: \"y\"}, right: Var{name: \"x\"}}}}) == 3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"unused\", value: Var{name: \"q\"}, body: Num{n: 1}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: q\""
+      },
+      "display": "eval_expr(Let{name: \"unused\", value: Var{name: \"q\"}, body: Num{n: 1}})  // returns an error: \"unbound variable: q\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div{left: Num{n: 7}, right: Sub{left: Num{n: 2}, right: Num{n: 2}}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr(Div{left: Num{n: 7}, right: Sub{left: Num{n: 2}, right: Num{n: 2}}})  // returns an error: \"division by zero\""
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let{name: \"a\", value: Num{n: 10}, body: Add{left: Let{name: \"a\", value: Num{n: 1}, body: Var{name: \"a\"}}, right: Var{name: \"a\"}}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "11"
+      },
+      "display": "eval_expr(Let{name: \"a\", value: Num{n: 10}, body: Add{left: Let{name: \"a\", value: Num{n: 1}, body: Var{name: \"a\"}}, right: Var{name: \"a\"}}}) == 11"
+    }
+  ],
+  "spared": []
+}

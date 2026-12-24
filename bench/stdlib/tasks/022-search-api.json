@@ -1,0 +1,19 @@
+{
+  "id": "022-search-api",
+  "title": "Search API with pagination",
+  "group": "service",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nA search API over the books in `books.json`, in the working directory, read when the program starts:\nan array of {\"id\": INT, \"title\": TEXT, \"author\": TEXT, \"year\": INT, \"tags\": [TEXT, ...]}.\n\n`GET /search` takes these query parameters, decoded as a form is (`+` is a space, `%XX` a byte of UTF-8\ntext). An empty value counts as not given; when a parameter is given twice, the first one counts;\nunknown parameters are ignored.\n- `q`: only books whose title contains q, ignoring case (the tests change the case of ASCII letters only);\n- `author`: only books whose author is equal to it, ignoring case in the same way;\n- `tag`: only books that have this tag (exact);\n- `limit`: an integer from 1 to 50, 10 by default; anything else is a 400;\n- `offset`: an integer, 0 or more, 0 by default; anything else is a 400.\n\nThe matching books are sorted by year, then id. Answer 200 {\"total\": N, \"items\": [{\"id\": ID, \"title\":\nTITLE, \"year\": YEAR}, ...], \"next\": LINK}: N counts every match, `items` holds the page from `offset`,\nat most `limit` books, and `next` is `null` when offset + limit ≥ N, else a link to the next page:\n`/search?` followed by the parameters `q`, `author` and `tag` that were given, and `limit` and\n`offset` = offset + limit, encoded as a form (the tests decode it, so the order and the encoding of the\nparameters is free).\n\nOther paths are a 404, and other methods on `/search` a 405. The 400, 404 and 405 answers have a JSON\nbody {\"error\": MESSAGE}.\n",
+  "example": "\n    GET /search?q=night&limit=2   ->  200 {\"total\": 5, \"items\": [{\"id\": 12, \"title\": \"Silent Night\", \"year\": 1961},\n                                         {\"id\": 3, \"title\": \"Night River\", \"year\": 1974}],\n                                         \"next\": \"/search?q=night&limit=2&offset=2\"}\n",
+  "drics_allow": "Io,Env,File:$DIR,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "query-strings",
+    "pagination",
+    "json"
+  ]
+}

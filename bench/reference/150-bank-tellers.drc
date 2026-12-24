@@ -1,0 +1,95 @@
+type Customer {
+    arrive: Int
+    service: Int
+    vip: Bool
+}
+
+type Visit {
+    start: Int
+    teller: Int
+}
+
+type Day {
+    visits: List<Visit>
+    busy: List<Int>
+}
+
+fn valid_bank(tellers: Int, patience: Int, customers: List<Customer>) -> Bool {
+    tellers >= 1 and patience >= 0 and customers.all(fn(c: Customer) -> Bool { c.arrive >= 0 and c.service >= 1 })
+}
+
+// Event-driven: time jumps to the next arrival or, while someone waits, the next finish.
+// Waiting VIPs and regulars are two heaps of (arrive, index); the regular who has waited
+// longest is the front of its heap, so only that one can have earned priority by waiting.
+fn run_bank(tellers: Int, patience: Int, customers: List<Customer>) -> Day {
+    let order = range(0, customers.len()).sort_by(fn(i: Int) -> (Int, Int) { (customers[i].arrive, i) })
+    let mut free = Heap()
+    for k in range(0, tellers) {
+        free.push(k)
+    }
+    let mut busy = Heap()
+    let mut vips = Heap()
+    let mut regs = Heap()
+    let mut visits = customers.map(fn(_) { Visit { start: 0, teller: 0 } })
+    let mut used = range(0, tellers).map(fn(_) { 0 })
+    let mut k = 0
+    while k < order.len() or not vips.is_empty() or not regs.is_empty() {
+        let waiting = not vips.is_empty() or not regs.is_empty()
+        let mut t = if k < order.len() { customers[order[k]].arrive } else { -1 }
+        if waiting {
+            if let Some((fin, _)) = busy.peek() {
+                if t < 0 or fin < t {
+                    t = fin
+                }
+            }
+        }
+        while true {
+            let (fin, tel) = match busy.peek() { Some(top) => top, None => break }
+            if fin > t {
+                break
+            }
+            busy.pop()
+            free.push(tel)
+        }
+        while k < order.len() and customers[order[k]].arrive == t {
+            let i = order[k]
+            if customers[i].vip {
+                vips.push((customers[i].arrive, i))
+            } else {
+                regs.push((customers[i].arrive, i))
+            }
+            k += 1
+        }
+        while not free.is_empty() and (not vips.is_empty() or not regs.is_empty()) {
+            let mut take_reg = vips.is_empty()
+            if let Some(r) = regs.peek() {
+                if t - r.0 >= patience {
+                    if let Some(v) = vips.peek() {
+                        if r < v {
+                            take_reg = true
+                        }
+                    }
+                }
+            }
+            let picked = if take_reg { regs.pop() } else { vips.pop() }
+            let (_, i) = match picked { Some(x) => x, None => break }
+            let tel = match free.pop() { Some(x) => x, None => break }
+            visits[i] = Visit { start: t, teller: tel }
+            used[tel] += customers[i].service
+            busy.push((t + customers[i].service, tel))
+        }
+    }
+    Day { visits, busy: used }
+}
+
+fn serve_bank(tellers: Int, patience: Int, customers: List<Customer>) -> List<Visit>
+    requires valid_bank(tellers, patience, customers)
+{
+    run_bank(tellers, patience, customers).visits
+}
+
+fn teller_busy(tellers: Int, patience: Int, customers: List<Customer>) -> List<Int>
+    requires valid_bank(tellers, patience, customers)
+{
+    run_bank(tellers, patience, customers).busy
+}

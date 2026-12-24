@@ -300,3 +300,6 @@ project stays formatted, tested, and inside its budget.
 - Add a `--csv` flag that prints the totals as CSV with `csv.encode`.
 - Read from standard input when the file is `-`, with `read_stdin()`.
 - Add a `std.time` date filter, keeping the parsing in `summary.drc` so it stays pure.
+- Serve the totals over HTTP: a handler that calls `summary.by_region` and answers with
+  `http.respond_json`, served by `http.serve` (chapter 10, "Serving HTTP"), with `Net` added to the
+  package budget and `--allow Net.listen:8080`.

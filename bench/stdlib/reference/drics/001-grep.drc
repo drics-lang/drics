@@ -1,0 +1,64 @@
+// DricsBench stdlib 001: grep for fixed strings.
+
+fn file_lines(text: Str) -> List<Str> {
+    if text.is_empty() { return [] }
+    let mut ls = text.split("\n")
+    if text.ends_with("\n") { ls.pop() }
+    ls
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    let mut i = 0
+    let mut ignore = false
+    let mut number = false
+    let mut invert = false
+    let mut count = false
+    while i < argv.len() {
+        let a = argv[i]
+        if a == "-i" { ignore = true } else if a == "-n" { number = true } else if a == "-v" { invert = true } else if a == "-c" { count = true } else { break }
+        i += 1
+    }
+    if i < argv.len() and argv[i].starts_with("-") and argv[i].len() > 1 {
+        eprint("grep: unknown option ${argv[i]}")
+        exit(2)
+    }
+    if argv.len() - i < 2 {
+        eprint("usage: grep [-i] [-n] [-v] [-c] PATTERN FILE...")
+        exit(2)
+    }
+    let pattern = if ignore { argv[i].lower() } else { argv[i] }
+    let files = argv.drop(i + 1)
+    let multi = files.len() > 1
+    let mut out = []
+    let mut selected = 0
+    let mut bad = false
+    for name in files {
+        let text = match read_file(name) {
+            Ok(t) => t,
+            Err(_) => {
+                eprint("grep: ${name}: cannot read")
+                bad = true
+                continue
+            },
+        }
+        let mut n = 0
+        for (k, line) in file_lines(text).enumerate() {
+            let hay = if ignore { line.lower() } else { line }
+            if hay.contains(pattern) != invert {
+                n += 1
+                if not count {
+                    let p1 = if multi { name + ":" } else { "" }
+                    let p2 = if number { "${k + 1}:" } else { "" }
+                    out.push(p1 + p2 + line + "\n")
+                }
+            }
+        }
+        if count { out.push((if multi { name + ":" } else { "" }) + "${n}\n") }
+        selected += n
+    }
+    print(out.join("").strip_suffix("\n").unwrap_or(""))
+    if bad { exit(2) }
+    if selected == 0 { exit(1) }
+    Ok(())
+}

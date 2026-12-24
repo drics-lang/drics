@@ -1,0 +1,18 @@
+{
+  "id": "017-rate-limiter",
+  "title": "Token-bucket rate limiter",
+  "group": "service",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nAn API with a rate limit per client. Time comes from the requests, never from a clock: every request\nto a path under `/api/` carries the header `x-now`, the current time in milliseconds.\n\nEvery request whose path starts with `/api/` (any method):\n- names its client with the header `x-api-key`; without it, answer 401. Then, without an `x-now` that is\n  a non-negative integer (digits only), answer 400.\n- Each client has a token bucket that holds at most 5 tokens and gains 1 token every 2000 ms,\n  continuously (after 500 ms it has gained a quarter of a token). A client's bucket is full at its\n  first request. If `x-now` is earlier than the client's latest time seen, no time has passed (and the\n  latest time stays as it was).\n- If at least one whole token is there, the request takes one: 200 {\"ok\": true, \"remaining\": N}, N being\n  the whole tokens left (rounded down). Otherwise 429 {\"error\": MESSAGE} with the header `retry-after`:\n  the number of seconds, rounded up, until the bucket holds a whole token; no token is taken.\nTo stay exact, count in units of 1/2000 of a token (one unit per millisecond).\n\n`GET /stats`: 200 {KEY: {\"allowed\": N, \"limited\": M}, ...} for every client seen (only requests that\ngot a 200 or a 429 count). Any other path is a 404 with a JSON body {\"error\": MESSAGE}; 400 and 401 have\none too.\n",
+  "example": "\n    GET /api/data  (x-api-key: a, x-now: 0)     ->  200 {\"ok\": true, \"remaining\": 4}\n    ... four more at x-now 0                    ->  200 remaining 3, 2, 1, 0\n    GET /api/data  (x-api-key: a, x-now: 500)   ->  429 {\"error\": \"rate limited\"}, retry-after: 2\n    GET /api/data  (x-api-key: a, x-now: 2000)  ->  200 {\"ok\": true, \"remaining\": 0}\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "rate-limit",
+    "state"
+  ]
+}

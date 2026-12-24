@@ -1,0 +1,1215 @@
+{
+ "id": "023-call-api",
+ "cases": [
+  {
+   "name": "paris",
+   "args": [
+    "Paris"
+   ],
+   "expect": {
+    "stdout": "Paris: 4.5 C, light rain, wind 12 km/h\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/v1/current",
+       "query": {
+        "city": "Paris"
+       },
+       "headers": {
+        "authorization": "Bearer k-123"
+       }
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "encoded city",
+   "args": [
+    "São Paulo"
+   ],
+   "expect": {
+    "stdout": "São Paulo: 23.0 C, sunny, wind 8 km/h\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/v1/current",
+       "query": {
+        "city": "São Paulo"
+       },
+       "headers": {
+        "authorization": "Bearer k-123"
+       }
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "ampersand",
+   "args": [
+    "Tom & Jerry"
+   ],
+   "expect": {
+    "stdout": "Tom & Jerry: -3.0 C, snow, wind 0 km/h\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/v1/current",
+       "query": {
+        "city": "Tom & Jerry"
+       },
+       "headers": {
+        "authorization": "Bearer k-123"
+       }
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "below zero",
+   "args": [
+    "Oslo"
+   ],
+   "expect": {
+    "stdout": "Oslo: -0.5 C, fog, wind 32 km/h\n"
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "unknown city",
+   "args": [
+    "Atlantis"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 2,
+    "stderr_contains": [
+     "unknown city: Atlantis"
+    ]
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "bad key",
+   "args": [
+    "Paris"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 3,
+    "stderr_contains": [
+     "bad key"
+    ],
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/v1/current",
+       "query": {
+        "city": "Paris"
+       },
+       "headers": {
+        "authorization": "Bearer wrong"
+       }
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "wrong"
+   }
+  },
+  {
+   "name": "server error",
+   "args": [
+    "Boom"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 1
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "not json",
+   "args": [
+    "Garbled"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 1
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL",
+    "WEATHER_KEY": "k-123"
+   }
+  },
+  {
+   "name": "no key",
+   "args": [
+    "Paris"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 1,
+    "server": {
+     "count": 0
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "$URL"
+   }
+  },
+  {
+   "name": "no answer",
+   "args": [
+    "Paris"
+   ],
+   "expect": {
+    "stdout": "",
+    "exit": 1
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Paris"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Paris",
+       "temp_c": 4.5,
+       "conditions": "light rain",
+       "wind_kph": 12.3,
+       "humidity": 81
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "São Paulo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "conditions": "sunny",
+       "wind_kph": 7.8,
+       "temp_c": 23,
+       "city": "São Paulo"
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Tom & Jerry"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Tom & Jerry",
+       "temp_c": -3,
+       "conditions": "snow",
+       "wind_kph": 0
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Oslo"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "json": {
+       "city": "Oslo",
+       "temp_c": -0.5,
+       "conditions": "fog",
+       "wind_kph": 31.6
+      }
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Boom"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 500,
+      "body": "internal error"
+     },
+     {
+      "method": "GET",
+      "path": "/v1/current",
+      "query": {
+       "city": "Garbled"
+      },
+      "require_headers": {
+       "authorization": "Bearer k-123"
+      },
+      "status": 200,
+      "body": "<html>not json</html>",
+      "headers": {
+       "content-type": "text/html"
+      }
+     }
+    ]
+   },
+   "env": {
+    "WEATHER_URL": "http://127.0.0.1:$DEADPORT",
+    "WEATHER_KEY": "k-123"
+   }
+  }
+ ]
+}

@@ -1,0 +1,296 @@
+{
+  "id": "153-matrix-chain",
+  "title": "Matrix chain order",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Chain {\n    cost: i64,\n    order: String,\n}\n\nWrite two functions about multiplying a chain of matrices. dims describes n = len(dims) - 1 matrices: matrix k (from 0) has dims[k] rows and dims[k + 1] columns. The matrices are named by capital letters in order: A, B, C, and so on. Multiplying a p x q matrix by a q x r matrix costs p * q * r and gives a p x r matrix. An order is either one matrix's letter, or \"(\", an order for a first run of the matrices, an order for the rest of the run, and \")\", with no spaces: for three matrices, \"((AB)C)\" and \"(A(BC))\".\n\nchain_order(dims) returns the smallest total cost of multiplying all n matrices, and an order that achieves it. When several split points give the smallest cost for a run, split it so that its first part is as short as possible; this rule applies to every run in the order. One matrix costs 0 and its order is \"A\".\n\nchain_cost(dims, order) returns the total cost of multiplying in the given order. If order is not an order of exactly the n matrices A, B, C, ... in sequence, return Err(\"bad order\").\n\nFor each function: The function must check the precondition 2 <= len(dims) <= 27 and every number in dims is >= 1 with `assert!`, so that callers who break it get a panic. Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn chain_order(dims: &[i64]) -> Chain",
+    "fn chain_cost(dims: &[i64], order: &str) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "chain_order",
+      "nparams": 1,
+      "params": [
+        "dims"
+      ]
+    },
+    {
+      "name": "chain_cost",
+      "nparams": 2,
+      "params": [
+        "dims",
+        "order"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "chain_order",
+      "args": [
+        "&[10, 30, 5, 60]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 4500, order: \"((AB)C)\".to_string() }"
+      },
+      "display": "chain_order(&[10, 30, 5, 60]) == Chain { cost: 4500, order: \"((AB)C)\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[2, 2, 2, 2]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 16, order: \"(A(BC))\".to_string() }"
+      },
+      "display": "chain_order(&[2, 2, 2, 2]) == Chain { cost: 16, order: \"(A(BC))\".to_string() }"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[10, 30, 5, 60]",
+        "\"(A(BC))\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(27000)"
+      },
+      "display": "chain_cost(&[10, 30, 5, 60], \"(A(BC))\") == Ok(27000)"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[10, 30, 5, 60]",
+        "\"(AB)C\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[10, 30, 5, 60], \"(AB)C\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[5, 7]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 0, order: \"A\".to_string() }"
+      },
+      "display": "chain_order(&[5, 7]) == Chain { cost: 0, order: \"A\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[4, 5, 6]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 120, order: \"(AB)\".to_string() }"
+      },
+      "display": "chain_order(&[4, 5, 6]) == Chain { cost: 120, order: \"(AB)\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[1, 2, 3, 4, 3]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 30, order: \"(((AB)C)D)\".to_string() }"
+      },
+      "display": "chain_order(&[1, 2, 3, 4, 3]) == Chain { cost: 30, order: \"(((AB)C)D)\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[40, 20, 30, 10, 30]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 26000, order: \"((A(BC))D)\".to_string() }"
+      },
+      "display": "chain_order(&[40, 20, 30, 10, 30]) == Chain { cost: 26000, order: \"((A(BC))D)\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[3]"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "chain_order(&[3])  // panics: precondition broken"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 0, 3]",
+        "\"(AB)\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "chain_cost(&[5, 0, 3], \"(AB)\")  // panics: precondition broken"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7]",
+        "\"A\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "chain_cost(&[5, 7], \"A\") == Ok(0)"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7]",
+        "\"B\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7], \"B\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3]",
+        "\"(BA)\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3], \"(BA)\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3]",
+        "\"(AB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3], \"(AB\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3]",
+        "\"((AB))\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3], \"((AB))\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3], \"\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3, 2]",
+        "\"((AB)C)\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(135)"
+      },
+      "display": "chain_cost(&[5, 7, 3, 2], \"((AB)C)\") == Ok(135)"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3, 2]",
+        "\"(A B)\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3, 2], \"(A B)\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[5, 7, 3, 2]",
+        "\"((AB)C)D\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad order\".to_string())"
+      },
+      "display": "chain_cost(&[5, 7, 3, 2], \"((AB)C)D\") == Err(\"bad order\".to_string())"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 200, order: \"(A(B(C(D(E(F(G(H(I(J(K(L(M(N(O(P(Q(R(S(T(U(V(W(X(YZ)))))))))))))))))))))))))\".to_string() }"
+      },
+      "display": "chain_order(&[2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]) == Chain { cost: 200, order: \"(A(B(C(D(E(F(G(H(I(J(K(L(M(N(O(P(Q(R(S(T(U(V(W(X(YZ)))))))))))))))))))))))))\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[56, 71, 90, 98, 18, 16, 12, 79, 9, 15, 56, 42, 42, 58, 72, 2, 58, 83, 75, 88, 14, 32, 13, 95, 98, 53, 51]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 151650, order: \"((A(B(C(D(E(F(G(H(I(J(K(L(M(NO))))))))))))))((((((((((PQ)R)S)T)U)V)W)X)Y)Z))\".to_string() }"
+      },
+      "display": "chain_order(&[56, 71, 90, 98, 18, 16, 12, 79, 9, 15, 56, 42, 42, 58, 72, 2, 58, 83, 75, 88, 14, 32, 13, 95, 98, 53, 51]) == Chain { cost: 151650, order: \"((A(B(C(D(E(F(G(H(I(J(K(L(M(NO))))))))))))))((((((((((PQ)R)S)T)U)V)W)X)Y)Z))\".to_string() }"
+    },
+    {
+      "call": "chain_order",
+      "args": [
+        "&[440, 147, 740, 558, 194, 501, 862, 605, 926, 598, 340, 629, 489, 813, 983, 464, 193, 971, 526, 680, 55, 725, 45, 549, 58, 477, 324]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Chain { cost: 306722565, order: \"((A(B(C(D(E(F(G(H(I(J(K(L(M(N(O(P(Q(R(S(T(UV)))))))))))))))))))))(((WX)Y)Z))\".to_string() }"
+      },
+      "display": "chain_order(&[440, 147, 740, 558, 194, 501, 862, 605, 926, 598, 340, 629, 489, 813, 983, 464, 193, 971, 526, 680, 55, 725, 45, 549, 58, 477, 324]) == Chain { cost: 306722565, order: \"((A(B(C(D(E(F(G(H(I(J(K(L(M(N(O(P(Q(R(S(T(UV)))))))))))))))))))))(((WX)Y)Z))\".to_string() }"
+    },
+    {
+      "call": "chain_cost",
+      "args": [
+        "&[440, 147, 740, 558, 194, 501, 862, 605, 926, 598, 340, 629, 489, 813, 983, 464, 193, 971, 526, 680, 55, 725, 45, 549, 58, 477, 324]",
+        "\"(((((((((((((((((((((((((AB)C)D)E)F)G)H)I)J)K)L)M)N)O)P)Q)R)S)T)U)V)W)X)Y)Z)\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2933104680)"
+      },
+      "display": "chain_cost(&[440, 147, 740, 558, 194, 501, 862, 605, 926, 598, 340, 629, 489, 813, 983, 464, 193, 971, 526, 680, 55, 725, 45, 549, 58, 477, 324], \"(((((((((((((((((((((((((AB)C)D)E)F)G)H)I)J)K)L)M)N)O)P)Q)R)S)T)U)V)W)X)Y)Z)\") == Ok(2933104680)"
+    }
+  ],
+  "spared": []
+}

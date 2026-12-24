@@ -1,0 +1,85 @@
+enum Weekday {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+
+fn is_leap(y: Int) -> Bool {
+    (y % 4 == 0 and y % 100 != 0) or y % 400 == 0
+}
+
+fn days_in_month(y: Int, m: Int) -> Int {
+    if m == 2 {
+        if is_leap(y) { 29 } else { 28 }
+    } else if m == 4 or m == 6 or m == 9 or m == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+fn number(cs: List<Str>, a: Int, b: Int) -> Int {
+    let mut n = 0
+    for i in range(a, b) {
+        n = n * 10 + cs[i].code() - "0".code()
+    }
+    n
+}
+
+fn day_of_week(date: Str) -> Result<Weekday, Str> {
+    let cs = date.chars()
+    if cs.len() != 10 {
+        return Err("bad format")
+    }
+    for (i, c) in cs.enumerate() {
+        if i == 4 or i == 7 {
+            if c != "-" {
+                return Err("bad format")
+            }
+        } else if c < "0" or c > "9" {
+            return Err("bad format")
+        }
+    }
+    let y = number(cs, 0, 4)
+    let m = number(cs, 5, 7)
+    let d = number(cs, 8, 10)
+    if y < 1583 {
+        return Err("bad year")
+    }
+    if m < 1 or m > 12 {
+        return Err("bad month")
+    }
+    if d < 1 or d > days_in_month(y, m) {
+        return Err("bad day")
+    }
+    // Days since 2000-01-01 (a Saturday), counted with whole 400-year cycles of 146097 days.
+    let mut days = 0
+    let mut yy = 2000
+    while yy + 400 <= y {
+        days += 146097
+        yy += 400
+    }
+    while yy - 400 >= y {
+        days -= 146097
+        yy -= 400
+    }
+    while yy < y {
+        days += if is_leap(yy) { 366 } else { 365 }
+        yy += 1
+    }
+    while yy > y {
+        yy -= 1
+        days -= if is_leap(yy) { 366 } else { 365 }
+    }
+    for mm in range(1, m) {
+        days += days_in_month(y, mm)
+    }
+    days += d - 1
+    let names = [Saturday, Sunday, Monday, Tuesday, Wednesday, Thursday, Friday]
+    let k = ((days % 7) + 7) % 7
+    Ok(names[k])
+}

@@ -1,0 +1,298 @@
+{
+  "id": "146-sudoku",
+  "title": "Solve a sudoku",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Write two functions for 9x9 sudoku. A puzzle is a list of 9 rows of 9 characters, each a digit `1` to `9` (a given) or `.` (an empty cell). A solution fills every empty cell so that each row, each column and each of the nine 3x3 boxes holds every digit 1 to 9 once, keeping the givens.\n\nsolve_sudoku(rows) returns the solution as 9 rows of 9 digits. If the puzzle has several solutions, return the one whose 81 digits, read row by row, form the smallest number. It checks, in this order: not exactly 9 rows of exactly 9 characters gives Err(\"bad shape\"); any other character than `1`-`9` and `.` gives Err(\"bad character\"); two equal givens in one row, column or box give Err(\"invalid puzzle\"); a puzzle without a solution gives Err(\"no solution\").\n\ncandidates(rows, r, c) returns the digits that may go in the empty cell at 0-based row r and column c, ignoring all other empty cells: the digits not given in its row, column or box, ascending, as a text such as \"147\". For a cell that holds a digit it returns the empty text. The function must check the precondition rows is 9 rows of 9 characters, each `1`-`9` or `.`, and 0 <= r < 9 and 0 <= c < 9 with `assert!`, so that callers who break it get a panic. Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn solve_sudoku(rows: &[String]) -> Result<Vec<String>, String>",
+    "fn candidates(rows: &[String], r: i64, c: i64) -> String"
+  ],
+  "functions": [
+    {
+      "name": "solve_sudoku",
+      "nparams": 1,
+      "params": [
+        "rows"
+      ]
+    },
+    {
+      "name": "candidates",
+      "nparams": 3,
+      "params": [
+        "rows",
+        "r",
+        "c"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"345286179\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]) == Ok(vec![\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"345286179\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"11.......\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"invalid puzzle\".to_string())"
+      },
+      "display": "solve_sudoku(&[\"11.......\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Err(\"invalid puzzle\".to_string())"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]",
+        "0",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"124\".to_string()"
+      },
+      "display": "candidates(&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()], 0, 2) == \"124\".to_string()"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"123456789\".to_string(), \"456789123\".to_string(), \"789123456\".to_string(), \"214365897\".to_string(), \"365897214\".to_string(), \"897214365\".to_string(), \"531642978\".to_string(), \"642978531\".to_string(), \"978531642\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Ok(vec![\"123456789\".to_string(), \"456789123\".to_string(), \"789123456\".to_string(), \"214365897\".to_string(), \"365897214\".to_string(), \"897214365\".to_string(), \"531642978\".to_string(), \"642978531\".to_string(), \"978531642\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad shape\".to_string())"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Err(\"bad shape\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"..........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad shape\".to_string())"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"..........\".to_string()]) == Err(\"bad shape\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"....0....\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character\".to_string())"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"....0....\".to_string()]) == Err(\"bad character\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"...x\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad shape\".to_string())"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"...x\".to_string()]) == Err(\"bad shape\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"12345678.\".to_string(), \"........9\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no solution\".to_string())"
+      },
+      "display": "solve_sudoku(&[\"12345678.\".to_string(), \"........9\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Err(\"no solution\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"..3456789\".to_string(), \"......1..\".to_string(), \".......2.\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"123456789\".to_string(), \"457289136\".to_string(), \"689137425\".to_string(), \"214365897\".to_string(), \"368791254\".to_string(), \"795824361\".to_string(), \"531642978\".to_string(), \"846973512\".to_string(), \"972518643\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"..3456789\".to_string(), \"......1..\".to_string(), \".......2.\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Ok(vec![\"123456789\".to_string(), \"457289136\".to_string(), \"689137425\".to_string(), \"214365897\".to_string(), \"368791254\".to_string(), \"795824361\".to_string(), \"531642978\".to_string(), \"846973512\".to_string(), \"972518643\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"....1....\".to_string(), \".........\".to_string(), \"......1..\".to_string(), \".........\".to_string(), \"12.......\".to_string(), \".......1.\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"213456789\".to_string(), \"456789231\".to_string(), \"789123456\".to_string(), \"342517698\".to_string(), \"561298347\".to_string(), \"897364125\".to_string(), \"635841972\".to_string(), \"124975863\".to_string(), \"978632514\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"....1....\".to_string(), \".........\".to_string(), \"......1..\".to_string(), \".........\".to_string(), \"12.......\".to_string(), \".......1.\".to_string()]) == Ok(vec![\"213456789\".to_string(), \"456789231\".to_string(), \"789123456\".to_string(), \"342517698\".to_string(), \"561298347\".to_string(), \"897364125\".to_string(), \"635841972\".to_string(), \"124975863\".to_string(), \"978632514\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"1........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"1........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"invalid puzzle\".to_string())"
+      },
+      "display": "solve_sudoku(&[\"1........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \"1........\".to_string()]) == Err(\"invalid puzzle\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"1........\".to_string(), \".........\".to_string(), \"..1......\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"invalid puzzle\".to_string())"
+      },
+      "display": "solve_sudoku(&[\"1........\".to_string(), \".........\".to_string(), \"..1......\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Err(\"invalid puzzle\".to_string())"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"8........\".to_string(), \"..36.....\".to_string(), \".7..9.2..\".to_string(), \".5...7...\".to_string(), \"....457..\".to_string(), \"...1...3.\".to_string(), \"..1....68\".to_string(), \"..85...1.\".to_string(), \".9....4..\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"812753649\".to_string(), \"943682175\".to_string(), \"675491283\".to_string(), \"154237896\".to_string(), \"369845721\".to_string(), \"287169534\".to_string(), \"521974368\".to_string(), \"438526917\".to_string(), \"796318452\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"8........\".to_string(), \"..36.....\".to_string(), \".7..9.2..\".to_string(), \".5...7...\".to_string(), \"....457..\".to_string(), \"...1...3.\".to_string(), \"..1....68\".to_string(), \"..85...1.\".to_string(), \".9....4..\".to_string()]) == Ok(vec![\"812753649\".to_string(), \"943682175\".to_string(), \"675491283\".to_string(), \"154237896\".to_string(), \"369845721\".to_string(), \"287169534\".to_string(), \"521974368\".to_string(), \"438526917\".to_string(), \"796318452\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"..9748...\".to_string(), \"7........\".to_string(), \".2.1.9...\".to_string(), \"..7...24.\".to_string(), \".64.1.59.\".to_string(), \".98...3..\".to_string(), \"...8.3.2.\".to_string(), \"........6\".to_string(), \"...2759..\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"519748632\".to_string(), \"783652419\".to_string(), \"426139875\".to_string(), \"357986241\".to_string(), \"264317598\".to_string(), \"198524367\".to_string(), \"975863124\".to_string(), \"832491756\".to_string(), \"641275983\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"..9748...\".to_string(), \"7........\".to_string(), \".2.1.9...\".to_string(), \"..7...24.\".to_string(), \".64.1.59.\".to_string(), \".98...3..\".to_string(), \"...8.3.2.\".to_string(), \"........6\".to_string(), \"...2759..\".to_string()]) == Ok(vec![\"519748632\".to_string(), \"783652419\".to_string(), \"426139875\".to_string(), \"357986241\".to_string(), \"264317598\".to_string(), \"198524367\".to_string(), \"975863124\".to_string(), \"832491756\".to_string(), \"641275983\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"34528617.\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"345286179\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"34528617.\".to_string()]) == Ok(vec![\"534678912\".to_string(), \"672195348\".to_string(), \"198342567\".to_string(), \"859761423\".to_string(), \"426853791\".to_string(), \"713924856\".to_string(), \"961537284\".to_string(), \"287419635\".to_string(), \"345286179\".to_string()])"
+    },
+    {
+      "call": "solve_sudoku",
+      "args": [
+        "&[\"..3456789\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"123456789\".to_string(), \"456789123\".to_string(), \"789123456\".to_string(), \"214365897\".to_string(), \"365897214\".to_string(), \"897214365\".to_string(), \"531642978\".to_string(), \"642978531\".to_string(), \"978531642\".to_string()])"
+      },
+      "display": "solve_sudoku(&[\"..3456789\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]) == Ok(vec![\"123456789\".to_string(), \"456789123\".to_string(), \"789123456\".to_string(), \"214365897\".to_string(), \"365897214\".to_string(), \"897214365\".to_string(), \"531642978\".to_string(), \"642978531\".to_string(), \"978531642\".to_string()])"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]",
+        "4",
+        "4"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"5\".to_string()"
+      },
+      "display": "candidates(&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()], 4, 4) == \"5\".to_string()"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]",
+        "0",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"\".to_string()"
+      },
+      "display": "candidates(&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()], 0, 0) == \"\".to_string()"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\"8........\".to_string(), \"..36.....\".to_string(), \".7..9.2..\".to_string(), \".5...7...\".to_string(), \"....457..\".to_string(), \"...1...3.\".to_string(), \"..1....68\".to_string(), \"..85...1.\".to_string(), \".9....4..\".to_string()]",
+        "8",
+        "8"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"2357\".to_string()"
+      },
+      "display": "candidates(&[\"8........\".to_string(), \"..36.....\".to_string(), \".7..9.2..\".to_string(), \".5...7...\".to_string(), \"....457..\".to_string(), \"...1...3.\".to_string(), \"..1....68\".to_string(), \"..85...1.\".to_string(), \".9....4..\".to_string()], 8, 8) == \"2357\".to_string()"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]",
+        "3",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"123456789\".to_string()"
+      },
+      "display": "candidates(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()], 3, 3) == \"123456789\".to_string()"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()]",
+        "9",
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "candidates(&[\"53..7....\".to_string(), \"6..195...\".to_string(), \".98....6.\".to_string(), \"8...6...3\".to_string(), \"4..8.3..1\".to_string(), \"7...2...6\".to_string(), \".6....28.\".to_string(), \"...419..5\".to_string(), \"....8..79\".to_string()], 9, 0)  // panics: precondition broken"
+    },
+    {
+      "call": "candidates",
+      "args": [
+        "&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()]",
+        "0",
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "candidates(&[\".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string(), \".........\".to_string()], 0, 0)  // panics: precondition broken"
+    }
+  ],
+  "spared": []
+}

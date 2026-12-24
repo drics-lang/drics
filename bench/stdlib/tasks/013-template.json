@@ -1,0 +1,17 @@
+{
+  "id": "013-template",
+  "title": "Fill in a text template",
+  "group": "cli",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG VARS_JSON` (the template comes on standard input)\n\nPrint the template from standard input with its placeholders filled in from VARS_JSON, a file holding a\nJSON object.\n\nA placeholder is `{{`, optional spaces, a path, then any number of `| FILTER` (with optional spaces\naround the `|`), optional spaces, and `}}`. A path is one or more keys joined by `.` (`user.name`),\neach key made of ASCII letters, digits and `_`; it looks the keys up in nested objects. A filter is\n`upper` or `lower` (change the case; the tests change only ASCII letters) or `trim` (remove spaces, tabs\nand line ends at both ends); filters apply from left to right.\n\nA string value is printed as it is, an integer number as its digits, `true` and `false` as those words,\nand `null` as nothing. Text outside the placeholders is copied as it is, line ends included; a `{` or a\n`}` that is not part of `{{` is ordinary text.\n\nErrors: print the message on standard error, print nothing on standard output, and exit with status 1:\n- a path that does not exist in VARS: `missing variable: PATH`;\n- a value that is an object, an array or a number with a fraction: `not printable: PATH`;\n- an unknown filter: `unknown filter: NAME`;\n- a `{{` that does not start a placeholder of the form above (no `}}`, an empty path, a bad key, two\n  words): `bad placeholder at line N`, N being the line (from 1) where that `{{` is;\n- VARS_JSON cannot be read or is not a JSON object.\n",
+  "example": "\n`vars.json`: {\"user\": {\"name\": \"  Ada \", \"id\": 7}, \"site\": \"Example\"}\n\n    $ printf 'Hi {{ user.name | trim }} (#{{user.id}}) at {{site|upper}}\\n' | PROG vars.json\n    Hi Ada (#7) at EXAMPLE\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "stdin",
+    "json",
+    "parsing"
+  ]
+}

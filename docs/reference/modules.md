@@ -17,10 +17,11 @@ the program's root, items are private unless marked `pub`, and `drics.toml` can 
 **effect budget** that the checker enforces. The commands of [tooling.md](tooling.md) take the entry
 file and work on the whole program.
 
+<!-- ref: as=shop.drc nocheck -->
 ```drics
 // shop.drc, the entry module
-import catalog                 // loads catalog.drc
-import pricing as price        // `as` gives the module another name in this file
+import catalog          // loads catalog.drc
+import pricing as price // `as` gives the module another name in this file
 
 fn main() uses Io, File {
     match catalog.load("data/prices.txt") {
@@ -29,6 +30,35 @@ fn main() uses Io, File {
         Err(_) => print("bad price list"),
     }
 }
+```
+
+with these two modules beside it:
+
+<!-- ref: as=catalog.drc -->
+```drics
+pub enum Problem {
+    Missing(Str),
+    Unreadable(Str),
+}
+
+pub fn load(path: Str) -> Result<Map<Str, Int>, Problem> uses File {
+    match read_file(path) {
+        Ok(text) => Ok(Map()),
+        Err(e) => Err(Unreadable(e)),
+    }
+}
+```
+
+<!-- ref: as=pricing.drc -->
+```drics
+pub fn order_total(prices: List<Int>) -> Int {
+    prices.fold(0, fn(a: Int, b: Int) -> Int { a + b })
+}
+```
+
+```console
+$ drics run shop.drc
+bad price list
 ```
 
 ## 13.1 Programs, files and roots
@@ -175,12 +205,31 @@ and renames each use of the import as a module in the file; a `codes.x` inside t
 means the local and is left alone. (In 0.9.0, any local with an import's name was E606, with no
 edit.)
 
+<!-- ref: as=shop/codes.drc -->
+```drics
+pub fn all() -> List<Str> {
+    ["a1", "b2"]
+}
+```
+
 ```drics
 import shop.codes
 
-fn first(codes: List<Str>) -> Str { codes[0] }      // allowed: `codes` is never used with `.`
-fn count(codes: List<Str>) -> Int { codes.len() }   // E606: `codes.len` could mean either
+fn first(codes: List<Str>) -> Str {
+    codes[0]
+}
+
+fn count(codes: List<Str>) -> Int { // error: E606
+    codes.len()
+}
+
+fn main() uses Io {
+    print(first(codes.all()))
+}
 ```
+
+In `first`, `codes` is never used with `.`, so it is allowed; in `count`, `codes.len` could mean
+either.
 
 [mod.scope]
 Each module has its own namespace. Two modules may each declare a private `fn helper`, a `type Line`

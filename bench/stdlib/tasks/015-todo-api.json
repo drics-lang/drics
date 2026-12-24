@@ -1,0 +1,18 @@
+{
+  "id": "015-todo-api",
+  "title": "To-do list HTTP API",
+  "group": "service",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nA to-do list service with JSON bodies. A todo is {\"id\": 1, \"title\": \"Buy milk\", \"done\": false}. Ids\nstart at 1 and go up by one for each todo created; an id is never used again, even after a delete.\n\n- `POST /todos` with a JSON object {\"title\": TEXT} and, optionally, \"done\": BOOL. TEXT must be a string\n  that is not empty after removing spaces at both ends; it is stored without them. `done` defaults to\n  false. Answer 201 with the new todo.\n- `GET /todos`: 200 with a JSON array of every todo, by id. With the query `?done=true` or\n  `?done=false`, only those todos; any other value of `done` is a 400.\n- `GET /todos/ID`: 200 with the todo.\n- `PATCH /todos/ID` with a JSON object that may set \"title\" (by the same rule as POST) and \"done\" (a\n  bool); other keys are ignored. Answer 200 with the updated todo.\n- `DELETE /todos/ID`: 204 with an empty body.\n\nAn ID that is not the decimal number of an existing todo is a 404, checked before the body. A body that\nis not valid JSON, not an object, or breaks a rule above is a 400. A path that is not one of these is a\n404, and a method these paths do not take is a 405. Every 400, 404 and 405 answers with a JSON body\n{\"error\": MESSAGE} (any message).\n",
+  "example": "\n    POST /todos  {\"title\": \"  Buy milk \"}   ->  201 {\"id\": 1, \"title\": \"Buy milk\", \"done\": false}\n    GET /todos?done=true                    ->  200 []\n    PATCH /todos/1  {\"done\": true}          ->  200 {\"id\": 1, \"title\": \"Buy milk\", \"done\": true}\n    DELETE /todos/1                         ->  204 (empty body)\n    GET /todos/1                            ->  404 {\"error\": \"no such todo\"}\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "json",
+    "routing"
+  ]
+}

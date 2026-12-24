@@ -1,0 +1,44 @@
+type Pos { x: Int, y: Int }
+
+enum Heading { North, East, South, West }
+
+type RobotEnd { x: Int, y: Int, heading: Heading, blocked: Int }
+
+fn turn_right(h: Heading) -> Heading {
+    match h { North => East, East => South, South => West, West => North }
+}
+
+fn turn_left(h: Heading) -> Heading {
+    match h { North => West, West => South, South => East, East => North }
+}
+
+fn step(h: Heading) -> (Int, Int) {
+    match h { North => (0, 1), East => (1, 0), South => (0, -1), West => (-1, 0) }
+}
+
+fn run_robot(width: Int, height: Int, obstacles: List<Pos>, commands: Str) -> Result<RobotEnd, Str> {
+    for (i, c) in commands.chars().enumerate() {
+        if not "LRFB".contains(c) {
+            return Err("bad command ${c} at ${i}")
+        }
+    }
+    let mut r = RobotEnd { x: 0, y: 0, heading: North, blocked: 0 }
+    for c in commands {
+        if c == "L" {
+            r.heading = turn_left(r.heading)
+        } else if c == "R" {
+            r.heading = turn_right(r.heading)
+        } else {
+            let (dx, dy) = step(r.heading)
+            let sign = if c == "B" { -1 } else { 1 }
+            let target = Pos { x: r.x + sign * dx, y: r.y + sign * dy }
+            if target.x >= 0 and target.x < width and target.y >= 0 and target.y < height and not obstacles.contains(target) {
+                r.x = target.x
+                r.y = target.y
+            } else {
+                r.blocked = r.blocked + 1
+            }
+        }
+    }
+    Ok(r)
+}

@@ -1,0 +1,434 @@
+{
+ "py": {
+  "sigs": [
+   "def parse_duration(text: str) -> int  # raises ValueError on error"
+  ],
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives ValueError(\"empty duration\"); a unit with no digits before it, or a character that is neither a digit nor a unit, gives ValueError(\"bad duration\"); digits at the end with no unit give ValueError(\"missing unit\"); a unit that appears again or out of order gives ValueError(\"unit out of order\"). Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'1h30m'"
+   ],
+   "2": [
+    "'45s'"
+   ],
+   "3": [
+    "'2m1h'"
+   ],
+   "4": [
+    "''"
+   ],
+   "5": [
+    "'1h2m3s'"
+   ],
+   "6": [
+    "'10'"
+   ],
+   "7": [
+    "'h'"
+   ],
+   "8": [
+    "'1x'"
+   ],
+   "9": [
+    "'007s'"
+   ],
+   "10": [
+    "'1h1h'"
+   ],
+   "11": [
+    "'0s'"
+   ],
+   "12": [
+    "'999999999h'"
+   ],
+   "13": [
+    "'1h5s'"
+   ],
+   "14": [
+    "'5s3m'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "5400"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "45"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'unit out of order'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'empty duration'"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "3723"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'missing unit'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad duration'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad duration'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "7"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'unit out of order'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3599999996400"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "3605"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'unit out of order'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn parse_duration(text: &str) -> Result<i64, String>"
+  ],
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives Err(\"empty duration\"); a unit with no digits before it, or a character that is neither a digit nor a unit, gives Err(\"bad duration\"); digits at the end with no unit give Err(\"missing unit\"); a unit that appears again or out of order gives Err(\"unit out of order\"). Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"1h30m\""
+   ],
+   "2": [
+    "\"45s\""
+   ],
+   "3": [
+    "\"2m1h\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"1h2m3s\""
+   ],
+   "6": [
+    "\"10\""
+   ],
+   "7": [
+    "\"h\""
+   ],
+   "8": [
+    "\"1x\""
+   ],
+   "9": [
+    "\"007s\""
+   ],
+   "10": [
+    "\"1h1h\""
+   ],
+   "11": [
+    "\"0s\""
+   ],
+   "12": [
+    "\"999999999h\""
+   ],
+   "13": [
+    "\"1h5s\""
+   ],
+   "14": [
+    "\"5s3m\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(5400)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(45)"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"unit out of order\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"empty duration\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(3723)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"missing unit\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad duration\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad duration\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(7)"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"unit out of order\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(3599999996400)"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Ok(3605)"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"unit out of order\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function parse_duration(text: string): number"
+  ],
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives Error(\"empty duration\"); a unit with no digits before it, or a character that is neither a digit nor a unit, gives Error(\"bad duration\"); digits at the end with no unit give Error(\"missing unit\"); a unit that appears again or out of order gives Error(\"unit out of order\"). Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"1h30m\""
+   ],
+   "2": [
+    "\"45s\""
+   ],
+   "3": [
+    "\"2m1h\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"1h2m3s\""
+   ],
+   "6": [
+    "\"10\""
+   ],
+   "7": [
+    "\"h\""
+   ],
+   "8": [
+    "\"1x\""
+   ],
+   "9": [
+    "\"007s\""
+   ],
+   "10": [
+    "\"1h1h\""
+   ],
+   "11": [
+    "\"0s\""
+   ],
+   "12": [
+    "\"999999999h\""
+   ],
+   "13": [
+    "\"1h5s\""
+   ],
+   "14": [
+    "\"5s3m\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "5400"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "45"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"empty duration\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "3723"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"missing unit\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad duration\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad duration\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "7"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3599999996400"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "3605"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func parse_duration(text string) (int, error)"
+  ],
+  "description": "Parse a duration such as \"1h30m\" or \"45s\" and return it in seconds. A duration is one or more parts, each a run of decimal digits followed by a unit: h (3600 seconds), m (60) or s (1). Units must appear in the order h, m, s, each at most once, so \"1h2m3s\", \"2m\" and \"1h5s\" are valid. There are no spaces or signs. Errors, for the first problem found reading left to right: the empty text gives an error \"empty duration\"; a unit with no digits before it, or a character that is neither a digit nor a unit, gives an error \"bad duration\"; digits at the end with no unit give an error \"missing unit\"; a unit that appears again or out of order gives an error \"unit out of order\". Leading zeros are allowed (\"007s\" is 7). Numbers have at most 9 digits. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"1h30m\""
+   ],
+   "2": [
+    "\"45s\""
+   ],
+   "3": [
+    "\"2m1h\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"1h2m3s\""
+   ],
+   "6": [
+    "\"10\""
+   ],
+   "7": [
+    "\"h\""
+   ],
+   "8": [
+    "\"1x\""
+   ],
+   "9": [
+    "\"007s\""
+   ],
+   "10": [
+    "\"1h1h\""
+   ],
+   "11": [
+    "\"0s\""
+   ],
+   "12": [
+    "\"999999999h\""
+   ],
+   "13": [
+    "\"1h5s\""
+   ],
+   "14": [
+    "\"5s3m\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "5400"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "45"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"empty duration\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "3723"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"missing unit\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad duration\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad duration\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "7"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "3599999996400"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "3605"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"unit out of order\""
+   }
+  }
+ }
+}

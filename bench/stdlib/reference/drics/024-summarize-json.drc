@@ -1,0 +1,45 @@
+// DricsBench stdlib 024: summarize orders as JSON.
+import std.json
+import std.time
+
+type Customer { id: Str, name: Str }
+type Item { sku: Str, qty: Int, price_cents: Int }
+type Order { id: Str, customer: Customer, status: Str, created: Str, items: List<Item> }
+type Top { id: Str, name: Str, spent_cents: Int }
+type Summary {
+    orders: Int, by_status: Map<Str, Int>, revenue_cents: Int, top_customers: List<Top>, skus: List<Str>,
+    first: Option<Str>, last: Option<Str>, busiest_day: Option<Str>,
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let orders: List<Order> = json.decode(read_file(args()[0])?)?
+    let mut by: Map<Str, Int> = Map()
+    let mut spent: Map<Str, Int> = Map()
+    let mut names: Map<Str, Str> = Map()
+    let mut skus = Set()
+    let mut days: Map<Str, Int> = Map()
+    let mut times = []
+    let mut revenue = 0
+    for o in orders {
+        by[o.status] = by.get_or(o.status, 0) + 1
+        if not names.contains(o.customer.id) { names[o.customer.id] = o.customer.name }
+        let total = o.items.sum_by(fn(i) { i.qty * i.price_cents })
+        for i in o.items { skus.insert(i.sku) }
+        if o.status == "paid" {
+            revenue += total
+            spent[o.customer.id] = spent.get_or(o.customer.id, 0) + total
+        }
+        let t = time.parse_rfc3339(o.created)?
+        times.push(t.ns)
+        let d = time.format(time.utc(t), "%Y-%m-%d")?
+        days[d] = days.get_or(d, 0) + 1
+    }
+    let top = spent.entries().sort_by(fn(e) { (-e.1, e.0) }).take(3).map(fn(e) { Top { id: e.0, name: names[e.0], spent_cents: e.1 } })
+    let stamp = fn(ns: Option<Int>) -> Option<Str> { ns.map(fn(n) { time.format_rfc3339(time.Instant { ns: n }) }) }
+    let busiest = days.entries().sort_by(fn(e) { (-e.1, e.0) }).first().map(fn(e) { e.0 })
+    print(json.encode(Summary {
+        orders: orders.len(), by_status: by, revenue_cents: revenue, top_customers: top, skus: skus.to_list().sort(),
+        first: stamp(times.min()), last: stamp(times.max()), busiest_day: busiest,
+    }))
+    Ok(())
+}

@@ -1,0 +1,168 @@
+{
+  "id": "087-value-path",
+  "title": "Look up a path in a value tree",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Value {\n    Num(i64),\n    Text(String),\n    Arr(Vec<Value>),\n    Obj(HashMap<String, Value>),\n}\n\nA Value is a number, a text, an array or an object. Follow path from v and return Some(the value found) or None. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is None. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn value_at(v: &Value, path: &str) -> Option<Value>"
+  ],
+  "functions": [
+    {
+      "name": "value_at",
+      "nparams": 2,
+      "params": [
+        "v",
+        "path"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"items.0.tags.1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(Value::Text(\"b\".to_string()))"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"items.0.tags.1\") == Some(Value::Text(\"b\".to_string()))"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"items.3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"items.3\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())])",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())]))"
+      },
+      "display": "value_at(&Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())]), \"\") == Some(Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())]))"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"meta.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(Value::Text(\"zero\".to_string()))"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"meta.0\") == Some(Value::Text(\"zero\".to_string()))"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"meta.\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(Value::Num(1))"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"meta.\") == Some(Value::Num(1))"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"meta.x.y\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"meta.x.y\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"items.01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"items.01\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"size.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"size.0\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+        "\"items.999999999999999999\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Obj(HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))])), \"items.999999999999999999\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Arr(vec![Value::Num(1)])",
+        "\"+0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Arr(vec![Value::Num(1)]), \"+0\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Arr(Vec::<Value>::new())",
+        "\"0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(&Value::Arr(Vec::<Value>::new()), \"0\") == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "&Value::Arr(vec![Value::Arr(vec![Value::Arr(vec![Value::Text(\"deep\".to_string())])])])",
+        "\"0.0.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Some(Value::Text(\"deep\".to_string()))"
+      },
+      "display": "value_at(&Value::Arr(vec![Value::Arr(vec![Value::Arr(vec![Value::Text(\"deep\".to_string())])])]), \"0.0.0\") == Some(Value::Text(\"deep\".to_string()))"
+    }
+  ],
+  "spared": []
+}

@@ -19,6 +19,9 @@ pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
 pub const INTERNAL_ERROR: i64 = -32603;
 pub const SERVER_NOT_INITIALIZED: i64 = -32002;
+/// LSP's RequestFailed: a valid request the server refuses, such as a rename that would
+/// clash with another name.
+pub const REQUEST_FAILED: i64 = -32803;
 
 /// What came in on the wire.
 #[derive(Debug)]

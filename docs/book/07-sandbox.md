@@ -80,6 +80,12 @@ Most effects can be narrowed to what the program really needs:
 | `File.write:./out` | only writing, inside `./out` |
 | `Env` | every environment variable, `args()` and `cwd()` |
 | `Env:GREETING` | only the variable `GREETING` (and `args()`; not `cwd()`) |
+| `Net` | every host, on every port (but never a private address: chapter 10) |
+| `Net:api.example.com` | only that host and its subdomains |
+| `Net:api.example.com:443` | only that host and its subdomains, on port 443 |
+| `Proc` | every program (warned, W700: a program runs outside the sandbox) |
+| `Proc:git` | only the file that `git` names on `PATH` when the run starts |
+| `Proc:/usr/bin/git` | only that file |
 | `Clock`, `Random` | the clock, random numbers (cannot be narrowed) |
 
 Grants add up: `--allow Io,File:./a,File:./b,Env:PORT`. Paths are compared after resolving `..`
@@ -171,10 +177,108 @@ Random is seeded (--seed 3): not for secrets
 5
 ```
 
+## Running programs
+
+A program that starts another one hands it everything: the child can read any file and reach any
+host, whatever the grants say. So starting a program is an effect of its own, `Proc`, and each
+program must be granted by name. This one prints an argument that looks like a shell command:
+
+<!-- book: as=echo.drc -->
+```drics
+import std.proc
+
+fn main() -> Result<Unit, Str> uses Io, Proc {
+    let out = proc.run(proc.command("/usr/bin/printf", ["[%s]", "a; rm -rf ~"]))?
+    print(out.stdout)
+    Ok(())
+}
+```
+
+```console
+$ drics run echo.drc --allow Io,Proc:/usr/bin/printf,File:.
+note: `Proc:/usr/bin/printf` runs `/usr/bin/printf`
+[a; rm -rf ~]
+```
+
+There is no shell, so `a; rm -rf ~` is one argument, printed as it is. The run says which file each
+`Proc:` grant runs: `Proc:printf` would look `printf` up on `PATH` once, before the run, and a later
+change of `PATH`, or a file named `printf` in the current directory, could not change it. The
+working directory of a program must be inside a `File` grant, here `File:.`, since the program
+can read and change what is there.
+
+A literal program that is not granted is caught before the run (E702), and the whole of `Proc` is
+allowed but warned about (W700):
+
+```console
+$ drics run echo.drc --allow Io,Proc:/usr/bin/env,File:.
+note: `Proc:/usr/bin/env` runs `/usr/bin/env`
+error[E702]: the program `/usr/bin/printf` at line 4 is not one of the granted programs `/usr/bin/env`
+ --> echo.drc:4:37
+  |
+4 |     let out = proc.run(proc.command("/usr/bin/printf", ["[%s]", "a; rm -rf ~"]))?
+  |                                     ^
+  = note: `proc.run` would be denied at run time (R015)
+  = fix: grant it with `--allow Proc:/usr/bin/printf`, or change the call
+$ drics run echo.drc --allow Io,Proc,File:.
+warning[W700]: `Proc` is granted for every program: the sandbox does not apply inside child processes
+ --> the --allow option
+  = fix: grant only the programs needed, as in `--allow Proc:git`
+[a; rm -rf ~]
+```
+
+## Listening
+
+A server lets other programs talk to yours, so listening is granted apart from connecting: `Net`
+and `Net:HOST` grants are for connecting only, and `Net.listen:8080` grants listening on port 8080
+on loopback, where only programs on the same machine can reach it. Listening anywhere else must
+name the address, and that holds even without `--allow`. This server asks for every interface:
+
+<!-- book: as=open.drc -->
+```drics
+import std.http
+
+fn hello(req: http.Request) -> http.Response {
+    http.respond(200, "hello")
+}
+
+fn main() -> Result<Unit, Str> uses Net {
+    http.serve("0.0.0.0:8080", hello)
+}
+```
+
+```console
+$ drics run open.drc
+error[R711]: `http.serve` refused to listen on `0.0.0.0:8080`: it is not a loopback address, and no `Net.listen:` grant names it
+ --> open.drc:8:5
+  |
+8 |     http.serve("0.0.0.0:8080", hello)
+  |     ^
+  = note: this address listens on every interface of the machine, so anyone who can reach it can talk to this program
+  = note: called from: main → http.serve (line 8)
+  = fix: listen on `127.0.0.1:8080` behind a proxy, or grant exactly this address with `--allow Net.listen:0.0.0.0:8080`
+
+$ drics run open.drc --allow Net.listen:8080
+error[E443]: the listen address `0.0.0.0:8080` at line 8 is outside the granted `Net.listen` addresses `Net.listen:8080`
+ --> open.drc:8:16
+  |
+8 |     http.serve("0.0.0.0:8080", hello)
+  |                ^
+  = note: `http.serve` would be denied at run time (R015)
+  = fix: change the address, or grant it with `--allow Net.listen:0.0.0.0:8080`
+
+```
+
+Nothing was bound in either run: R711 stops the program before it listens, and E443 before it
+starts. Write `"127.0.0.1:8080"` (or just `"8080"`) and grant `Net.listen:8080`, or, when the server
+really must face the network, grant `Net.listen:0.0.0.0:8080` and say so where everyone can see it.
+
 ## Tests run in the sandbox too
 
 `drics test --allow ...` checks each test against the grant, and a test declares its effects with
-`uses`, like a function: `test "reads the fixture" uses File { ... }`.
+`uses`, like a function: `test "reads the fixture" uses File { ... }`. Without `--allow`, `drics
+test` still denies `Net` and `Proc`, since a test that passes only while a server answers, or only
+where a program is installed, is a flaky test: grant them, or answer their calls from a trace with
+`--fakes` (chapters 8 and 10).
 
 ## What the sandbox is, and is not
 

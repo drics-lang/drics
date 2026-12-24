@@ -7,6 +7,7 @@
 //! name = "shop"            # required: a module name
 //! version = "0.1.0"        # required: a semantic version
 //! effects = ["Io", "File"] # optional: the most any module may use
+//! edition = "2026"         # optional: the edition (COMPATIBILITY.md §4); the first when absent
 //!
 //! [modules]                # optional: effect budgets (RFC 0009, 7.3)
 //! "pricing" = []
@@ -34,6 +35,9 @@ pub struct Manifest {
     pub effects: Option<(Vec<String>, usize)>,
     /// The `[modules]` budgets, in the order written.
     pub budgets: Vec<Budget>,
+    /// The package's `edition`, and the offset in the manifest of its value's opening
+    /// `"` (COMPATIBILITY.md §4.3). None means the first edition.
+    pub edition: Option<(String, usize)>,
 }
 
 /// One entry of `[modules]`: `"pricing" = []`.
@@ -106,7 +110,7 @@ impl Manifest {
 }
 
 const TABLES: &[&str] = &["package", "modules", "dependencies"];
-const PACKAGE_KEYS: &[&str] = &["name", "version", "effects"];
+const PACKAGE_KEYS: &[&str] = &["name", "version", "effects", "edition"];
 
 /// A value as read.
 enum Value {
@@ -253,7 +257,26 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
                     let effects = r.effects(items);
                     m.effects = Some((effects, line));
                 }
-                ("name" | "version", _) => {
+                ("edition", Value::Str(s)) => {
+                    if !crate::fix::is_edition(&s) {
+                        r.diags.push(
+                            Diag::error(
+                                "E612",
+                                format!(
+                                    "drics.toml: unknown edition `{s}`; the editions are {}",
+                                    crate::fix::edition_list()
+                                ),
+                                base + value_at,
+                            )
+                            .with_fix(format!(
+                                "write `edition = \"{}\"`",
+                                crate::fix::CURRENT_EDITION
+                            )),
+                        );
+                    }
+                    m.edition = Some((s, value_at));
+                }
+                ("name" | "version" | "edition", _) => {
                     r.error(format!("drics.toml: `{key}` must be a string"), value_at)
                 }
                 ("effects", _) => r.error(
@@ -334,6 +357,33 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
         }
     }
     (m, r.diags)
+}
+
+/// The text of a manifest with its package on `edition`: the value of `edition`
+/// replaced, or `edition = "..."` added after the `[package]` line. The rest is kept as
+/// written, comments too.
+pub fn with_edition(text: &str, edition: &str) -> String {
+    let (m, _) = parse(text, 0);
+    let value = format!("\"{edition}\"");
+    if let Some((old, at)) = &m.edition {
+        let end = (at + old.len() + 2).min(text.len());
+        if text.get(*at..end) == Some(format!("\"{old}\"").as_str()) {
+            return format!("{}{value}{}", &text[..*at], &text[end..]);
+        }
+    }
+    let mut out = String::new();
+    let mut added = false;
+    for line in text.split_inclusive('\n') {
+        out.push_str(line);
+        if !added && line.trim() == "[package]" {
+            if !line.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&format!("edition = {value}\n"));
+            added = true;
+        }
+    }
+    out
 }
 
 impl Reader<'_> {

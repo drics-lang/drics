@@ -1,0 +1,321 @@
+//! std.cli: command-line arguments onto a record (RFC 0011, 9.2). Pure, and written in Drics,
+//! so it behaves the same on every engine; the effect is only in `args()`.
+//!
+//! ```drics
+//! type Opts { pattern: Str, max_count: Option<Int>, ignore_case: Bool, files: List<Str> }
+//!
+//! test "cli" {
+//!     let o: Opts = cli.decode(["--ignore-case", "--max-count=5", "ERR", "a.log", "b.log"])?
+//!     expect o == Opts { pattern: "ERR", max_count: Some(5), ignore_case: true, files: ["a.log", "b.log"] }
+//!     expect cli.usage(o).starts_with("usage: [flags] <pattern> [files...]")
+//! }
+//! ```
+//!
+//! `--name=v` or `--name v` sets the field `name`, with `-` read as `_` (`--max-count` sets
+//! `max_count`, and `--type` sets `type_`). A `Bool` field is a switch: `--ignore-case` sets it,
+//! and so does `--ignore-case=true`; left out, it is false. An `Option` field may be left out.
+//! The **last** field, if it is a `List<Str>`, takes the positional arguments; every other `Str`
+//! field without a flag is positional, in order. After `--`, every argument is positional. A
+//! field is a `Str`, `Int`, `Float`, `Bool` or `BigInt`, or an `Option` of one. An unknown flag
+//! is an `Err` that names the closest known one ("did you mean") and lists them all. `--help`
+//! and `-h`, unless the record has a field `help`, give `Err(usage)`.
+import std.json
+
+// ---------------------------------------------------------------- the public functions
+
+/// The arguments as a value of the record type `T`: `let o: Opts = cli.decode(args())?`. An
+/// error says which argument is wrong: "cli: `--max-count` expects an Int, found \"x\"".
+pub fn decode<T: Data>(args: List<Str>) -> Result<T, Str> {
+    let none: List<T> = []
+    let fields = __fields(none)
+    let v = read(fields, args)?
+    match json.from_value(v) {
+        Ok(x) => Ok(x),
+        Err(e) => Err("cli: ${e}"),
+    }
+}
+
+/// The flags and positional arguments of the record type of `example`, one per line. Any value
+/// of the type will do: only its type is read (RFC 0011, open question 9, until type arguments
+/// at call sites are decided).
+///
+/// ```drics
+/// type Args { name: Str, verbose: Bool }
+///
+/// test "usage" {
+///     let u = cli.usage(Args { name: "", verbose: false })
+///     expect u == "usage: [flags] <name>\n  --name <Str>  (or the 1st positional argument)\n  --verbose  (a switch)\n"
+/// }
+/// ```
+pub fn usage<T: Data>(example: T) -> Str {
+    let fields = __fields([example])
+    match shape(fields) { Ok(s) => usage_of(s), Err(e) => e }
+}
+
+// The toolchain writes this for each type it is used at (RFC 0011, 4.1): the key and the
+// written type of each field of a record (`type_` has the key "type"), or ("", the type) for
+// a type that is not a record.
+intrinsic fn __fields<T: Data>(witness: List<T>) -> List<(Str, Str)>
+
+// ---------------------------------------------------------------- the shape of a record
+
+// A field as the command line sees it: its key, its type without `Option`, whether it is an
+// `Option`, and its role: "flag", "switch" (a Bool), "positional" (a Str, also a flag), or
+// "rest" (the last field, a List<Str>).
+type Field {
+    key: Str
+    base: Str
+    optional: Bool
+    role: Str
+}
+
+fn scalar(t: Str) -> Bool {
+    t == "Str" or t == "Int" or t == "Float" or t == "Bool" or t == "BigInt"
+}
+
+fn shape(fields: List<(Str, Str)>) -> Result<List<Field>, Str> {
+    if fields.len() == 1 and fields[0].0.is_empty() {
+        return Err("cli.decode needs a record type, not `${fields[0].1}`")
+    }
+    let mut out = []
+    let mut k = 0
+    for (key, t) in fields {
+        let last = k == fields.len() - 1
+        k += 1
+        if t == "List<Str>" and last {
+            out.push(Field { key: key, base: t, optional: false, role: "rest" })
+            continue
+        }
+        let opt = t.starts_with("Option<") and t.ends_with(">")
+        let base = if opt { t.slice(7, t.len() - 1) } else { t }
+        if not scalar(base) {
+            return Err(
+                "cli.decode cannot read the field `${key}`: its type is `${t}`; a field is a Str, Int, Float, Bool or BigInt, or an Option of one, and the last field may be a List<Str>",
+            )
+        }
+        let role = if base == "Bool" and not opt {
+            "switch"
+        } else if base == "Str" and not opt {
+            "positional"
+        } else {
+            "flag"
+        }
+        out.push(Field { key: key, base: base, optional: opt, role: role })
+    }
+    Ok(out)
+}
+
+fn flag_of(key: Str) -> Str {
+    "--" + key.replace("_", "-")
+}
+
+fn flags(s: List<Field>) -> List<Field> {
+    s.filter(fn(f: Field) -> Bool { f.role != "rest" })
+}
+
+fn nth(i: Int) -> Str {
+    let tail = if i % 100 >= 11 and i % 100 <= 13 {
+        "th"
+    } else if i % 10 == 1 {
+        "st"
+    } else if i % 10 == 2 {
+        "nd"
+    } else if i % 10 == 3 {
+        "rd"
+    } else {
+        "th"
+    }
+    "${i}${tail}"
+}
+
+fn usage_of(s: List<Field>) -> Str {
+    let mut head = ["usage: [flags]"]
+    for f in s {
+        if f.role == "positional" {
+            head.push("<${f.key}>")
+        } else if f.role == "rest" {
+            head.push("[${f.key}...]")
+        }
+    }
+    let mut out = [head.join(" ") + "\n"]
+    let mut p = 0
+    for f in flags(s) {
+        let line = if f.role == "switch" {
+            "  ${flag_of(f.key)}  (a switch)"
+        } else if f.role == "positional" {
+            p += 1
+            "  ${flag_of(f.key)} <${f.base}>  (or the ${nth(p)} positional argument)"
+        } else if f.optional {
+            "  ${flag_of(f.key)} <${f.base}>  (optional)"
+        } else {
+            "  ${flag_of(f.key)} <${f.base}>"
+        }
+        out.push(line + "\n")
+    }
+    out.join("")
+}
+
+// ---------------------------------------------------------------- reading the arguments
+
+fn find(s: List<Field>, key: Str) -> Option<Field> {
+    for f in s {
+        if f.key == key and f.role != "rest" {
+            return Some(f)
+        }
+    }
+    None
+}
+
+// The number of single-character edits between `a` and `b` (Levenshtein).
+fn distance(a: Str, b: Str) -> Int {
+    let xs = a.chars()
+    let ys = b.chars()
+    let mut prev = []
+    for j in range(0, ys.len() + 1) {
+        prev.push(j)
+    }
+    for i in range(0, xs.len()) {
+        let mut cur = [i + 1]
+        for j in range(0, ys.len()) {
+            let cost = if xs[i] == ys[j] { 0 } else { 1 }
+            let best = min(min(prev[j + 1] + 1, cur[j] + 1), prev[j] + cost)
+            cur.push(best)
+        }
+        prev = cur
+    }
+    prev[ys.len()]
+}
+
+fn unknown(s: List<Field>, shown: Str, key: Str) -> Str {
+    let known = flags(s)
+    let names = known.map(fn(f: Field) -> Str { flag_of(f.key) })
+    let mut best = ""
+    let mut best_d = 0
+    for f in known {
+        let d = distance(key, f.key)
+        if d <= 2 and d < f.key.len() and (best.is_empty() or d < best_d) {
+            best = f.key
+            best_d = d
+        }
+    }
+    let hint = if best.is_empty() { "." } else { "; did you mean `${flag_of(best)}`?" }
+    let all = if names.is_empty() {
+        " There are no flags."
+    } else {
+        " The flags are ${names.join(", ")}."
+    }
+    "cli: unknown flag `${shown}`${hint}${all}"
+}
+
+fn value(f: Field, flag: Str, raw: Str) -> Result<json.Value, Str> {
+    let bad = fn(what: Str) -> Str { "cli: `${flag}` expects ${what}, found \"${raw}\"" }
+    match f.base {
+        "Str" => Ok(json.Str(raw)),
+        "Int" => match raw.parse_int() {
+            Ok(n) => Ok(json.Int(n)),
+            Err(_) => Err(bad("an Int")),
+        },
+        "Float" => match raw.parse_float() {
+            Ok(x) => Ok(json.Float(x)),
+            Err(_) => Err(bad("a Float")),
+        },
+        "BigInt" => match raw.parse_big() {
+            Ok(n) => Ok(json.Big(n)),
+            Err(_) => Err(bad("a BigInt")),
+        },
+        _ => match raw {
+            "true" => Ok(json.Bool(true)),
+            "false" => Ok(json.Bool(false)),
+            _ => Err(bad("true or false")),
+        },
+    }
+}
+
+// The arguments as a `json.Value` object of the record's keys, for `json.from_value`.
+fn read(fields: List<(Str, Str)>, args: List<Str>) -> Result<json.Value, Str> {
+    let s = shape(fields)?
+    let mut set: Map<Str, json.Value> = Map()
+    let mut positional = []
+    let mut only_positional = false
+    let mut i = 0
+    while i < args.len() {
+        let a = args[i]
+        i += 1
+        if only_positional or a == "-" or not a.starts_with("-") {
+            positional.push(a)
+            continue
+        }
+        if a == "--" {
+            only_positional = true
+            continue
+        }
+        if (a == "--help" or a == "-h") and find(s, "help").is_none() {
+            return Err(usage_of(s))
+        }
+        if not a.starts_with("--") {
+            return Err(
+                "cli: `${a}`: short flags are not supported; write the long form, such as `--name`. Use `--` before a positional argument that starts with `-`",
+            )
+        }
+        let body = a.slice_from(2)
+        let (name, inline) = match body.index_of("=") {
+            Some(k) => (body.slice(0, k), Some(body.slice_from(k + 1))),
+            None => (body, None),
+        }
+        let key = name.replace("-", "_")
+        let shown = "--" + name
+        let f = match find(s, key) {
+            Some(f) => f,
+            None => return Err(unknown(s, shown, key)),
+        }
+        if set.contains(key) {
+            return Err("cli: `${flag_of(key)}` is given twice")
+        }
+        let raw = match inline {
+            Some(v) => v,
+            None => if f.role == "switch" {
+                "true"
+            } else if i < args.len() {
+                i += 1
+                args[i - 1]
+            } else {
+                return Err(
+                    "cli: `${shown}` needs a value: `${shown}=<${f.base}>` or `${shown} <${f.base}>`",
+                )
+            },
+        }
+        set[key] = value(f, shown, raw)?
+    }
+    let mut out = []
+    let mut next = 0
+    for f in s {
+        if f.role == "rest" {
+            let rest = positional.slice_from(min(next, positional.len()))
+            out.push((f.key, json.Arr(rest.map(fn(p: Str) -> json.Value { json.Str(p) }))))
+            next = positional.len()
+            continue
+        }
+        match set.get(f.key) {
+            Some(v) => out.push((f.key, v)),
+            None => if f.role == "positional" {
+                if next >= positional.len() {
+                    return Err(
+                        "cli: missing <${f.key}>: give it as an argument or as `${flag_of(f.key)}=...`",
+                    )
+                }
+                out.push((f.key, json.Str(positional[next])))
+                next += 1
+            } else if f.role == "switch" {
+                out.push((f.key, json.Bool(false)))
+            } else if f.optional {
+                out.push((f.key, json.Null))
+            } else {
+                return Err("cli: missing `${flag_of(f.key)}=<${f.base}>`")
+            },
+        }
+    }
+    if next < positional.len() {
+        return Err("cli: unexpected argument `${positional[next]}`")
+    }
+    Ok(json.Obj(out))
+}

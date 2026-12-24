@@ -1,0 +1,336 @@
+{
+  "id": "138-date-arithmetic",
+  "title": "Calendar date arithmetic",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Date:\n    year: int\n    month: int\n    day: int\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else ValueError(\"bad format: S\"); then a year of 0 gives ValueError(\"bad year: S\"), a month outside 1 to 12 ValueError(\"bad month: S\"), and a day outside the month ValueError(\"bad day: S\") (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give ValueError(\"out of range\") if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; ValueError(\"bad unit X\") for a unit word that is not a unit; ValueError(\"out of range\") for a step that leaves the range; ValueError(\"syntax error\") for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def date_calc(expr: str) -> str:  # raises ValueError on error",
+    "def parse_date(s: str) -> Date:  # raises ValueError on error",
+    "def add_days(d: Date, n: int) -> Date:  # raises ValueError on error",
+    "def add_months(d: Date, n: int) -> Date:  # raises ValueError on error",
+    "def days_between(a: Date, b: Date) -> int:"
+  ],
+  "functions": [
+    {
+      "name": "date_calc",
+      "nparams": 1,
+      "params": [
+        "expr"
+      ]
+    },
+    {
+      "name": "parse_date",
+      "nparams": 1,
+      "params": [
+        "s"
+      ]
+    },
+    {
+      "name": "add_days",
+      "nparams": 2,
+      "params": [
+        "d",
+        "n"
+      ]
+    },
+    {
+      "name": "add_months",
+      "nparams": 2,
+      "params": [
+        "d",
+        "n"
+      ]
+    },
+    {
+      "name": "days_between",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-31 + 1 month'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2024-02-29'"
+      },
+      "display": "date_calc('2024-01-31 + 1 month') == '2024-02-29'"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-03-01 - 2023-03-01'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'366 days'"
+      },
+      "display": "date_calc('2024-03-01 - 2023-03-01') == '366 days'"
+    },
+    {
+      "call": "add_months",
+      "args": [
+        "Date(year=2023, month=1, day=31)",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Date(year=2023, month=2, day=28)"
+      },
+      "display": "add_months(Date(year=2023, month=1, day=31), 1) == Date(year=2023, month=2, day=28)"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2023-02-29 + 1 day'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad day: 2023-02-29'"
+      },
+      "display": "date_calc('2023-02-29 + 1 day')  # raises ValueError('bad day: 2023-02-29')"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "'2024-1-05'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad format: 2024-1-05'"
+      },
+      "display": "parse_date('2024-1-05')  # raises ValueError('bad format: 2024-1-05')"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "'0000-01-01'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad year: 0000-01-01'"
+      },
+      "display": "parse_date('0000-01-01')  # raises ValueError('bad year: 0000-01-01')"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "'2024-13-01'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad month: 2024-13-01'"
+      },
+      "display": "parse_date('2024-13-01')  # raises ValueError('bad month: 2024-13-01')"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "'1900-02-29'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad day: 1900-02-29'"
+      },
+      "display": "parse_date('1900-02-29')  # raises ValueError('bad day: 1900-02-29')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2000-02-29 + 1 year + 4 years'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2005-02-28'"
+      },
+      "display": "date_calc('2000-02-29 + 1 year + 4 years') == '2005-02-28'"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-31 + 1 month + 1 month'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2024-03-29'"
+      },
+      "display": "date_calc('2024-01-31 + 1 month + 1 month') == '2024-03-29'"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-31 + 2 months - 1 week'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2024-03-24'"
+      },
+      "display": "date_calc('2024-01-31 + 2 months - 1 week') == '2024-03-24'"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'9999-12-31 + 1 day'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'out of range'"
+      },
+      "display": "date_calc('9999-12-31 + 1 day')  # raises ValueError('out of range')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'9999-12-15 + 1 month'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'out of range'"
+      },
+      "display": "date_calc('9999-12-15 + 1 month')  # raises ValueError('out of range')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 +'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'syntax error'"
+      },
+      "display": "date_calc('2024-01-01 +')  # raises ValueError('syntax error')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 + 1 fortnight'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad unit fortnight'"
+      },
+      "display": "date_calc('2024-01-01 + 1 fortnight')  # raises ValueError('bad unit fortnight')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 - 2024-01-02 + 1 day'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'syntax error'"
+      },
+      "display": "date_calc('2024-01-01 - 2024-01-02 + 1 day')  # raises ValueError('syntax error')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 - 2024-01-31'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'-30 days'"
+      },
+      "display": "date_calc('2024-01-01 - 2024-01-31') == '-30 days'"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-02-30 + 1 fortnight'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad day: 2024-02-30'"
+      },
+      "display": "date_calc('2024-02-30 + 1 fortnight')  # raises ValueError('bad day: 2024-02-30')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 + 1 fortnight - 2024-13-01'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad unit fortnight'"
+      },
+      "display": "date_calc('2024-01-01 + 1 fortnight - 2024-13-01')  # raises ValueError('bad unit fortnight')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'2024-01-01 - 2024-13-01 + 5 days'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad month: 2024-13-01'"
+      },
+      "display": "date_calc('2024-01-01 - 2024-13-01 + 5 days')  # raises ValueError('bad month: 2024-13-01')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'0001-01-01 + 3652058 days'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'9999-12-31'"
+      },
+      "display": "date_calc('0001-01-01 + 3652058 days') == '9999-12-31'"
+    },
+    {
+      "call": "days_between",
+      "args": [
+        "Date(year=1, month=1, day=1)",
+        "Date(year=9999, month=12, day=31)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3652058"
+      },
+      "display": "days_between(Date(year=1, month=1, day=1), Date(year=9999, month=12, day=31)) == 3652058"
+    },
+    {
+      "call": "add_days",
+      "args": [
+        "Date(year=2024, month=2, day=28)",
+        "-366"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Date(year=2023, month=2, day=27)"
+      },
+      "display": "add_days(Date(year=2024, month=2, day=28), -366) == Date(year=2023, month=2, day=27)"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'1970-01-01 + 1000000 days - 1 month + 9999999 days'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'out of range'"
+      },
+      "display": "date_calc('1970-01-01 + 1000000 days - 1 month + 9999999 days')  # raises ValueError('out of range')"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "'1600-02-29 + 400 years - 146097 days'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'1600-02-29'"
+      },
+      "display": "date_calc('1600-02-29 + 400 years - 146097 days') == '1600-02-29'"
+    }
+  ],
+  "spared": []
+}

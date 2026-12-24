@@ -1,0 +1,16 @@
+{
+  "id": "005-cli-args",
+  "title": "Parse command-line flags",
+  "group": "cli",
+  "difficulty": "easy",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG [FLAGS] DEST [SOURCE]...`\n\nThis is the argument parser of a backup tool: it only parses its arguments and prints what they say.\n\nFlags may come anywhere among the other arguments (before, between or after them):\n- `--keep N` or `--keep=N`: how many backups to keep, an integer (`3`, `-1`);\n- `--label TEXT` or `--label=TEXT`: a label (any text, even empty);\n- `--dry-run`: a switch;\n- `--verbose`: a switch.\nEach flag is given at most once. Every other argument is positional: the first is DEST and the rest\nare the SOURCEs, in order (there may be none).\n\nPrint one JSON object on standard output (compared as JSON):\n\n    {\"dest\": \"/backups\", \"keep\": 3, \"label\": null, \"dry_run\": false, \"verbose\": true, \"sources\": [\"docs\", \"src\"]}\n\n`keep` and `label` are `null` when not given. Errors: exit with status 2, with a message on standard\nerror and nothing on standard output, when an argument starts with `--` but is not one of the four\nflags (the message must contain the argument up to any `=`, as `--colour`), when the value of `--keep`\nis not an integer (the message must contain `keep`), when `--keep` or `--label` is the last argument\nand has no value, or when there is no DEST (the message must contain `dest`).\n",
+  "example": "\n    $ PROG /b docs --dry-run --label \"nightly run\" src --keep 10\n    {\"dest\": \"/b\", \"keep\": 10, \"label\": \"nightly run\", \"dry_run\": true, \"verbose\": false, \"sources\": [\"docs\", \"src\"]}\n",
+  "drics_allow": "Io,Env",
+  "tags": [
+    "cli",
+    "args",
+    "json"
+  ]
+}

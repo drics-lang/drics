@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def strip_comments(src: str) -> str  # raises ValueError on error"
+  ],
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives ValueError(\"unterminated comment\"); a literal that reaches a \"\\n\" or the end of the text before its closing quote gives ValueError(\"unterminated string on line L\"), where L is the line of its opening quote. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'int x = 1; // set x\\nint y; /* two\\nlines */ z'"
+   ],
+   "2": [
+    "'s = \"a // not /* a */ comment\"; // c'"
+   ],
+   "3": [
+    "'a /* open'"
+   ],
+   "4": [
+    "''"
+   ],
+   "5": [
+    "'/*/ x */y'"
+   ],
+   "6": [
+    "'a */ b'"
+   ],
+   "7": [
+    "\"x = 'a' + '\\\\''; //q\""
+   ],
+   "8": [
+    "'ok\\n\"bad\\n\"'"
+   ],
+   "9": [
+    "'\"esc \\\\\" // in\"'"
+   ],
+   "10": [
+    "'a/**/b'"
+   ],
+   "11": [
+    "'p(\"x\\\\\\\\\") // c'"
+   ],
+   "12": [
+    "\"'unclosed // x\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'int x = 1; \\nint y;   z'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "'s = \"a // not /* a */ comment\"; '"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'unterminated comment'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "''"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "' y'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "'a */ b'"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"x = 'a' + '\\\\''; \""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'unterminated string on line 2'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'\"esc \\\\\" // in\"'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "'a b'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "'p(\"x\\\\\\\\\") '"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'unterminated string on line 1'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn strip_comments(src: &str) -> Result<String, String>"
+  ],
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives Err(\"unterminated comment\"); a literal that reaches a \"\\n\" or the end of the text before its closing quote gives Err(\"unterminated string on line L\"), where L is the line of its opening quote. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"int x = 1; // set x\\nint y; /* two\\nlines */ z\""
+   ],
+   "2": [
+    "\"s = \\\"a // not /* a */ comment\\\"; // c\""
+   ],
+   "3": [
+    "\"a /* open\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"/*/ x */y\""
+   ],
+   "6": [
+    "\"a */ b\""
+   ],
+   "7": [
+    "\"x = 'a' + '\\\\''; //q\""
+   ],
+   "8": [
+    "\"ok\\n\\\"bad\\n\\\"\""
+   ],
+   "9": [
+    "\"\\\"esc \\\\\\\" // in\\\"\""
+   ],
+   "10": [
+    "\"a/**/b\""
+   ],
+   "11": [
+    "\"p(\\\"x\\\\\\\\\\\") // c\""
+   ],
+   "12": [
+    "\"'unclosed // x\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(\"int x = 1; \\nint y;   z\".to_string())"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(\"s = \\\"a // not /* a */ comment\\\"; \".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"unterminated comment\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(\"\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(\" y\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(\"a */ b\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(\"x = 'a' + '\\\\''; \".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"unterminated string on line 2\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(\"\\\"esc \\\\\\\" // in\\\"\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(\"a b\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(\"p(\\\"x\\\\\\\\\\\") \".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"unterminated string on line 1\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function strip_comments(src: string): string"
+  ],
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives Error(\"unterminated comment\"); a literal that reaches a \"\\n\" or the end of the text before its closing quote gives Error(\"unterminated string on line L\"), where L is the line of its opening quote. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"int x = 1; // set x\\nint y; /* two\\nlines */ z\""
+   ],
+   "2": [
+    "\"s = \\\"a // not /* a */ comment\\\"; // c\""
+   ],
+   "3": [
+    "\"a /* open\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"/*/ x */y\""
+   ],
+   "6": [
+    "\"a */ b\""
+   ],
+   "7": [
+    "\"x = 'a' + '\\\\''; //q\""
+   ],
+   "8": [
+    "\"ok\\n\\\"bad\\n\\\"\""
+   ],
+   "9": [
+    "\"\\\"esc \\\\\\\" // in\\\"\""
+   ],
+   "10": [
+    "\"a/**/b\""
+   ],
+   "11": [
+    "\"p(\\\"x\\\\\\\\\\\") // c\""
+   ],
+   "12": [
+    "\"'unclosed // x\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"int x = 1; \\nint y;   z\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"s = \\\"a // not /* a */ comment\\\"; \""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unterminated comment\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\" y\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"a */ b\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"x = 'a' + '\\\\''; \""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"unterminated string on line 2\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"\\\"esc \\\\\\\" // in\\\"\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"a b\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"p(\\\"x\\\\\\\\\\\") \""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"unterminated string on line 1\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func strip_comments(src string) (string, error)"
+  ],
+  "description": "Remove the comments from C-like source text (ASCII). Read the text from the start. Outside comments and literals: \"//\" starts a line comment, which is removed up to but not including the next \"\\n\" (or to the end of the text); \"/*\" starts a block comment, which ends at the first \"*/\" starting after the \"/*\" (so \"/*/\" does not end it), and the whole comment is replaced by one space. A `\"` or `'` starts a literal, copied unchanged up to the next unescaped quote of the same kind; inside a literal a backslash escapes the next character (so `\\\"` does not end it), and comment markers are ordinary text. Everything else, including a \"*/\" outside a comment, is copied unchanged. Lines are numbered from 1. Errors, for the first problem found reading from the start: a block comment with no end gives an error \"unterminated comment\"; a literal that reaches a \"\\n\" or the end of the text before its closing quote gives an error \"unterminated string on line L\", where L is the line of its opening quote. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"int x = 1; // set x\\nint y; /* two\\nlines */ z\""
+   ],
+   "2": [
+    "\"s = \\\"a // not /* a */ comment\\\"; // c\""
+   ],
+   "3": [
+    "\"a /* open\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"/*/ x */y\""
+   ],
+   "6": [
+    "\"a */ b\""
+   ],
+   "7": [
+    "\"x = 'a' + '\\\\''; //q\""
+   ],
+   "8": [
+    "\"ok\\n\\\"bad\\n\\\"\""
+   ],
+   "9": [
+    "\"\\\"esc \\\\\\\" // in\\\"\""
+   ],
+   "10": [
+    "\"a/**/b\""
+   ],
+   "11": [
+    "\"p(\\\"x\\\\\\\\\\\") // c\""
+   ],
+   "12": [
+    "\"'unclosed // x\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"int x = 1; \\nint y;   z\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"s = \\\"a // not /* a */ comment\\\"; \""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"unterminated comment\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\" y\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"a */ b\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"x = 'a' + '\\\\''; \""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"unterminated string on line 2\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"\\\"esc \\\\\\\" // in\\\"\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"a b\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"p(\\\"x\\\\\\\\\\\") \""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"unterminated string on line 1\""
+   }
+  }
+ }
+}

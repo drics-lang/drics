@@ -1,0 +1,25 @@
+// DricsBench stdlib 027: run a program once per file name, with the name as one argument.
+import std.proc
+
+fn main() -> Result<Unit, Str> uses Io, Env, File, Proc {
+    let argv = args()
+    let tool = argv[0]
+    let names = read_file(argv[1])?.split("\n").filter(fn(l) { not l.is_empty() })
+    let mut out = []
+    let mut errors = 0
+    for name in names {
+        let mut c = proc.command(tool, ["--stat", "--", name])
+        c.env.push(("MODE", "bench"))
+        let r = proc.run(c)?
+        if r.code == 0 {
+            out.push(r.stdout.strip_suffix("\n").unwrap_or(r.stdout))
+        } else {
+            out.push("${name}: error (exit ${r.code})")
+            errors += 1
+        }
+    }
+    out.push("checked ${names.len()} names, ${errors} errors")
+    print(out.join("\n"))
+    if errors > 0 { exit(1) }
+    Ok(())
+}

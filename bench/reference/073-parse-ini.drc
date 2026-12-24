@@ -1,0 +1,36 @@
+fn parse_ini(text: Str) -> Result<Map<Str, Map<Str, Str>>, Str> {
+    let mut res: Map<Str, Map<Str, Str>> = Map()
+    let mut section: Option<Str> = None
+    for (i, raw) in text.split("\n").enumerate() {
+        let no = i + 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with(";") or line.starts_with("#") {
+            continue
+        }
+        if line.starts_with("[") {
+            if line.len() < 2 or not line.ends_with("]") {
+                return Err("line ${no}: bad section header")
+            }
+            let name = line.slice(1, line.len() - 1).trim()
+            if name.is_empty() {
+                return Err("line ${no}: empty section name")
+            }
+            if not res.contains(name) {
+                res[name] = Map()
+            }
+            section = Some(name)
+            continue
+        }
+        let (k, v) = line.split_once("=").ok_or("line ${no}: expected key = value")?
+        let key = k.trim()
+        if key.is_empty() {
+            return Err("line ${no}: empty key")
+        }
+        let sec = section.ok_or("line ${no}: key outside section")?
+        if res[sec].contains(key) {
+            return Err("line ${no}: duplicate key ${key}")
+        }
+        res[sec].insert(key, v.trim())
+    }
+    Ok(res)
+}

@@ -12,9 +12,10 @@
 //!
 //! The type arguments come from the type checker (`types::Facts::data`, by the span of each
 //! call). A use inside a `Data`-generic function names that function's own type parameters,
-//! which each copy replaces with its own arguments. The derived intrinsics are the five of
+//! which each copy replaces with its own arguments. The derived intrinsics are the six of
 //! `builtins::DERIVED`; every function written here is pure and has no loop of its own: each
-//! calls the helpers of `std/json.drc` and `std/csv.drc` (`__list`, `__obj`, `__in`, ...).
+//! calls the helpers of `std/json.drc` and `std/csv.drc` (`__list`, `__obj`, `__in`, ...), or, for
+//! `std.cli`'s `__fields`, is one list literal.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -471,6 +472,7 @@ impl Deriver {
             g.body = match short {
                 "__to_value" => self.gen_to_value(&t, at),
                 "__from_value" => self.gen_from_value(&t, at),
+                "__fields" => self.gen_fields(&t, at),
                 "__from_row" | "__to_row" | "__header" => match self.row_fields(&t, origin, base) {
                     Some(fields) => self.csv(short, &t, &fields, at),
                     None => vec![],
@@ -835,6 +837,26 @@ impl Deriver {
             _ => call("Err", vec![lit("this type has no JSON form", at)], at),
         };
         vec![Stmt::Expr(e)]
+    }
+
+    // ---------- std.cli ----------
+
+    /// The body of `__fields` for `t`: the key and the written type of each field of a
+    /// record, or `("", t)` for another type, which `cli.decode` refuses by name.
+    fn gen_fields(&mut self, t: &Type, at: Span) -> Block {
+        let shown = |t: &Type| mangle(t).replace(':', ".");
+        let pair =
+            |k: &str, t: &Type| ex(ExprKind::Tuple(vec![lit(k, at), lit(&shown(t), at)]), at);
+        let items = match t {
+            Type::Record(n, args) => self
+                .record_fields(n, args)
+                .unwrap_or_default()
+                .iter()
+                .map(|(f, ft)| pair(key_of(f), ft))
+                .collect(),
+            other => vec![pair("", other)],
+        };
+        vec![Stmt::Expr(ex(ExprKind::List(items), at))]
     }
 
     // ---------- std.csv ----------

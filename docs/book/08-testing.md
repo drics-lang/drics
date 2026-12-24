@@ -289,3 +289,98 @@ $ drics test dice.drc --seed 42
 Random is seeded (--seed 42): not for secrets
 1 passed, 0 failed
 ```
+
+Each test starts afresh: the seed, the fake clock, the fakes of `--fakes` and everything else
+begin again for every test, so a test passes or fails the same way alone or among the others.
+
+## Choosing tests: `--filter` and `--list`
+
+`--filter TEXT` runs only the tests whose name has `TEXT` in it, and `--list` prints the names
+without running anything:
+
+```console
+$ drics test price.drc --list
+test codes are case-insensitive
+test an unknown code changes nothing
+$ drics test price.drc --filter unknown --verbose
+test an unknown code changes nothing ... ok
+
+1 passed, 0 failed, 1 filtered out
+```
+
+## Parallel runs
+
+`drics test` runs the tests of a file at once, one thread for each CPU it may use. Since every
+test runs on its own (above), that changes nothing but the time: the results come out in the
+order the tests are written, and the output is the same as one at a time. `-j N` sets the number
+of threads; `-j 1` runs one test after another.
+
+## Coverage: `--coverage`
+
+`--coverage` also counts which statements of the program's own functions the tests ran (the
+functions of `std` modules, and the tests themselves, are not counted). A `match` arm whose body
+is an expression counts as a statement of its own:
+
+<!-- book: as=grade.drc -->
+```drics
+fn grade(score: Int) -> Str {
+    if score < 0 {
+        return "invalid"
+    }
+    match score / 10 {
+        10 | 9 => "A: excellent",
+        8 => "B: good",
+        _ => "C: needs more practice",
+    }
+}
+
+test "top grades" {
+    expect grade(95) == "A: excellent"
+    expect grade(81) == "B: good"
+}
+```
+
+```console
+$ drics test grade.drc --coverage
+1 passed, 0 failed
+
+coverage (statements, run on the tree-walker): 4 of 6 (66.7%)
+  grade.drc: 4 of 6 (66.7%)
+    grade (line 1): 4 of 6 (66.7%), not run: lines 3, 8
+```
+
+No test gave a negative score (line 3) or a C (line 8). `--coverage-out FILE` also writes the
+counts as an `lcov` file, which coverage viewers and CI services read. Coverage is counted on the
+tree-walker, Drics's reference interpreter, so a run with `--coverage` is slower than one without.
+With `--json`, the summary is one JSON object on the last line instead.
+
+## Doc tests
+
+The examples in doc comments (chapter 12, `drics doc`) are tests too: `drics test FILE --doc`
+runs every fenced `drics` block of the file's doc comments.
+
+<!-- book: as=area.drc -->
+```drics
+/// The area of a `w` by `h` rectangle.
+///
+/// ```drics
+/// expect area.area(2, 3) == 6
+/// ```
+pub fn area(w: Int, h: Int) -> Int {
+    w * h
+}
+```
+
+```console
+$ drics test area.drc --doc --verbose
+doc area.area ... ok
+
+1 passed, 0 failed
+```
+
+A block imports the documented module (here `area`, the file's name), so it uses the public API
+as any other program would: `area.area(2, 3)`. A block of statements is the body of a test, which
+declares the effects it needs by itself; a block with its own `fn` or `test` is a whole file. A
+block marked `drics no-run` is only checked: use it for examples that need the network. When an
+example is wrong, the error points at its line in the documented file. `drics test std --doc`
+runs the examples of the standard library.

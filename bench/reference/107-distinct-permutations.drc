@@ -1,0 +1,20 @@
+// Every arrangement in order: start from the sorted letters and step to the next permutation.
+fn distinct_permutations(letters: Str) -> List<Str> {
+    let mut cs = letters.chars().sort()
+    let n = cs.len()
+    let mut out = [cs.join("")]
+    while true {
+        let mut i = n - 2
+        while i >= 0 and cs[i] >= cs[i + 1] { i -= 1 }
+        if i < 0 { break }
+        let mut j = n - 1
+        while cs[j] <= cs[i] { j -= 1 }
+        let t = cs[i]
+        cs[i] = cs[j]
+        cs[j] = t
+        let tail = cs.slice_from(i + 1).reverse()
+        cs = cs.take(i + 1) + tail
+        out.push(cs.join(""))
+    }
+    out
+}

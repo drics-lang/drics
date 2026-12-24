@@ -1,0 +1,155 @@
+{
+  "id": "060-parse-csv-line",
+  "title": "Parse one CSV line",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Split one line of CSV text into its fields. Fields are separated by commas. A field is either unquoted (any characters other than `,` and `\"`, possibly none) or quoted: it starts with `\"` as its very first character and ends at the next `\"` that is not part of a doubled `\"\"`; inside a quoted field, `\"\"` stands for one `\"` and commas are ordinary characters. The quotes themselves are not part of the field. Nothing is trimmed: spaces belong to the field. The line contains no newline. The empty line is one empty field, and \"a,\" is two fields, \"a\" and \"\". Errors, for the first problem found reading left to right (N is a 0-based character index in line): a `\"` inside an unquoted field gives Error(\"quote in unquoted field at N\") with N the index of that quote; a closing quote followed by a character other than a comma gives Error(\"expected comma at N\") with N the index of that character; a quoted field with no closing quote gives Error(\"unterminated quote\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function parse_csv_line(line: string): string[]"
+  ],
+  "functions": [
+    {
+      "name": "parse_csv_line",
+      "nparams": 1,
+      "params": [
+        "line"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"a,\\\"b,c\\\",d\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"a\", \"b,c\", \"d\"]"
+      },
+      "display": "parse_csv_line(\"a,\\\"b,c\\\",d\")  // returns [\"a\", \"b,c\", \"d\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\"say \\\"\\\"hi\\\"\\\"\\\",,x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"say \\\"hi\\\"\", \"\", \"x\"]"
+      },
+      "display": "parse_csv_line(\"\\\"say \\\"\\\"hi\\\"\\\"\\\",,x\")  // returns [\"say \\\"hi\\\"\", \"\", \"x\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"ab\\\"c,d\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"quote in unquoted field at 2\""
+      },
+      "display": "parse_csv_line(\"ab\\\"c,d\")  // throws Error(\"quote in unquoted field at 2\")"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"\"]"
+      },
+      "display": "parse_csv_line(\"\")  // returns [\"\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"a,\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"a\", \"\"]"
+      },
+      "display": "parse_csv_line(\"a,\")  // returns [\"a\", \"\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\"abc\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unterminated quote\""
+      },
+      "display": "parse_csv_line(\"\\\"abc\")  // throws Error(\"unterminated quote\")"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\"ab\\\"c,d\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"expected comma at 4\""
+      },
+      "display": "parse_csv_line(\"\\\"ab\\\"c,d\")  // throws Error(\"expected comma at 4\")"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\" x \\\", y \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\" x \", \" y \"]"
+      },
+      "display": "parse_csv_line(\"\\\" x \\\", y \")  // returns [\" x \", \" y \"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\"\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"\"]"
+      },
+      "display": "parse_csv_line(\"\\\"\\\"\")  // returns [\"\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"\\\"\\\"\\\"\\\",\\\"\\\"\\\"\\\"\\\"\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"\\\"\", \"\\\"\\\"\"]"
+      },
+      "display": "parse_csv_line(\"\\\"\\\"\\\"\\\",\\\"\\\"\\\"\\\"\\\"\\\"\")  // returns [\"\\\"\", \"\\\"\\\"\"]"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\"a,\\\"b\\\"\\\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unterminated quote\""
+      },
+      "display": "parse_csv_line(\"a,\\\"b\\\"\\\"\")  // throws Error(\"unterminated quote\")"
+    },
+    {
+      "call": "parse_csv_line",
+      "args": [
+        "\",,\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[\"\", \"\", \"\"]"
+      },
+      "display": "parse_csv_line(\",,\")  // returns [\"\", \"\", \"\"]"
+    }
+  ],
+  "spared": []
+}

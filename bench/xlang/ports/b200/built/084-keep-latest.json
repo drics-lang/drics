@@ -1,0 +1,294 @@
+{
+ "py": {
+  "sigs": [
+   "def keep_latest(events: list[Event]) -> list[Event]"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Event:\n    id: str\n    ts: int\n    payload: str\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "[Event(id='a', ts=1, payload='x'), Event(id='b', ts=2, payload='y'), Event(id='a', ts=3, payload='z')]"
+   ],
+   "2": [
+    "[Event(id='k', ts=5, payload='first'), Event(id='k', ts=5, payload='second'), Event(id='k', ts=4, payload='old')]"
+   ],
+   "3": [
+    "[]"
+   ],
+   "4": [
+    "[Event(id='b', ts=7, payload='1'), Event(id='a', ts=7, payload='2'), Event(id='c', ts=1, payload='3')]"
+   ],
+   "5": [
+    "[Event(id='A', ts=1, payload='p'), Event(id='a', ts=0, payload='q')]"
+   ],
+   "6": [
+    "[Event(id='x', ts=9, payload='late'), Event(id='x', ts=2, payload='early')]"
+   ],
+   "7": [
+    "[Event(id='e0', ts=0, payload='p0'), Event(id='e1', ts=3, payload='p1'), Event(id='e2', ts=6, payload='p2'), Event(id='e3', ts=9, payload='p3'), Event(id='e4', ts=2, payload='p4'), Event(id='e5', ts=5, payload='p5'), Event(id='e6', ts=8, payload='p6'), Event(id='e0', ts=1, payload='p7'), Event(id='e1', ts=4, payload='p8'), Event(id='e2', ts=7, payload='p9'), Event(id='e3', ts=0, payload='p10'), Event(id='e4', ts=3, payload='p11'), Event(id='e5', ts=6, payload='p12'), Event(id='e6', ts=9, payload='p13'), Event(id='e0', ts=2, payload='p14'), Event(id='e1', ts=5, payload='p15'), Event(id='e2', ts=8, payload='p16'), Event(id='e3', ts=1, payload='p17'), Event(id='e4', ts=4, payload='p18'), Event(id='e5', ts=7, payload='p19'), Event(id='e6', ts=0, payload='p20'), Event(id='e0', ts=3, payload='p21'), Event(id='e1', ts=6, payload='p22'), Event(id='e2', ts=9, payload='p23'), Event(id='e3', ts=2, payload='p24'), Event(id='e4', ts=5, payload='p25'), Event(id='e5', ts=8, payload='p26'), Event(id='e6', ts=1, payload='p27'), Event(id='e0', ts=4, payload='p28'), Event(id='e1', ts=7, payload='p29'), Event(id='e2', ts=0, payload='p30'), Event(id='e3', ts=3, payload='p31'), Event(id='e4', ts=6, payload='p32'), Event(id='e5', ts=9, payload='p33'), Event(id='e6', ts=2, payload='p34'), Event(id='e0', ts=5, payload='p35'), Event(id='e1', ts=8, payload='p36'), Event(id='e2', ts=1, payload='p37'), Event(id='e3', ts=4, payload='p38'), Event(id='e4', ts=7, payload='p39'), Event(id='e5', ts=0, payload='p40'), Event(id='e6', ts=3, payload='p41'), Event(id='e0', ts=6, payload='p42'), Event(id='e1', ts=9, payload='p43'), Event(id='e2', ts=2, payload='p44'), Event(id='e3', ts=5, payload='p45'), Event(id='e4', ts=8, payload='p46'), Event(id='e5', ts=1, payload='p47'), Event(id='e6', ts=4, payload='p48'), Event(id='e0', ts=7, payload='p49'), Event(id='e1', ts=0, payload='p50'), Event(id='e2', ts=3, payload='p51'), Event(id='e3', ts=6, payload='p52'), Event(id='e4', ts=9, payload='p53'), Event(id='e5', ts=2, payload='p54'), Event(id='e6', ts=5, payload='p55'), Event(id='e0', ts=8, payload='p56'), Event(id='e1', ts=1, payload='p57'), Event(id='e2', ts=4, payload='p58'), Event(id='e3', ts=7, payload='p59')]"
+   ],
+   "8": [
+    "[Event(id='solo', ts=-3, payload='')]"
+   ],
+   "9": [
+    "[Event(id='a', ts=2, payload='p'), Event(id='b', ts=1, payload='q'), Event(id='a', ts=2, payload='r'), Event(id='b', ts=1, payload='s'), Event(id='b', ts=0, payload='t')]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[Event(id='b', ts=2, payload='y'), Event(id='a', ts=3, payload='z')]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[Event(id='k', ts=5, payload='second')]"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[Event(id='c', ts=1, payload='3'), Event(id='a', ts=7, payload='2'), Event(id='b', ts=7, payload='1')]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[Event(id='a', ts=0, payload='q'), Event(id='A', ts=1, payload='p')]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[Event(id='x', ts=9, payload='late')]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[Event(id='e0', ts=8, payload='p56'), Event(id='e1', ts=9, payload='p43'), Event(id='e2', ts=9, payload='p23'), Event(id='e3', ts=9, payload='p3'), Event(id='e4', ts=9, payload='p53'), Event(id='e5', ts=9, payload='p33'), Event(id='e6', ts=9, payload='p13')]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[Event(id='solo', ts=-3, payload='')]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[Event(id='b', ts=1, payload='s'), Event(id='a', ts=2, payload='r')]"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn keep_latest(events: &[Event]) -> Vec<Event>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Event {\n    id: String,\n    ts: i64,\n    payload: String,\n}\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "&[Event { id: \"a\".to_string(), ts: 1, payload: \"x\".to_string() }, Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]"
+   ],
+   "2": [
+    "&[Event { id: \"k\".to_string(), ts: 5, payload: \"first\".to_string() }, Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }, Event { id: \"k\".to_string(), ts: 4, payload: \"old\".to_string() }]"
+   ],
+   "3": [
+    "&[]"
+   ],
+   "4": [
+    "&[Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }]"
+   ],
+   "5": [
+    "&[Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }, Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }]"
+   ],
+   "6": [
+    "&[Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }, Event { id: \"x\".to_string(), ts: 2, payload: \"early\".to_string() }]"
+   ],
+   "7": [
+    "&[Event { id: \"e0\".to_string(), ts: 0, payload: \"p0\".to_string() }, Event { id: \"e1\".to_string(), ts: 3, payload: \"p1\".to_string() }, Event { id: \"e2\".to_string(), ts: 6, payload: \"p2\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 2, payload: \"p4\".to_string() }, Event { id: \"e5\".to_string(), ts: 5, payload: \"p5\".to_string() }, Event { id: \"e6\".to_string(), ts: 8, payload: \"p6\".to_string() }, Event { id: \"e0\".to_string(), ts: 1, payload: \"p7\".to_string() }, Event { id: \"e1\".to_string(), ts: 4, payload: \"p8\".to_string() }, Event { id: \"e2\".to_string(), ts: 7, payload: \"p9\".to_string() }, Event { id: \"e3\".to_string(), ts: 0, payload: \"p10\".to_string() }, Event { id: \"e4\".to_string(), ts: 3, payload: \"p11\".to_string() }, Event { id: \"e5\".to_string(), ts: 6, payload: \"p12\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }, Event { id: \"e0\".to_string(), ts: 2, payload: \"p14\".to_string() }, Event { id: \"e1\".to_string(), ts: 5, payload: \"p15\".to_string() }, Event { id: \"e2\".to_string(), ts: 8, payload: \"p16\".to_string() }, Event { id: \"e3\".to_string(), ts: 1, payload: \"p17\".to_string() }, Event { id: \"e4\".to_string(), ts: 4, payload: \"p18\".to_string() }, Event { id: \"e5\".to_string(), ts: 7, payload: \"p19\".to_string() }, Event { id: \"e6\".to_string(), ts: 0, payload: \"p20\".to_string() }, Event { id: \"e0\".to_string(), ts: 3, payload: \"p21\".to_string() }, Event { id: \"e1\".to_string(), ts: 6, payload: \"p22\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 2, payload: \"p24\".to_string() }, Event { id: \"e4\".to_string(), ts: 5, payload: \"p25\".to_string() }, Event { id: \"e5\".to_string(), ts: 8, payload: \"p26\".to_string() }, Event { id: \"e6\".to_string(), ts: 1, payload: \"p27\".to_string() }, Event { id: \"e0\".to_string(), ts: 4, payload: \"p28\".to_string() }, Event { id: \"e1\".to_string(), ts: 7, payload: \"p29\".to_string() }, Event { id: \"e2\".to_string(), ts: 0, payload: \"p30\".to_string() }, Event { id: \"e3\".to_string(), ts: 3, payload: \"p31\".to_string() }, Event { id: \"e4\".to_string(), ts: 6, payload: \"p32\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 2, payload: \"p34\".to_string() }, Event { id: \"e0\".to_string(), ts: 5, payload: \"p35\".to_string() }, Event { id: \"e1\".to_string(), ts: 8, payload: \"p36\".to_string() }, Event { id: \"e2\".to_string(), ts: 1, payload: \"p37\".to_string() }, Event { id: \"e3\".to_string(), ts: 4, payload: \"p38\".to_string() }, Event { id: \"e4\".to_string(), ts: 7, payload: \"p39\".to_string() }, Event { id: \"e5\".to_string(), ts: 0, payload: \"p40\".to_string() }, Event { id: \"e6\".to_string(), ts: 3, payload: \"p41\".to_string() }, Event { id: \"e0\".to_string(), ts: 6, payload: \"p42\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 2, payload: \"p44\".to_string() }, Event { id: \"e3\".to_string(), ts: 5, payload: \"p45\".to_string() }, Event { id: \"e4\".to_string(), ts: 8, payload: \"p46\".to_string() }, Event { id: \"e5\".to_string(), ts: 1, payload: \"p47\".to_string() }, Event { id: \"e6\".to_string(), ts: 4, payload: \"p48\".to_string() }, Event { id: \"e0\".to_string(), ts: 7, payload: \"p49\".to_string() }, Event { id: \"e1\".to_string(), ts: 0, payload: \"p50\".to_string() }, Event { id: \"e2\".to_string(), ts: 3, payload: \"p51\".to_string() }, Event { id: \"e3\".to_string(), ts: 6, payload: \"p52\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 2, payload: \"p54\".to_string() }, Event { id: \"e6\".to_string(), ts: 5, payload: \"p55\".to_string() }, Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 1, payload: \"p57\".to_string() }, Event { id: \"e2\".to_string(), ts: 4, payload: \"p58\".to_string() }, Event { id: \"e3\".to_string(), ts: 7, payload: \"p59\".to_string() }]"
+   ],
+   "8": [
+    "&[Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]"
+   ],
+   "9": [
+    "&[Event { id: \"a\".to_string(), ts: 2, payload: \"p\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"q\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }, Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"b\".to_string(), ts: 0, payload: \"t\".to_string() }]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"b\".to_string(), ts: 2, payload: \"y\".to_string() }, Event { id: \"a\".to_string(), ts: 3, payload: \"z\".to_string() }]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"k\".to_string(), ts: 5, payload: \"second\".to_string() }]"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Vec::<Event>::new()"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"c\".to_string(), ts: 1, payload: \"3\".to_string() }, Event { id: \"a\".to_string(), ts: 7, payload: \"2\".to_string() }, Event { id: \"b\".to_string(), ts: 7, payload: \"1\".to_string() }]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"a\".to_string(), ts: 0, payload: \"q\".to_string() }, Event { id: \"A\".to_string(), ts: 1, payload: \"p\".to_string() }]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"x\".to_string(), ts: 9, payload: \"late\".to_string() }]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"e0\".to_string(), ts: 8, payload: \"p56\".to_string() }, Event { id: \"e1\".to_string(), ts: 9, payload: \"p43\".to_string() }, Event { id: \"e2\".to_string(), ts: 9, payload: \"p23\".to_string() }, Event { id: \"e3\".to_string(), ts: 9, payload: \"p3\".to_string() }, Event { id: \"e4\".to_string(), ts: 9, payload: \"p53\".to_string() }, Event { id: \"e5\".to_string(), ts: 9, payload: \"p33\".to_string() }, Event { id: \"e6\".to_string(), ts: 9, payload: \"p13\".to_string() }]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"solo\".to_string(), ts: -3, payload: \"\".to_string() }]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "vec![Event { id: \"b\".to_string(), ts: 1, payload: \"s\".to_string() }, Event { id: \"a\".to_string(), ts: 2, payload: \"r\".to_string() }]"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function keep_latest(events: Event[]): Event[]"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Event {\n  id: string;\n  ts: number;\n  payload: string;\n}\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "[{ id: \"a\", ts: 1, payload: \"x\" }, { id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }]"
+   ],
+   "2": [
+    "[{ id: \"k\", ts: 5, payload: \"first\" }, { id: \"k\", ts: 5, payload: \"second\" }, { id: \"k\", ts: 4, payload: \"old\" }]"
+   ],
+   "3": [
+    "[]"
+   ],
+   "4": [
+    "[{ id: \"b\", ts: 7, payload: \"1\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"c\", ts: 1, payload: \"3\" }]"
+   ],
+   "5": [
+    "[{ id: \"A\", ts: 1, payload: \"p\" }, { id: \"a\", ts: 0, payload: \"q\" }]"
+   ],
+   "6": [
+    "[{ id: \"x\", ts: 9, payload: \"late\" }, { id: \"x\", ts: 2, payload: \"early\" }]"
+   ],
+   "7": [
+    "[{ id: \"e0\", ts: 0, payload: \"p0\" }, { id: \"e1\", ts: 3, payload: \"p1\" }, { id: \"e2\", ts: 6, payload: \"p2\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 2, payload: \"p4\" }, { id: \"e5\", ts: 5, payload: \"p5\" }, { id: \"e6\", ts: 8, payload: \"p6\" }, { id: \"e0\", ts: 1, payload: \"p7\" }, { id: \"e1\", ts: 4, payload: \"p8\" }, { id: \"e2\", ts: 7, payload: \"p9\" }, { id: \"e3\", ts: 0, payload: \"p10\" }, { id: \"e4\", ts: 3, payload: \"p11\" }, { id: \"e5\", ts: 6, payload: \"p12\" }, { id: \"e6\", ts: 9, payload: \"p13\" }, { id: \"e0\", ts: 2, payload: \"p14\" }, { id: \"e1\", ts: 5, payload: \"p15\" }, { id: \"e2\", ts: 8, payload: \"p16\" }, { id: \"e3\", ts: 1, payload: \"p17\" }, { id: \"e4\", ts: 4, payload: \"p18\" }, { id: \"e5\", ts: 7, payload: \"p19\" }, { id: \"e6\", ts: 0, payload: \"p20\" }, { id: \"e0\", ts: 3, payload: \"p21\" }, { id: \"e1\", ts: 6, payload: \"p22\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 2, payload: \"p24\" }, { id: \"e4\", ts: 5, payload: \"p25\" }, { id: \"e5\", ts: 8, payload: \"p26\" }, { id: \"e6\", ts: 1, payload: \"p27\" }, { id: \"e0\", ts: 4, payload: \"p28\" }, { id: \"e1\", ts: 7, payload: \"p29\" }, { id: \"e2\", ts: 0, payload: \"p30\" }, { id: \"e3\", ts: 3, payload: \"p31\" }, { id: \"e4\", ts: 6, payload: \"p32\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 2, payload: \"p34\" }, { id: \"e0\", ts: 5, payload: \"p35\" }, { id: \"e1\", ts: 8, payload: \"p36\" }, { id: \"e2\", ts: 1, payload: \"p37\" }, { id: \"e3\", ts: 4, payload: \"p38\" }, { id: \"e4\", ts: 7, payload: \"p39\" }, { id: \"e5\", ts: 0, payload: \"p40\" }, { id: \"e6\", ts: 3, payload: \"p41\" }, { id: \"e0\", ts: 6, payload: \"p42\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 2, payload: \"p44\" }, { id: \"e3\", ts: 5, payload: \"p45\" }, { id: \"e4\", ts: 8, payload: \"p46\" }, { id: \"e5\", ts: 1, payload: \"p47\" }, { id: \"e6\", ts: 4, payload: \"p48\" }, { id: \"e0\", ts: 7, payload: \"p49\" }, { id: \"e1\", ts: 0, payload: \"p50\" }, { id: \"e2\", ts: 3, payload: \"p51\" }, { id: \"e3\", ts: 6, payload: \"p52\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 2, payload: \"p54\" }, { id: \"e6\", ts: 5, payload: \"p55\" }, { id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 1, payload: \"p57\" }, { id: \"e2\", ts: 4, payload: \"p58\" }, { id: \"e3\", ts: 7, payload: \"p59\" }]"
+   ],
+   "8": [
+    "[{ id: \"solo\", ts: -3, payload: \"\" }]"
+   ],
+   "9": [
+    "[{ id: \"a\", ts: 2, payload: \"p\" }, { id: \"b\", ts: 1, payload: \"q\" }, { id: \"a\", ts: 2, payload: \"r\" }, { id: \"b\", ts: 1, payload: \"s\" }, { id: \"b\", ts: 0, payload: \"t\" }]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[{ id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[{ id: \"k\", ts: 5, payload: \"second\" }]"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[{ id: \"c\", ts: 1, payload: \"3\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"b\", ts: 7, payload: \"1\" }]"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[{ id: \"a\", ts: 0, payload: \"q\" }, { id: \"A\", ts: 1, payload: \"p\" }]"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[{ id: \"x\", ts: 9, payload: \"late\" }]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[{ id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 9, payload: \"p13\" }]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[{ id: \"solo\", ts: -3, payload: \"\" }]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[{ id: \"b\", ts: 1, payload: \"s\" }, { id: \"a\", ts: 2, payload: \"r\" }]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func keep_latest(events []Event) []Event"
+  ],
+  "description": "Declare this type exactly:\n\ntype Event struct {\n\tid string\n\tts int\n\tpayload string\n}\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "[]Event{Event{id: \"a\", ts: 1, payload: \"x\"}, Event{id: \"b\", ts: 2, payload: \"y\"}, Event{id: \"a\", ts: 3, payload: \"z\"}}"
+   ],
+   "2": [
+    "[]Event{Event{id: \"k\", ts: 5, payload: \"first\"}, Event{id: \"k\", ts: 5, payload: \"second\"}, Event{id: \"k\", ts: 4, payload: \"old\"}}"
+   ],
+   "3": [
+    "[]Event{}"
+   ],
+   "4": [
+    "[]Event{Event{id: \"b\", ts: 7, payload: \"1\"}, Event{id: \"a\", ts: 7, payload: \"2\"}, Event{id: \"c\", ts: 1, payload: \"3\"}}"
+   ],
+   "5": [
+    "[]Event{Event{id: \"A\", ts: 1, payload: \"p\"}, Event{id: \"a\", ts: 0, payload: \"q\"}}"
+   ],
+   "6": [
+    "[]Event{Event{id: \"x\", ts: 9, payload: \"late\"}, Event{id: \"x\", ts: 2, payload: \"early\"}}"
+   ],
+   "7": [
+    "[]Event{Event{id: \"e0\", ts: 0, payload: \"p0\"}, Event{id: \"e1\", ts: 3, payload: \"p1\"}, Event{id: \"e2\", ts: 6, payload: \"p2\"}, Event{id: \"e3\", ts: 9, payload: \"p3\"}, Event{id: \"e4\", ts: 2, payload: \"p4\"}, Event{id: \"e5\", ts: 5, payload: \"p5\"}, Event{id: \"e6\", ts: 8, payload: \"p6\"}, Event{id: \"e0\", ts: 1, payload: \"p7\"}, Event{id: \"e1\", ts: 4, payload: \"p8\"}, Event{id: \"e2\", ts: 7, payload: \"p9\"}, Event{id: \"e3\", ts: 0, payload: \"p10\"}, Event{id: \"e4\", ts: 3, payload: \"p11\"}, Event{id: \"e5\", ts: 6, payload: \"p12\"}, Event{id: \"e6\", ts: 9, payload: \"p13\"}, Event{id: \"e0\", ts: 2, payload: \"p14\"}, Event{id: \"e1\", ts: 5, payload: \"p15\"}, Event{id: \"e2\", ts: 8, payload: \"p16\"}, Event{id: \"e3\", ts: 1, payload: \"p17\"}, Event{id: \"e4\", ts: 4, payload: \"p18\"}, Event{id: \"e5\", ts: 7, payload: \"p19\"}, Event{id: \"e6\", ts: 0, payload: \"p20\"}, Event{id: \"e0\", ts: 3, payload: \"p21\"}, Event{id: \"e1\", ts: 6, payload: \"p22\"}, Event{id: \"e2\", ts: 9, payload: \"p23\"}, Event{id: \"e3\", ts: 2, payload: \"p24\"}, Event{id: \"e4\", ts: 5, payload: \"p25\"}, Event{id: \"e5\", ts: 8, payload: \"p26\"}, Event{id: \"e6\", ts: 1, payload: \"p27\"}, Event{id: \"e0\", ts: 4, payload: \"p28\"}, Event{id: \"e1\", ts: 7, payload: \"p29\"}, Event{id: \"e2\", ts: 0, payload: \"p30\"}, Event{id: \"e3\", ts: 3, payload: \"p31\"}, Event{id: \"e4\", ts: 6, payload: \"p32\"}, Event{id: \"e5\", ts: 9, payload: \"p33\"}, Event{id: \"e6\", ts: 2, payload: \"p34\"}, Event{id: \"e0\", ts: 5, payload: \"p35\"}, Event{id: \"e1\", ts: 8, payload: \"p36\"}, Event{id: \"e2\", ts: 1, payload: \"p37\"}, Event{id: \"e3\", ts: 4, payload: \"p38\"}, Event{id: \"e4\", ts: 7, payload: \"p39\"}, Event{id: \"e5\", ts: 0, payload: \"p40\"}, Event{id: \"e6\", ts: 3, payload: \"p41\"}, Event{id: \"e0\", ts: 6, payload: \"p42\"}, Event{id: \"e1\", ts: 9, payload: \"p43\"}, Event{id: \"e2\", ts: 2, payload: \"p44\"}, Event{id: \"e3\", ts: 5, payload: \"p45\"}, Event{id: \"e4\", ts: 8, payload: \"p46\"}, Event{id: \"e5\", ts: 1, payload: \"p47\"}, Event{id: \"e6\", ts: 4, payload: \"p48\"}, Event{id: \"e0\", ts: 7, payload: \"p49\"}, Event{id: \"e1\", ts: 0, payload: \"p50\"}, Event{id: \"e2\", ts: 3, payload: \"p51\"}, Event{id: \"e3\", ts: 6, payload: \"p52\"}, Event{id: \"e4\", ts: 9, payload: \"p53\"}, Event{id: \"e5\", ts: 2, payload: \"p54\"}, Event{id: \"e6\", ts: 5, payload: \"p55\"}, Event{id: \"e0\", ts: 8, payload: \"p56\"}, Event{id: \"e1\", ts: 1, payload: \"p57\"}, Event{id: \"e2\", ts: 4, payload: \"p58\"}, Event{id: \"e3\", ts: 7, payload: \"p59\"}}"
+   ],
+   "8": [
+    "[]Event{Event{id: \"solo\", ts: -3, payload: \"\"}}"
+   ],
+   "9": [
+    "[]Event{Event{id: \"a\", ts: 2, payload: \"p\"}, Event{id: \"b\", ts: 1, payload: \"q\"}, Event{id: \"a\", ts: 2, payload: \"r\"}, Event{id: \"b\", ts: 1, payload: \"s\"}, Event{id: \"b\", ts: 0, payload: \"t\"}}"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"b\", ts: 2, payload: \"y\"}, Event{id: \"a\", ts: 3, payload: \"z\"}}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"k\", ts: 5, payload: \"second\"}}"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[]Event{}"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"c\", ts: 1, payload: \"3\"}, Event{id: \"a\", ts: 7, payload: \"2\"}, Event{id: \"b\", ts: 7, payload: \"1\"}}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"a\", ts: 0, payload: \"q\"}, Event{id: \"A\", ts: 1, payload: \"p\"}}"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"x\", ts: 9, payload: \"late\"}}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"e0\", ts: 8, payload: \"p56\"}, Event{id: \"e1\", ts: 9, payload: \"p43\"}, Event{id: \"e2\", ts: 9, payload: \"p23\"}, Event{id: \"e3\", ts: 9, payload: \"p3\"}, Event{id: \"e4\", ts: 9, payload: \"p53\"}, Event{id: \"e5\", ts: 9, payload: \"p33\"}, Event{id: \"e6\", ts: 9, payload: \"p13\"}}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"solo\", ts: -3, payload: \"\"}}"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]Event{Event{id: \"b\", ts: 1, payload: \"s\"}, Event{id: \"a\", ts: 2, payload: \"r\"}}"
+   }
+  }
+ }
+}

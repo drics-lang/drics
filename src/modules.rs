@@ -31,16 +31,21 @@ pub const STDLIB: &[&str] = &["http", "sql", "ui"];
 /// `hex` here, embedded in the toolchain, before anything under the program's root.
 pub const STD_MODULES: &[(&str, &str)] = &[
     ("base64", include_str!("std/base64.drc")),
+    ("cli", include_str!("std/cli.drc")),
     ("crypto", include_str!("std/crypto.drc")),
     ("csv", include_str!("std/csv.drc")),
     ("fs", include_str!("std/fs.drc")),
     ("hash", include_str!("std/hash.drc")),
     ("hex", include_str!("std/hex.drc")),
+    ("http", include_str!("std/http.drc")),
     ("json", include_str!("std/json.drc")),
     ("path", include_str!("std/path.drc")),
+    ("proc", include_str!("std/proc.drc")),
     ("random", include_str!("std/random.drc")),
     ("regex", include_str!("std/regex.drc")),
+    ("tcp", include_str!("std/tcp.drc")),
     ("time", include_str!("std/time.drc")),
+    ("url", include_str!("std/url.drc")),
 ];
 
 /// The embedded source of the standard module `name` (`hex` for `std.hex`).

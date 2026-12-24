@@ -1,0 +1,349 @@
+{
+ "id": "002-config-merge",
+ "cases": [
+  {
+   "name": "files only",
+   "args": [
+    "defaults.json",
+    "config.json"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "0.0.0.0",
+      "port": 8080,
+      "tls": {
+       "enabled": false,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "info",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": null,
+     "name": "app",
+     "greeting": "héllo ☃"
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  },
+  {
+   "name": "environment",
+   "args": [
+    "defaults.json",
+    "config.json"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "127.0.0.1",
+      "port": 8080,
+      "tls": {
+       "enabled": false,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "debug",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": {
+      "beta": true
+     },
+     "name": 42,
+     "greeting": "héllo ☃",
+     "empty": ""
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   },
+   "env": {
+    "APP_SERVER__HOST": "127.0.0.1",
+    "APP_LOG__LEVEL": "\"debug\"",
+    "APP_FEATURES__BETA": "true",
+    "APP_NAME": "42",
+    "APP_EMPTY": "",
+    "OTHER": "1",
+    "XAPP_NAME": "no"
+   }
+  },
+  {
+   "name": "set arguments",
+   "args": [
+    "defaults.json",
+    "config.json",
+    "--set",
+    "server.port=9000",
+    "--set",
+    "log.targets=[\"a\", \"b\"]",
+    "--set",
+    "name=my app",
+    "--set",
+    "k=a=b"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "0.0.0.0",
+      "port": 9000,
+      "tls": {
+       "enabled": false,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "info",
+      "targets": [
+       "a",
+       "b"
+      ]
+     },
+     "features": null,
+     "name": "my app",
+     "greeting": "héllo ☃",
+     "k": "a=b"
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  },
+  {
+   "name": "set wins over env",
+   "args": [
+    "defaults.json",
+    "config.json",
+    "--set",
+    "server.port=2",
+    "--set",
+    "server.tls.enabled=true"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "h",
+      "port": 2,
+      "tls": {
+       "enabled": true,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "info",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": null,
+     "name": "app",
+     "greeting": "héllo ☃"
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   },
+   "env": {
+    "APP_SERVER__PORT": "1",
+    "APP_SERVER__HOST": "h"
+   }
+  },
+  {
+   "name": "env applied in name order",
+   "args": [
+    "defaults.json",
+    "config.json"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "0.0.0.0",
+      "port": 8080,
+      "tls": {
+       "enabled": false,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "info",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": null,
+     "name": "app",
+     "greeting": "héllo ☃",
+     "a": {
+      "b": 2
+     }
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   },
+   "env": {
+    "APP_A__B": "2",
+    "APP_A": "1"
+   }
+  },
+  {
+   "name": "set replaces a scalar on the path",
+   "args": [
+    "defaults.json",
+    "config.json",
+    "--set",
+    "name.first=x",
+    "--set",
+    "deep.a.b={\"x\": [1, {\"y\": null}]}"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": {
+      "host": "0.0.0.0",
+      "port": 8080,
+      "tls": {
+       "enabled": false,
+       "cert": "/etc/c.pem"
+      }
+     },
+     "log": {
+      "level": "info",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": null,
+     "name": {
+      "first": "x"
+     },
+     "greeting": "héllo ☃",
+     "deep": {
+      "a": {
+       "b": {
+        "x": [
+         1,
+         {
+          "y": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  },
+  {
+   "name": "null replaces an object",
+   "args": [
+    "defaults.json",
+    "config.json",
+    "--set",
+    "server=null"
+   ],
+   "expect": {
+    "stdout_json": {
+     "server": null,
+     "log": {
+      "level": "info",
+      "targets": [
+       "file"
+      ]
+     },
+     "features": null,
+     "name": "app",
+     "greeting": "héllo ☃"
+    }
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  },
+  {
+   "name": "missing config",
+   "args": [
+    "defaults.json",
+    "nope.json"
+   ],
+   "expect": {
+    "exit": 1,
+    "stderr_contains": [
+     "nope.json"
+    ]
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  },
+  {
+   "name": "bad json",
+   "args": [
+    "defaults.json",
+    "config.json"
+   ],
+   "expect": {
+    "exit": 1,
+    "stderr_contains": [
+     "defaults.json"
+    ]
+   },
+   "files": {
+    "defaults.json": "{\"a\": 1,}",
+    "config.json": "{}"
+   }
+  },
+  {
+   "name": "not an object",
+   "args": [
+    "defaults.json",
+    "config.json"
+   ],
+   "expect": {
+    "exit": 1,
+    "stderr_contains": [
+     "config.json"
+    ]
+   },
+   "files": {
+    "defaults.json": "{}",
+    "config.json": "[1, 2]"
+   }
+  },
+  {
+   "name": "set without =",
+   "args": [
+    "defaults.json",
+    "config.json",
+    "--set",
+    "noequals"
+   ],
+   "expect": {
+    "exit": 1,
+    "stderr_contains": [
+     "noequals"
+    ]
+   },
+   "files": {
+    "defaults.json": "{\n  \"server\": {\n    \"host\": \"0.0.0.0\",\n    \"port\": 80,\n    \"tls\": {\n      \"enabled\": false\n    }\n  },\n  \"log\": {\n    \"level\": \"info\",\n    \"targets\": [\n      \"stdout\"\n    ]\n  },\n  \"features\": {\n    \"beta\": false\n  },\n  \"name\": \"app\"\n}",
+    "config.json": "{\"server\": {\"port\": 8080, \"tls\": {\"cert\": \"/etc/c.pem\"}}, \"log\": {\"targets\": [\"file\"]}, \"features\": null, \"greeting\": \"héllo ☃\"}"
+   }
+  }
+ ]
+}

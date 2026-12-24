@@ -1,0 +1,131 @@
+{
+  "id": "085-lowest-common-manager",
+  "title": "Lowest common manager",
+  "difficulty": "hard",
+  "description": "managers maps each employee to their direct manager; a person who is not a key has no manager. The chain of a person X is the list that starts with X, then X's manager, then that person's manager, and so on up to a person with no manager. X has no chain if X appears nowhere in managers (neither as a key nor as a value), or if following managers from X ever reaches a person already in X's chain (a cycle, including someone who is their own manager).\n\nReturn Some(P), where P is the first person in a's chain who is also in b's chain (so a itself if a is in b's chain). Return None if a or b has no chain, or if the two chains share nobody. Names are compared exactly. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "lowest_common",
+    "params": [
+      {
+        "name": "managers",
+        "type": "Map<Str, Str>"
+      },
+      {
+        "name": "a",
+        "type": "Str"
+      },
+      {
+        "name": "b",
+        "type": "Str"
+      }
+    ],
+    "returns": "Option<Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m[\"bob\"] = \"cy\"; m[\"dan\"] = \"cy\"; m }",
+        "\"ann\"",
+        "\"dan\""
+      ],
+      "expected": "Some(\"cy\")"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m[\"bob\"] = \"cy\"; m }",
+        "\"cy\"",
+        "\"ann\""
+      ],
+      "expected": "Some(\"cy\")"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m[\"x\"] = \"y\"; m }",
+        "\"ann\"",
+        "\"x\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m[\"bob\"] = \"cy\"; m }",
+        "\"ann\"",
+        "\"bob\""
+      ],
+      "expected": "Some(\"bob\")"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m }",
+        "\"ann\"",
+        "\"ann\""
+      ],
+      "expected": "Some(\"ann\")"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m }",
+        "\"ann\"",
+        "\"nobody\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"me\"] = \"me\"; m[\"you\"] = \"me\"; m }",
+        "\"you\"",
+        "\"you\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"ann\"] = \"bob\"; m[\"bob\"] = \"ann\"; m[\"c\"] = \"ann\"; m }",
+        "\"c\"",
+        "\"c\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"a\"] = \"b\"; m[\"b\"] = \"c\"; m[\"c\"] = \"d\"; m[\"d\"] = \"b\"; m[\"e\"] = \"c\"; m }",
+        "\"e\"",
+        "\"e\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"Ann\"] = \"boss\"; m[\"ann\"] = \"Boss\"; m }",
+        "\"Ann\"",
+        "\"ann\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"e1\"] = \"e0\"; m[\"e2\"] = \"e1\"; m[\"e3\"] = \"e1\"; m[\"e4\"] = \"e2\"; m[\"e5\"] = \"e2\"; m[\"e6\"] = \"e3\"; m[\"e7\"] = \"e3\"; m[\"e8\"] = \"e4\"; m[\"e9\"] = \"e4\"; m[\"e10\"] = \"e5\"; m[\"e11\"] = \"e5\"; m[\"e12\"] = \"e6\"; m[\"e13\"] = \"e6\"; m[\"e14\"] = \"e7\"; m[\"e15\"] = \"e7\"; m[\"e16\"] = \"e8\"; m[\"e17\"] = \"e8\"; m[\"e18\"] = \"e9\"; m[\"e19\"] = \"e9\"; m[\"e20\"] = \"e10\"; m[\"e21\"] = \"e10\"; m[\"e22\"] = \"e11\"; m[\"e23\"] = \"e11\"; m[\"e24\"] = \"e12\"; m[\"e25\"] = \"e12\"; m[\"e26\"] = \"e13\"; m[\"e27\"] = \"e13\"; m[\"e28\"] = \"e14\"; m[\"e29\"] = \"e14\"; m[\"e30\"] = \"e15\"; m[\"e31\"] = \"e15\"; m[\"e32\"] = \"e16\"; m[\"e33\"] = \"e16\"; m[\"e34\"] = \"e17\"; m[\"e35\"] = \"e17\"; m[\"e36\"] = \"e18\"; m[\"e37\"] = \"e18\"; m[\"e38\"] = \"e19\"; m[\"e39\"] = \"e19\"; m[\"e40\"] = \"e20\"; m[\"e41\"] = \"e20\"; m[\"e42\"] = \"e21\"; m[\"e43\"] = \"e21\"; m[\"e44\"] = \"e22\"; m[\"e45\"] = \"e22\"; m[\"e46\"] = \"e23\"; m[\"e47\"] = \"e23\"; m[\"e48\"] = \"e24\"; m[\"e49\"] = \"e24\"; m[\"e50\"] = \"e25\"; m[\"e51\"] = \"e25\"; m[\"e52\"] = \"e26\"; m[\"e53\"] = \"e26\"; m[\"e54\"] = \"e27\"; m[\"e55\"] = \"e27\"; m[\"e56\"] = \"e28\"; m[\"e57\"] = \"e28\"; m[\"e58\"] = \"e29\"; m[\"e59\"] = \"e29\"; m[\"e60\"] = \"e30\"; m[\"e61\"] = \"e30\"; m[\"e62\"] = \"e31\"; m[\"e63\"] = \"e31\"; m }",
+        "\"e37\"",
+        "\"e45\""
+      ],
+      "expected": "Some(\"e2\")"
+    },
+    {
+      "args": [
+        "{ let mut m: Map<Str, Str> = Map(); m[\"e1\"] = \"e0\"; m[\"e2\"] = \"e1\"; m[\"e3\"] = \"e1\"; m[\"e4\"] = \"e2\"; m[\"e5\"] = \"e2\"; m[\"e6\"] = \"e3\"; m[\"e7\"] = \"e3\"; m[\"e8\"] = \"e4\"; m[\"e9\"] = \"e4\"; m[\"e10\"] = \"e5\"; m[\"e11\"] = \"e5\"; m[\"e12\"] = \"e6\"; m[\"e13\"] = \"e6\"; m[\"e14\"] = \"e7\"; m[\"e15\"] = \"e7\"; m[\"e16\"] = \"e8\"; m[\"e17\"] = \"e8\"; m[\"e18\"] = \"e9\"; m[\"e19\"] = \"e9\"; m[\"e20\"] = \"e10\"; m[\"e21\"] = \"e10\"; m[\"e22\"] = \"e11\"; m[\"e23\"] = \"e11\"; m[\"e24\"] = \"e12\"; m[\"e25\"] = \"e12\"; m[\"e26\"] = \"e13\"; m[\"e27\"] = \"e13\"; m[\"e28\"] = \"e14\"; m[\"e29\"] = \"e14\"; m[\"e30\"] = \"e15\"; m[\"e31\"] = \"e15\"; m[\"e32\"] = \"e16\"; m[\"e33\"] = \"e16\"; m[\"e34\"] = \"e17\"; m[\"e35\"] = \"e17\"; m[\"e36\"] = \"e18\"; m[\"e37\"] = \"e18\"; m[\"e38\"] = \"e19\"; m[\"e39\"] = \"e19\"; m[\"e40\"] = \"e20\"; m[\"e41\"] = \"e20\"; m[\"e42\"] = \"e21\"; m[\"e43\"] = \"e21\"; m[\"e44\"] = \"e22\"; m[\"e45\"] = \"e22\"; m[\"e46\"] = \"e23\"; m[\"e47\"] = \"e23\"; m[\"e48\"] = \"e24\"; m[\"e49\"] = \"e24\"; m[\"e50\"] = \"e25\"; m[\"e51\"] = \"e25\"; m[\"e52\"] = \"e26\"; m[\"e53\"] = \"e26\"; m[\"e54\"] = \"e27\"; m[\"e55\"] = \"e27\"; m[\"e56\"] = \"e28\"; m[\"e57\"] = \"e28\"; m[\"e58\"] = \"e29\"; m[\"e59\"] = \"e29\"; m[\"e60\"] = \"e30\"; m[\"e61\"] = \"e30\"; m[\"e62\"] = \"e31\"; m[\"e63\"] = \"e31\"; m }",
+        "\"e40\"",
+        "\"e5\""
+      ],
+      "expected": "Some(\"e5\")"
+    }
+  ],
+  "tags": [
+    "maps",
+    "option",
+    "graphs"
+  ]
+}

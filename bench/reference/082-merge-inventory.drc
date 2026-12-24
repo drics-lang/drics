@@ -1,0 +1,22 @@
+type Stock {
+    sku: Str
+    qty: Int
+}
+
+fn merge_inventory(a: List<Stock>, b: List<Stock>) -> Result<List<Stock>, Str> {
+    let mut totals = Map()
+    for s in a + b {
+        totals[s.sku] = totals.get_or(s.sku, 0) + s.qty
+    }
+    let mut out = []
+    for sku in totals {
+        let q = totals[sku]
+        if q < 0 {
+            return Err("negative stock for ${sku}")
+        }
+        if q != 0 {
+            out.push(Stock { sku, qty: q })
+        }
+    }
+    Ok(out)
+}

@@ -1,0 +1,32 @@
+type Customer { arrive: Int, service: Int }
+
+type QueueStats { total_wait: Int, max_wait: Int, finish: Int }
+
+fn simulate_queue(customers: List<Customer>, tellers: Int) -> Result<QueueStats, Str> {
+    if tellers < 1 {
+        return Err("no tellers")
+    }
+    for (i, c) in customers.enumerate() {
+        if c.arrive < 0 or c.service < 1 {
+            return Err("bad customer ${i}")
+        }
+    }
+    let order = customers.enumerate().sort_by(fn(p) { (p.1.arrive, p.0) })
+    let mut free = range(0, tellers).map(fn(_) { 0 })
+    let mut stats = QueueStats { total_wait: 0, max_wait: 0, finish: 0 }
+    for (_, c) in order {
+        let mut k = 0
+        for j in range(1, tellers) {
+            if free[j] < free[k] {
+                k = j
+            }
+        }
+        let start = max(c.arrive, free[k])
+        free[k] = start + c.service
+        let wait = start - c.arrive
+        stats.total_wait = stats.total_wait + wait
+        stats.max_wait = max(stats.max_wait, wait)
+        stats.finish = max(stats.finish, free[k])
+    }
+    Ok(stats)
+}

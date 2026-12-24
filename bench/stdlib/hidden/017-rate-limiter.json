@@ -1,0 +1,487 @@
+{
+ "id": "017-rate-limiter",
+ "cases": [
+  {
+   "name": "bucket",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 4
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 3
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/other",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0",
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 2
+      }
+     },
+     "body": "{}"
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 1
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 0
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "0"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "2"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "500"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "2"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "1999"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "1"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "2000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 0
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "b",
+      "x-now": "2000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 4
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "1000"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "2"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "3000"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "1"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "a",
+      "x-now": "100000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 4
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-now": "5"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "c"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "c",
+      "x-now": "abc"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "c",
+      "x-now": "-5"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "c",
+      "x-now": "1.5"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/stats",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "a": {
+        "allowed": 7,
+        "limited": 5
+       },
+       "b": {
+        "allowed": 1,
+        "limited": 0
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/other",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "refill",
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000000000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 4
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000000000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 3
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000000000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 2
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000000000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 1
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000000000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 0
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000001000"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "1"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000004000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 1
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000004000"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 0
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000004001"
+     },
+     "expect": {
+      "status": 429,
+      "json_keys": [
+       "error"
+      ],
+      "headers": {
+       "retry-after": "2"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/api/data",
+     "headers": {
+      "x-api-key": "k",
+      "x-now": "1000000009999"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "ok": true,
+       "remaining": 1
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/stats",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "k": {
+        "allowed": 8,
+        "limited": 2
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

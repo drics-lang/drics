@@ -1,0 +1,17 @@
+fn group_anagrams(words: List<Str>) -> List<List<Str>> {
+    let mut index = Map()
+    let mut groups = []
+    for w in words {
+        let key = w.chars().sort().join("")
+        match index.get(key) {
+            Some(g) => groups[g].push(w),
+            None => {
+                index[key] = groups.len()
+                groups.push([w])
+            },
+        }
+    }
+    // Stable by first appearance; largest first.
+    let numbered = groups.enumerate().sort_by(fn(e) { (-e.1.len(), e.0) })
+    numbered.map(fn(e) { e.1 })
+}

@@ -17,6 +17,22 @@ expression statement and the discarded expression. Statements appear only inside
 bodies, test bodies, function literal bodies and block expressions. Some may also be a `match` arm
 ([expr.match.arm-stmt]).
 
+```drics
+fn main() uses Io {
+    let mut n = 0
+    while n < 3 {
+        n += 1
+    }
+    for c in "ab" {
+        if c == "b" { break } else { continue }
+    }
+    expect n == 3
+    print(n) // output: 3
+    let (a, (b, _)) = (1, (2, 3))
+    print(a + b) // output: 3
+}
+```
+
 [stmt.separator]
 A statement may be followed by an optional `;`. A statement also ends where the next token cannot
 continue it, including at a line break before `-`, `(` or `[` ([lex.newline]). A `;` after an
@@ -44,13 +60,23 @@ could fail to match, and is error E030, "a `let` pattern must always match", wit
 or `match` for a pattern that may not match". Each name is an immutable variable; a tuple pattern
 must have as many parts as the value ([types.tuple]). It is also the meaning of [stmt.for.tuple].
 
+```drics
+fn second(t: (Int, Int)) -> Int {
+    let (0, b) = t // error: E030
+    b
+}
+```
+
 [stmt.let.annot]
-`let name: Type = expr` checks the type name statically ([types.unknown], [types.args]) and checks the
-value against it at run time ([types.match.list]). A mismatch is R006. If the type is a function type, a function value whose effects are known must fit
-it (E025, [effects.fn-type.fit]).
+`let name: Type = expr` checks the type name statically ([types.unknown], [types.args]), and, since
+v0.5, checks the value against it statically too: a mismatch is E101 ([types.static]). The run-time
+check of [types.match.list] stays as a second line of defense (R006). If the type is a function type,
+a function value whose effects are known must fit it (E025, [effects.fn-type.fit]).
 
 ```drics
-let x: Int = "a"       // passes `drics check`; R006 at run time
+fn main() uses Io {
+    let x: Int = "a" // error: E101
+}
 ```
 
 [stmt.let.scope]
@@ -58,6 +84,21 @@ A variable is visible from the statement after its `let` to the end of the enclo
 initializer is evaluated before the name is bound, so `let x = x + 1` refers to an outer `x`. A `let`
 may reuse a name already in scope, in the same block or an inner one; the new variable shadows the
 old one, and may have a different type and mutability.
+
+```drics
+fn main() uses Io {
+    let x = 1
+    let x = x + 1
+    {
+        let x = "inner"
+        print(x) // output: inner
+    }
+    print(x) // output: 2
+    let mut x = [x]
+    x.push(3)
+    print(x) // output: [2, 3]
+}
+```
 
 [stmt.result-reserved]
 `result` cannot be declared: a `let`, a function or function literal parameter, a `for` variable or a
@@ -83,8 +124,10 @@ immutable. Inside a function literal, a variable captured from outside is E004 w
 message and fix ([expr.lambda.capture]).
 
 ```drics
-let count = 0
-count = count + 1      // E004: cannot assign to `count`: it is not mutable
+fn main() uses Io {
+    let count = 0
+    count = count + 1 // error: E004
+}
 ```
 
 [stmt.assign.unknown]
@@ -94,18 +137,57 @@ If the root variable does not exist, the error is E001 ([expr.var]).
 A target whose root is not a variable, such as `g().x = 2`, is error E016, with a fix to store the
 value in a `let mut` variable first.
 
+<!-- ref: covers=stmt.assign.unknown -->
+```drics
+type P {
+    x: Int
+}
+
+fn g() -> P {
+    P { x: 1 }
+}
+
+fn main() uses Io {
+    count = 1 // error: E001
+    g().x = 2 // error: E016
+}
+```
+
 [stmt.assign.order]
 At run time the right-hand side is evaluated first. Then the target's index expressions are evaluated
 left to right as written: in `m[i][j] = v`, `v` is evaluated, then `i`, then `j`. An index out of
 bounds is R005, a non-Int list index is R006, a missing field is R011, and indexing anything other
 than a List or a Map is R006.
 
+```drics
+fn say(s: Str, n: Int) -> Int uses Io {
+    print(s)
+    n
+}
+
+fn main() uses Io {
+    let mut m = [[0, 0], [0, 0]]
+    m[say("i", 1)][say("j", 0)] = say("v", 7) // output: v
+    // output: i
+    // output: j
+    print(m) // output: [[0, 0], [7, 0]]
+}
+```
+
 [stmt.assign.type]
-An assignment is R006 ("cannot assign T to a place that holds U") if the new value is of a different
-kind from the old one: a different scalar type, a different record or enum type, or a different
+Since v0.5 the checker requires the new value to have the place's type (E101, [types.static]);
+at run time, as a second line of defense, an assignment is R006 ("cannot assign T to a place that
+holds U") if the new value is of a different kind from the old one: a different scalar type, a different record or enum type, or a different
 family (List, Map, Option, Result, function). `Some` may replace `None` and `Err` may replace `Ok`.
 The check is shallow: a list element of type `List<Int>` can be given a list of Strs. A place that
 holds Unit accepts any value (see [errata](index.md#errata), E28).
+
+```drics
+fn main() uses Io {
+    let mut n = 1
+    n = "s" // error: E101
+}
+```
 
 [stmt.assign.declared]
 Assigning a whole variable that was declared with a type (`let mut x: T = ...`) checks the new value
@@ -114,8 +196,10 @@ an element, field or map entry of such a variable does not check `T` (see
 [errata](index.md#errata), E7).
 
 ```drics
-let mut xs: List<Int> = [1]
-xs = ["a"]             // R006
+fn main() uses Io {
+    let mut xs: List<Int> = [1]
+    xs = ["a"] // error: E101
+}
 ```
 
 [stmt.assign.map]
@@ -136,14 +220,24 @@ fn main() uses Io {
     let mut total = 0
     total += 5
     let mut s = "a"
-    s += "b"                // `+` joins strings
-    print("${total} ${s}")  // 5 ab
+    s += "b"               // `+` joins strings
+    print("${total} ${s}") // output: 5 ab
 }
 ```
 
 [stmt.assign.value-semantics]
 Assignment changes only the place assigned. No other variable observes the change
 ([fn.value-semantics]).
+
+```drics
+fn main() uses Io {
+    let a = [1, 2]
+    let mut b = a
+    b[0] = 9
+    print(a) // output: [1, 2]
+    print(b) // output: [9, 2]
+}
+```
 
 ## 4.4 `return`
 
@@ -153,8 +247,10 @@ Assignment changes only the place assigned. No other variable observes the chang
 `}`, `;`, `,` or a line break. The return value is then checked as in [fn.return.check].
 
 ```drics
-return
-5            // `return` returns Unit; `5` is a separate statement
+fn f() {
+    return
+    5 // warning: W004
+}
 ```
 
 [stmt.return.no-type]
@@ -163,6 +259,12 @@ is allowed there. In a function literal, `return expr` is always allowed.
 
 [stmt.return.test]
 `return` in a test is error E017 ([test.return]).
+
+```drics
+test "no return" {
+    return // error: E017
+}
+```
 
 [stmt.return.contract]
 `return` inside a contract is error E020, with a fix. (A `return` inside a function literal in a
@@ -193,8 +295,15 @@ its condition again, and a `for` loop goes on to the next item.
 outside a function literal does not count for a `break` inside it.
 
 ```drics
-fn f() { break }                                   // E019
-fn g() { for i in [1] { let h = fn() { break } } } // E019
+fn f() {
+    break // error: E019
+}
+
+fn g() {
+    for i in [1] {
+        let h = fn() { break } // error: E019
+    }
+}
 ```
 
 ## 4.6 `for`
@@ -239,15 +348,42 @@ list inside the loop does not change the number of iterations.
 If `e` is a Str, the items are its Unicode scalar values, each as a one-character Str.
 
 ```drics
-for c in "héy" { print(c) }     // h, é, y
+fn main() uses Io {
+    for c in "héy" {
+        print(c) // output: h
+        // output: é
+        // output: y
+    }
+}
 ```
 
 [stmt.for.map]
 If `e` is a Map, the items are its keys, in sorted order. The loop iterates over a copy of the keys.
 
+```drics
+fn main() uses Io {
+    let mut m = Map()
+    m["b"] = 2
+    m["a"] = 1
+    for k in m {
+        print(k) // output: a
+        // output: b
+    }
+}
+```
+
 [stmt.for.other]
-Any other value is R006 ("`for` can loop over a List, a Str or a Map"). To loop over numbers, use
-`range` ([builtins.fn.range]).
+Any other value is E101 before the program runs ("expected `List`, `Str`, `Map` or `Set`, found
+`Int`", with a note on what `for` loops over), and R006 at run time ("`for` can loop over a List, a
+Str or a Map"). To loop over numbers, use `range` ([builtins.fn.range]).
+
+```drics
+fn main() uses Io {
+    for x in 5 { // error: E101
+        print(x)
+    }
+}
+```
 
 ## 4.7 `expect`
 
@@ -263,10 +399,15 @@ printed form. In this form, values of different types are unequal (R008), not R0
 compared by identity ([expr.compare.fn]).
 
 ```drics
-test "sum" { expect 1 + 1 == 3 }
-// error[R008]: expect failed: 1 + 1 == 3
-//   = note: left:  2
-//   = note: right: 3
+test "sum" {
+    expect 1 + 1 == 3 // runtime error: R008
+}
+```
+
+```
+error[R008]: expect failed: 1 + 1 == 3
+  = note: left:  2
+  = note: right: 3
 ```
 
 ## 4.8 Expression statements
@@ -286,8 +427,11 @@ value is computed but never used"), with a fix. Calls, method calls, blocks, `if
 literals are not reported.
 
 ```drics
-let b = a
--1          // W004
+fn f(a: Int) -> Int {
+    let b = a
+    -1 // warning: W004
+    b
+}
 ```
 
 [stmt.dropped-result]
@@ -316,7 +460,7 @@ error, `drics fix` counts it like any other ([tool.fix.helps]), and a file with 
 ```drics
 fn f() -> List<Int> {
     let rows = [3, 1]
-    rows.reverse()      // E032; `drics fix` makes it `let mut rows` and `rows = rows.reverse()`
+    rows.reverse() // error: E032 (`drics fix` makes it `let mut rows` and `rows = rows.reverse()`)
     rows
 }
 ```
@@ -349,7 +493,7 @@ type Ticket {
 fn close_first(tickets: List<Ticket>) -> List<Ticket> {
     let mut out = tickets
     let mut t = out[0]
-    t.status = "closed"     // W008: `drics fix` adds `out[0] = t` on the next line
+    t.status = "closed" // warning: W008 (`drics fix` adds `out[0] = t` on the next line)
     out
 }
 ```

@@ -1,0 +1,134 @@
+{
+  "id": "113-token-expired",
+  "title": "Find expired tokens",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives an error \"bad token N\", where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func expired_tokens(tokens []string) ([]string, error)"
+  ],
+  "functions": [
+    {
+      "name": "expired_tokens",
+      "nparams": 1,
+      "params": [
+        "tokens"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"alice:0\", \"bob:4000000000000\", \"carol:1\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"alice\", \"carol\"}"
+      },
+      "display": "expired_tokens([]string{\"alice:0\", \"bob:4000000000000\", \"carol:1\"}) == []string{\"alice\", \"carol\"}"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"x:4000000000000\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "expired_tokens([]string{\"x:4000000000000\"}) == []string{}"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"ok:5\", \"broken\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 1\""
+      },
+      "display": "expired_tokens([]string{\"ok:5\", \"broken\"})  // returns an error: \"bad token 1\""
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "expired_tokens([]string{}) == []string{}"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\":5\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 0\""
+      },
+      "display": "expired_tokens([]string{\":5\"})  // returns an error: \"bad token 0\""
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"a:12x\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 0\""
+      },
+      "display": "expired_tokens([]string{\"a:12x\"})  // returns an error: \"bad token 0\""
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"a:\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 0\""
+      },
+      "display": "expired_tokens([]string{\"a:\"})  // returns an error: \"bad token 0\""
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"a:b:1\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 0\""
+      },
+      "display": "expired_tokens([]string{\"a:b:1\"})  // returns an error: \"bad token 0\""
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"late:9999999999999\", \"early:0000\", \"z:86400000\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"early\", \"z\"}"
+      },
+      "display": "expired_tokens([]string{\"late:9999999999999\", \"early:0000\", \"z:86400000\"}) == []string{\"early\", \"z\"}"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "[]string{\"a:1\", \"b:-1\", \"c\"}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad token 1\""
+      },
+      "display": "expired_tokens([]string{\"a:1\", \"b:-1\", \"c\"})  // returns an error: \"bad token 1\""
+    }
+  ],
+  "spared": []
+}

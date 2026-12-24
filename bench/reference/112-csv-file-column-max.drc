@@ -1,0 +1,36 @@
+fn is_int(s: Str) -> Bool {
+    let body = s.strip_prefix("-").unwrap_or(s)
+    not body.is_empty() and body.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn column_max(path: Str, column: Str) -> Result<Int, Str> uses File {
+    let text = read_file(path).or_err("cannot read ${path}")?
+    if text.is_empty() {
+        return Err("empty file")
+    }
+    let mut lines = text.split("\n")
+    if text.ends_with("\n") {
+        lines.pop()
+    }
+    let header = lines[0].split(",").map(fn(h) { h.trim() })
+    let col = header.index_of(column).ok_or("no column ${column}")?
+    let mut best = None
+    for i in range(1, lines.len()) {
+        if lines[i].trim().is_empty() {
+            continue
+        }
+        let fields = lines[i].split(",").map(fn(f) { f.trim() })
+        if fields.len() != header.len() {
+            return Err("line ${i + 1}: wrong field count")
+        }
+        if not is_int(fields[col]) {
+            return Err("line ${i + 1}: bad number")
+        }
+        let v = fields[col].parse_int()?
+        best = match best {
+            Some(b) => Some(max(b, v)),
+            None => Some(v),
+        }
+    }
+    best.ok_or("no rows")
+}

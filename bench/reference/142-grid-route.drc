@@ -1,0 +1,113 @@
+type Route {
+    cost: Int
+    moves: Str
+}
+
+fn cell_cost(c: Str) -> Int {
+    if c == "S" or c == "G" { 1 } else { c.parse_int().unwrap_or(0) }
+}
+
+fn checked(grid: List<Str>) -> Result<List<List<Str>>, Str> {
+    let cells = grid.map(fn(row: Str) -> List<Str> { row.chars() })
+    let w = if cells.is_empty() { 0 } else { cells[0].len() }
+    for row in cells {
+        if row.len() != w {
+            return Err("ragged grid")
+        }
+    }
+    let mut starts = 0
+    let mut goals = 0
+    for (r, row) in cells.enumerate() {
+        for (c, ch) in row.enumerate() {
+            if ch == "S" {
+                starts += 1
+            } else if ch == "G" {
+                goals += 1
+            } else if not (ch == "#" or (ch >= "1" and ch <= "9")) {
+                return Err("bad cell at ${r},${c}")
+            }
+        }
+    }
+    if starts != 1 {
+        return Err("need one S")
+    }
+    if goals != 1 {
+        return Err("need one G")
+    }
+    Ok(cells)
+}
+
+fn find_cell(cells: List<List<Str>>, want: Str) -> (Int, Int) {
+    for (r, row) in cells.enumerate() {
+        for (c, ch) in row.enumerate() {
+            if ch == want {
+                return (r, c)
+            }
+        }
+    }
+    (-1, -1)
+}
+
+fn costs_of(cells: List<List<Str>>) -> List<List<Int>> {
+    let h = cells.len()
+    let w = cells[0].len()
+    let mut dist = range(0, h).map(fn(_) { range(0, w).map(fn(_) { -1 }) })
+    let (gr, gc) = find_cell(cells, "G")
+    dist[gr][gc] = 0
+    let mut pq = Heap()
+    pq.push((0, gr, gc))
+    let dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    while not pq.is_empty() {
+        let (d, r, c) = match pq.pop() { Some(top) => top, None => break }
+        if d > dist[r][c] {
+            continue
+        }
+        let nd = d + cell_cost(cells[r][c])
+        for (dr, dc) in dirs {
+            let rr = r + dr
+            let cc = c + dc
+            if rr >= 0 and rr < h and cc >= 0 and cc < w and cells[rr][cc] != "#" {
+                if dist[rr][cc] == -1 or nd < dist[rr][cc] {
+                    dist[rr][cc] = nd
+                    pq.push((nd, rr, cc))
+                }
+            }
+        }
+    }
+    dist
+}
+
+fn route_costs(grid: List<Str>) -> Result<List<List<Int>>, Str> {
+    let cells = checked(grid)?
+    Ok(costs_of(cells))
+}
+
+fn cheapest_route(grid: List<Str>) -> Result<Route, Str> {
+    let cells = checked(grid)?
+    let dist = costs_of(cells)
+    let h = cells.len()
+    let w = cells[0].len()
+    let (sr, sc) = find_cell(cells, "S")
+    if dist[sr][sc] < 0 {
+        return Err("no route")
+    }
+    // Moves in alphabetical order: D, L, R, U.
+    let dirs = [("D", 1, 0), ("L", 0, -1), ("R", 0, 1), ("U", -1, 0)]
+    let mut r = sr
+    let mut c = sc
+    let mut moves = []
+    while cells[r][c] != "G" {
+        for (m, dr, dc) in dirs {
+            let rr = r + dr
+            let cc = c + dc
+            if rr >= 0 and rr < h and cc >= 0 and cc < w and dist[rr][cc] >= 0
+                and cell_cost(cells[rr][cc]) + dist[rr][cc] == dist[r][c] {
+                moves.push(m)
+                r = rr
+                c = cc
+                break
+            }
+        }
+    }
+    Ok(Route { cost: dist[sr][sc], moves: moves.join("") })
+}

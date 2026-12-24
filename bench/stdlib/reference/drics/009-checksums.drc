@@ -1,0 +1,68 @@
+// DricsBench stdlib 009: SHA-256 checksums (`sum` and `check`).
+import std.fs
+import std.hash
+import std.hex
+import std.regex
+
+fn digest(path: Str) -> Result<Str, Str> uses File { Ok(hex.encode(hash.sha256(fs.read_bytes(path)?))) }
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    if argv.len() >= 2 and argv[0] == "sum" {
+        let mut out = []
+        let mut bad = false
+        for name in argv.drop(1) {
+            match digest(name) {
+                Ok(h) => out.push("${h}  ${name}"),
+                Err(_) => {
+                    eprint("checksum: ${name}: cannot read")
+                    bad = true
+                },
+            }
+        }
+        if not out.is_empty() { print(out.join("\n")) }
+        if bad { exit(1) }
+        return Ok(())
+    }
+    if argv.len() != 2 or argv[0] != "check" { return Err("usage: PROG sum FILE... | PROG check SUMS") }
+    let text = read_file(argv[1])?
+    let re = regex.new("^([0-9A-Fa-f]{64})  (.+)$")?
+    let mut out = []
+    let mut ok = 0
+    let mut failed = 0
+    let mut missing = 0
+    let mut malformed = 0
+    for (i, raw) in text.split("\n").enumerate() {
+        let line = raw.strip_suffix("\r").unwrap_or(raw)
+        if line.is_empty() { continue }
+        let m = match regex.find(re, line) {
+            Some(m) => m,
+            None => {
+                out.push("line ${i + 1}: malformed")
+                malformed += 1
+                continue
+            },
+        }
+        let want = m.groups[0].unwrap_or("").lower()
+        let name = m.groups[1].unwrap_or("")
+        match digest(name) {
+            Ok(h) => {
+                if h == want {
+                    out.push("${name}: OK")
+                    ok += 1
+                } else {
+                    out.push("${name}: FAILED")
+                    failed += 1
+                }
+            },
+            Err(_) => {
+                out.push("${name}: MISSING")
+                missing += 1
+            },
+        }
+    }
+    out.push("summary: ${ok} OK, ${failed} FAILED, ${missing} MISSING, ${malformed} malformed")
+    print(out.join("\n"))
+    if failed + missing + malformed > 0 { exit(1) }
+    Ok(())
+}

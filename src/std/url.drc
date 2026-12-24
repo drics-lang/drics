@@ -1,0 +1,280 @@
+//! std.url: URLs (RFC 0011, 7.2; release 0.9.19). Pure.
+//!
+//! ```drics
+//! let u = url.parse("https://api.example.com/v1/items?city=S%C3%A3o+Paulo#top")?
+//! expect u.host == "api.example.com"
+//! expect u.query == [("city", "São Paulo")]
+//! expect url.format(u) == "https://api.example.com/v1/items?city=S%C3%A3o+Paulo#top"
+//! expect url.encode_query([("q", "a&b c")]) == "q=a%26b+c"
+//! expect url.escape("a b/c") == "a%20b%2Fc"                // for one path segment
+//! expect url.unescape("a%20b") == Ok("a b")
+//! ```
+//!
+//! `parse` follows the WHATWG URL Standard for the schemes http, https, ws, wss and ftp: the
+//! scheme and host are lowercased, `\` is `/`, an IPv4 address in any of its forms (`0x7f.1`,
+//! `2130706433`) becomes four decimals, an IPv6 address its shortest form, a default port is
+//! dropped (`port` is None), the path's `.` and `..` are resolved, and the path and fragment are
+//! kept percent-encoded, as the standard keeps them. The query is decoded into pairs, as a form
+//! is (`+` is a space). The parser is the one the `Net` sandbox uses to read a URL's host, in
+//! Rust, so the two never disagree about where a URL goes. It is stricter than the standard in
+//! three ways: a host that is not ASCII is refused (write its `xn--` form), a URL with
+//! credentials (`user:pass@`) is refused, and other schemes are refused. `format(parse(s)?)`
+//! parses back to the same `Url`. `drics build` does not compile this module yet (E651).
+
+intrinsic fn __url_parse(s: Str) -> Result<(Str, Str, Option<Int>, Str, Option<Str>, Option<Str>), Str>
+
+/// A parsed URL. `port` is None for the scheme's default port; `path` and `fragment` are
+/// percent-encoded; `query` is decoded.
+pub type Url {
+    scheme: Str
+    host: Str
+    port: Option<Int>
+    path: Str
+    query: List<(Str, Str)>
+    fragment: Option<Str>
+}
+
+/// The parts of the absolute URL `s`, or why it is not one.
+pub fn parse(s: Str) -> Result<Url, Str> {
+    let (scheme, host, port, path, raw, fragment) = __url_parse(s)?
+    let pairs = match raw { Some(q) => form_pairs(q), None => [] }
+    Ok(Url { scheme: scheme, host: host, port: port, path: path, query: pairs, fragment: fragment })
+}
+
+/// The URL as text: the inverse of `parse` for every `Url` that `parse` gave.
+pub fn format(u: Url) -> Str {
+    let port = match u.port { Some(p) => ":${p}", None => "" }
+    let path = if u.path.is_empty() { "/" } else { u.path }
+    let query = if u.query.is_empty() { "" } else { "?" + encode_query(u.query) }
+    let fragment = match u.fragment { Some(f) => "#" + f, None => "" }
+    u.scheme + "://" + u.host + port + path + query + fragment
+}
+
+/// The pairs of a query, decoded as a form is (`+` is a space, `%XX` a byte; text that is not
+/// UTF-8 becomes U+FFFD): from `"a=1&b=x%20y"`, `"?a=1"`, a request target `"/p?a=1"` or a
+/// whole URL. A pair without `=` has the value `""`; empty pairs are skipped.
+///
+/// ```drics
+/// expect url.query("a=1&b=x+y") == [("a", "1"), ("b", "x y")]
+/// ```
+pub fn query(s: Str) -> List<(Str, Str)> {
+    let text = if s.starts_with("?") {
+        s.slice_from(1)
+    } else if s.starts_with("/") or s.contains("://") {
+        match s.split_once("?") { Some((_, q)) => q, None => "" }
+    } else {
+        s
+    }
+    let before = match text.split_once("#") {
+        Some((q, _)) => q,
+        None => text,
+    }
+    form_pairs(before)
+}
+
+/// The path of a request target: `"/items/7?x=1"` gives `"/items/7"`.
+///
+/// ```drics
+/// expect url.path("/items/7?x=1") == "/items/7"
+/// ```
+pub fn path(target: Str) -> Str {
+    let before_query = match target.split_once("?") {
+        Some((p, _)) => p,
+        None => target,
+    }
+    match before_query.split_once("#") {
+        Some((p, _)) => p,
+        None => before_query,
+    }
+}
+
+/// Pairs as a query, encoded as a form is: `[("q", "a b"), ("n", "1")]` gives `"q=a+b&n=1"`.
+pub fn encode_query(pairs: List<(Str, Str)>) -> Str {
+    pairs.map(fn(p: (Str, Str)) -> Str { form_encode(p.0) + "=" + form_encode(p.1) }).join("&")
+}
+
+/// `s` percent-encoded for one path segment: every byte but the unreserved `A-Z a-z 0-9 - . _ ~`
+/// becomes `%XX`, so `/`, `?` and `#` can never end the segment.
+pub fn escape(s: Str) -> Str {
+    let bs = s.bytes()
+    let mut out = []
+    for i in range(0, bs.len()) {
+        let b = bs.get(i).unwrap_or(0)
+        out.push(if unreserved(b) { from_code(b) } else { pct(b) })
+    }
+    out.join("")
+}
+
+/// `s` with each `%XX` decoded: the inverse of `escape`. A `%` without two hex digits after it,
+/// or bytes that are not UTF-8, are an error. `+` stays `+` (use `query` for forms).
+pub fn unescape(s: Str) -> Result<Str, Str> {
+    let bs = s.bytes()
+    let n = bs.len()
+    let mut out = []
+    let mut i = 0
+    while i < n {
+        let c = bs.get(i).unwrap_or(0)
+        if c == 37 {
+            let hi = if i + 1 < n { hex_value(bs.get(i + 1).unwrap_or(0)) } else { -1 }
+            let lo = if i + 2 < n { hex_value(bs.get(i + 2).unwrap_or(0)) } else { -1 }
+            if hi < 0 or lo < 0 {
+                return Err("url: the `%` at byte ${i + 1} is not followed by two hex digits")
+            }
+            out.push(hi * 16 + lo)
+            i += 3
+        } else {
+            out.push(c)
+            i += 1
+        }
+    }
+    Bytes.from_list(out).utf8().map_err(fn(e: Str) -> Str {
+        "url: the decoded text is not UTF-8: ${e}"
+    })
+}
+
+fn form_pairs(q: Str) -> List<(Str, Str)> {
+    let mut out = []
+    for part in q.split("&") {
+        if part.is_empty() {
+            continue
+        }
+        let (k, v) = match part.split_once("=") {
+            Some((k, v)) => (k, v),
+            None => (part, ""),
+        }
+        out.push((form_decode(k), form_decode(v)))
+    }
+    out
+}
+
+fn unreserved(b: Int) -> Bool {
+    (b >= 65 and b <= 90)
+        or (b >= 97 and b <= 122)
+        or (b >= 48 and b <= 57)
+        or b == 45
+        or b == 46
+        or b == 95
+        or b == 126
+}
+
+fn pct(b: Int) -> Str {
+    let digits = "0123456789ABCDEF"
+    "%" + digits[b / 16] + digits[b % 16]
+}
+
+// The form encoding (WHATWG's application/x-www-form-urlencoded serializer): `*-._` and
+// letters and digits stay, a space is `+`, and every other byte is `%XX`.
+fn form_encode(s: Str) -> Str {
+    let bs = s.bytes()
+    let mut out = []
+    for i in range(0, bs.len()) {
+        let b = bs.get(i).unwrap_or(0)
+        out.push(
+            if b == 32 {
+                "+"
+            } else if b == 42 or (unreserved(b) and b != 126) {
+                from_code(b)
+            } else {
+                pct(b)
+            },
+        )
+    }
+    out.join("")
+}
+
+fn hex_value(b: Int) -> Int {
+    if b >= 48 and b <= 57 {
+        b - 48
+    } else if b >= 65 and b <= 70 {
+        b - 55
+    } else if b >= 97 and b <= 102 {
+        b - 87
+    } else {
+        -1
+    }
+}
+
+// `+` as a space, then each `%XX` as its byte; a `%` without two hex digits stays as it is.
+fn form_decode(s: Str) -> Str {
+    let bs = s.replace("+", " ").bytes()
+    let n = bs.len()
+    let mut out = []
+    let mut i = 0
+    while i < n {
+        let c = bs.get(i).unwrap_or(0)
+        let hi = if c == 37 and i + 2 < n { hex_value(bs.get(i + 1).unwrap_or(0)) } else { -1 }
+        let lo = if hi >= 0 { hex_value(bs.get(i + 2).unwrap_or(0)) } else { -1 }
+        if lo >= 0 {
+            out.push(hi * 16 + lo)
+            i += 3
+        } else {
+            out.push(c)
+            i += 1
+        }
+    }
+    utf8_lossy(out)
+}
+
+// Bytes as text, each ill-formed sequence replaced by U+FFFD (Unicode's "maximal subpart"
+// rule, as WHATWG's UTF-8 decoder does).
+fn utf8_lossy(bs: List<Int>) -> Str {
+    match Bytes.from_list(bs).utf8() {
+        Ok(s) => s,
+        Err(_) => lossy(bs),
+    }
+}
+
+fn lossy(bs: List<Int>) -> Str {
+    let n = bs.len()
+    let mut out = []
+    let mut i = 0
+    while i < n {
+        let b0 = bs[i]
+        // The length of the sequence, the range of its second byte, and the lead's bits.
+        let (len, lo, hi, init) = if b0 < 128 {
+            (1, 0, 0, b0)
+        } else if b0 >= 194 and b0 <= 223 {
+            (2, 128, 191, b0 - 192)
+        } else if b0 == 224 {
+            (3, 160, 191, 0)
+        } else if (b0 >= 225 and b0 <= 236) or b0 == 238 or b0 == 239 {
+            (3, 128, 191, b0 - 224)
+        } else if b0 == 237 {
+            (3, 128, 159, 13)
+        } else if b0 == 240 {
+            (4, 144, 191, 0)
+        } else if b0 >= 241 and b0 <= 243 {
+            (4, 128, 191, b0 - 240)
+        } else if b0 == 244 {
+            (4, 128, 143, 4)
+        } else {
+            (0, 0, 0, 0)
+        }
+        if len == 0 {
+            out.push(from_code(65533))
+            i += 1
+        } else {
+            let mut cp = init
+            let mut k = 1
+            let mut good = true
+            while good and k < len {
+                let low = if k == 1 { lo } else { 128 }
+                let high = if k == 1 { hi } else { 191 }
+                if i + k < n and bs[i + k] >= low and bs[i + k] <= high {
+                    cp = cp * 64 + bs[i + k] - 128
+                    k += 1
+                } else {
+                    good = false
+                }
+            }
+            if good {
+                out.push(from_code(cp))
+                i += len
+            } else {
+                out.push(from_code(65533))
+                i += k
+            }
+        }
+    }
+    out.join("")
+}

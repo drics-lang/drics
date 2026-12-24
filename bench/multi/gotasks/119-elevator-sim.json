@@ -1,0 +1,157 @@
+{
+  "id": "119-elevator-sim",
+  "title": "Simulate an elevator",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\ntype Call struct {\n\tat int\n\tfloor int\n}\n\ntype Stop struct {\n\ttick int\n\tfloor int\n}\n\nSimulate one elevator that starts at floor start, idle, at tick 0, and return its stops in order. Each call asks it to stop at floor; it becomes known at tick at (at >= 0). Calls can come in any order. At each tick t = 0, 1, 2, ...: 1. Every call with at = t is added to the pending floors (a floor already pending stays pending once). 2. If the current floor is pending, the elevator stops there: it records the stop (tick t and the floor), the floor is no longer pending, and it does not move during this tick. 3. Otherwise, if nothing is pending, it is idle (it has no direction) and stays. 4. Otherwise it moves one floor up or down. It keeps its current direction while some pending floor lies in that direction (above it when going up, below it when going down). If it has no direction, or nothing pending lies ahead, it heads toward the nearest pending floor (going up when the nearest floors above and below are equally far). The direction is kept after a stop and is cleared only when the elevator is idle. The simulation ends when every call has been added and nothing is pending. No calls gives no stops. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func elevator_stops(start int, calls []Call) []Stop"
+  ],
+  "functions": [
+    {
+      "name": "elevator_stops",
+      "nparams": 2,
+      "params": [
+        "start",
+        "calls"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 0, floor: 3}, Call{at: 1, floor: 1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 1, floor: 1}, Stop{tick: 4, floor: 3}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 0, floor: 3}, Call{at: 1, floor: 1}}) == []Stop{Stop{tick: 1, floor: 1}, Stop{tick: 4, floor: 3}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "5",
+        "[]Call{Call{at: 0, floor: 5}, Call{at: 0, floor: 2}, Call{at: 0, floor: 8}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 0, floor: 5}, Stop{tick: 4, floor: 8}, Stop{tick: 11, floor: 2}}"
+      },
+      "display": "elevator_stops(5, []Call{Call{at: 0, floor: 5}, Call{at: 0, floor: 2}, Call{at: 0, floor: 8}}) == []Stop{Stop{tick: 0, floor: 5}, Stop{tick: 4, floor: 8}, Stop{tick: 11, floor: 2}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{}"
+      },
+      "display": "elevator_stops(0, []Call{}) == []Stop{}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "10",
+        "[]Call{Call{at: 3, floor: 7}, Call{at: 3, floor: 7}, Call{at: 9, floor: 10}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 6, floor: 7}, Stop{tick: 12, floor: 10}}"
+      },
+      "display": "elevator_stops(10, []Call{Call{at: 3, floor: 7}, Call{at: 3, floor: 7}, Call{at: 9, floor: 10}}) == []Stop{Stop{tick: 6, floor: 7}, Stop{tick: 12, floor: 10}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 0, floor: 2}, Call{at: 0, floor: -2}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 2, floor: 2}, Stop{tick: 7, floor: -2}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 0, floor: 2}, Call{at: 0, floor: -2}}) == []Stop{Stop{tick: 2, floor: 2}, Stop{tick: 7, floor: -2}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 0, floor: 5}, Call{at: 2, floor: 1}, Call{at: 3, floor: 6}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 5, floor: 5}, Stop{tick: 7, floor: 6}, Stop{tick: 13, floor: 1}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 0, floor: 5}, Call{at: 2, floor: 1}, Call{at: 3, floor: 6}}) == []Stop{Stop{tick: 5, floor: 5}, Stop{tick: 7, floor: 6}, Stop{tick: 13, floor: 1}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "3",
+        "[]Call{Call{at: 0, floor: 6}, Call{at: 1, floor: 3}, Call{at: 2, floor: 0}, Call{at: 7, floor: 4}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 3, floor: 6}, Stop{tick: 7, floor: 3}, Stop{tick: 11, floor: 0}, Stop{tick: 16, floor: 4}}"
+      },
+      "display": "elevator_stops(3, []Call{Call{at: 0, floor: 6}, Call{at: 1, floor: 3}, Call{at: 2, floor: 0}, Call{at: 7, floor: 4}}) == []Stop{Stop{tick: 3, floor: 6}, Stop{tick: 7, floor: 3}, Stop{tick: 11, floor: 0}, Stop{tick: 16, floor: 4}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 4, floor: 0}, Call{at: 0, floor: 4}, Call{at: 5, floor: 4}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 4, floor: 4}, Stop{tick: 5, floor: 4}, Stop{tick: 10, floor: 0}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 4, floor: 0}, Call{at: 0, floor: 4}, Call{at: 5, floor: 4}}) == []Stop{Stop{tick: 4, floor: 4}, Stop{tick: 5, floor: 4}, Stop{tick: 10, floor: 0}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "2",
+        "[]Call{Call{at: 1, floor: 2}, Call{at: 1, floor: 2}, Call{at: 2, floor: 2}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 1, floor: 2}, Stop{tick: 2, floor: 2}}"
+      },
+      "display": "elevator_stops(2, []Call{Call{at: 1, floor: 2}, Call{at: 1, floor: 2}, Call{at: 2, floor: 2}}) == []Stop{Stop{tick: 1, floor: 2}, Stop{tick: 2, floor: 2}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 0, floor: 1}, Call{at: 1, floor: -1}, Call{at: 1, floor: 3}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 1, floor: 1}, Stop{tick: 4, floor: 3}, Stop{tick: 9, floor: -1}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 0, floor: 1}, Call{at: 1, floor: -1}, Call{at: 1, floor: 3}}) == []Stop{Stop{tick: 1, floor: 1}, Stop{tick: 4, floor: 3}, Stop{tick: 9, floor: -1}}"
+    },
+    {
+      "call": "elevator_stops",
+      "args": [
+        "0",
+        "[]Call{Call{at: 0, floor: -5}, Call{at: 7, floor: 8}, Call{at: 14, floor: -4}, Call{at: 21, floor: 9}, Call{at: 28, floor: -3}, Call{at: 35, floor: 10}, Call{at: 2, floor: -2}, Call{at: 9, floor: 11}, Call{at: 16, floor: -1}, Call{at: 23, floor: 12}, Call{at: 30, floor: 0}, Call{at: 37, floor: 13}, Call{at: 4, floor: 1}, Call{at: 11, floor: 14}, Call{at: 18, floor: 2}, Call{at: 25, floor: 15}, Call{at: 32, floor: 3}, Call{at: 39, floor: 16}, Call{at: 6, floor: 4}, Call{at: 13, floor: 17}, Call{at: 20, floor: 5}, Call{at: 27, floor: 18}, Call{at: 34, floor: 6}, Call{at: 1, floor: 19}, Call{at: 8, floor: 7}, Call{at: 15, floor: -5}, Call{at: 22, floor: 8}, Call{at: 29, floor: -4}, Call{at: 36, floor: 9}, Call{at: 3, floor: -3}, Call{at: 10, floor: 10}, Call{at: 17, floor: -2}, Call{at: 24, floor: 11}, Call{at: 31, floor: -1}, Call{at: 38, floor: 12}, Call{at: 5, floor: 0}, Call{at: 12, floor: 13}, Call{at: 19, floor: 1}, Call{at: 26, floor: 14}, Call{at: 33, floor: 2}, Call{at: 0, floor: 15}, Call{at: 7, floor: 3}, Call{at: 14, floor: 16}, Call{at: 21, floor: 4}, Call{at: 28, floor: 17}, Call{at: 35, floor: 5}, Call{at: 2, floor: 18}, Call{at: 9, floor: 6}, Call{at: 16, floor: 19}, Call{at: 23, floor: 7}, Call{at: 30, floor: -5}, Call{at: 37, floor: 8}, Call{at: 4, floor: -4}, Call{at: 11, floor: 9}, Call{at: 18, floor: -3}, Call{at: 25, floor: 10}, Call{at: 32, floor: -2}, Call{at: 39, floor: 11}, Call{at: 6, floor: -1}, Call{at: 13, floor: 12}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]Stop{Stop{tick: 2, floor: -2}, Stop{tick: 4, floor: -3}, Stop{tick: 6, floor: -4}, Stop{tick: 8, floor: -5}, Stop{tick: 13, floor: -1}, Stop{tick: 15, floor: 0}, Stop{tick: 17, floor: 1}, Stop{tick: 19, floor: 2}, Stop{tick: 21, floor: 3}, Stop{tick: 23, floor: 4}, Stop{tick: 25, floor: 5}, Stop{tick: 27, floor: 6}, Stop{tick: 29, floor: 7}, Stop{tick: 31, floor: 8}, Stop{tick: 33, floor: 9}, Stop{tick: 35, floor: 10}, Stop{tick: 37, floor: 11}, Stop{tick: 39, floor: 12}, Stop{tick: 41, floor: 13}, Stop{tick: 43, floor: 14}, Stop{tick: 45, floor: 15}, Stop{tick: 47, floor: 16}, Stop{tick: 49, floor: 17}, Stop{tick: 51, floor: 18}, Stop{tick: 53, floor: 19}, Stop{tick: 62, floor: 11}, Stop{tick: 65, floor: 9}, Stop{tick: 67, floor: 8}, Stop{tick: 70, floor: 6}, Stop{tick: 72, floor: 5}, Stop{tick: 75, floor: 3}, Stop{tick: 77, floor: 2}, Stop{tick: 79, floor: 1}, Stop{tick: 81, floor: 0}, Stop{tick: 83, floor: -1}, Stop{tick: 85, floor: -2}, Stop{tick: 87, floor: -3}, Stop{tick: 89, floor: -4}, Stop{tick: 91, floor: -5}}"
+      },
+      "display": "elevator_stops(0, []Call{Call{at: 0, floor: -5}, Call{at: 7, floor: 8}, Call{at: 14, floor: -4}, Call{at: 21, floor: 9}, Call{at: 28, floor: -3}, Call{at: 35, floor: 10}, Call{at: 2, floor: -2}, Call{at: 9, floor: 11}, Call{at: 16, floor: -1}, Call{at: 23, floor: 12}, Call{at: 30, floor: 0}, Call{at: 37, floor: 13}, Call{at: 4, floor: 1}, Call{at: 11, floor: 14}, Call{at: 18, floor: 2}, Call{at: 25, floor: 15}, Call{at: 32, floor: 3}, Call{at: 39, floor: 16}, Call{at: 6, floor: 4}, Call{at: 13, floor: 17}, Call{at: 20, floor: 5}, Call{at: 27, floor: 18}, Call{at: 34, floor: 6}, Call{at: 1, floor: 19}, Call{at: 8, floor: 7}, Call{at: 15, floor: -5}, Call{at: 22, floor: 8}, Call{at: 29, floor: -4}, Call{at: 36, floor: 9}, Call{at: 3, floor: -3}, Call{at: 10, floor: 10}, Call{at: 17, floor: -2}, Call{at: 24, floor: 11}, Call{at: 31, floor: -1}, Call{at: 38, floor: 12}, Call{at: 5, floor: 0}, Call{at: 12, floor: 13}, Call{at: 19, floor: 1}, Call{at: 26, floor: 14}, Call{at: 33, floor: 2}, Call{at: 0, floor: 15}, Call{at: 7, floor: 3}, Call{at: 14, floor: 16}, Call{at: 21, floor: 4}, Call{at: 28, floor: 17}, Call{at: 35, floor: 5}, Call{at: 2, floor: 18}, Call{at: 9, floor: 6}, Call{at: 16, floor: 19}, Call{at: 23, floor: 7}, Call{at: 30, floor: -5}, Call{at: 37, floor: 8}, Call{at: 4, floor: -4}, Call{at: 11, floor: 9}, Call{at: 18, floor: -3}, Call{at: 25, floor: 10}, Call{at: 32, floor: -2}, Call{at: 39, floor: 11}, Call{at: 6, floor: -1}, Call{at: 13, floor: 12}}) == []Stop{Stop{tick: 2, floor: -2}, Stop{tick: 4, floor: -3}, Stop{tick: 6, floor: -4}, Stop{tick: 8, floor: -5}, Stop{tick: 13, floor: -1}, Stop{tick: 15, floor: 0}, Stop{tick: 17, floor: 1}, Stop{tick: 19, floor: 2}, Stop{tick: 21, floor: 3}, Stop{tick: 23, floor: 4}, Stop{tick: 25, floor: 5}, Stop{tick: 27, floor: 6}, Stop{tick: 29, floor: 7}, Stop{tick: 31, floor: 8}, Stop{tick: 33, floor: 9}, Stop{tick: 35, floor: 10}, Stop{tick: 37, floor: 11}, Stop{tick: 39, floor: 12}, Stop{tick: 41, floor: 13}, Stop{tick: 43, floor: 14}, Stop{tick: 45, floor: 15}, Stop{tick: 47, floor: 16}, Stop{tick: 49, floor: 17}, Stop{tick: 51, floor: 18}, Stop{tick: 53, floor: 19}, Stop{tick: 62, floor: 11}, Stop{tick: 65, floor: 9}, Stop{tick: 67, floor: 8}, Stop{tick: 70, floor: 6}, Stop{tick: 72, floor: 5}, Stop{tick: 75, floor: 3}, Stop{tick: 77, floor: 2}, Stop{tick: 79, floor: 1}, Stop{tick: 81, floor: 0}, Stop{tick: 83, floor: -1}, Stop{tick: 85, floor: -2}, Stop{tick: 87, floor: -3}, Stop{tick: 89, floor: -4}, Stop{tick: 91, floor: -5}}"
+    }
+  ],
+  "spared": []
+}

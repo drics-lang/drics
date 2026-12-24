@@ -1,0 +1,156 @@
+{
+  "id": "089-running-balance",
+  "title": "Running balance",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Txn {\n    Deposit(i64),\n    Withdraw(i64),\n    Fee,\n}\n\nApply the transactions to an account that starts with start cents (start is 0 or more) and return the balance after each transaction. Deposit(amount) adds amount. Withdraw(amount) subtracts amount, and a withdrawal of more than 1000 also costs a fee of 25 at the same time. Fee subtracts 25. Check each transaction in order, and stop at the first problem: a Deposit or Withdraw whose amount is 0 or less gives Err(\"bad amount at txn N\"); otherwise a transaction that would leave the balance below 0 gives Err(\"overdraft at txn N\"), where N is the 1-based position of the transaction. No transactions gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn running_balance(start: i64, txns: &[Txn]) -> Result<Vec<i64>, String>"
+  ],
+  "functions": [
+    {
+      "name": "running_balance",
+      "nparams": 2,
+      "params": [
+        "start",
+        "txns"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "running_balance",
+      "args": [
+        "100",
+        "&[Txn::Deposit(50), Txn::Withdraw(30), Txn::Fee]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![150, 120, 95])"
+      },
+      "display": "running_balance(100, &[Txn::Deposit(50), Txn::Withdraw(30), Txn::Fee]) == Ok(vec![150, 120, 95])"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "2000",
+        "&[Txn::Withdraw(1001), Txn::Withdraw(1000)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"overdraft at txn 2\".to_string())"
+      },
+      "display": "running_balance(2000, &[Txn::Withdraw(1001), Txn::Withdraw(1000)]) == Err(\"overdraft at txn 2\".to_string())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<i64>::new())"
+      },
+      "display": "running_balance(0, &[]) == Ok(Vec::<i64>::new())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "&[Txn::Withdraw(1000), Txn::Withdraw(25)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![25, 0])"
+      },
+      "display": "running_balance(1025, &[Txn::Withdraw(1000), Txn::Withdraw(25)]) == Ok(vec![25, 0])"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1026",
+        "&[Txn::Withdraw(1001)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![0])"
+      },
+      "display": "running_balance(1026, &[Txn::Withdraw(1001)]) == Ok(vec![0])"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "&[Txn::Withdraw(1001)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"overdraft at txn 1\".to_string())"
+      },
+      "display": "running_balance(1025, &[Txn::Withdraw(1001)]) == Err(\"overdraft at txn 1\".to_string())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "10",
+        "&[Txn::Fee]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"overdraft at txn 1\".to_string())"
+      },
+      "display": "running_balance(10, &[Txn::Fee]) == Err(\"overdraft at txn 1\".to_string())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "25",
+        "&[Txn::Fee, Txn::Deposit(0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad amount at txn 2\".to_string())"
+      },
+      "display": "running_balance(25, &[Txn::Fee, Txn::Deposit(0)]) == Err(\"bad amount at txn 2\".to_string())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "5",
+        "&[Txn::Withdraw(-3)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad amount at txn 1\".to_string())"
+      },
+      "display": "running_balance(5, &[Txn::Withdraw(-3)]) == Err(\"bad amount at txn 1\".to_string())"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "&[Txn::Deposit(3000), Txn::Withdraw(1500), Txn::Fee, Txn::Fee, Txn::Withdraw(1400)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![3000, 1475, 1450, 1425, 0])"
+      },
+      "display": "running_balance(0, &[Txn::Deposit(3000), Txn::Withdraw(1500), Txn::Fee, Txn::Fee, Txn::Withdraw(1400)]) == Ok(vec![3000, 1475, 1450, 1425, 0])"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "&[Txn::Deposit(2), Txn::Deposit(3), Txn::Fee, Txn::Deposit(5), Txn::Deposit(6), Txn::Fee, Txn::Deposit(8), Txn::Deposit(9), Txn::Fee, Txn::Deposit(11), Txn::Deposit(12), Txn::Fee, Txn::Deposit(14), Txn::Deposit(15), Txn::Fee, Txn::Deposit(17), Txn::Deposit(18), Txn::Fee, Txn::Deposit(20), Txn::Deposit(21), Txn::Fee, Txn::Deposit(23), Txn::Deposit(24), Txn::Fee, Txn::Deposit(26), Txn::Deposit(27), Txn::Fee, Txn::Deposit(29), Txn::Deposit(30)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"overdraft at txn 3\".to_string())"
+      },
+      "display": "running_balance(0, &[Txn::Deposit(2), Txn::Deposit(3), Txn::Fee, Txn::Deposit(5), Txn::Deposit(6), Txn::Fee, Txn::Deposit(8), Txn::Deposit(9), Txn::Fee, Txn::Deposit(11), Txn::Deposit(12), Txn::Fee, Txn::Deposit(14), Txn::Deposit(15), Txn::Fee, Txn::Deposit(17), Txn::Deposit(18), Txn::Fee, Txn::Deposit(20), Txn::Deposit(21), Txn::Fee, Txn::Deposit(23), Txn::Deposit(24), Txn::Fee, Txn::Deposit(26), Txn::Deposit(27), Txn::Fee, Txn::Deposit(29), Txn::Deposit(30)]) == Err(\"overdraft at txn 3\".to_string())"
+    }
+  ],
+  "spared": []
+}

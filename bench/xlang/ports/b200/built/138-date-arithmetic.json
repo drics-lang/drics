@@ -1,0 +1,770 @@
+{
+ "py": {
+  "sigs": [
+   "def date_calc(expr: str) -> str  # raises ValueError on error",
+   "def parse_date(s: str) -> Date  # raises ValueError on error",
+   "def add_days(d: Date, n: int) -> Date  # raises ValueError on error",
+   "def add_months(d: Date, n: int) -> Date  # raises ValueError on error",
+   "def days_between(a: Date, b: Date) -> int"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Date:\n    year: int\n    month: int\n    day: int\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else ValueError(\"bad format: S\"); then a year of 0 gives ValueError(\"bad year: S\"), a month outside 1 to 12 ValueError(\"bad month: S\"), and a day outside the month ValueError(\"bad day: S\") (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give ValueError(\"out of range\") if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; ValueError(\"bad unit X\") for a unit word that is not a unit; ValueError(\"out of range\") for a step that leaves the range; ValueError(\"syntax error\") for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'2024-01-31 + 1 month'"
+   ],
+   "2": [
+    "'2024-03-01 - 2023-03-01'"
+   ],
+   "3": [
+    "Date(year=2023, month=1, day=31)",
+    "1"
+   ],
+   "4": [
+    "'2023-02-29 + 1 day'"
+   ],
+   "5": [
+    "'2024-1-05'"
+   ],
+   "6": [
+    "'0000-01-01'"
+   ],
+   "7": [
+    "'2024-13-01'"
+   ],
+   "8": [
+    "'1900-02-29'"
+   ],
+   "9": [
+    "'2000-02-29 + 1 year + 4 years'"
+   ],
+   "10": [
+    "'2024-01-31 + 1 month + 1 month'"
+   ],
+   "11": [
+    "'2024-01-31 + 2 months - 1 week'"
+   ],
+   "12": [
+    "'9999-12-31 + 1 day'"
+   ],
+   "13": [
+    "'9999-12-15 + 1 month'"
+   ],
+   "14": [
+    "'2024-01-01 +'"
+   ],
+   "15": [
+    "'2024-01-01 + 1 fortnight'"
+   ],
+   "16": [
+    "'2024-01-01 - 2024-01-02 + 1 day'"
+   ],
+   "17": [
+    "'2024-01-01 - 2024-01-31'"
+   ],
+   "18": [
+    "'2024-02-30 + 1 fortnight'"
+   ],
+   "19": [
+    "'2024-01-01 + 1 fortnight - 2024-13-01'"
+   ],
+   "20": [
+    "'2024-01-01 - 2024-13-01 + 5 days'"
+   ],
+   "21": [
+    "'0001-01-01 + 3652058 days'"
+   ],
+   "22": [
+    "Date(year=1, month=1, day=1)",
+    "Date(year=9999, month=12, day=31)"
+   ],
+   "23": [
+    "Date(year=2024, month=2, day=28)",
+    "-366"
+   ],
+   "24": [
+    "'1970-01-01 + 1000000 days - 1 month + 9999999 days'"
+   ],
+   "25": [
+    "'1600-02-29 + 400 years - 146097 days'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'2024-02-29'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "'366 days'"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Date(year=2023, month=2, day=28)"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'bad day: 2023-02-29'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'bad format: 2024-1-05'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'bad year: 0000-01-01'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad month: 2024-13-01'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad day: 1900-02-29'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'2005-02-28'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "'2024-03-29'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "'2024-03-24'"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'out of range'"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "'out of range'"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'syntax error'"
+   },
+   "15": {
+    "kind": "raises",
+    "message": "'bad unit fortnight'"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "'syntax error'"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "'-30 days'"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "'bad day: 2024-02-30'"
+   },
+   "19": {
+    "kind": "raises",
+    "message": "'bad unit fortnight'"
+   },
+   "20": {
+    "kind": "raises",
+    "message": "'bad month: 2024-13-01'"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "'9999-12-31'"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "3652058"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Date(year=2023, month=2, day=27)"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "'out of range'"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "'1600-02-29'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn date_calc(expr: &str) -> Result<String, String>",
+   "fn parse_date(s: &str) -> Result<Date, String>",
+   "fn add_days(d: &Date, n: i64) -> Result<Date, String>",
+   "fn add_months(d: &Date, n: i64) -> Result<Date, String>",
+   "fn days_between(a: &Date, b: &Date) -> i64"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Date {\n    year: i64,\n    month: i64,\n    day: i64,\n}\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else Err(\"bad format: S\"); then a year of 0 gives Err(\"bad year: S\"), a month outside 1 to 12 Err(\"bad month: S\"), and a day outside the month Err(\"bad day: S\") (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give Err(\"out of range\") if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; Err(\"bad unit X\") for a unit word that is not a unit; Err(\"out of range\") for a step that leaves the range; Err(\"syntax error\") for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"2024-01-31 + 1 month\""
+   ],
+   "2": [
+    "\"2024-03-01 - 2023-03-01\""
+   ],
+   "3": [
+    "&Date { year: 2023, month: 1, day: 31 }",
+    "1"
+   ],
+   "4": [
+    "\"2023-02-29 + 1 day\""
+   ],
+   "5": [
+    "\"2024-1-05\""
+   ],
+   "6": [
+    "\"0000-01-01\""
+   ],
+   "7": [
+    "\"2024-13-01\""
+   ],
+   "8": [
+    "\"1900-02-29\""
+   ],
+   "9": [
+    "\"2000-02-29 + 1 year + 4 years\""
+   ],
+   "10": [
+    "\"2024-01-31 + 1 month + 1 month\""
+   ],
+   "11": [
+    "\"2024-01-31 + 2 months - 1 week\""
+   ],
+   "12": [
+    "\"9999-12-31 + 1 day\""
+   ],
+   "13": [
+    "\"9999-12-15 + 1 month\""
+   ],
+   "14": [
+    "\"2024-01-01 +\""
+   ],
+   "15": [
+    "\"2024-01-01 + 1 fortnight\""
+   ],
+   "16": [
+    "\"2024-01-01 - 2024-01-02 + 1 day\""
+   ],
+   "17": [
+    "\"2024-01-01 - 2024-01-31\""
+   ],
+   "18": [
+    "\"2024-02-30 + 1 fortnight\""
+   ],
+   "19": [
+    "\"2024-01-01 + 1 fortnight - 2024-13-01\""
+   ],
+   "20": [
+    "\"2024-01-01 - 2024-13-01 + 5 days\""
+   ],
+   "21": [
+    "\"0001-01-01 + 3652058 days\""
+   ],
+   "22": [
+    "&Date { year: 1, month: 1, day: 1 }",
+    "&Date { year: 9999, month: 12, day: 31 }"
+   ],
+   "23": [
+    "&Date { year: 2024, month: 2, day: 28 }",
+    "-366"
+   ],
+   "24": [
+    "\"1970-01-01 + 1000000 days - 1 month + 9999999 days\""
+   ],
+   "25": [
+    "\"1600-02-29 + 400 years - 146097 days\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(\"2024-02-29\".to_string())"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(\"366 days\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Ok(Date { year: 2023, month: 2, day: 28 })"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"bad day: 2023-02-29\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"bad format: 2024-1-05\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"bad year: 0000-01-01\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad month: 2024-13-01\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad day: 1900-02-29\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(\"2005-02-28\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(\"2024-03-29\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(\"2024-03-24\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"out of range\".to_string())"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Err(\"out of range\".to_string())"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"syntax error\".to_string())"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Err(\"bad unit fortnight\".to_string())"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Err(\"syntax error\".to_string())"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Ok(\"-30 days\".to_string())"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Err(\"bad day: 2024-02-30\".to_string())"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Err(\"bad unit fortnight\".to_string())"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Err(\"bad month: 2024-13-01\".to_string())"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "Ok(\"9999-12-31\".to_string())"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "3652058"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Ok(Date { year: 2023, month: 2, day: 27 })"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Err(\"out of range\".to_string())"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Ok(\"1600-02-29\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function date_calc(expr: string): string",
+   "export function parse_date(s: string): Date",
+   "export function add_days(d: Date, n: number): Date",
+   "export function add_months(d: Date, n: number): Date",
+   "export function days_between(a: Date, b: Date): number"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Date {\n  year: number;\n  month: number;\n  day: number;\n}\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else Error(\"bad format: S\"); then a year of 0 gives Error(\"bad year: S\"), a month outside 1 to 12 Error(\"bad month: S\"), and a day outside the month Error(\"bad day: S\") (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give Error(\"out of range\") if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; Error(\"bad unit X\") for a unit word that is not a unit; Error(\"out of range\") for a step that leaves the range; Error(\"syntax error\") for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"2024-01-31 + 1 month\""
+   ],
+   "2": [
+    "\"2024-03-01 - 2023-03-01\""
+   ],
+   "3": [
+    "{ year: 2023, month: 1, day: 31 }",
+    "1"
+   ],
+   "4": [
+    "\"2023-02-29 + 1 day\""
+   ],
+   "5": [
+    "\"2024-1-05\""
+   ],
+   "6": [
+    "\"0000-01-01\""
+   ],
+   "7": [
+    "\"2024-13-01\""
+   ],
+   "8": [
+    "\"1900-02-29\""
+   ],
+   "9": [
+    "\"2000-02-29 + 1 year + 4 years\""
+   ],
+   "10": [
+    "\"2024-01-31 + 1 month + 1 month\""
+   ],
+   "11": [
+    "\"2024-01-31 + 2 months - 1 week\""
+   ],
+   "12": [
+    "\"9999-12-31 + 1 day\""
+   ],
+   "13": [
+    "\"9999-12-15 + 1 month\""
+   ],
+   "14": [
+    "\"2024-01-01 +\""
+   ],
+   "15": [
+    "\"2024-01-01 + 1 fortnight\""
+   ],
+   "16": [
+    "\"2024-01-01 - 2024-01-02 + 1 day\""
+   ],
+   "17": [
+    "\"2024-01-01 - 2024-01-31\""
+   ],
+   "18": [
+    "\"2024-02-30 + 1 fortnight\""
+   ],
+   "19": [
+    "\"2024-01-01 + 1 fortnight - 2024-13-01\""
+   ],
+   "20": [
+    "\"2024-01-01 - 2024-13-01 + 5 days\""
+   ],
+   "21": [
+    "\"0001-01-01 + 3652058 days\""
+   ],
+   "22": [
+    "{ year: 1, month: 1, day: 1 }",
+    "{ year: 9999, month: 12, day: 31 }"
+   ],
+   "23": [
+    "{ year: 2024, month: 2, day: 28 }",
+    "-366"
+   ],
+   "24": [
+    "\"1970-01-01 + 1000000 days - 1 month + 9999999 days\""
+   ],
+   "25": [
+    "\"1600-02-29 + 400 years - 146097 days\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"2024-02-29\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"366 days\""
+   },
+   "3": {
+    "kind": "returns",
+    "value": "{ year: 2023, month: 2, day: 28 }"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"bad day: 2023-02-29\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad format: 2024-1-05\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad year: 0000-01-01\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad month: 2024-13-01\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad day: 1900-02-29\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"2005-02-28\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"2024-03-29\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"2024-03-24\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"syntax error\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad unit fortnight\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"syntax error\""
+   },
+   "17": {
+    "kind": "returns",
+    "value": "\"-30 days\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad day: 2024-02-30\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad unit fortnight\""
+   },
+   "20": {
+    "kind": "raises",
+    "message": "\"bad month: 2024-13-01\""
+   },
+   "21": {
+    "kind": "returns",
+    "value": "\"9999-12-31\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "3652058"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "{ year: 2023, month: 2, day: 27 }"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "25": {
+    "kind": "returns",
+    "value": "\"1600-02-29\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func date_calc(expr string) (string, error)",
+   "func parse_date(s string) (Date, error)",
+   "func add_days(d Date, n int) (Date, error)",
+   "func add_months(d Date, n int) (Date, error)",
+   "func days_between(a Date, b Date) int"
+  ],
+  "description": "Declare this type exactly:\n\ntype Date struct {\n\tyear int\n\tmonth int\n\tday int\n}\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else an error \"bad format: S\"; then a year of 0 gives an error \"bad year: S\", a month outside 1 to 12 an error \"bad month: S\", and a day outside the month an error \"bad day: S\" (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give an error \"out of range\" if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; an error \"bad unit X\" for a unit word that is not a unit; an error \"out of range\" for a step that leaves the range; an error \"syntax error\" for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"2024-01-31 + 1 month\""
+   ],
+   "2": [
+    "\"2024-03-01 - 2023-03-01\""
+   ],
+   "3": [
+    "Date{year: 2023, month: 1, day: 31}",
+    "1"
+   ],
+   "4": [
+    "\"2023-02-29 + 1 day\""
+   ],
+   "5": [
+    "\"2024-1-05\""
+   ],
+   "6": [
+    "\"0000-01-01\""
+   ],
+   "7": [
+    "\"2024-13-01\""
+   ],
+   "8": [
+    "\"1900-02-29\""
+   ],
+   "9": [
+    "\"2000-02-29 + 1 year + 4 years\""
+   ],
+   "10": [
+    "\"2024-01-31 + 1 month + 1 month\""
+   ],
+   "11": [
+    "\"2024-01-31 + 2 months - 1 week\""
+   ],
+   "12": [
+    "\"9999-12-31 + 1 day\""
+   ],
+   "13": [
+    "\"9999-12-15 + 1 month\""
+   ],
+   "14": [
+    "\"2024-01-01 +\""
+   ],
+   "15": [
+    "\"2024-01-01 + 1 fortnight\""
+   ],
+   "16": [
+    "\"2024-01-01 - 2024-01-02 + 1 day\""
+   ],
+   "17": [
+    "\"2024-01-01 - 2024-01-31\""
+   ],
+   "18": [
+    "\"2024-02-30 + 1 fortnight\""
+   ],
+   "19": [
+    "\"2024-01-01 + 1 fortnight - 2024-13-01\""
+   ],
+   "20": [
+    "\"2024-01-01 - 2024-13-01 + 5 days\""
+   ],
+   "21": [
+    "\"0001-01-01 + 3652058 days\""
+   ],
+   "22": [
+    "Date{year: 1, month: 1, day: 1}",
+    "Date{year: 9999, month: 12, day: 31}"
+   ],
+   "23": [
+    "Date{year: 2024, month: 2, day: 28}",
+    "-366"
+   ],
+   "24": [
+    "\"1970-01-01 + 1000000 days - 1 month + 9999999 days\""
+   ],
+   "25": [
+    "\"1600-02-29 + 400 years - 146097 days\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"2024-02-29\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "\"366 days\""
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Date{year: 2023, month: 2, day: 28}"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"bad day: 2023-02-29\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad format: 2024-1-05\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad year: 0000-01-01\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad month: 2024-13-01\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad day: 1900-02-29\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"2005-02-28\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"2024-03-29\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"2024-03-24\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"syntax error\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad unit fortnight\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"syntax error\""
+   },
+   "17": {
+    "kind": "returns",
+    "value": "\"-30 days\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad day: 2024-02-30\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad unit fortnight\""
+   },
+   "20": {
+    "kind": "raises",
+    "message": "\"bad month: 2024-13-01\""
+   },
+   "21": {
+    "kind": "returns",
+    "value": "\"9999-12-31\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "3652058"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Date{year: 2023, month: 2, day: 27}"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"out of range\""
+   },
+   "25": {
+    "kind": "returns",
+    "value": "\"1600-02-29\""
+   }
+  }
+ }
+}

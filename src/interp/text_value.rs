@@ -21,6 +21,13 @@ const SMALL: usize = 64;
 #[derive(Clone)]
 pub struct Text(Repr);
 
+/// The empty string, which holds no object.
+impl Default for Text {
+    fn default() -> Text {
+        Text(Repr::Small(String::new()))
+    }
+}
+
 #[derive(Clone)]
 enum Repr {
     Small(String),
@@ -71,6 +78,19 @@ impl Buf {
 }
 
 impl Text {
+    /// The object a `Str` holds, for `rcstats.rs`: its address, and its count of references
+    /// when it is shared; None for the empty string, which holds none.
+    pub(super) fn object(&self) -> Option<(usize, Option<usize>)> {
+        match &self.0 {
+            Repr::Small(s) if s.capacity() == 0 => None,
+            Repr::Small(s) => Some((s.as_ptr() as usize, None)),
+            Repr::Big(b) => Some((
+                Arc::as_ptr(b).cast::<u8>() as usize,
+                Some(Arc::strong_count(b)),
+            )),
+        }
+    }
+
     #[inline]
     pub fn new(s: String) -> Text {
         if s.len() <= SMALL {
@@ -128,6 +148,15 @@ impl Text {
     /// Appends `t`, copying the string first only when another value shares it.
     #[inline]
     pub fn push_str(&mut self, t: &str) {
+        // `--profile`'s memory statistics follow the object if its bytes move (rcstats.rs).
+        let before = if super::rcstats::on() {
+            match self.object() {
+                Some((p, None | Some(1))) => Some(p),
+                _ => None,
+            }
+        } else {
+            None
+        };
         match &mut self.0 {
             Repr::Small(s) => {
                 s.push_str(t);
@@ -137,11 +166,14 @@ impl Text {
                 }
             }
             Repr::Big(b) => {
-                let b = Arc::make_mut(b);
+                let b = super::rcstats::make_mut(b, super::rcstats::K_STR);
                 b.chars += crate::text::char_count(t);
                 b.s.push_str(t);
                 b.marks = OnceLock::new();
             }
+        }
+        if let (Some(from), Some((to, _))) = (before, self.object()) {
+            super::rcstats::moved(from, to);
         }
     }
 

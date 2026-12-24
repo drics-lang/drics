@@ -1,0 +1,794 @@
+{
+ "py": {
+  "sigs": [
+   "def reconcile(bank_path: str, ledger_path: str) -> Report  # raises ValueError on error",
+   "def parse_amount(text: str) -> int  # raises ValueError on error",
+   "def format_cents(cents: int) -> str"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Report:\n    matched: int\n    mismatched: list[str]\n    only_in_bank: list[str]\n    only_in_ledger: list[str]\n    difference: int\n\nWrite three functions to reconcile a bank statement with a ledger.\n\nparse_amount(text) parses an amount of money in cents: an optional \"-\", then 1 to 10 ASCII digits, a \".\", and exactly 2 ASCII digits; so \"12.05\" is 1205 and \"-0.50\" is -50. Anything else gives ValueError(\"bad amount TEXT\").\n\nformat_cents(cents) is the reverse: the sign \"-\" for a negative amount, the whole units with no leading zeros (at least one digit), \".\", and two digits: 1205 gives \"12.05\", -50 gives \"-0.50\", 0 gives \"0.00\".\n\nreconcile(bank_path, ledger_path) reads two CSV files, first the bank file and then the ledger. Each must start with the line \"id,date,amount\" exactly, else ValueError(\"PATH:1: bad header\") (an empty file too). Every later line, split on \"\\n\" and numbered from 1 (the header is line 1), is a record unless it is empty. Check each record in this order: split on \",\" into exactly 3 fields, else ValueError(\"PATH:N: expected 3 fields\"); the id must be non-empty, else ValueError(\"PATH:N: empty id\"); the date must be \"YYYY-MM-DD\" with every Y, M and D an ASCII digit, else ValueError(\"PATH:N: bad date DATE\"); the amount must parse with parse_amount, else ValueError(\"PATH:N: bad amount TEXT\"); an id already seen in the same file gives ValueError(\"PATH:N: duplicate id ID\"). PATH is the path as given, and a file that cannot be read gives ValueError(\"cannot read PATH\"). All of the bank file is checked before the ledger is read.\n\nThen match the records by id. The report has: matched, the number of ids in both files with the same date and amount; mismatched, for each id in both files that differ in date or amount, the line \"ID: bank DATE AMOUNT, ledger DATE AMOUNT\" (amounts written with format_cents); only_in_bank and only_in_ledger, the line \"ID DATE AMOUNT\" for each id found in only that file; and difference, the bank's total minus the ledger's total, in cents. The three lists are sorted by id in code-point order. parse_amount and format_cents must be pure and are tested alone. The hidden tests include files of about 2,500 records. `reconcile` reads files; it must not do any other I/O or change global state. `parse_amount` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. `format_cents` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/bank.csv'",
+    "'$DIR/ledger.csv'"
+   ],
+   "2": [
+    "'-0.50'"
+   ],
+   "3": [
+    "'$DIR/bank.csv'",
+    "'$DIR/dup.csv'"
+   ],
+   "4": [
+    "'$DIR/same.csv'",
+    "'$DIR/same.csv'"
+   ],
+   "5": [
+    "'$DIR/headonly.csv'",
+    "'$DIR/bank.csv'"
+   ],
+   "6": [
+    "'$DIR/badhead.csv'",
+    "'$DIR/nope.csv'"
+   ],
+   "7": [
+    "'$DIR/bank.csv'",
+    "'$DIR/nope.csv'"
+   ],
+   "8": [
+    "'$DIR/empty.csv'",
+    "'$DIR/bank.csv'"
+   ],
+   "9": [
+    "'$DIR/fields.csv'",
+    "'$DIR/bank.csv'"
+   ],
+   "10": [
+    "'$DIR/amount.csv'",
+    "'$DIR/bank.csv'"
+   ],
+   "11": [
+    "'$DIR/date.csv'",
+    "'$DIR/bank.csv'"
+   ],
+   "12": [
+    "'$DIR/bigbank.csv'",
+    "'$DIR/bigledger.csv'"
+   ],
+   "13": [
+    "'12.05'"
+   ],
+   "14": [
+    "'-0.00'"
+   ],
+   "15": [
+    "'007.10'"
+   ],
+   "16": [
+    "'1.5'"
+   ],
+   "17": [
+    "'+1.50'"
+   ],
+   "18": [
+    "'1,50'"
+   ],
+   "19": [
+    "'12345678901.00'"
+   ],
+   "20": [
+    "'9999999999.99'"
+   ],
+   "21": [
+    "' 1.00'"
+   ],
+   "22": [
+    "1205"
+   ],
+   "23": [
+    "-50"
+   ],
+   "24": [
+    "-100000"
+   ],
+   "25": [
+    "999999999999"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Report(matched=1, mismatched=['t1: bank 2026-01-02 12.50, ledger 2026-01-02 12.05', 't2: bank 2026-01-03 -4.00, ledger 2026-01-04 -4.00'], only_in_bank=['t5 2026-01-09 0.99'], only_in_ledger=['t4 2026-01-07 7.25'], difference=-581)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "-50"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'$DIR/dup.csv:4: duplicate id a'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Report(matched=2, mismatched=[], only_in_bank=[], only_in_ledger=[], difference=0)"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Report(matched=0, mismatched=[], only_in_bank=[], only_in_ledger=['t1 2026-01-02 12.50', 't2 2026-01-03 -4.00', 't3 2026-01-05 100.00', 't5 2026-01-09 0.99'], difference=-10949)"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'$DIR/badhead.csv:1: bad header'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/nope.csv'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'$DIR/empty.csv:1: bad header'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'$DIR/fields.csv:4: expected 3 fields'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'$DIR/amount.csv:2: bad amount 1.5'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'$DIR/date.csv:2: bad date 2026-1-01'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Report(matched=2400, mismatched=['T00050: bank 2026-03-23 3759.50, ledger 2026-03-23 3759.53', 'T00100: bank 2026-05-17 2719.00, ledger 2026-05-17 2719.03', 'T00150: bank 2026-07-11 1678.50, ledger 2026-07-11 1678.53', 'T00200: bank 2026-09-05 638.00, ledger 2026-09-05 638.03', 'T00250: bank 2026-11-27 4597.50, ledger 2026-11-27 4597.53', 'T00300: bank 2026-01-21 3557.00, ledger 2026-01-21 3557.03', 'T00350: bank 2026-03-15 2516.50, ledger 2026-03-15 2516.53', 'T00400: bank 2026-05-09 1476.00, ledger 2026-05-09 1476.03', 'T00450: bank 2026-07-03 435.50, ledger 2026-07-03 435.53', 'T00500: bank 2026-09-25 4395.00, ledger 2026-09-25 4395.03', 'T00550: bank 2026-11-19 3354.50, ledger 2026-11-19 3354.53', 'T00600: bank 2026-01-13 2314.00, ledger 2026-01-13 2314.03', 'T00650: bank 2026-03-07 1273.50, ledger 2026-03-07 1273.53', 'T00700: bank 2026-05-01 233.00, ledger 2026-05-01 233.03', 'T00750: bank 2026-07-23 4192.50, ledger 2026-07-23 4192.53', 'T00800: bank 2026-09-17 3152.00, ledger 2026-09-17 3152.03', 'T00850: bank 2026-11-11 2111.50, ledger 2026-11-11 2111.53', 'T00900: bank 2026-01-05 1071.00, ledger 2026-01-05 1071.03', 'T00950: bank 2026-03-27 30.50, ledger 2026-03-27 30.53', 'T01000: bank 2026-05-21 3990.00, ledger 2026-05-21 3990.03', 'T01050: bank 2026-07-15 2949.50, ledger 2026-07-15 2949.53', 'T01100: bank 2026-09-09 1909.00, ledger 2026-09-09 1909.03', 'T01150: bank 2026-11-03 868.50, ledger 2026-11-03 868.53', 'T01200: bank 2026-01-25 -172.00, ledger 2026-01-25 -171.97', 'T01250: bank 2026-03-19 3787.50, ledger 2026-03-19 3787.53', 'T01300: bank 2026-05-13 2747.00, ledger 2026-05-13 2747.03', 'T01350: bank 2026-07-07 1706.50, ledger 2026-07-07 1706.53', 'T01400: bank 2026-09-01 666.00, ledger 2026-09-01 666.03', 'T01450: bank 2026-11-23 4625.50, ledger 2026-11-23 4625.53', 'T01500: bank 2026-01-17 3585.00, ledger 2026-01-17 3585.03', 'T01550: bank 2026-03-11 2544.50, ledger 2026-03-11 2544.53', 'T01600: bank 2026-05-05 1504.00, ledger 2026-05-05 1504.03', 'T01650: bank 2026-07-27 463.50, ledger 2026-07-27 463.53', 'T01700: bank 2026-09-21 4423.00, ledger 2026-09-21 4423.03', 'T01750: bank 2026-11-15 3382.50, ledger 2026-11-15 3382.53', 'T01800: bank 2026-01-09 2342.00, ledger 2026-01-09 2342.03', 'T01850: bank 2026-03-03 1301.50, ledger 2026-03-03 1301.53', 'T01900: bank 2026-05-25 261.00, ledger 2026-05-25 261.03', 'T01950: bank 2026-07-19 4220.50, ledger 2026-07-19 4220.53', 'T02000: bank 2026-09-13 3180.00, ledger 2026-09-13 3180.03', 'T02050: bank 2026-11-07 2139.50, ledger 2026-11-07 2139.53', 'T02100: bank 2026-01-01 1099.00, ledger 2026-01-01 1099.03', 'T02150: bank 2026-03-23 58.50, ledger 2026-03-23 58.53', 'T02200: bank 2026-05-17 4018.00, ledger 2026-05-17 4018.03', 'T02250: bank 2026-07-11 2977.50, ledger 2026-07-11 2977.53', 'T02300: bank 2026-09-05 1937.00, ledger 2026-09-05 1937.03', 'T02350: bank 2026-11-27 896.50, ledger 2026-11-27 896.53', 'T02400: bank 2026-01-21 -144.00, ledger 2026-01-21 -143.97', 'T02450: bank 2026-03-15 3815.50, ledger 2026-03-15 3815.53'], only_in_bank=['T00094 2026-11-11 2243.86', 'T00191 2026-12-24 -74.71', 'T00288 2026-01-09 2606.72', 'T00385 2026-02-22 288.15', 'T00482 2026-03-07 2969.58', 'T00579 2026-04-20 651.01', 'T00676 2026-05-05 3332.44', 'T00773 2026-06-18 1013.87', 'T00870 2026-07-03 3695.30', 'T00967 2026-08-16 1376.73', 'T01064 2026-09-01 4058.16', 'T01161 2026-10-14 1739.59', 'T01258 2026-11-27 4421.02', 'T01355 2026-12-12 2102.45', 'T01452 2026-01-25 4783.88', 'T01549 2026-02-10 2465.31', 'T01646 2026-03-23 146.74', 'T01743 2026-04-08 2828.17', 'T01840 2026-05-21 509.60', 'T01937 2026-06-06 3191.03', 'T02034 2026-07-19 872.46', 'T02131 2026-08-04 3553.89', 'T02228 2026-09-17 1235.32', 'T02325 2026-10-02 3916.75', 'T02422 2026-11-15 1598.18'], only_in_ledger=['T00000 2026-01-01 -199.97', 'T00097 2026-02-14 2481.43', 'T00194 2026-03-27 162.86', 'T00291 2026-04-12 2844.29', 'T00388 2026-05-25 525.72', 'T00485 2026-06-10 3207.15', 'T00582 2026-07-23 888.58', 'T00679 2026-08-08 3570.01', 'T00776 2026-09-21 1251.44', 'T00873 2026-10-06 3932.87', 'T00970 2026-11-19 1614.30', 'T01067 2026-12-04 4295.73', 'T01164 2026-01-17 1977.16', 'T01261 2026-02-02 4658.59', 'T01358 2026-03-15 2340.02', 'T01455 2026-04-28 21.45', 'T01552 2026-05-13 2702.88', 'T01649 2026-06-26 384.31', 'T01746 2026-07-11 3065.74', 'T01843 2026-08-24 747.17', 'T01940 2026-09-09 3428.60', 'T02037 2026-10-22 1110.03', 'T02134 2026-11-07 3791.46', 'T02231 2026-12-20 1472.89', 'T02328 2026-01-05 4154.32', 'T02425 2026-02-18 1835.75'], difference=-74075)"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "1205"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "710"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "'bad amount 1.5'"
+   },
+   "17": {
+    "kind": "raises",
+    "message": "'bad amount +1.50'"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "'bad amount 1,50'"
+   },
+   "19": {
+    "kind": "raises",
+    "message": "'bad amount 12345678901.00'"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "999999999999"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "'bad amount  1.00'"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "'12.05'"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "'-0.50'"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "'-1000.00'"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "'9999999999.99'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn reconcile(bank_path: &str, ledger_path: &str) -> Result<Report, String>",
+   "fn parse_amount(text: &str) -> Result<i64, String>",
+   "fn format_cents(cents: i64) -> String"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Report {\n    matched: i64,\n    mismatched: Vec<String>,\n    only_in_bank: Vec<String>,\n    only_in_ledger: Vec<String>,\n    difference: i64,\n}\n\nWrite three functions to reconcile a bank statement with a ledger.\n\nparse_amount(text) parses an amount of money in cents: an optional \"-\", then 1 to 10 ASCII digits, a \".\", and exactly 2 ASCII digits; so \"12.05\" is 1205 and \"-0.50\" is -50. Anything else gives Err(\"bad amount TEXT\").\n\nformat_cents(cents) is the reverse: the sign \"-\" for a negative amount, the whole units with no leading zeros (at least one digit), \".\", and two digits: 1205 gives \"12.05\", -50 gives \"-0.50\", 0 gives \"0.00\".\n\nreconcile(bank_path, ledger_path) reads two CSV files, first the bank file and then the ledger. Each must start with the line \"id,date,amount\" exactly, else Err(\"PATH:1: bad header\") (an empty file too). Every later line, split on \"\\n\" and numbered from 1 (the header is line 1), is a record unless it is empty. Check each record in this order: split on \",\" into exactly 3 fields, else Err(\"PATH:N: expected 3 fields\"); the id must be non-empty, else Err(\"PATH:N: empty id\"); the date must be \"YYYY-MM-DD\" with every Y, M and D an ASCII digit, else Err(\"PATH:N: bad date DATE\"); the amount must parse with parse_amount, else Err(\"PATH:N: bad amount TEXT\"); an id already seen in the same file gives Err(\"PATH:N: duplicate id ID\"). PATH is the path as given, and a file that cannot be read gives Err(\"cannot read PATH\"). All of the bank file is checked before the ledger is read.\n\nThen match the records by id. The report has: matched, the number of ids in both files with the same date and amount; mismatched, for each id in both files that differ in date or amount, the line \"ID: bank DATE AMOUNT, ledger DATE AMOUNT\" (amounts written with format_cents); only_in_bank and only_in_ledger, the line \"ID DATE AMOUNT\" for each id found in only that file; and difference, the bank's total minus the ledger's total, in cents. The three lists are sorted by id in code-point order. parse_amount and format_cents must be pure and are tested alone. The hidden tests include files of about 2,500 records. `reconcile` reads files; it must not do any other I/O or change global state. `parse_amount` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. `format_cents` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/ledger.csv\""
+   ],
+   "2": [
+    "\"-0.50\""
+   ],
+   "3": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/dup.csv\""
+   ],
+   "4": [
+    "\"$DIR/same.csv\"",
+    "\"$DIR/same.csv\""
+   ],
+   "5": [
+    "\"$DIR/headonly.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "6": [
+    "\"$DIR/badhead.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "7": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "8": [
+    "\"$DIR/empty.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "9": [
+    "\"$DIR/fields.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "10": [
+    "\"$DIR/amount.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "11": [
+    "\"$DIR/date.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "12": [
+    "\"$DIR/bigbank.csv\"",
+    "\"$DIR/bigledger.csv\""
+   ],
+   "13": [
+    "\"12.05\""
+   ],
+   "14": [
+    "\"-0.00\""
+   ],
+   "15": [
+    "\"007.10\""
+   ],
+   "16": [
+    "\"1.5\""
+   ],
+   "17": [
+    "\"+1.50\""
+   ],
+   "18": [
+    "\"1,50\""
+   ],
+   "19": [
+    "\"12345678901.00\""
+   ],
+   "20": [
+    "\"9999999999.99\""
+   ],
+   "21": [
+    "\" 1.00\""
+   ],
+   "22": [
+    "1205"
+   ],
+   "23": [
+    "-50"
+   ],
+   "24": [
+    "-100000"
+   ],
+   "25": [
+    "999999999999"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(Report { matched: 1, mismatched: vec![\"t1: bank 2026-01-02 12.50, ledger 2026-01-02 12.05\".to_string(), \"t2: bank 2026-01-03 -4.00, ledger 2026-01-04 -4.00\".to_string()], only_in_bank: vec![\"t5 2026-01-09 0.99\".to_string()], only_in_ledger: vec![\"t4 2026-01-07 7.25\".to_string()], difference: -581 })"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(-50)"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/dup.csv:4: duplicate id a\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Report { matched: 2, mismatched: Vec::<String>::new(), only_in_bank: Vec::<String>::new(), only_in_ledger: Vec::<String>::new(), difference: 0 })"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(Report { matched: 0, mismatched: Vec::<String>::new(), only_in_bank: Vec::<String>::new(), only_in_ledger: vec![\"t1 2026-01-02 12.50\".to_string(), \"t2 2026-01-03 -4.00\".to_string(), \"t3 2026-01-05 100.00\".to_string(), \"t5 2026-01-09 0.99\".to_string()], difference: -10949 })"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/badhead.csv:1: bad header\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/nope.csv\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/empty.csv:1: bad header\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/fields.csv:4: expected 3 fields\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/amount.csv:2: bad amount 1.5\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"$DIR/date.csv:2: bad date 2026-1-01\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(Report { matched: 2400, mismatched: vec![\"T00050: bank 2026-03-23 3759.50, ledger 2026-03-23 3759.53\".to_string(), \"T00100: bank 2026-05-17 2719.00, ledger 2026-05-17 2719.03\".to_string(), \"T00150: bank 2026-07-11 1678.50, ledger 2026-07-11 1678.53\".to_string(), \"T00200: bank 2026-09-05 638.00, ledger 2026-09-05 638.03\".to_string(), \"T00250: bank 2026-11-27 4597.50, ledger 2026-11-27 4597.53\".to_string(), \"T00300: bank 2026-01-21 3557.00, ledger 2026-01-21 3557.03\".to_string(), \"T00350: bank 2026-03-15 2516.50, ledger 2026-03-15 2516.53\".to_string(), \"T00400: bank 2026-05-09 1476.00, ledger 2026-05-09 1476.03\".to_string(), \"T00450: bank 2026-07-03 435.50, ledger 2026-07-03 435.53\".to_string(), \"T00500: bank 2026-09-25 4395.00, ledger 2026-09-25 4395.03\".to_string(), \"T00550: bank 2026-11-19 3354.50, ledger 2026-11-19 3354.53\".to_string(), \"T00600: bank 2026-01-13 2314.00, ledger 2026-01-13 2314.03\".to_string(), \"T00650: bank 2026-03-07 1273.50, ledger 2026-03-07 1273.53\".to_string(), \"T00700: bank 2026-05-01 233.00, ledger 2026-05-01 233.03\".to_string(), \"T00750: bank 2026-07-23 4192.50, ledger 2026-07-23 4192.53\".to_string(), \"T00800: bank 2026-09-17 3152.00, ledger 2026-09-17 3152.03\".to_string(), \"T00850: bank 2026-11-11 2111.50, ledger 2026-11-11 2111.53\".to_string(), \"T00900: bank 2026-01-05 1071.00, ledger 2026-01-05 1071.03\".to_string(), \"T00950: bank 2026-03-27 30.50, ledger 2026-03-27 30.53\".to_string(), \"T01000: bank 2026-05-21 3990.00, ledger 2026-05-21 3990.03\".to_string(), \"T01050: bank 2026-07-15 2949.50, ledger 2026-07-15 2949.53\".to_string(), \"T01100: bank 2026-09-09 1909.00, ledger 2026-09-09 1909.03\".to_string(), \"T01150: bank 2026-11-03 868.50, ledger 2026-11-03 868.53\".to_string(), \"T01200: bank 2026-01-25 -172.00, ledger 2026-01-25 -171.97\".to_string(), \"T01250: bank 2026-03-19 3787.50, ledger 2026-03-19 3787.53\".to_string(), \"T01300: bank 2026-05-13 2747.00, ledger 2026-05-13 2747.03\".to_string(), \"T01350: bank 2026-07-07 1706.50, ledger 2026-07-07 1706.53\".to_string(), \"T01400: bank 2026-09-01 666.00, ledger 2026-09-01 666.03\".to_string(), \"T01450: bank 2026-11-23 4625.50, ledger 2026-11-23 4625.53\".to_string(), \"T01500: bank 2026-01-17 3585.00, ledger 2026-01-17 3585.03\".to_string(), \"T01550: bank 2026-03-11 2544.50, ledger 2026-03-11 2544.53\".to_string(), \"T01600: bank 2026-05-05 1504.00, ledger 2026-05-05 1504.03\".to_string(), \"T01650: bank 2026-07-27 463.50, ledger 2026-07-27 463.53\".to_string(), \"T01700: bank 2026-09-21 4423.00, ledger 2026-09-21 4423.03\".to_string(), \"T01750: bank 2026-11-15 3382.50, ledger 2026-11-15 3382.53\".to_string(), \"T01800: bank 2026-01-09 2342.00, ledger 2026-01-09 2342.03\".to_string(), \"T01850: bank 2026-03-03 1301.50, ledger 2026-03-03 1301.53\".to_string(), \"T01900: bank 2026-05-25 261.00, ledger 2026-05-25 261.03\".to_string(), \"T01950: bank 2026-07-19 4220.50, ledger 2026-07-19 4220.53\".to_string(), \"T02000: bank 2026-09-13 3180.00, ledger 2026-09-13 3180.03\".to_string(), \"T02050: bank 2026-11-07 2139.50, ledger 2026-11-07 2139.53\".to_string(), \"T02100: bank 2026-01-01 1099.00, ledger 2026-01-01 1099.03\".to_string(), \"T02150: bank 2026-03-23 58.50, ledger 2026-03-23 58.53\".to_string(), \"T02200: bank 2026-05-17 4018.00, ledger 2026-05-17 4018.03\".to_string(), \"T02250: bank 2026-07-11 2977.50, ledger 2026-07-11 2977.53\".to_string(), \"T02300: bank 2026-09-05 1937.00, ledger 2026-09-05 1937.03\".to_string(), \"T02350: bank 2026-11-27 896.50, ledger 2026-11-27 896.53\".to_string(), \"T02400: bank 2026-01-21 -144.00, ledger 2026-01-21 -143.97\".to_string(), \"T02450: bank 2026-03-15 3815.50, ledger 2026-03-15 3815.53\".to_string()], only_in_bank: vec![\"T00094 2026-11-11 2243.86\".to_string(), \"T00191 2026-12-24 -74.71\".to_string(), \"T00288 2026-01-09 2606.72\".to_string(), \"T00385 2026-02-22 288.15\".to_string(), \"T00482 2026-03-07 2969.58\".to_string(), \"T00579 2026-04-20 651.01\".to_string(), \"T00676 2026-05-05 3332.44\".to_string(), \"T00773 2026-06-18 1013.87\".to_string(), \"T00870 2026-07-03 3695.30\".to_string(), \"T00967 2026-08-16 1376.73\".to_string(), \"T01064 2026-09-01 4058.16\".to_string(), \"T01161 2026-10-14 1739.59\".to_string(), \"T01258 2026-11-27 4421.02\".to_string(), \"T01355 2026-12-12 2102.45\".to_string(), \"T01452 2026-01-25 4783.88\".to_string(), \"T01549 2026-02-10 2465.31\".to_string(), \"T01646 2026-03-23 146.74\".to_string(), \"T01743 2026-04-08 2828.17\".to_string(), \"T01840 2026-05-21 509.60\".to_string(), \"T01937 2026-06-06 3191.03\".to_string(), \"T02034 2026-07-19 872.46\".to_string(), \"T02131 2026-08-04 3553.89\".to_string(), \"T02228 2026-09-17 1235.32\".to_string(), \"T02325 2026-10-02 3916.75\".to_string(), \"T02422 2026-11-15 1598.18\".to_string()], only_in_ledger: vec![\"T00000 2026-01-01 -199.97\".to_string(), \"T00097 2026-02-14 2481.43\".to_string(), \"T00194 2026-03-27 162.86\".to_string(), \"T00291 2026-04-12 2844.29\".to_string(), \"T00388 2026-05-25 525.72\".to_string(), \"T00485 2026-06-10 3207.15\".to_string(), \"T00582 2026-07-23 888.58\".to_string(), \"T00679 2026-08-08 3570.01\".to_string(), \"T00776 2026-09-21 1251.44\".to_string(), \"T00873 2026-10-06 3932.87\".to_string(), \"T00970 2026-11-19 1614.30\".to_string(), \"T01067 2026-12-04 4295.73\".to_string(), \"T01164 2026-01-17 1977.16\".to_string(), \"T01261 2026-02-02 4658.59\".to_string(), \"T01358 2026-03-15 2340.02\".to_string(), \"T01455 2026-04-28 21.45\".to_string(), \"T01552 2026-05-13 2702.88\".to_string(), \"T01649 2026-06-26 384.31\".to_string(), \"T01746 2026-07-11 3065.74\".to_string(), \"T01843 2026-08-24 747.17\".to_string(), \"T01940 2026-09-09 3428.60\".to_string(), \"T02037 2026-10-22 1110.03\".to_string(), \"T02134 2026-11-07 3791.46\".to_string(), \"T02231 2026-12-20 1472.89\".to_string(), \"T02328 2026-01-05 4154.32\".to_string(), \"T02425 2026-02-18 1835.75\".to_string()], difference: -74075 })"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Ok(1205)"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Ok(710)"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Err(\"bad amount 1.5\".to_string())"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Err(\"bad amount +1.50\".to_string())"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Err(\"bad amount 1,50\".to_string())"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Err(\"bad amount 12345678901.00\".to_string())"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Ok(999999999999)"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "Err(\"bad amount  1.00\".to_string())"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "\"12.05\".to_string()"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "\"-0.50\".to_string()"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "\"-1000.00\".to_string()"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "\"9999999999.99\".to_string()"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function reconcile(bank_path: string, ledger_path: string): Report",
+   "export function parse_amount(text: string): number",
+   "export function format_cents(cents: number): string"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Report {\n  matched: number;\n  mismatched: string[];\n  only_in_bank: string[];\n  only_in_ledger: string[];\n  difference: number;\n}\n\nWrite three functions to reconcile a bank statement with a ledger.\n\nparse_amount(text) parses an amount of money in cents: an optional \"-\", then 1 to 10 ASCII digits, a \".\", and exactly 2 ASCII digits; so \"12.05\" is 1205 and \"-0.50\" is -50. Anything else gives Error(\"bad amount TEXT\").\n\nformat_cents(cents) is the reverse: the sign \"-\" for a negative amount, the whole units with no leading zeros (at least one digit), \".\", and two digits: 1205 gives \"12.05\", -50 gives \"-0.50\", 0 gives \"0.00\".\n\nreconcile(bank_path, ledger_path) reads two CSV files, first the bank file and then the ledger. Each must start with the line \"id,date,amount\" exactly, else Error(\"PATH:1: bad header\") (an empty file too). Every later line, split on \"\\n\" and numbered from 1 (the header is line 1), is a record unless it is empty. Check each record in this order: split on \",\" into exactly 3 fields, else Error(\"PATH:N: expected 3 fields\"); the id must be non-empty, else Error(\"PATH:N: empty id\"); the date must be \"YYYY-MM-DD\" with every Y, M and D an ASCII digit, else Error(\"PATH:N: bad date DATE\"); the amount must parse with parse_amount, else Error(\"PATH:N: bad amount TEXT\"); an id already seen in the same file gives Error(\"PATH:N: duplicate id ID\"). PATH is the path as given, and a file that cannot be read gives Error(\"cannot read PATH\"). All of the bank file is checked before the ledger is read.\n\nThen match the records by id. The report has: matched, the number of ids in both files with the same date and amount; mismatched, for each id in both files that differ in date or amount, the line \"ID: bank DATE AMOUNT, ledger DATE AMOUNT\" (amounts written with format_cents); only_in_bank and only_in_ledger, the line \"ID DATE AMOUNT\" for each id found in only that file; and difference, the bank's total minus the ledger's total, in cents. The three lists are sorted by id in code-point order. parse_amount and format_cents must be pure and are tested alone. The hidden tests include files of about 2,500 records. `reconcile` reads files; it must not do any other I/O or change global state. `parse_amount` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. `format_cents` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/ledger.csv\""
+   ],
+   "2": [
+    "\"-0.50\""
+   ],
+   "3": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/dup.csv\""
+   ],
+   "4": [
+    "\"$DIR/same.csv\"",
+    "\"$DIR/same.csv\""
+   ],
+   "5": [
+    "\"$DIR/headonly.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "6": [
+    "\"$DIR/badhead.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "7": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "8": [
+    "\"$DIR/empty.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "9": [
+    "\"$DIR/fields.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "10": [
+    "\"$DIR/amount.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "11": [
+    "\"$DIR/date.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "12": [
+    "\"$DIR/bigbank.csv\"",
+    "\"$DIR/bigledger.csv\""
+   ],
+   "13": [
+    "\"12.05\""
+   ],
+   "14": [
+    "\"-0.00\""
+   ],
+   "15": [
+    "\"007.10\""
+   ],
+   "16": [
+    "\"1.5\""
+   ],
+   "17": [
+    "\"+1.50\""
+   ],
+   "18": [
+    "\"1,50\""
+   ],
+   "19": [
+    "\"12345678901.00\""
+   ],
+   "20": [
+    "\"9999999999.99\""
+   ],
+   "21": [
+    "\" 1.00\""
+   ],
+   "22": [
+    "1205"
+   ],
+   "23": [
+    "-50"
+   ],
+   "24": [
+    "-100000"
+   ],
+   "25": [
+    "999999999999"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ matched: 1, mismatched: [\"t1: bank 2026-01-02 12.50, ledger 2026-01-02 12.05\", \"t2: bank 2026-01-03 -4.00, ledger 2026-01-04 -4.00\"], only_in_bank: [\"t5 2026-01-09 0.99\"], only_in_ledger: [\"t4 2026-01-07 7.25\"], difference: -581 }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "-50"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"$DIR/dup.csv:4: duplicate id a\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{ matched: 2, mismatched: [], only_in_bank: [], only_in_ledger: [], difference: 0 }"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{ matched: 0, mismatched: [], only_in_bank: [], only_in_ledger: [\"t1 2026-01-02 12.50\", \"t2 2026-01-03 -4.00\", \"t3 2026-01-05 100.00\", \"t5 2026-01-09 0.99\"], difference: -10949 }"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"$DIR/badhead.csv:1: bad header\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nope.csv\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"$DIR/empty.csv:1: bad header\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"$DIR/fields.csv:4: expected 3 fields\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"$DIR/amount.csv:2: bad amount 1.5\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"$DIR/date.csv:2: bad date 2026-1-01\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "{ matched: 2400, mismatched: [\"T00050: bank 2026-03-23 3759.50, ledger 2026-03-23 3759.53\", \"T00100: bank 2026-05-17 2719.00, ledger 2026-05-17 2719.03\", \"T00150: bank 2026-07-11 1678.50, ledger 2026-07-11 1678.53\", \"T00200: bank 2026-09-05 638.00, ledger 2026-09-05 638.03\", \"T00250: bank 2026-11-27 4597.50, ledger 2026-11-27 4597.53\", \"T00300: bank 2026-01-21 3557.00, ledger 2026-01-21 3557.03\", \"T00350: bank 2026-03-15 2516.50, ledger 2026-03-15 2516.53\", \"T00400: bank 2026-05-09 1476.00, ledger 2026-05-09 1476.03\", \"T00450: bank 2026-07-03 435.50, ledger 2026-07-03 435.53\", \"T00500: bank 2026-09-25 4395.00, ledger 2026-09-25 4395.03\", \"T00550: bank 2026-11-19 3354.50, ledger 2026-11-19 3354.53\", \"T00600: bank 2026-01-13 2314.00, ledger 2026-01-13 2314.03\", \"T00650: bank 2026-03-07 1273.50, ledger 2026-03-07 1273.53\", \"T00700: bank 2026-05-01 233.00, ledger 2026-05-01 233.03\", \"T00750: bank 2026-07-23 4192.50, ledger 2026-07-23 4192.53\", \"T00800: bank 2026-09-17 3152.00, ledger 2026-09-17 3152.03\", \"T00850: bank 2026-11-11 2111.50, ledger 2026-11-11 2111.53\", \"T00900: bank 2026-01-05 1071.00, ledger 2026-01-05 1071.03\", \"T00950: bank 2026-03-27 30.50, ledger 2026-03-27 30.53\", \"T01000: bank 2026-05-21 3990.00, ledger 2026-05-21 3990.03\", \"T01050: bank 2026-07-15 2949.50, ledger 2026-07-15 2949.53\", \"T01100: bank 2026-09-09 1909.00, ledger 2026-09-09 1909.03\", \"T01150: bank 2026-11-03 868.50, ledger 2026-11-03 868.53\", \"T01200: bank 2026-01-25 -172.00, ledger 2026-01-25 -171.97\", \"T01250: bank 2026-03-19 3787.50, ledger 2026-03-19 3787.53\", \"T01300: bank 2026-05-13 2747.00, ledger 2026-05-13 2747.03\", \"T01350: bank 2026-07-07 1706.50, ledger 2026-07-07 1706.53\", \"T01400: bank 2026-09-01 666.00, ledger 2026-09-01 666.03\", \"T01450: bank 2026-11-23 4625.50, ledger 2026-11-23 4625.53\", \"T01500: bank 2026-01-17 3585.00, ledger 2026-01-17 3585.03\", \"T01550: bank 2026-03-11 2544.50, ledger 2026-03-11 2544.53\", \"T01600: bank 2026-05-05 1504.00, ledger 2026-05-05 1504.03\", \"T01650: bank 2026-07-27 463.50, ledger 2026-07-27 463.53\", \"T01700: bank 2026-09-21 4423.00, ledger 2026-09-21 4423.03\", \"T01750: bank 2026-11-15 3382.50, ledger 2026-11-15 3382.53\", \"T01800: bank 2026-01-09 2342.00, ledger 2026-01-09 2342.03\", \"T01850: bank 2026-03-03 1301.50, ledger 2026-03-03 1301.53\", \"T01900: bank 2026-05-25 261.00, ledger 2026-05-25 261.03\", \"T01950: bank 2026-07-19 4220.50, ledger 2026-07-19 4220.53\", \"T02000: bank 2026-09-13 3180.00, ledger 2026-09-13 3180.03\", \"T02050: bank 2026-11-07 2139.50, ledger 2026-11-07 2139.53\", \"T02100: bank 2026-01-01 1099.00, ledger 2026-01-01 1099.03\", \"T02150: bank 2026-03-23 58.50, ledger 2026-03-23 58.53\", \"T02200: bank 2026-05-17 4018.00, ledger 2026-05-17 4018.03\", \"T02250: bank 2026-07-11 2977.50, ledger 2026-07-11 2977.53\", \"T02300: bank 2026-09-05 1937.00, ledger 2026-09-05 1937.03\", \"T02350: bank 2026-11-27 896.50, ledger 2026-11-27 896.53\", \"T02400: bank 2026-01-21 -144.00, ledger 2026-01-21 -143.97\", \"T02450: bank 2026-03-15 3815.50, ledger 2026-03-15 3815.53\"], only_in_bank: [\"T00094 2026-11-11 2243.86\", \"T00191 2026-12-24 -74.71\", \"T00288 2026-01-09 2606.72\", \"T00385 2026-02-22 288.15\", \"T00482 2026-03-07 2969.58\", \"T00579 2026-04-20 651.01\", \"T00676 2026-05-05 3332.44\", \"T00773 2026-06-18 1013.87\", \"T00870 2026-07-03 3695.30\", \"T00967 2026-08-16 1376.73\", \"T01064 2026-09-01 4058.16\", \"T01161 2026-10-14 1739.59\", \"T01258 2026-11-27 4421.02\", \"T01355 2026-12-12 2102.45\", \"T01452 2026-01-25 4783.88\", \"T01549 2026-02-10 2465.31\", \"T01646 2026-03-23 146.74\", \"T01743 2026-04-08 2828.17\", \"T01840 2026-05-21 509.60\", \"T01937 2026-06-06 3191.03\", \"T02034 2026-07-19 872.46\", \"T02131 2026-08-04 3553.89\", \"T02228 2026-09-17 1235.32\", \"T02325 2026-10-02 3916.75\", \"T02422 2026-11-15 1598.18\"], only_in_ledger: [\"T00000 2026-01-01 -199.97\", \"T00097 2026-02-14 2481.43\", \"T00194 2026-03-27 162.86\", \"T00291 2026-04-12 2844.29\", \"T00388 2026-05-25 525.72\", \"T00485 2026-06-10 3207.15\", \"T00582 2026-07-23 888.58\", \"T00679 2026-08-08 3570.01\", \"T00776 2026-09-21 1251.44\", \"T00873 2026-10-06 3932.87\", \"T00970 2026-11-19 1614.30\", \"T01067 2026-12-04 4295.73\", \"T01164 2026-01-17 1977.16\", \"T01261 2026-02-02 4658.59\", \"T01358 2026-03-15 2340.02\", \"T01455 2026-04-28 21.45\", \"T01552 2026-05-13 2702.88\", \"T01649 2026-06-26 384.31\", \"T01746 2026-07-11 3065.74\", \"T01843 2026-08-24 747.17\", \"T01940 2026-09-09 3428.60\", \"T02037 2026-10-22 1110.03\", \"T02134 2026-11-07 3791.46\", \"T02231 2026-12-20 1472.89\", \"T02328 2026-01-05 4154.32\", \"T02425 2026-02-18 1835.75\"], difference: -74075 }"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "1205"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "710"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"bad amount 1.5\""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"bad amount +1.50\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad amount 1,50\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad amount 12345678901.00\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "999999999999"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"bad amount  1.00\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "\"12.05\""
+   },
+   "23": {
+    "kind": "returns",
+    "value": "\"-0.50\""
+   },
+   "24": {
+    "kind": "returns",
+    "value": "\"-1000.00\""
+   },
+   "25": {
+    "kind": "returns",
+    "value": "\"9999999999.99\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func reconcile(bank_path string, ledger_path string) (Report, error)",
+   "func parse_amount(text string) (int, error)",
+   "func format_cents(cents int) string"
+  ],
+  "description": "Declare this type exactly:\n\ntype Report struct {\n\tmatched int\n\tmismatched []string\n\tonly_in_bank []string\n\tonly_in_ledger []string\n\tdifference int\n}\n\nWrite three functions to reconcile a bank statement with a ledger.\n\nparse_amount(text) parses an amount of money in cents: an optional \"-\", then 1 to 10 ASCII digits, a \".\", and exactly 2 ASCII digits; so \"12.05\" is 1205 and \"-0.50\" is -50. Anything else gives an error \"bad amount TEXT\".\n\nformat_cents(cents) is the reverse: the sign \"-\" for a negative amount, the whole units with no leading zeros (at least one digit), \".\", and two digits: 1205 gives \"12.05\", -50 gives \"-0.50\", 0 gives \"0.00\".\n\nreconcile(bank_path, ledger_path) reads two CSV files, first the bank file and then the ledger. Each must start with the line \"id,date,amount\" exactly, else an error \"PATH:1: bad header\" (an empty file too). Every later line, split on \"\\n\" and numbered from 1 (the header is line 1), is a record unless it is empty. Check each record in this order: split on \",\" into exactly 3 fields, else an error \"PATH:N: expected 3 fields\"; the id must be non-empty, else an error \"PATH:N: empty id\"; the date must be \"YYYY-MM-DD\" with every Y, M and D an ASCII digit, else an error \"PATH:N: bad date DATE\"; the amount must parse with parse_amount, else an error \"PATH:N: bad amount TEXT\"; an id already seen in the same file gives an error \"PATH:N: duplicate id ID\". PATH is the path as given, and a file that cannot be read gives an error \"cannot read PATH\". All of the bank file is checked before the ledger is read.\n\nThen match the records by id. The report has: matched, the number of ids in both files with the same date and amount; mismatched, for each id in both files that differ in date or amount, the line \"ID: bank DATE AMOUNT, ledger DATE AMOUNT\" (amounts written with format_cents); only_in_bank and only_in_ledger, the line \"ID DATE AMOUNT\" for each id found in only that file; and difference, the bank's total minus the ledger's total, in cents. The three lists are sorted by id in code-point order. parse_amount and format_cents must be pure and are tested alone. The hidden tests include files of about 2,500 records. `reconcile` reads files; it must not do any other I/O or change global state. `parse_amount` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. `format_cents` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/ledger.csv\""
+   ],
+   "2": [
+    "\"-0.50\""
+   ],
+   "3": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/dup.csv\""
+   ],
+   "4": [
+    "\"$DIR/same.csv\"",
+    "\"$DIR/same.csv\""
+   ],
+   "5": [
+    "\"$DIR/headonly.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "6": [
+    "\"$DIR/badhead.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "7": [
+    "\"$DIR/bank.csv\"",
+    "\"$DIR/nope.csv\""
+   ],
+   "8": [
+    "\"$DIR/empty.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "9": [
+    "\"$DIR/fields.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "10": [
+    "\"$DIR/amount.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "11": [
+    "\"$DIR/date.csv\"",
+    "\"$DIR/bank.csv\""
+   ],
+   "12": [
+    "\"$DIR/bigbank.csv\"",
+    "\"$DIR/bigledger.csv\""
+   ],
+   "13": [
+    "\"12.05\""
+   ],
+   "14": [
+    "\"-0.00\""
+   ],
+   "15": [
+    "\"007.10\""
+   ],
+   "16": [
+    "\"1.5\""
+   ],
+   "17": [
+    "\"+1.50\""
+   ],
+   "18": [
+    "\"1,50\""
+   ],
+   "19": [
+    "\"12345678901.00\""
+   ],
+   "20": [
+    "\"9999999999.99\""
+   ],
+   "21": [
+    "\" 1.00\""
+   ],
+   "22": [
+    "1205"
+   ],
+   "23": [
+    "-50"
+   ],
+   "24": [
+    "-100000"
+   ],
+   "25": [
+    "999999999999"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Report{matched: 1, mismatched: []string{\"t1: bank 2026-01-02 12.50, ledger 2026-01-02 12.05\", \"t2: bank 2026-01-03 -4.00, ledger 2026-01-04 -4.00\"}, only_in_bank: []string{\"t5 2026-01-09 0.99\"}, only_in_ledger: []string{\"t4 2026-01-07 7.25\"}, difference: -581}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "-50"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"$DIR/dup.csv:4: duplicate id a\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Report{matched: 2, mismatched: []string{}, only_in_bank: []string{}, only_in_ledger: []string{}, difference: 0}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Report{matched: 0, mismatched: []string{}, only_in_bank: []string{}, only_in_ledger: []string{\"t1 2026-01-02 12.50\", \"t2 2026-01-03 -4.00\", \"t3 2026-01-05 100.00\", \"t5 2026-01-09 0.99\"}, difference: -10949}"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"$DIR/badhead.csv:1: bad header\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nope.csv\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"$DIR/empty.csv:1: bad header\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"$DIR/fields.csv:4: expected 3 fields\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"$DIR/amount.csv:2: bad amount 1.5\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"$DIR/date.csv:2: bad date 2026-1-01\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Report{matched: 2400, mismatched: []string{\"T00050: bank 2026-03-23 3759.50, ledger 2026-03-23 3759.53\", \"T00100: bank 2026-05-17 2719.00, ledger 2026-05-17 2719.03\", \"T00150: bank 2026-07-11 1678.50, ledger 2026-07-11 1678.53\", \"T00200: bank 2026-09-05 638.00, ledger 2026-09-05 638.03\", \"T00250: bank 2026-11-27 4597.50, ledger 2026-11-27 4597.53\", \"T00300: bank 2026-01-21 3557.00, ledger 2026-01-21 3557.03\", \"T00350: bank 2026-03-15 2516.50, ledger 2026-03-15 2516.53\", \"T00400: bank 2026-05-09 1476.00, ledger 2026-05-09 1476.03\", \"T00450: bank 2026-07-03 435.50, ledger 2026-07-03 435.53\", \"T00500: bank 2026-09-25 4395.00, ledger 2026-09-25 4395.03\", \"T00550: bank 2026-11-19 3354.50, ledger 2026-11-19 3354.53\", \"T00600: bank 2026-01-13 2314.00, ledger 2026-01-13 2314.03\", \"T00650: bank 2026-03-07 1273.50, ledger 2026-03-07 1273.53\", \"T00700: bank 2026-05-01 233.00, ledger 2026-05-01 233.03\", \"T00750: bank 2026-07-23 4192.50, ledger 2026-07-23 4192.53\", \"T00800: bank 2026-09-17 3152.00, ledger 2026-09-17 3152.03\", \"T00850: bank 2026-11-11 2111.50, ledger 2026-11-11 2111.53\", \"T00900: bank 2026-01-05 1071.00, ledger 2026-01-05 1071.03\", \"T00950: bank 2026-03-27 30.50, ledger 2026-03-27 30.53\", \"T01000: bank 2026-05-21 3990.00, ledger 2026-05-21 3990.03\", \"T01050: bank 2026-07-15 2949.50, ledger 2026-07-15 2949.53\", \"T01100: bank 2026-09-09 1909.00, ledger 2026-09-09 1909.03\", \"T01150: bank 2026-11-03 868.50, ledger 2026-11-03 868.53\", \"T01200: bank 2026-01-25 -172.00, ledger 2026-01-25 -171.97\", \"T01250: bank 2026-03-19 3787.50, ledger 2026-03-19 3787.53\", \"T01300: bank 2026-05-13 2747.00, ledger 2026-05-13 2747.03\", \"T01350: bank 2026-07-07 1706.50, ledger 2026-07-07 1706.53\", \"T01400: bank 2026-09-01 666.00, ledger 2026-09-01 666.03\", \"T01450: bank 2026-11-23 4625.50, ledger 2026-11-23 4625.53\", \"T01500: bank 2026-01-17 3585.00, ledger 2026-01-17 3585.03\", \"T01550: bank 2026-03-11 2544.50, ledger 2026-03-11 2544.53\", \"T01600: bank 2026-05-05 1504.00, ledger 2026-05-05 1504.03\", \"T01650: bank 2026-07-27 463.50, ledger 2026-07-27 463.53\", \"T01700: bank 2026-09-21 4423.00, ledger 2026-09-21 4423.03\", \"T01750: bank 2026-11-15 3382.50, ledger 2026-11-15 3382.53\", \"T01800: bank 2026-01-09 2342.00, ledger 2026-01-09 2342.03\", \"T01850: bank 2026-03-03 1301.50, ledger 2026-03-03 1301.53\", \"T01900: bank 2026-05-25 261.00, ledger 2026-05-25 261.03\", \"T01950: bank 2026-07-19 4220.50, ledger 2026-07-19 4220.53\", \"T02000: bank 2026-09-13 3180.00, ledger 2026-09-13 3180.03\", \"T02050: bank 2026-11-07 2139.50, ledger 2026-11-07 2139.53\", \"T02100: bank 2026-01-01 1099.00, ledger 2026-01-01 1099.03\", \"T02150: bank 2026-03-23 58.50, ledger 2026-03-23 58.53\", \"T02200: bank 2026-05-17 4018.00, ledger 2026-05-17 4018.03\", \"T02250: bank 2026-07-11 2977.50, ledger 2026-07-11 2977.53\", \"T02300: bank 2026-09-05 1937.00, ledger 2026-09-05 1937.03\", \"T02350: bank 2026-11-27 896.50, ledger 2026-11-27 896.53\", \"T02400: bank 2026-01-21 -144.00, ledger 2026-01-21 -143.97\", \"T02450: bank 2026-03-15 3815.50, ledger 2026-03-15 3815.53\"}, only_in_bank: []string{\"T00094 2026-11-11 2243.86\", \"T00191 2026-12-24 -74.71\", \"T00288 2026-01-09 2606.72\", \"T00385 2026-02-22 288.15\", \"T00482 2026-03-07 2969.58\", \"T00579 2026-04-20 651.01\", \"T00676 2026-05-05 3332.44\", \"T00773 2026-06-18 1013.87\", \"T00870 2026-07-03 3695.30\", \"T00967 2026-08-16 1376.73\", \"T01064 2026-09-01 4058.16\", \"T01161 2026-10-14 1739.59\", \"T01258 2026-11-27 4421.02\", \"T01355 2026-12-12 2102.45\", \"T01452 2026-01-25 4783.88\", \"T01549 2026-02-10 2465.31\", \"T01646 2026-03-23 146.74\", \"T01743 2026-04-08 2828.17\", \"T01840 2026-05-21 509.60\", \"T01937 2026-06-06 3191.03\", \"T02034 2026-07-19 872.46\", \"T02131 2026-08-04 3553.89\", \"T02228 2026-09-17 1235.32\", \"T02325 2026-10-02 3916.75\", \"T02422 2026-11-15 1598.18\"}, only_in_ledger: []string{\"T00000 2026-01-01 -199.97\", \"T00097 2026-02-14 2481.43\", \"T00194 2026-03-27 162.86\", \"T00291 2026-04-12 2844.29\", \"T00388 2026-05-25 525.72\", \"T00485 2026-06-10 3207.15\", \"T00582 2026-07-23 888.58\", \"T00679 2026-08-08 3570.01\", \"T00776 2026-09-21 1251.44\", \"T00873 2026-10-06 3932.87\", \"T00970 2026-11-19 1614.30\", \"T01067 2026-12-04 4295.73\", \"T01164 2026-01-17 1977.16\", \"T01261 2026-02-02 4658.59\", \"T01358 2026-03-15 2340.02\", \"T01455 2026-04-28 21.45\", \"T01552 2026-05-13 2702.88\", \"T01649 2026-06-26 384.31\", \"T01746 2026-07-11 3065.74\", \"T01843 2026-08-24 747.17\", \"T01940 2026-09-09 3428.60\", \"T02037 2026-10-22 1110.03\", \"T02134 2026-11-07 3791.46\", \"T02231 2026-12-20 1472.89\", \"T02328 2026-01-05 4154.32\", \"T02425 2026-02-18 1835.75\"}, difference: -74075}"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "1205"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "710"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"bad amount 1.5\""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"bad amount +1.50\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad amount 1,50\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad amount 12345678901.00\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "999999999999"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"bad amount  1.00\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "\"12.05\""
+   },
+   "23": {
+    "kind": "returns",
+    "value": "\"-0.50\""
+   },
+   "24": {
+    "kind": "returns",
+    "value": "\"-1000.00\""
+   },
+   "25": {
+    "kind": "returns",
+    "value": "\"9999999999.99\""
+   }
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "011-json-to-csv",
+  "title": "Convert JSON records to CSV",
+  "group": "cli",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG INPUT_JSON OUTPUT_CSV`\n\nINPUT_JSON holds an array of objects. Write OUTPUT_CSV with a header row of column names and then one\nrow per object, in order, and print `wrote N rows, M columns` on standard output.\n\nThe columns are every key that occurs in any object, in the order of first occurrence (the first\nobject's keys in the order of the text, then the new keys of the second object, and so on). A cell is\nempty when the object lacks the key or the value is `null`. A string is written as it is; `true` and\n`false` as those words; a number whose value is a whole number as its digits (`10.0` is `10`); any other\nnumber in the shortest decimal form that reads back as the same 64-bit float, with no exponent (`9.5`,\n`0.001`, `-0.25`; the tests keep such numbers between 0.001 and 10^12 in size).\n\nCSV: fields are separated by `,` and every row, the last one too, ends with `\\n`. A field is quoted with\n`\"` when it contains `,`, `\"`, `\\r` or `\\n`, or starts or ends with a space; inside the quotes each `\"` is\ndoubled. An empty array gives an empty file (0 rows, 0 columns).\n\nErrors (exit with status 1, a message on standard error, and no OUTPUT_CSV written): INPUT_JSON cannot\nbe read, is not valid JSON or is not an array of objects; a value is an object or an array (the message\nmust contain `row N`, N counting the objects from 1).\n",
+  "example": "\n`in.json`: [{\"id\": 1, \"name\": \"Lovelace, Ada\", \"score\": 9.5}, {\"id\": 2, \"active\": true}]\n\n    $ PROG in.json out.csv\n    wrote 2 rows, 4 columns\n\n`out.csv`:\n\n    id,name,score,active\n    1,\"Lovelace, Ada\",9.5,\n    2,,,true\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "json",
+    "csv",
+    "files"
+  ]
+}

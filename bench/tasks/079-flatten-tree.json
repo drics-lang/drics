@@ -1,0 +1,77 @@
+{
+  "id": "079-flatten-tree",
+  "title": "Flatten a tree",
+  "difficulty": "medium",
+  "description": "Declare these types exactly:\n\nenum Tree {\n    Leaf(Int),\n    Node(List<Tree>),\n}\n\ntype LeafAt {\n    value: Int\n    depth: Int\n}\n\nA Node has any number of children. Return one LeafAt for every leaf of the tree, left to right (depth-first, children in order), giving its value and its depth: the root is at depth 0, and the children of a node at depth d are at depth d + 1 (so a tree that is a single Leaf gives one LeafAt with depth 0). A Node with no children contributes nothing. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "flatten",
+    "params": [
+      {
+        "name": "t",
+        "type": "Tree"
+      }
+    ],
+    "returns": "List<LeafAt>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Tree {\n    Leaf(Int),\n    Node(List<Tree>),\n}",
+    "type LeafAt {\n    value: Int\n    depth: Int\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Node([Leaf(1), Node([Leaf(2), Leaf(3)]), Leaf(4)])"
+      ],
+      "expected": "[LeafAt { value: 1, depth: 1 }, LeafAt { value: 2, depth: 2 }, LeafAt { value: 3, depth: 2 }, LeafAt { value: 4, depth: 1 }]"
+    },
+    {
+      "args": [
+        "Node([Node([]), Node([Node([Leaf(7)])])])"
+      ],
+      "expected": "[LeafAt { value: 7, depth: 3 }]"
+    },
+    {
+      "args": [
+        "Leaf(-5)"
+      ],
+      "expected": "[LeafAt { value: -5, depth: 0 }]"
+    },
+    {
+      "args": [
+        "Node([])"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "Node([Node([]), Node([]), Leaf(0), Node([Leaf(0)])])"
+      ],
+      "expected": "[LeafAt { value: 0, depth: 1 }, LeafAt { value: 0, depth: 2 }]"
+    },
+    {
+      "args": [
+        "Node([Node([Node([])]), Leaf(1)])"
+      ],
+      "expected": "[LeafAt { value: 1, depth: 1 }]"
+    },
+    {
+      "args": [
+        "Node([Leaf(59), Node([Node([Leaf(57), Node([Node([Leaf(55), Node([Node([Leaf(53), Node([Node([Leaf(51), Node([Node([Leaf(49), Node([Node([Leaf(47), Node([Node([Leaf(45), Node([Node([Leaf(43), Node([Node([Leaf(41), Node([Node([Leaf(39), Node([Node([Leaf(37), Node([Node([Leaf(35), Node([Node([Leaf(33), Node([Node([Leaf(31), Node([Node([Leaf(29), Node([Node([Leaf(27), Node([Node([Leaf(25), Node([Node([Leaf(23), Node([Node([Leaf(21), Node([Node([Leaf(19), Node([Node([Leaf(17), Node([Node([Leaf(15), Node([Node([Leaf(13), Node([Node([Leaf(11), Node([Node([Leaf(9), Node([Node([Leaf(7), Node([Node([Leaf(5), Node([Node([Leaf(3), Node([Node([Leaf(1), Leaf(0)])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])])"
+      ],
+      "expected": "[LeafAt { value: 59, depth: 1 }, LeafAt { value: 57, depth: 3 }, LeafAt { value: 55, depth: 5 }, LeafAt { value: 53, depth: 7 }, LeafAt { value: 51, depth: 9 }, LeafAt { value: 49, depth: 11 }, LeafAt { value: 47, depth: 13 }, LeafAt { value: 45, depth: 15 }, LeafAt { value: 43, depth: 17 }, LeafAt { value: 41, depth: 19 }, LeafAt { value: 39, depth: 21 }, LeafAt { value: 37, depth: 23 }, LeafAt { value: 35, depth: 25 }, LeafAt { value: 33, depth: 27 }, LeafAt { value: 31, depth: 29 }, LeafAt { value: 29, depth: 31 }, LeafAt { value: 27, depth: 33 }, LeafAt { value: 25, depth: 35 }, LeafAt { value: 23, depth: 37 }, LeafAt { value: 21, depth: 39 }, LeafAt { value: 19, depth: 41 }, LeafAt { value: 17, depth: 43 }, LeafAt { value: 15, depth: 45 }, LeafAt { value: 13, depth: 47 }, LeafAt { value: 11, depth: 49 }, LeafAt { value: 9, depth: 51 }, LeafAt { value: 7, depth: 53 }, LeafAt { value: 5, depth: 55 }, LeafAt { value: 3, depth: 57 }, LeafAt { value: 1, depth: 59 }, LeafAt { value: 0, depth: 59 }]"
+    },
+    {
+      "args": [
+        "Node([Node([Leaf(0), Node([Leaf(0)])]), Node([Leaf(1), Node([Leaf(-1)])]), Node([Leaf(2), Node([Leaf(-2)])]), Node([Leaf(3), Node([Leaf(-3)])]), Node([Leaf(4), Node([Leaf(-4)])]), Node([Leaf(5), Node([Leaf(-5)])]), Node([Leaf(6), Node([Leaf(-6)])]), Node([Leaf(7), Node([Leaf(-7)])]), Node([Leaf(8), Node([Leaf(-8)])]), Node([Leaf(9), Node([Leaf(-9)])]), Node([Leaf(10), Node([Leaf(-10)])]), Node([Leaf(11), Node([Leaf(-11)])])])"
+      ],
+      "expected": "[LeafAt { value: 0, depth: 2 }, LeafAt { value: 0, depth: 3 }, LeafAt { value: 1, depth: 2 }, LeafAt { value: -1, depth: 3 }, LeafAt { value: 2, depth: 2 }, LeafAt { value: -2, depth: 3 }, LeafAt { value: 3, depth: 2 }, LeafAt { value: -3, depth: 3 }, LeafAt { value: 4, depth: 2 }, LeafAt { value: -4, depth: 3 }, LeafAt { value: 5, depth: 2 }, LeafAt { value: -5, depth: 3 }, LeafAt { value: 6, depth: 2 }, LeafAt { value: -6, depth: 3 }, LeafAt { value: 7, depth: 2 }, LeafAt { value: -7, depth: 3 }, LeafAt { value: 8, depth: 2 }, LeafAt { value: -8, depth: 3 }, LeafAt { value: 9, depth: 2 }, LeafAt { value: -9, depth: 3 }, LeafAt { value: 10, depth: 2 }, LeafAt { value: -10, depth: 3 }, LeafAt { value: 11, depth: 2 }, LeafAt { value: -11, depth: 3 }]"
+    }
+  ],
+  "tags": [
+    "recursive-enum",
+    "recursion"
+  ]
+}

@@ -1,0 +1,351 @@
+{
+ "id": "025-retry-backoff",
+ "cases": [
+  {
+   "name": "two failures",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: 503\nattempt 2: 503\nattempt 3: 200\nhello\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "2"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "3"
+       }
+      }
+     ],
+     "gaps_ms": [
+      100,
+      200
+     ],
+     "max_gap_ms": 900
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 503,
+        "body": ""
+       },
+       {
+        "status": 503,
+        "body": ""
+       },
+       {
+        "status": 200,
+        "body": "hello"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "gives up",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: 500\nattempt 2: 502\nattempt 3: 504\nattempt 4: 503\nattempt 5: 503\ngave up after 5 attempts\n",
+    "exit": 1,
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "2"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "3"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "4"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "5"
+       }
+      }
+     ],
+     "gaps_ms": [
+      100,
+      200,
+      400,
+      800
+     ],
+     "max_gap_ms": 900
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 500,
+        "body": ""
+       },
+       {
+        "status": 502,
+        "body": ""
+       },
+       {
+        "status": 504,
+        "body": ""
+       },
+       {
+        "status": 503,
+        "body": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "retry-after",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: 429\nattempt 2: 200\nok\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "2"
+       }
+      }
+     ],
+     "gaps_ms": [
+      1000
+     ],
+     "max_gap_ms": 900
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 429,
+        "body": "slow down",
+        "headers": {
+         "retry-after": "1"
+        }
+       },
+       {
+        "status": 200,
+        "body": "ok"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "429 without retry-after",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: 429\nattempt 2: 201\ncreated\nline 2\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "2"
+       }
+      }
+     ],
+     "gaps_ms": [
+      100
+     ],
+     "max_gap_ms": 900
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 429,
+        "body": ""
+       },
+       {
+        "status": 201,
+        "body": "created\nline 2\n"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "not retried",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: 404\nfailed: 404\n",
+    "exit": 1,
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      }
+     ]
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 404,
+        "body": "no"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "timeout",
+   "args": [
+    "$URL/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: error\nattempt 2: 200\nlate\n",
+    "server": {
+     "requests": [
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "1"
+       }
+      },
+      {
+       "method": "GET",
+       "path": "/flaky",
+       "headers": {
+        "x-attempt": "2"
+       }
+      }
+     ],
+     "gaps_ms": [
+      2100
+     ],
+     "max_gap_ms": 1500
+    }
+   },
+   "fixture": {
+    "name": "routes",
+    "routes": [
+     {
+      "method": "GET",
+      "path": "/flaky",
+      "sequence": [
+       {
+        "status": 200,
+        "body": "too late",
+        "delay_ms": 3500
+       },
+       {
+        "status": 200,
+        "body": "late"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "refused",
+   "args": [
+    "http://127.0.0.1:$DEADPORT/flaky"
+   ],
+   "expect": {
+    "stdout": "attempt 1: error\nattempt 2: error\nattempt 3: error\nattempt 4: error\nattempt 5: error\ngave up after 5 attempts\n",
+    "exit": 1
+   }
+  }
+ ],
+ "timeout_s": 40
+}

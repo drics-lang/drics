@@ -1,0 +1,253 @@
+{
+ "id": "018-json-validate",
+ "cases": [
+  {
+   "name": "orders",
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": []
+     },
+     "body": "{\"id\": \"ABC-1234\", \"email\": \"a@b.co\", \"items\": [{\"sku\": \"X1\", \"qty\": 2, \"price\": 9.99}], \"coupon\": null}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/a~1b~0c",
+       "/email",
+       "/extra",
+       "/id",
+       "/items/0/color",
+       "/items/0/price",
+       "/items/0/qty",
+       "/items/0/sku",
+       "/items/1/price",
+       "/items/1/qty"
+      ]
+     },
+     "body": "{\"id\": \"abc-1234\", \"email\": \"a@@b\", \"items\": [{\"sku\": \"\", \"qty\": 0, \"price\": -1, \"color\": \"red\"}, {\"sku\": \"Y\", \"qty\": 101, \"price\": \"1\"}], \"extra\": 1, \"a/b~c\": 2}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       ""
+      ]
+     },
+     "body": "[]"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/email",
+       "/id",
+       "/items"
+      ]
+     },
+     "body": "{}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/items"
+      ]
+     },
+     "body": "{\"id\": \"ABC-1234\", \"email\": \"x@y\", \"items\": []}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/coupon",
+       "/items"
+      ]
+     },
+     "body": "{\"id\": \"ABC-1234\", \"email\": \"x@y\", \"items\": \"no\", \"coupon\": 5}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/email",
+       "/id",
+       "/items/0",
+       "/items/1/qty"
+      ]
+     },
+     "body": "{\"id\": \"ABC-12345\", \"email\": \"@y\", \"items\": [1, {\"sku\": \"a\", \"qty\": 2.5, \"price\": 0}]}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "not json"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       ""
+      ]
+     },
+     "body": "null"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/email"
+      ]
+     },
+     "body": "{\"id\": \"ABC-1234\", \"email\": \"a@b@c\", \"items\": [{\"sku\": \"a\", \"qty\": 100, \"price\": 0}], \"coupon\": \"X\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/email",
+       "/id",
+       "/items/0/price",
+       "/items/0/sku"
+      ]
+     },
+     "body": "{\"id\": 7, \"email\": [\"a@b\"], \"items\": [{\"qty\": 1}], \"coupon\": null}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": [
+       "/items/10/qty",
+       "/items/2/qty"
+      ]
+     },
+     "body": "{\"id\": \"ZZZ-0000\", \"email\": \"x@y\", \"items\": [{\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 0, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}, {\"sku\": \"s\", \"qty\": 0, \"price\": 1}, {\"sku\": \"s\", \"qty\": 1, \"price\": 1}]}"
+    },
+    {
+     "method": "POST",
+     "path": "/validate",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 200,
+      "check": "validate",
+      "paths": []
+     },
+     "body": "{\"id\": \"ABC-1234\", \"email\": \"a@b.co\", \"items\": [{\"sku\": \"X1\", \"qty\": 2, \"price\": 9.99}], \"coupon\": \"SAVE10\"}"
+    },
+    {
+     "method": "GET",
+     "path": "/stats",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "checked": 12,
+       "valid": 2
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/validate",
+     "headers": {},
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/nope",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

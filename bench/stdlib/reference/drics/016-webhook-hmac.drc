@@ -1,0 +1,94 @@
+// DricsBench stdlib 016: a webhook receiver with HMAC-SHA256 signatures.
+import std.crypto
+import std.hex
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Event { id: Str, type_: Str }
+type State { secret: Str, events: List<Event>, ids: Set<Str> }
+type Status { status: Str }
+type Events { events: List<Event> }
+
+fn signed(secret: Str, req: http.Request) -> Bool {
+    let sig = match http.header(req.headers, "x-signature") { Some(s) => s, None => return false }
+    let hexpart = match sig.strip_prefix("sha256=") { Some(h) => h, None => return false }
+    let given = match hex.decode(hexpart) { Ok(b) => b, Err(_) => return false }
+    crypto.equal(given, crypto.hmac_sha256(secret.bytes(), req.body))
+}
+
+fn step(st: State, req: http.Request) -> (State, http.Response) {
+    let path = url.path(req.url)
+    if path == "/events" {
+        if req.method != "GET" { return (st, problem(405, "method not allowed")) }
+        let mut evs = st.events
+        for (k, v) in url.query(req.url) {
+            if k == "type" {
+                evs = evs.filter(fn(e) { e.type_ == v })
+                break
+            }
+        }
+        return (st, http.respond_json(200, Events { events: evs }))
+    }
+    if path != "/webhook" { return (st, problem(404, "not found")) }
+    if req.method != "POST" { return (st, problem(405, "method not allowed")) }
+    if not signed(st.secret, req) { return (st, problem(401, "bad signature")) }
+    let obj = match body_json(req) { Some(json.Obj(o)) => o, _ => return (st, problem(400, "the event must be a JSON object")) }
+    let id = match field(obj, "id") { Some(json.Str(s)) => s, _ => return (st, problem(400, "id must be a string")) }
+    let kind = match field(obj, "type") { Some(json.Str(s)) => s, _ => return (st, problem(400, "type must be a string")) }
+    if field(obj, "data").is_none() { return (st, problem(400, "data is missing")) }
+    if st.ids.contains(id) { return (st, http.respond_json(200, Status { status: "duplicate" })) }
+    let mut s = st
+    s.ids.insert(id)
+    s.events.push(Event { id, type_: kind })
+    (s, http.respond_json(202, Status { status: "accepted" }))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    let start = State { secret: env_var("WEBHOOK_SECRET").unwrap_or(""), events: [], ids: Set() }
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

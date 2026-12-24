@@ -1,0 +1,155 @@
+{
+  "id": "091-day-of-week",
+  "title": "Day of the week",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Weekday {\n    Monday,\n    Tuesday,\n    Wednesday,\n    Thursday,\n    Friday,\n    Saturday,\n    Sunday,\n}\n\nCheck a date written \"YYYY-MM-DD\" and return its day of the week in the Gregorian calendar (2000-01-01 was a Saturday). Report the first of these problems: the text is not exactly 10 characters with \"-\" at positions 4 and 7 (0-based) and ASCII digits everywhere else gives Err(\"bad format\"); a year below 1583 gives Err(\"bad year\"); a month outside 01 to 12 gives Err(\"bad month\"); a day below 01 or beyond the last day of that month (February has 29 days in a leap year, else 28) gives Err(\"bad day\"). A leap year is one divisible by 4 but not by 100, or divisible by 400. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn day_of_week(date: &str) -> Result<Weekday, String>"
+  ],
+  "functions": [
+    {
+      "name": "day_of_week",
+      "nparams": 1,
+      "params": [
+        "date"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2000-01-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Weekday::Saturday)"
+      },
+      "display": "day_of_week(\"2000-01-01\") == Ok(Weekday::Saturday)"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2024-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Weekday::Thursday)"
+      },
+      "display": "day_of_week(\"2024-02-29\") == Ok(Weekday::Thursday)"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2023-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day\".to_string())"
+      },
+      "display": "day_of_week(\"2023-02-29\") == Err(\"bad day\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1583-01-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Weekday::Saturday)"
+      },
+      "display": "day_of_week(\"1583-01-01\") == Ok(Weekday::Saturday)"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1582-12-31\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad year\".to_string())"
+      },
+      "display": "day_of_week(\"1582-12-31\") == Err(\"bad year\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"9999-12-31\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Weekday::Friday)"
+      },
+      "display": "day_of_week(\"9999-12-31\") == Ok(Weekday::Friday)"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"1900-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day\".to_string())"
+      },
+      "display": "day_of_week(\"1900-02-29\") == Err(\"bad day\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2026-13-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad month\".to_string())"
+      },
+      "display": "day_of_week(\"2026-13-01\") == Err(\"bad month\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2026-04-31\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day\".to_string())"
+      },
+      "display": "day_of_week(\"2026-04-31\") == Err(\"bad day\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"0000-99-99\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad year\".to_string())"
+      },
+      "display": "day_of_week(\"0000-99-99\") == Err(\"bad year\".to_string())"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\"2400-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Weekday::Tuesday)"
+      },
+      "display": "day_of_week(\"2400-02-29\") == Ok(Weekday::Tuesday)"
+    },
+    {
+      "call": "day_of_week",
+      "args": [
+        "\" 2026-01-1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad format\".to_string())"
+      },
+      "display": "day_of_week(\" 2026-01-1\") == Err(\"bad format\".to_string())"
+    }
+  ],
+  "spared": []
+}

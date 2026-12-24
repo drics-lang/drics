@@ -286,3 +286,75 @@ fn e703_and_e600_know_the_new_modules() {
     let (_, _, err) = same(&["check", &path]);
     assert!(err.contains("did you mean `import std.json`?"), "{err}");
 }
+
+// ---------------------------------------------------------------- std.cli (0.9.24)
+
+#[test]
+fn std_cli_suite_passes_and_agrees_on_every_engine() {
+    let f = "tests/std/cli_suite.drc";
+    let (code, out, err) = same(&["test", f]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        (out.clone() + &err).contains("10 passed, 0 failed"),
+        "{out}{err}"
+    );
+    let (code, out, err) = same(&["run", f]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("did you mean `--ignore-case`?"), "{out}");
+    if have_cc() {
+        let dir = workdir("cli-native");
+        assert_eq!(native(&dir, f), drics("vm", &["run", f]));
+    }
+}
+
+#[test]
+fn std_cli_round_trip_law_holds_under_props() {
+    for seed in ["1", "2", "3", "4"] {
+        let (code, out, err) =
+            same(&["test", "--props", "--seed", seed, "tests/std/cli_props.drc"]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!((out + &err).contains("1 passed, 0 failed, 0 skipped"));
+    }
+}
+
+#[test]
+fn std_cli_reads_the_arguments_of_drics_run_and_help_after_the_dashes_is_the_programs() {
+    let (_, path) = program(
+        "cli-run",
+        "import std.cli\n\ntype Opts { pattern: Str, max_count: Option<Int>, ignore_case: Bool, files: List<Str> }\n\nfn main() -> Result<Unit, Str> uses Io, Env {\n    let o: Opts = cli.decode(args())?\n    print(o)\n    Ok(())\n}\n",
+    );
+    let (code, out, err) = same(&[
+        "run",
+        &path,
+        "--allow",
+        "Io,Env",
+        "--",
+        "--ignore-case",
+        "--max-count",
+        "5",
+        "ERR",
+        "a.log",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        out,
+        "Opts { pattern: \"ERR\", max_count: Some(5), ignore_case: true, files: [\"a.log\"] }\n"
+    );
+    // `--help` after `--` goes to the program (it printed drics' own usage up to 0.9.23).
+    let (code, out, err) = same(&["run", &path, "--", "--help"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("drics run"), "{out}");
+    assert!(err.contains("usage: [flags] <pattern> [files...]"), "{err}");
+    let (_, out, _) = same(&["--help"]);
+    assert!(out.contains("drics run"));
+}
+
+#[test]
+fn e703_knows_std_cli() {
+    let (_, d) = drics::frontend("fn main() uses Io {\n    print(cli.usage(1))\n}\n");
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), vec!["E703"]);
+    assert_eq!(
+        d[0].fix.as_deref(),
+        Some("add `import std.cli` at the top of the file")
+    );
+}

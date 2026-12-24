@@ -1,0 +1,426 @@
+{
+ "py": {
+  "sigs": [
+   "def invoice_total(lines: list[Line], coupon: str) -> int  # raises ValueError on error"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Line:\n    sku: str\n    qty: int\n    unit_cents: int\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives ValueError(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives ValueError(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives ValueError(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "[Line(sku='pen', qty=2, unit_cents=150), Line(sku='pad', qty=1, unit_cents=399)]",
+    "''"
+   ],
+   "2": [
+    "[Line(sku='pen', qty=10, unit_cents=155), Line(sku='ink', qty=4, unit_cents=1000)]",
+    "'SAVE5'"
+   ],
+   "3": [
+    "[Line(sku='pen', qty=1, unit_cents=100), Line(sku='pad', qty=0, unit_cents=50), Line(sku='cup', qty=1, unit_cents=-1)]",
+    "''"
+   ],
+   "4": [
+    "[Line(sku='a', qty=1, unit_cents=-5), Line(sku='b', qty=-1, unit_cents=5)]",
+    "'BOGUS'"
+   ],
+   "5": [
+    "[Line(sku='a', qty=1, unit_cents=5)]",
+    "'save5'"
+   ],
+   "6": [
+    "[]",
+    "''"
+   ],
+   "7": [
+    "[]",
+    "'SAVE5'"
+   ],
+   "8": [
+    "[]",
+    "'HALF'"
+   ],
+   "9": [
+    "[Line(sku='a', qty=9, unit_cents=555), Line(sku='b', qty=10, unit_cents=555), Line(sku='c', qty=11, unit_cents=7)]",
+    "'HALF'"
+   ],
+   "10": [
+    "[Line(sku='a', qty=1, unit_cents=5000)]",
+    "'SAVE5'"
+   ],
+   "11": [
+    "[Line(sku='a', qty=1, unit_cents=4999)]",
+    "'SAVE5'"
+   ],
+   "12": [
+    "[Line(sku='free', qty=3, unit_cents=0), Line(sku='x', qty=1, unit_cents=-1)]",
+    "'HALF'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "699"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "4895"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'line 2: bad quantity'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'line 1: bad price'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'unknown coupon save5'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "5029"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "4500"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "4999"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'line 2: bad price'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn invoice_total(lines: &[Line], coupon: &str) -> Result<i64, String>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Line {\n    sku: String,\n    qty: i64,\n    unit_cents: i64,\n}\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives Err(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives Err(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives Err(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "&[Line { sku: \"pen\".to_string(), qty: 2, unit_cents: 150 }, Line { sku: \"pad\".to_string(), qty: 1, unit_cents: 399 }]",
+    "\"\""
+   ],
+   "2": [
+    "&[Line { sku: \"pen\".to_string(), qty: 10, unit_cents: 155 }, Line { sku: \"ink\".to_string(), qty: 4, unit_cents: 1000 }]",
+    "\"SAVE5\""
+   ],
+   "3": [
+    "&[Line { sku: \"pen\".to_string(), qty: 1, unit_cents: 100 }, Line { sku: \"pad\".to_string(), qty: 0, unit_cents: 50 }, Line { sku: \"cup\".to_string(), qty: 1, unit_cents: -1 }]",
+    "\"\""
+   ],
+   "4": [
+    "&[Line { sku: \"a\".to_string(), qty: 1, unit_cents: -5 }, Line { sku: \"b\".to_string(), qty: -1, unit_cents: 5 }]",
+    "\"BOGUS\""
+   ],
+   "5": [
+    "&[Line { sku: \"a\".to_string(), qty: 1, unit_cents: 5 }]",
+    "\"save5\""
+   ],
+   "6": [
+    "&[]",
+    "\"\""
+   ],
+   "7": [
+    "&[]",
+    "\"SAVE5\""
+   ],
+   "8": [
+    "&[]",
+    "\"HALF\""
+   ],
+   "9": [
+    "&[Line { sku: \"a\".to_string(), qty: 9, unit_cents: 555 }, Line { sku: \"b\".to_string(), qty: 10, unit_cents: 555 }, Line { sku: \"c\".to_string(), qty: 11, unit_cents: 7 }]",
+    "\"HALF\""
+   ],
+   "10": [
+    "&[Line { sku: \"a\".to_string(), qty: 1, unit_cents: 5000 }]",
+    "\"SAVE5\""
+   ],
+   "11": [
+    "&[Line { sku: \"a\".to_string(), qty: 1, unit_cents: 4999 }]",
+    "\"SAVE5\""
+   ],
+   "12": [
+    "&[Line { sku: \"free\".to_string(), qty: 3, unit_cents: 0 }, Line { sku: \"x\".to_string(), qty: 1, unit_cents: -1 }]",
+    "\"HALF\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(699)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(4895)"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"line 2: bad quantity\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad price\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"unknown coupon save5\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(0)"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(5029)"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(4500)"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(4999)"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"line 2: bad price\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function invoice_total(lines: Line[], coupon: string): number"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Line {\n  sku: string;\n  qty: number;\n  unit_cents: number;\n}\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives Error(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives Error(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives Error(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "[{ sku: \"pen\", qty: 2, unit_cents: 150 }, { sku: \"pad\", qty: 1, unit_cents: 399 }]",
+    "\"\""
+   ],
+   "2": [
+    "[{ sku: \"pen\", qty: 10, unit_cents: 155 }, { sku: \"ink\", qty: 4, unit_cents: 1000 }]",
+    "\"SAVE5\""
+   ],
+   "3": [
+    "[{ sku: \"pen\", qty: 1, unit_cents: 100 }, { sku: \"pad\", qty: 0, unit_cents: 50 }, { sku: \"cup\", qty: 1, unit_cents: -1 }]",
+    "\"\""
+   ],
+   "4": [
+    "[{ sku: \"a\", qty: 1, unit_cents: -5 }, { sku: \"b\", qty: -1, unit_cents: 5 }]",
+    "\"BOGUS\""
+   ],
+   "5": [
+    "[{ sku: \"a\", qty: 1, unit_cents: 5 }]",
+    "\"save5\""
+   ],
+   "6": [
+    "[]",
+    "\"\""
+   ],
+   "7": [
+    "[]",
+    "\"SAVE5\""
+   ],
+   "8": [
+    "[]",
+    "\"HALF\""
+   ],
+   "9": [
+    "[{ sku: \"a\", qty: 9, unit_cents: 555 }, { sku: \"b\", qty: 10, unit_cents: 555 }, { sku: \"c\", qty: 11, unit_cents: 7 }]",
+    "\"HALF\""
+   ],
+   "10": [
+    "[{ sku: \"a\", qty: 1, unit_cents: 5000 }]",
+    "\"SAVE5\""
+   ],
+   "11": [
+    "[{ sku: \"a\", qty: 1, unit_cents: 4999 }]",
+    "\"SAVE5\""
+   ],
+   "12": [
+    "[{ sku: \"free\", qty: 3, unit_cents: 0 }, { sku: \"x\", qty: 1, unit_cents: -1 }]",
+    "\"HALF\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "699"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "4895"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 2: bad quantity\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"line 1: bad price\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"unknown coupon save5\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "5029"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "4500"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "4999"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"line 2: bad price\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func invoice_total(lines []Line, coupon string) (int, error)"
+  ],
+  "description": "Declare this type exactly:\n\ntype Line struct {\n\tsku string\n\tqty int\n\tunit_cents int\n}\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives an error \"line N: bad quantity\" and otherwise a unit_cents below 0 gives an error \"line N: bad price\", where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives an error \"unknown coupon CODE\", where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "[]Line{Line{sku: \"pen\", qty: 2, unit_cents: 150}, Line{sku: \"pad\", qty: 1, unit_cents: 399}}",
+    "\"\""
+   ],
+   "2": [
+    "[]Line{Line{sku: \"pen\", qty: 10, unit_cents: 155}, Line{sku: \"ink\", qty: 4, unit_cents: 1000}}",
+    "\"SAVE5\""
+   ],
+   "3": [
+    "[]Line{Line{sku: \"pen\", qty: 1, unit_cents: 100}, Line{sku: \"pad\", qty: 0, unit_cents: 50}, Line{sku: \"cup\", qty: 1, unit_cents: -1}}",
+    "\"\""
+   ],
+   "4": [
+    "[]Line{Line{sku: \"a\", qty: 1, unit_cents: -5}, Line{sku: \"b\", qty: -1, unit_cents: 5}}",
+    "\"BOGUS\""
+   ],
+   "5": [
+    "[]Line{Line{sku: \"a\", qty: 1, unit_cents: 5}}",
+    "\"save5\""
+   ],
+   "6": [
+    "[]Line{}",
+    "\"\""
+   ],
+   "7": [
+    "[]Line{}",
+    "\"SAVE5\""
+   ],
+   "8": [
+    "[]Line{}",
+    "\"HALF\""
+   ],
+   "9": [
+    "[]Line{Line{sku: \"a\", qty: 9, unit_cents: 555}, Line{sku: \"b\", qty: 10, unit_cents: 555}, Line{sku: \"c\", qty: 11, unit_cents: 7}}",
+    "\"HALF\""
+   ],
+   "10": [
+    "[]Line{Line{sku: \"a\", qty: 1, unit_cents: 5000}}",
+    "\"SAVE5\""
+   ],
+   "11": [
+    "[]Line{Line{sku: \"a\", qty: 1, unit_cents: 4999}}",
+    "\"SAVE5\""
+   ],
+   "12": [
+    "[]Line{Line{sku: \"free\", qty: 3, unit_cents: 0}, Line{sku: \"x\", qty: 1, unit_cents: -1}}",
+    "\"HALF\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "699"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "4895"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 2: bad quantity\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"line 1: bad price\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"unknown coupon save5\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "0"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "5029"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "4500"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "4999"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"line 2: bad price\""
+   }
+  }
+ }
+}

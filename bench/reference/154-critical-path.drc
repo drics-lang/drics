@@ -1,0 +1,96 @@
+type Job {
+    name: Str
+    days: Int
+    after: List<Str>
+}
+
+type Plan {
+    finish: Int
+    path: List<Str>
+}
+
+fn positive_days(jobs: List<Job>) -> Bool {
+    jobs.all(fn(j: Job) -> Bool { j.days >= 1 })
+}
+
+// Start day of every job, by position in the list; checks names and cycles.
+fn start_days(jobs: List<Job>) -> Result<List<Int>, Str> {
+    let mut at = Map()
+    for (i, j) in jobs.enumerate() {
+        if at.contains(j.name) {
+            return Err("duplicate job ${j.name}")
+        }
+        at[j.name] = i
+    }
+    for j in jobs {
+        for a in j.after {
+            if not at.contains(a) {
+                return Err("unknown job ${a}")
+            }
+        }
+    }
+    let n = jobs.len()
+    let mut waiting = range(0, n).map(fn(_) { 0 })
+    let mut users = range(0, n).map(fn(_) { [] })
+    for (i, j) in jobs.enumerate() {
+        for a in j.after.unique() {
+            waiting[i] += 1
+            users[at[a]].push(i)
+        }
+    }
+    let mut start = range(0, n).map(fn(_) { 0 })
+    let mut ready = range(0, n).filter(fn(i: Int) -> Bool { waiting[i] == 0 })
+    let mut done = 0
+    while not ready.is_empty() {
+        let u = match ready.pop() { Some(x) => x, None => break }
+        done += 1
+        let fin = start[u] + jobs[u].days
+        for v in users[u] {
+            start[v] = max(start[v], fin)
+            waiting[v] -= 1
+            if waiting[v] == 0 {
+                ready.push(v)
+            }
+        }
+    }
+    if done != n {
+        return Err("cycle")
+    }
+    Ok(start)
+}
+
+fn earliest_starts(jobs: List<Job>) -> Result<Map<Str, Int>, Str>
+    requires positive_days(jobs)
+{
+    let start = start_days(jobs)?
+    let mut out = Map()
+    for (i, j) in jobs.enumerate() {
+        out[j.name] = start[i]
+    }
+    Ok(out)
+}
+
+fn critical_path(jobs: List<Job>) -> Result<Plan, Str>
+    requires positive_days(jobs)
+{
+    let start = start_days(jobs)?
+    if jobs.is_empty() {
+        return Ok(Plan { finish: 0, path: [] })
+    }
+    let mut at = Map()
+    for (i, j) in jobs.enumerate() {
+        at[j.name] = i
+    }
+    let finish = range(0, jobs.len()).map(fn(i: Int) -> Int { start[i] + jobs[i].days })
+    // The latest finish first, then the smallest name.
+    let pick = fn(names: List<Str>) -> Int {
+        names.map(fn(nm: Str) -> (Int, Str) { (-finish[at[nm]], nm) }).min().map(fn(p: (Int, Str)) -> Int { at[p.1] }).unwrap_or(0)
+    }
+    let mut cur = pick(jobs.map(fn(j: Job) -> Str { j.name }))
+    let mut path = [jobs[cur].name]
+    while not jobs[cur].after.is_empty() {
+        cur = pick(jobs[cur].after)
+        path.push(jobs[cur].name)
+    }
+    Ok(Plan { finish: finish[at[path[0]]], path: path.reverse() })
+}

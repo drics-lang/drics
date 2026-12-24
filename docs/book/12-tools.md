@@ -51,9 +51,27 @@ Four fixes: `&&` to `and`, `let` to `let mut`, the missing `uses Io`, and the ty
 | `drics fix FILE --check` | exit 1 if there is anything to fix (for CI) |
 | `drics fix FILE --code E004` | only the fixes for one code |
 | `drics fix FILE --likely` | also change other modules' `pub` signatures |
+| `drics fix FILE --edition 2026` | migrate the package to an edition (0.9.25) |
 
 Anything that needs a real choice (which of two equally close names you meant, what a missing
 `match` arm should do) gets advice in the `fix` line, but no edit.
+
+### Editions
+
+An *edition* is a named set of changes that would break old code, such as a new keyword. A package
+names its edition in `drics.toml`, as `edition = "2026"` under `[package]`; without it, and for a
+lone file, it is on the first edition, 2026. `drics fix --edition YEAR` runs each edition's
+migration, from the package's edition up to YEAR, rewrites the files, and updates `drics.toml`.
+Drics has one edition so far, so today it has nothing to do:
+
+```console
+$ drics fix rough.drc --edition 2026 --check
+rough.drc: already on edition 2026; nothing to migrate
+```
+
+When a second edition comes, it will be a warning in the old one first, for at least two releases,
+and `drics fix --edition` will rewrite your code for you (the policy is in COMPATIBILITY.md §4,
+still waiting for approval).
 
 ## `--json` diagnostics
 
@@ -126,10 +144,24 @@ type:
 - formatting with `drics fmt`;
 - hover: a function's signature with its effects and contracts, a variable's inferred type, and
   the call path to each effect;
-- go to definition, across modules.
+- completion (0.9.25), on `.` and as you type: the variables in scope first, with their inferred
+  types, then your functions and types; after `json.`, the module's `pub` items with their
+  signatures, effects and doc comments; after `item.`, the record's fields and the methods of its
+  type; after `uses`, the effect labels. A function whose effects you may not use here comes last,
+  marked "needs `uses Io`". It keeps working while the code after the cursor is broken;
+- go to definition, across modules;
+- find references, and rename (0.9.23): a variable, parameter, function, type, enum, variant or
+  record field, everywhere it is written in your program's files, `cart.total` in `main.drc` as
+  well as `total` in `cart.drc`.
+
+A rename is refused, with the reason in your editor, when it would not mean the same program: the
+new name is a keyword, is already taken in the module or the record, would hide another name or be
+hidden by one, or changes the first letter's case (`Item` to `item`), or the old name is built in,
+in the standard library, or a module. The renamed program is also checked again, and a rename that
+would add an error is refused with that error.
 
 It is safe to open a folder you do not trust: the server never runs program code, never writes a
-file and never uses the network. Completion, references and rename are not there yet.
+file and never uses the network.
 
 Any editor with a generic LSP client can use it for `*.drc` files. For Neovim 0.11 and later:
 
@@ -156,6 +188,33 @@ comment-token = "//"
 language-servers = ["drics"]
 ```
 
+## `drics run --profile`: where the time goes
+
+<!-- book: as=prof.drc -->
+```drics
+fn fib(n: Int) -> Int {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn main() uses Io {
+    print(fib(10)) // output: 55
+}
+```
+
+```console
+$ drics run prof.drc --profile
+55
+...
+```
+
+`--profile` prints a table to standard error when the run ends: for each of your functions, the
+number of calls (exact: `fib` is called 177 times here, on every run), the self time (in its own
+body) and the total time (with the functions it calls), the most expensive first. The times are
+measured, so they change a little from run to run. `--profile-out prof.folded` also writes the
+folded stacks (`main;fib;fib 12`, one line per call path) that flame-graph tools such as
+`flamegraph.pl`, inferno and speedscope draw. For a native binary, build it with `drics build -g`
+and use `perf`.
+
 ## `drics mcp`: AI agents
 
 `drics mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI agent
@@ -175,6 +234,10 @@ Other MCP clients take the same command, usually as JSON:
   }
 }
 ```
+
+Give the agent the **skill** in [docs/skill/drics/](../skill/drics/SKILL.md) too: it teaches the
+loop (check, fix, format, test, run with grants) and the traps, and points to
+[Drics for models](../guide/drics-for-models.md), in a few hundred lines in all.
 
 The tools are `check`, `holes`, `capabilities`, `explain` (an error code's documentation),
 `lookup` (the signature and effects of a built-in, or of a function of the program), `fix`,
@@ -197,3 +260,45 @@ The server is built for code and prompts that may be hostile:
 
 Covered in chapters 6, 7 and 9: `drics effects` lists the effect labels, and `drics capabilities
 FILE` lists what `main`, each test and each module need, and why.
+
+## `drics doc`: API documentation
+
+A comment of lines that start with `///`, just above a `fn`, `type` or `enum`, is its **doc
+comment**; `//!` lines at the top of a file document the module. To everything else they are
+ordinary comments. The text is Markdown: paragraphs, `- ` lists, `` `code` `` and fenced blocks.
+
+<!-- book: as=money.drc -->
+```drics
+//! Amounts of money in cents.
+
+/// The total of `prices`, less `percent` off.
+///
+/// ```drics
+/// expect money.total([1000, 500], 10) == 1350
+/// ```
+pub fn total(prices: List<Int>, percent: Int) -> Int
+    requires percent >= 0 and percent <= 100
+{
+    let sum = prices.sum()
+    sum - sum * percent / 100
+}
+
+fn unlisted() -> Int {
+    0
+}
+```
+
+`drics doc` writes a page for each module and an index, as static HTML (no JavaScript, and
+readable without its small stylesheet), or as Markdown with `--format md`:
+
+```console
+$ drics doc money.drc --format md -o api
+drics doc: 1 module(s), 1 item(s): wrote 2 file(s) to api
+```
+
+A page lists every `pub` item, in the order written: a function with its signature, its effects
+(or "pure") and its contracts; a record with its fields; an enum with its variants; then the doc
+comment. Private items, like `unlisted`, are left out. The fenced `drics` blocks are doc tests
+(chapter 8), run by `drics test money.drc --doc`. Without `-o`, the pages go to `doc/`. Several
+files can be given at once, and `std` documents the standard library: its pages are in the
+repository's `docs/api/`.

@@ -1,0 +1,81 @@
+// Checks a list of web pages, in parallel, and reports each one's status (std.http, 0.9.19).
+//
+//     drics run examples/http_client.drc --allow Io,Env,Net:example.com:443 -- https://example.com/
+//
+// The test answers from a recorded trace, so it needs no network:
+//
+//     drics test examples/http_client.drc --fakes examples/http_client.trace.json
+import std.http
+import std.url
+
+pub type Check {
+    url: Str
+    result: Result<Int, Str>
+}
+
+// What a status means for a page that should be up.
+fn verdict(status: Int) -> Str {
+    if status >= 200 and status < 300 {
+        "ok"
+    } else if status >= 300 and status < 400 {
+        "moved"
+    } else {
+        "DOWN"
+    }
+}
+
+// Each URL is parsed first, so a typo is reported without a request.
+pub fn check_all(urls: List<Str>) -> List<Check> uses Net {
+    let mut reqs = []
+    for u in urls {
+        if url.parse(u).is_ok() {
+            let mut r = http.request("HEAD", u)
+            r.timeout_ms = 10000
+            reqs.push(r)
+        }
+    }
+    let answers = http.send_all(reqs)
+    let mut out = []
+    let mut i = 0
+    for u in urls {
+        match url.parse(u) {
+            Err(e) => out.push(Check { url: u, result: Err(e) }),
+            Ok(_) => {
+                out.push(Check {
+                    url: u,
+                    result: answers[i].map(fn(r: http.Response) -> Int { r.status }),
+                })
+                i = i + 1
+            },
+        }
+    }
+    out
+}
+
+fn line(c: Check) -> Str {
+    match c.result {
+        Ok(s) => "${verdict(s)} ${s} ${c.url}",
+        Err(e) => "DOWN ${c.url}: ${e}",
+    }
+}
+
+fn main() uses Io, Env, Net {
+    for c in check_all(args()) {
+        print(line(c))
+    }
+}
+
+test "verdicts" {
+    expect verdict(204) == "ok"
+    expect verdict(301) == "moved"
+    expect verdict(503) == "DOWN"
+}
+
+test "checks pages from a recorded trace" uses Net {
+    let got = check_all(["https://example.com/", "https://example.com/gone", "not a url"]).map(line)
+    expect got == [
+        "ok 200 https://example.com/",
+        "DOWN 404 https://example.com/gone",
+        "DOWN not a url: url: `not a url` is not an absolute URL: it needs a scheme, as in `https://example.com/`",
+    ]
+}

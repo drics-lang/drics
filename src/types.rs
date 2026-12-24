@@ -2873,6 +2873,13 @@ impl<'p> Infer<'p> {
     fn builtin(&mut self, name: &str, args: &'p [Expr], hint: Option<&Type>, at: Span) -> Type {
         use Type::*;
         let b = Box::new;
+        // `Result<(Int, List<(Str, Str)>, Bytes), Str>`: what `__http_send` gives.
+        let http_result = || {
+            Result(
+                b(Tuple(vec![Int, List(b(Tuple(vec![Str, Str]))), Bytes])),
+                b(Str),
+            )
+        };
         match name {
             "print" | "eprint" => {
                 self.args(args, &[]);
@@ -3100,6 +3107,124 @@ impl<'p> Infer<'p> {
             "__crypto_password_verify" => {
                 self.args(args, &[Str, Str]);
                 Bool
+            }
+            // The intrinsics of `std.url` and `std.http` (RFC 0011, 7.1 and 7.2; 0.9.19).
+            "__url_parse" => {
+                self.args(args, &[Str]);
+                Result(
+                    b(Tuple(vec![
+                        Str,
+                        Str,
+                        Option(b(Int)),
+                        Str,
+                        Option(b(Str)),
+                        Option(b(Str)),
+                    ])),
+                    b(Str),
+                )
+            }
+            "__http_send" => {
+                self.args(
+                    args,
+                    &[Str, Str, List(b(Tuple(vec![Str, Str]))), Bytes, Int],
+                );
+                http_result()
+            }
+            "__http_send_all" => {
+                self.args(
+                    args,
+                    &[List(b(Tuple(vec![
+                        Str,
+                        Str,
+                        List(b(Tuple(vec![Str, Str]))),
+                        Bytes,
+                        Int,
+                    ])))],
+                );
+                List(b(http_result()))
+            }
+            // The server of `std.http` and the intrinsics of `std.tcp` (RFC 0011, 7.3 and 7.4;
+            // 0.9.21).
+            "__http_listen" => {
+                let mut ps = vec![Str];
+                ps.extend(std::iter::repeat_n(Int, 10));
+                self.args(args, &ps);
+                Result(b(Record("std.http.Server".into(), vec![])), b(Str))
+            }
+            "__http_next" => {
+                self.args(args, &[Record("std.http.Server".into(), vec![])]);
+                Result(
+                    b(Option(b(Tuple(vec![
+                        Int,
+                        Str,
+                        Str,
+                        List(b(Tuple(vec![Str, Str]))),
+                        Bytes,
+                    ])))),
+                    b(Str),
+                )
+            }
+            "__http_reply" => {
+                self.args(
+                    args,
+                    &[
+                        Record("std.http.Server".into(), vec![]),
+                        Int,
+                        Int,
+                        List(b(Tuple(vec![Str, Str]))),
+                        Bytes,
+                    ],
+                );
+                Result(b(Unit), b(Str))
+            }
+            "__tcp_connect" => {
+                self.args(args, &[Str, Int, Bool, Int]);
+                Result(b(Record("std.tcp.Conn".into(), vec![])), b(Str))
+            }
+            "__tcp_read" => {
+                self.args(args, &[Record("std.tcp.Conn".into(), vec![]), Int, Int]);
+                Result(b(Bytes), b(Str))
+            }
+            "__tcp_write" => {
+                self.args(args, &[Record("std.tcp.Conn".into(), vec![]), Bytes, Int]);
+                Result(b(Unit), b(Str))
+            }
+            "__tcp_close" => {
+                self.args(args, &[Record("std.tcp.Conn".into(), vec![])]);
+                Unit
+            }
+            "__tcp_listen" => {
+                self.args(args, &[Str]);
+                Result(b(Record("std.tcp.Listener".into(), vec![])), b(Str))
+            }
+            "__tcp_accept" => {
+                self.args(args, &[Record("std.tcp.Listener".into(), vec![]), Int]);
+                Result(b(Record("std.tcp.Conn".into(), vec![])), b(Str))
+            }
+            "__tcp_local_addr" => {
+                self.args(args, &[Record("std.tcp.Listener".into(), vec![])]);
+                Str
+            }
+            // The intrinsic of `std.proc` (RFC 0011, 8; 0.9.20).
+            "__proc_run" => {
+                self.args(
+                    args,
+                    &[
+                        Str,
+                        List(b(Str)),
+                        List(b(Tuple(vec![Str, Str]))),
+                        Bool,
+                        Option(b(Str)),
+                        Bytes,
+                        Int,
+                        Int,
+                        List(b(Str)),
+                    ],
+                );
+                Result(
+                    b(Tuple(vec![Int, Option(b(Int)), Str, Str, Bool, Bool])),
+                    b(Str),
+                )
             }
             // The intrinsics of `std.fs` (RFC 0011, Appendix A).
             "__fs_read_bytes" => {

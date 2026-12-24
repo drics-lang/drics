@@ -1,0 +1,35 @@
+fn align_columns(rows: List<List<Str>>, aligns: Str) -> Result<List<Str>, Str> {
+    let al = aligns.chars()
+    for c in al {
+        if c != "l" and c != "r" and c != "c" {
+            return Err("bad alignment ${c}")
+        }
+    }
+    let mut ncols = 0
+    for r in rows { ncols = max(ncols, r.len()) }
+    let mut widths = range(0, ncols).map(fn(_) { 0 })
+    for r in rows {
+        for (j, cell) in r.enumerate() {
+            widths[j] = max(widths[j], cell.len())
+        }
+    }
+    let mut out = []
+    for r in rows {
+        let mut cells = []
+        for j in range(0, ncols) {
+            let cell = r.get(j).unwrap_or("")
+            let a = al.get(j).unwrap_or("l")
+            let pad = widths[j] - cell.len()
+            if a == "l" {
+                cells.push(cell + " ".repeat(pad))
+            } else if a == "r" {
+                cells.push(" ".repeat(pad) + cell)
+            } else {
+                let left = pad / 2
+                cells.push(" ".repeat(left) + cell + " ".repeat(pad - left))
+            }
+        }
+        out.push(cells.join("  ").trim_end())
+    }
+    Ok(out)
+}

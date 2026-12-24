@@ -1,0 +1,129 @@
+type Condensed {
+    comps: List<List<Int>>
+    links: List<List<Int>>
+}
+
+fn valid_graph(n: Int, edges: List<List<Int>>) -> Bool {
+    n >= 0 and edges.all(fn(e: List<Int>) -> Bool {
+        e.len() == 2 and e[0] >= 0 and e[0] < n and e[1] >= 0 and e[1] < n
+    })
+}
+
+// Tarjan's algorithm without recursion; returns the component id of every vertex.
+fn component_ids(n: Int, edges: List<List<Int>>) -> List<Int> {
+    let mut adj = range(0, n).map(fn(_) { [] })
+    for e in edges {
+        adj[e[0]].push(e[1])
+    }
+    let mut index = range(0, n).map(fn(_) { -1 })
+    let mut low = range(0, n).map(fn(_) { 0 })
+    let mut on_stack = range(0, n).map(fn(_) { false })
+    let mut comp = range(0, n).map(fn(_) { -1 })
+    let mut stack = []
+    let mut counter = 0
+    let mut comps = 0
+    for root in range(0, n) {
+        if index[root] != -1 {
+            continue
+        }
+        let mut work = [(root, 0)]
+        index[root] = counter
+        low[root] = counter
+        counter += 1
+        stack.push(root)
+        on_stack[root] = true
+        while not work.is_empty() {
+            let top = work.len() - 1
+            let (u, i) = work[top]
+            if i < adj[u].len() {
+                work[top] = (u, i + 1)
+                let v = adj[u][i]
+                if index[v] == -1 {
+                    index[v] = counter
+                    low[v] = counter
+                    counter += 1
+                    stack.push(v)
+                    on_stack[v] = true
+                    work.push((v, 0))
+                } else if on_stack[v] {
+                    low[u] = min(low[u], index[v])
+                }
+            } else {
+                work.pop()
+                if not work.is_empty() {
+                    let (p, _) = work[work.len() - 1]
+                    low[p] = min(low[p], low[u])
+                }
+                if low[u] == index[u] {
+                    while true {
+                        let w = match stack.pop() { Some(x) => x, None => break }
+                        on_stack[w] = false
+                        comp[w] = comps
+                        if w == u {
+                            break
+                        }
+                    }
+                    comps += 1
+                }
+            }
+        }
+    }
+    comp
+}
+
+fn condense(n: Int, edges: List<List<Int>>) -> Condensed {
+    let comp = component_ids(n, edges)
+    let k = comp.fold(0, fn(acc: Int, c: Int) -> Int { max(acc, c + 1) })
+    let mut members = range(0, k).map(fn(_) { [] })
+    for v in range(0, n) {
+        members[comp[v]].push(v)
+    }
+    let mut outs = range(0, k).map(fn(_) { Set() })
+    let mut indeg = range(0, k).map(fn(_) { 0 })
+    for e in edges {
+        let a = comp[e[0]]
+        let b = comp[e[1]]
+        if a != b and not outs[a].contains(b) {
+            outs[a].insert(b)
+            indeg[b] += 1
+        }
+    }
+    let mut ready = Heap()
+    for c in range(0, k) {
+        if indeg[c] == 0 {
+            ready.push((members[c][0], c))
+        }
+    }
+    let mut pos = range(0, k).map(fn(_) { 0 })
+    let mut order = []
+    while not ready.is_empty() {
+        let (_, c) = match ready.pop() { Some(top) => top, None => break }
+        pos[c] = order.len()
+        order.push(c)
+        for d in outs[c].to_list() {
+            indeg[d] -= 1
+            if indeg[d] == 0 {
+                ready.push((members[d][0], d))
+            }
+        }
+    }
+    let mut links = []
+    for a in range(0, k) {
+        for b in outs[a].to_list() {
+            links.push([pos[a], pos[b]])
+        }
+    }
+    Condensed { comps: order.map(fn(c: Int) -> List<Int> { members[c] }), links: links.sort() }
+}
+
+fn strong_components(n: Int, edges: List<List<Int>>) -> List<List<Int>>
+    requires valid_graph(n, edges)
+{
+    condense(n, edges).comps
+}
+
+fn component_links(n: Int, edges: List<List<Int>>) -> List<List<Int>>
+    requires valid_graph(n, edges)
+{
+    condense(n, edges).links
+}

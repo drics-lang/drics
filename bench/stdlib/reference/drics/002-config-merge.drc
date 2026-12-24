@@ -1,0 +1,89 @@
+// DricsBench stdlib 002: merge configuration layers.
+import std.json
+
+fn lookup(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+fn put(obj: List<(Str, json.Value)>, key: Str, value: json.Value) -> List<(Str, json.Value)> {
+    let mut out = []
+    let mut found = false
+    for (k, v) in obj {
+        if k == key {
+            out.push((k, value))
+            found = true
+        } else {
+            out.push((k, v))
+        }
+    }
+    if not found { out.push((key, value)) }
+    out
+}
+
+fn merge(a: json.Value, b: json.Value) -> json.Value {
+    match (a, b) {
+        (json.Obj(x), json.Obj(y)) => {
+            let mut out = x
+            for (k, v) in y {
+                let merged = match lookup(out, k) {
+                    Some(old) => merge(old, v),
+                    None => v,
+                }
+                out = put(out, k, merged)
+            }
+            json.Obj(out)
+        },
+        (_, other) => other,
+    }
+}
+
+fn set_path(v: json.Value, keys: List<Str>, value: json.Value) -> json.Value {
+    if keys.is_empty() { return value }
+    let obj = match v {
+        json.Obj(o) => o,
+        _ => [],
+    }
+    let child = lookup(obj, keys[0]).unwrap_or(json.Null)
+    json.Obj(put(obj, keys[0], set_path(child, keys.drop(1), value)))
+}
+
+fn parse_value(s: Str) -> json.Value {
+    let parsed: Result<json.Value, Str> = json.decode(s)
+    match parsed {
+        Ok(v) => v,
+        Err(_) => json.Str(s),
+    }
+}
+
+fn load(path: Str) -> Result<json.Value, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "${path}: ${e}" })?
+    let v: json.Value = json.decode(text).map_err(fn(e) { "${path}: ${e}" })?
+    match v {
+        json.Obj(_) => Ok(v),
+        _ => Err("${path}: not a JSON object"),
+    }
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    if argv.len() < 2 { return Err("usage: PROG DEFAULTS CONFIG [--set KEY=VALUE]...") }
+    let mut sets = []
+    let mut i = 2
+    while i < argv.len() {
+        if argv[i] != "--set" or i + 1 >= argv.len() { return Err("bad argument: ${argv[i]}") }
+        let (k, v) = argv[i + 1].split_once("=").ok_or("bad --set argument (no =): ${argv[i + 1]}")?
+        sets.push((k, v))
+        i += 2
+    }
+    let mut cfg = merge(load(argv[0])?, load(argv[1])?)
+    let env = env_vars()
+    for name in env {
+        if name.starts_with("APP_") {
+            cfg = set_path(cfg, name.slice_from(4).lower().split("__"), parse_value(env[name]))
+        }
+    }
+    for (k, v) in sets { cfg = set_path(cfg, k.split("."), parse_value(v)) }
+    print(json.encode(cfg))
+    Ok(())
+}

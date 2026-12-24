@@ -1,0 +1,66 @@
+// DricsBench stdlib 005, without std.cli: the flags parsed by hand.
+import std.json
+
+type Opts { dest: Str, keep: Option<Int>, label: Option<Str>, dry_run: Bool, verbose: Bool, sources: List<Str> }
+
+fn usage(msg: Str) uses Io {
+    eprint(msg)
+    exit(2)
+}
+
+fn int_value(s: Str) -> Option<Int> {
+    let digits = s.strip_prefix("-").unwrap_or(s)
+    if digits.is_empty() or not digits.chars().all(fn(c) { c >= "0" and c <= "9" }) { return None }
+    s.parse_int().ok()
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env {
+    let argv = args()
+    let mut o = Opts { dest: "", keep: None, label: None, dry_run: false, verbose: false, sources: [] }
+    let mut pos = []
+    let mut i = 0
+    while i < argv.len() {
+        let a = argv[i]
+        i += 1
+        if not a.starts_with("--") {
+            pos.push(a)
+            continue
+        }
+        let (name, value) = match a.split_once("=") {
+            Some((n, v)) => (n, Some(v)),
+            None => (a, None),
+        }
+        if value.is_none() and name == "--dry-run" {
+            o.dry_run = true
+            continue
+        }
+        if value.is_none() and name == "--verbose" {
+            o.verbose = true
+            continue
+        }
+        if name != "--keep" and name != "--label" {
+            usage("unknown flag ${name}; known flags: --keep, --label, --dry-run, --verbose")
+        }
+        let v = match value {
+            Some(v) => v,
+            None => {
+                if i >= argv.len() { usage("${name} needs a value") }
+                i += 1
+                argv[i - 1]
+            },
+        }
+        if name == "--keep" {
+            match int_value(v) {
+                Some(n) => o.keep = Some(n),
+                None => usage("--keep: not an integer: ${v}"),
+            }
+        } else {
+            o.label = Some(v)
+        }
+    }
+    if pos.is_empty() { usage("missing argument: dest") }
+    o.dest = pos[0]
+    o.sources = pos.drop(1)
+    print(json.encode(o))
+    Ok(())
+}

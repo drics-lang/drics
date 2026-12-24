@@ -1,0 +1,25 @@
+// DricsBench stdlib 023: call a weather API.
+import std.http
+import std.url
+
+type Weather { city: Str, temp_c: Float, conditions: Str, wind_kph: Float }
+
+fn fail(code: Int, msg: Str) uses Io {
+    eprint(msg)
+    exit(code)
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let city = args()[0]
+    let base = match env_var("WEATHER_URL") { Some(b) => b, None => return Err("WEATHER_URL is not set") }
+    let key = match env_var("WEATHER_KEY") { Some(k) => k, None => return Err("WEATHER_KEY is not set") }
+    let mut req = http.request("GET", base + "/v1/current?" + url.encode_query([("city", city)]))
+    req.headers.push(("authorization", "Bearer " + key))
+    let resp = http.send(req)?
+    if resp.status == 404 { fail(2, "unknown city: ${city}") }
+    if resp.status == 401 { fail(3, "bad key") }
+    if resp.status != 200 { return Err("the API answered ${resp.status}") }
+    let w: Weather = http.json(resp.body)?
+    print("${w.city}: ${w.temp_c.fixed(1)} C, ${w.conditions}, wind ${w.wind_kph.round().to_int()} km/h")
+    Ok(())
+}

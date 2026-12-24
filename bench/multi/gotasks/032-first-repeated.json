@@ -1,0 +1,112 @@
+{
+  "id": "032-first-repeated",
+  "title": "First repeated item",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Scan the slice from left to right and return a pointer to the first item whose value already appeared earlier in the slice, or nil if every item is different. The answer is decided by where the repeat happens, not by where the value first appeared: for []string{\"a\", \"b\", \"b\", \"a\"} the answer is \"b\". Comparison is exact and case-sensitive, and the empty string is an item like any other. The slice may hold thousands of items, so do not compare every pair. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func first_repeated(items []string) *string"
+  ],
+  "functions": [
+    {
+      "name": "first_repeated",
+      "nparams": 1,
+      "params": [
+        "items"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"a\", \"b\", \"a\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"a\")"
+      },
+      "display": "first_repeated([]string{\"a\", \"b\", \"a\"}) == ptr(\"a\")"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"a\", \"b\", \"c\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*string)(nil)"
+      },
+      "display": "first_repeated([]string{\"a\", \"b\", \"c\"}) == (*string)(nil)"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*string)(nil)"
+      },
+      "display": "first_repeated([]string{}) == (*string)(nil)"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"a\", \"b\", \"b\", \"a\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"b\")"
+      },
+      "display": "first_repeated([]string{\"a\", \"b\", \"b\", \"a\"}) == ptr(\"b\")"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"x\", \"X\", \"x\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"x\")"
+      },
+      "display": "first_repeated([]string{\"x\", \"X\", \"x\"}) == ptr(\"x\")"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"\", \"\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"\")"
+      },
+      "display": "first_repeated([]string{\"\", \"\"}) == ptr(\"\")"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "[]string{\"p\", \"q\", \"r\", \"q\", \"p\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"q\")"
+      },
+      "display": "first_repeated([]string{\"p\", \"q\", \"r\", \"q\", \"p\"}) == ptr(\"q\")"
+    },
+    {
+      "call": "first_repeated",
+      "args": [
+        "func() []string { xs := []string{}; for i := 0; i < 3000; i++ { xs = append(xs, fmt.Sprint(i)) }; return append(xs, \"2999\") }()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"2999\")"
+      },
+      "display": "first_repeated(func() []string { xs := []string{}; for i := 0; i < 3000; i++ { xs = append(xs, fmt.Sprint(i)) }; return append(xs, \"2999\") }()) == ptr(\"2999\")"
+    }
+  ],
+  "spared": []
+}

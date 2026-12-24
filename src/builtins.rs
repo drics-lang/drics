@@ -12,7 +12,14 @@ pub const EFFECTS: &[(&str, &str)] = &[
         "Env",
         "reading environment variables, the arguments and the current directory",
     ),
-    ("Net", "network access (reserved; no built-ins yet)"),
+    (
+        "Net",
+        "network access: the HTTP client of std.http (narrowed with Net:HOST and Net:HOST:PORT)",
+    ),
+    (
+        "Proc",
+        "starting programs: std.proc (narrowed with Proc:PROGRAM; no shell, an explicit environment)",
+    ),
     (
         "Random",
         "random numbers: std.random, and the salt of crypto.password_hash (seeded with --seed and in drics test; tokens and salts only in drics test)",
@@ -494,6 +501,99 @@ pub const FUNCTIONS: &[BuiltinFn] = &[
         effect: None,
         signature: "__crypto_password_verify(password: Str, hash: Str) -> Bool (std.crypto only: `crypto.password_verify`)",
     },
+    // The intrinsics of `std.url` and `std.http` (RFC 0011, 7.1, 7.2 and Appendix A; 0.9.19),
+    // `stdurl.rs` and `stdhttp.rs`. The parser is pure; each send is one `Net` journal event.
+    BuiltinFn {
+        name: "__url_parse",
+        arity: 1,
+        effect: None,
+        signature: "__url_parse(s: Str) -> Result<(Str, Str, Option<Int>, Str, Option<Str>, Option<Str>), Str> (std.url only: `url.parse`)",
+    },
+    BuiltinFn {
+        name: "__http_send",
+        arity: 5,
+        effect: Some("Net"),
+        signature: "__http_send(method: Str, url: Str, headers: List<(Str, Str)>, body: Bytes, timeout_ms: Int) -> Result<(Int, List<(Str, Str)>, Bytes), Str> (std.http only: `http.send`)",
+    },
+    BuiltinFn {
+        name: "__http_send_all",
+        arity: 1,
+        effect: Some("Net"),
+        signature: "__http_send_all(reqs: List<(Str, Str, List<(Str, Str)>, Bytes, Int)>) -> List<Result<(Int, List<(Str, Str)>, Bytes), Str>> (std.http only: `http.send_all`)",
+    },
+    // The server of `std.http` (RFC 0011, 7.3 and Appendix A; 0.9.21), `stdserve.rs`: listening,
+    // each request in and each response out is one `Net` journal event, so a recorded server
+    // replays with no socket.
+    BuiltinFn {
+        name: "__http_listen",
+        arity: 11,
+        effect: Some("Net"),
+        signature: "__http_listen(addr: Str, max_line: Int, max_head: Int, max_headers: Int, max_body: Int, read_timeout_ms: Int, write_timeout_ms: Int, idle_timeout_ms: Int, max_conns: Int, max_keep_alive: Int, max_requests: Int) -> Result<Server, Str> (std.http only: `http.serve`)",
+    },
+    BuiltinFn {
+        name: "__http_next",
+        arity: 1,
+        effect: Some("Net"),
+        signature: "__http_next(s: Server) -> Result<Option<(Int, Str, Str, List<(Str, Str)>, Bytes)>, Str> (std.http only: `http.serve`)",
+    },
+    BuiltinFn {
+        name: "__http_reply",
+        arity: 5,
+        effect: Some("Net"),
+        signature: "__http_reply(s: Server, id: Int, status: Int, headers: List<(Str, Str)>, body: Bytes) -> Result<Unit, Str> (std.http only: `http.serve`)",
+    },
+    // The intrinsics of `std.tcp` (RFC 0011, 7.4 and Appendix A; 0.9.21), `stdtcp.rs`: each one
+    // `Net` journal event; handles are numbered in order of creation.
+    BuiltinFn {
+        name: "__tcp_connect",
+        arity: 4,
+        effect: Some("Net"),
+        signature: "__tcp_connect(host: Str, port: Int, tls: Bool, timeout_ms: Int) -> Result<Conn, Str> (std.tcp only: `tcp.connect`, `tcp.connect_tls`)",
+    },
+    BuiltinFn {
+        name: "__tcp_read",
+        arity: 3,
+        effect: Some("Net"),
+        signature: "__tcp_read(c: Conn, max: Int, timeout_ms: Int) -> Result<Bytes, Str> (std.tcp only: `tcp.read`)",
+    },
+    BuiltinFn {
+        name: "__tcp_write",
+        arity: 3,
+        effect: Some("Net"),
+        signature: "__tcp_write(c: Conn, data: Bytes, timeout_ms: Int) -> Result<Unit, Str> (std.tcp only: `tcp.write`)",
+    },
+    BuiltinFn {
+        name: "__tcp_close",
+        arity: 1,
+        effect: Some("Net"),
+        signature: "__tcp_close(c: Conn) -> Unit (std.tcp only: `tcp.close`)",
+    },
+    BuiltinFn {
+        name: "__tcp_listen",
+        arity: 1,
+        effect: Some("Net"),
+        signature: "__tcp_listen(addr: Str) -> Result<Listener, Str> (std.tcp only: `tcp.listen`)",
+    },
+    BuiltinFn {
+        name: "__tcp_accept",
+        arity: 2,
+        effect: Some("Net"),
+        signature: "__tcp_accept(l: Listener, timeout_ms: Int) -> Result<Conn, Str> (std.tcp only: `tcp.accept`)",
+    },
+    BuiltinFn {
+        name: "__tcp_local_addr",
+        arity: 1,
+        effect: Some("Net"),
+        signature: "__tcp_local_addr(l: Listener) -> Str (std.tcp only: `tcp.local_addr`)",
+    },
+    // The intrinsic of `std.proc` (RFC 0011, 8 and Appendix A; 0.9.20), `stdproc.rs`: one
+    // `Proc` journal event for each program run.
+    BuiltinFn {
+        name: "__proc_run",
+        arity: 9,
+        effect: Some("Proc"),
+        signature: "__proc_run(program: Str, args: List<Str>, env: List<(Str, Str)>, inherit_path: Bool, dir: Option<Str>, stdin: Bytes, timeout_ms: Int, max_output: Int, secret: List<Str>) -> Result<(Int, Option<Int>, Str, Str, Bool, Bool), Str> (std.proc only: `proc.run`)",
+    },
 ];
 
 /// True for an intrinsic of the standard library, which only its modules can call.
@@ -513,7 +613,9 @@ pub fn binds_to_intrinsic(name: &str) -> bool {
 /// The name a built-in has in traces and messages: `fs.list` for the intrinsic
 /// `__fs_list` (RFC 0011, Appendix A), and its own name for any other.
 pub fn public_name(name: &str) -> String {
-    for module in ["fs", "time", "random", "hash", "crypto"] {
+    for module in [
+        "fs", "time", "random", "hash", "crypto", "url", "http", "proc", "tcp",
+    ] {
         if let Some(f) = name.strip_prefix(&format!("__{module}_")) {
             return format!("{module}.{f}");
         }
@@ -523,7 +625,9 @@ pub fn public_name(name: &str) -> String {
 
 /// The built-in that a trace's call name stands for: `__fs_list` for `fs.list`.
 pub fn from_public_name(call: &str) -> String {
-    for module in ["fs", "time", "random", "hash", "crypto"] {
+    for module in [
+        "fs", "time", "random", "hash", "crypto", "url", "http", "proc", "tcp",
+    ] {
         if let Some(f) = call.strip_prefix(&format!("{module}.")) {
             return format!("__{module}_{f}");
         }
@@ -575,6 +679,12 @@ pub const DERIVED: &[Derived] = &[
         arity: 1,
         signature: "__header<T: Data>(rows: List<T>) -> List<Str>",
     },
+    Derived {
+        name: "__fields",
+        module: "cli",
+        arity: 1,
+        signature: "__fields<T: Data>(witness: List<T>) -> List<(Str, Str)> (each field's key and type, as written; for a type that is not a record, one pair (\"\", its type))",
+    },
 ];
 
 /// The opaque types of the standard library (RFC 0011, 1 and 10): a record type with no
@@ -583,6 +693,9 @@ pub const DERIVED: &[Derived] = &[
 pub const OPAQUE: &[(&str, &str)] = &[
     ("std.regex.Regex", "regex.new"),
     ("std.random.Rng", "random.seeded"),
+    ("std.tcp.Conn", "tcp.connect"),
+    ("std.tcp.Listener", "tcp.listen"),
+    ("std.http.Server", "http.serve"),
 ];
 
 /// The function that makes values of the opaque type `name`, if it is one.

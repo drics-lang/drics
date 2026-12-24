@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.hash - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.hash</code></h1>
+<p>std.hash: cryptographic hashes (RFC 0011, 9.5; release 0.9.16). Pure. Every hash is the vendored <code>ring</code> crate's, so none is written in the toolchain.</p>
+<pre><code class="language-drics">import std.hex
+
+expect hex.encode(hash.sha256(&quot;abc&quot;.bytes()))
+    == &quot;ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad&quot;</code></pre>
+<p>To compare a hash with one you were given, use <code>crypto.equal</code>, which takes constant time. There is no MD5: no audited source of it is vendored, and none is written here. <code>drics build</code> does not link ring yet, so native code refuses this module (E651).</p>
+<p>Source: <code>src/std/hash.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-sha256">fn <code>sha256</code></a>: SHA-256 (FIPS 180-4): 32 bytes.</li>
+<li><a href="#fn-sha512">fn <code>sha512</code></a>: SHA-512 (FIPS 180-4): 64 bytes.</li>
+<li><a href="#fn-legacy_sha1">fn <code>legacy_sha1</code></a>: SHA-1 (FIPS 180-4): 20 bytes, for git and old protocols. Collisions can be made, so it is not for security.</li>
+</ul>
+<h2 id="fn-sha256">fn <code>sha256</code></h2>
+<pre><code class="language-drics">pub fn sha256(data: Bytes) -&gt; Bytes</code></pre>
+<p>Effects: pure. Line 22.</p>
+<p>SHA-256 (FIPS 180-4): 32 bytes.</p>
+<h2 id="fn-sha512">fn <code>sha512</code></h2>
+<pre><code class="language-drics">pub fn sha512(data: Bytes) -&gt; Bytes</code></pre>
+<p>Effects: pure. Line 31.</p>
+<p>SHA-512 (FIPS 180-4): 64 bytes.</p>
+<pre><code class="language-drics">expect hash.sha512(&quot;&quot;.bytes()).len() == 64</code></pre>
+<h2 id="fn-legacy_sha1">fn <code>legacy_sha1</code></h2>
+<pre><code class="language-drics">pub fn legacy_sha1(data: Bytes) -&gt; Bytes</code></pre>
+<p>Effects: pure. Line 37.</p>
+<p>SHA-1 (FIPS 180-4): 20 bytes, for git and old protocols. Collisions can be made, so it is not for security.</p>
+</body>
+</html>

@@ -1,0 +1,178 @@
+{
+  "id": "112-csv-file-column-max",
+  "title": "Largest value in a CSV column",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: ValueError(\"cannot read PATH\") (PATH as given); the file is empty: ValueError(\"empty file\"); no header name equals column: ValueError(\"no column COLUMN\") (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives ValueError(\"line N: wrong field count\"), and otherwise a field that is not an integer gives ValueError(\"line N: bad number\"), where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives ValueError(\"no rows\"). The function reads files; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def column_max(path: str, column: str) -> int:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "column_max",
+      "nparams": 2,
+      "params": [
+        "path",
+        "column"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/scores.csv'",
+        "'score'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "91"
+      },
+      "display": "column_max('$DIR/scores.csv', 'score') == 91"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/scores.csv'",
+        "'age'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'no column age'"
+      },
+      "display": "column_max('$DIR/scores.csv', 'age')  # raises ValueError('no column age')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/badrow.csv'",
+        "'b'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: wrong field count'"
+      },
+      "display": "column_max('$DIR/badrow.csv', 'b')  # raises ValueError('line 3: wrong field count')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/scores.csv'",
+        "'name'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: bad number'"
+      },
+      "display": "column_max('$DIR/scores.csv', 'name')  # raises ValueError('line 2: bad number')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/neg.csv'",
+        "'t'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "column_max('$DIR/neg.csv', 't') == -3"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/empty.csv'",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'empty file'"
+      },
+      "display": "column_max('$DIR/empty.csv', 'x')  # raises ValueError('empty file')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/header_only.csv'",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'no rows'"
+      },
+      "display": "column_max('$DIR/header_only.csv', 'x')  # raises ValueError('no rows')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/missing.csv'",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot read $DIR/missing.csv'"
+      },
+      "display": "column_max('$DIR/missing.csv', 'x')  # raises ValueError('cannot read $DIR/missing.csv')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/blanks.csv'",
+        "'v'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "50"
+      },
+      "display": "column_max('$DIR/blanks.csv', 'v') == 50"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/badrow.csv'",
+        "'a'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: wrong field count'"
+      },
+      "display": "column_max('$DIR/badrow.csv', 'a')  # raises ValueError('line 3: wrong field count')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/plus.csv'",
+        "'n'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: bad number'"
+      },
+      "display": "column_max('$DIR/plus.csv', 'n')  # raises ValueError('line 3: bad number')"
+    },
+    {
+      "call": "column_max",
+      "args": [
+        "'$DIR/dup.csv'",
+        "'k'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "column_max('$DIR/dup.csv', 'k') == 3"
+    }
+  ],
+  "files": {
+    "scores.csv": "name, score\nann,77\nbob , 91\n\ncid,  -5\n",
+    "badrow.csv": "a,b\n1,2\n3\n4,x\n",
+    "neg.csv": "t\n-7\n-3\n-12",
+    "empty.csv": "",
+    "header_only.csv": "x,y\n",
+    "blanks.csv": "id,v\n   \n1,5\n  \n2,50\n\n",
+    "plus.csv": "n\n4\n+5\n",
+    "dup.csv": "k,k\n1,9\n3,2\n"
+  },
+  "spared": []
+}

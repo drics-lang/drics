@@ -1,0 +1,181 @@
+{
+  "id": "117-vending-machine",
+  "title": "A vending machine",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct VmEvent {\n    kind: String,\n    amount: i64,\n}\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Vending {\n    state: VmState,\n    credit: i64,\n    stock: i64,\n    returned: i64,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum VmState {\n    Idle,\n    Collecting,\n    SoldOut,\n}\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or Err(\"bad coin at N\"). In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or Err(\"bad restock at N\"); stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives Err(\"unknown event at N\"). The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn run_vending(price: i64, stock: i64, events: &[VmEvent]) -> Result<Vending, String>"
+  ],
+  "functions": [
+    {
+      "name": "run_vending",
+      "nparams": 3,
+      "params": [
+        "price",
+        "stock",
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_vending",
+      "args": [
+        "30",
+        "2",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 5 })"
+      },
+      "display": "run_vending(30, 2, &[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }]) == Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 5 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "0",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 3 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 3, returned: 5 })"
+      },
+      "display": "run_vending(10, 0, &[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 3 }]) == Ok(Vending { state: VmState::Idle, credit: 0, stock: 3, returned: 5 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "5",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"coin\".to_string(), amount: 1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad coin at 1\".to_string())"
+      },
+      "display": "run_vending(10, 5, &[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"coin\".to_string(), amount: 1 }]) == Err(\"bad coin at 1\".to_string())"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "1",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 0 })"
+      },
+      "display": "run_vending(10, 1, &[]) == Ok(Vending { state: VmState::Idle, credit: 0, stock: 1, returned: 0 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "0",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 0 })"
+      },
+      "display": "run_vending(10, 0, &[]) == Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 0 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "20",
+        "1",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+      },
+      "display": "run_vending(20, 1, &[VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }]) == Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "15",
+        "1",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+      },
+      "display": "run_vending(15, 1, &[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]) == Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "&[VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 2 }, VmEvent { kind: \"buy\".to_string(), amount: 99 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::Idle, credit: 0, stock: 4, returned: 0 })"
+      },
+      "display": "run_vending(5, 3, &[VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 2 }, VmEvent { kind: \"buy\".to_string(), amount: 99 }]) == Ok(Vending { state: VmState::Idle, credit: 0, stock: 4, returned: 0 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad restock at 1\".to_string())"
+      },
+      "display": "run_vending(5, 3, &[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"restock\".to_string(), amount: 0 }]) == Err(\"bad restock at 1\".to_string())"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"kick\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 3 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unknown event at 1\".to_string())"
+      },
+      "display": "run_vending(5, 3, &[VmEvent { kind: \"coin\".to_string(), amount: 5 }, VmEvent { kind: \"kick\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 3 }]) == Err(\"unknown event at 1\".to_string())"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "25",
+        "2",
+        "&[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+      },
+      "display": "run_vending(25, 2, &[VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 25 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"coin\".to_string(), amount: 10 }, VmEvent { kind: \"buy\".to_string(), amount: 0 }, VmEvent { kind: \"refund\".to_string(), amount: 0 }]) == Ok(Vending { state: VmState::SoldOut, credit: 0, stock: 0, returned: 20 })"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "1",
+        "&[VmEvent { kind: \"Coin\".to_string(), amount: 10 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unknown event at 0\".to_string())"
+      },
+      "display": "run_vending(10, 1, &[VmEvent { kind: \"Coin\".to_string(), amount: 10 }]) == Err(\"unknown event at 0\".to_string())"
+    }
+  ],
+  "spared": []
+}

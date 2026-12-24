@@ -1,0 +1,17 @@
+{
+  "id": "001-grep",
+  "title": "grep for fixed strings",
+  "group": "cli",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nA small `grep` that searches files for a fixed string.\n\nUsage: `PROG [OPTION]... PATTERN FILE...`\n\nOptions come before PATTERN, each as its own argument:\n- `-i`: ignore case (the tests use ASCII letters for case differences);\n- `-n`: put the line number (from 1) and `:` before each printed line;\n- `-v`: select the lines that do not contain PATTERN;\n- `-c`: print only the number of selected lines of each file (`-n` is then ignored).\nAny other argument that starts with `-` before PATTERN is a usage error. PATTERN is plain text, not a\nregular expression; the empty pattern is in every line. At least one FILE must follow PATTERN.\n\nEach file is UTF-8 text, split into lines at `\\n` (a `\\n` at the very end does not start another\nline). Print the selected lines, in order, file by file. When more than one FILE is given, put the file\nname as given and `:` before each printed line (before the line number). With `-c`, print one line per\nfile instead: `COUNT`, or `FILE:COUNT` when more than one FILE is given.\n\nA file that cannot be read: print `grep: FILE: cannot read` on standard error, print nothing for it, and\ngo on with the next file.\n\nExit status: 2 after a usage error (with a message on standard error and nothing on standard output) or\nwhen a file could not be read; otherwise 0 if at least one line was selected, else 1.\n",
+  "example": "\nFiles: `a.log` holds the four lines `INFO start`, `ERROR disk full`, `warn: error rate high`, `INFO done`,\nand `b.log` holds `error: retry` and `ok`.\n\n    $ PROG -i -n error a.log b.log\n    a.log:2:ERROR disk full\n    a.log:3:warn: error rate high\n    b.log:1:error: retry\n    (exit status 0)\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "files",
+    "text",
+    "exit-codes"
+  ]
+}

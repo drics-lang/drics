@@ -1,7 +1,48 @@
 /-
-  Theorem 5 (Capability elaboration) of docs/CORE_CALCULUS.md, Section 4: a counterexample in
-  the model to "`⟦t⟧` has the same traces as `t`" for a capability-passing `⟦·⟧`, when `with`
-  is dynamic (Amendment B, B3). FINDINGS.md F-15.
+  Theorem 5 (Capability elaboration) of docs/CORE_CALCULUS.md, Section 4, as amended by C2(a)
+  (approved by Hardik, December 23, 2026: Theorem 5 excludes `with`). FINDINGS.md F-15, F-18.
+
+  ## Statement proved (`theorem5_capability_elaboration`, end of this file)
+
+  For every closed program `t` **without `with`** with `∅; ∅ ⊢ t : τ ! ε` (`Mode.paper`):
+  1. `⟦t⟧` is well typed in the target calculus, `∅; ∅; κ : Cap ε ⊢ ⟦t⟧ : τ`: its only authority
+     is the capability parameter `κ` of the program, of type `Cap ε`;
+  2. `⟦t⟧` contains no capability value (a program cannot forge one);
+  3. same traces: every run `t —tr→* t'` is matched by the run `⟪t⟫ —tr→* ⟪t'⟫` of the program
+     given its root capability, `⟪t⟫ = ⟦t⟧[cap ε/κ]`, with the same trace (silent steps
+     included), and every run `⟪t⟫ —tr→* s'` comes from a run `t —tr→* t'` with `s' = ⟪t'⟫`;
+     so the two have exactly the same set of traces;
+  4. every label performed by `⟪t⟫` is in `ε`, because a primitive needs a capability value for
+     its label and the root capability is the only one (`no_ambient_authority`).
+
+  ## Strategy (the definitions are new; CORE_CALCULUS.md Section 4, deferral note item (1))
+
+  * **Target calculus** (`Drics/Cap/Syntax.lean`, `Semantics.lean`, `Typing.lean`): the core
+    without `with`, where `λx:τ. t` also binds a capability parameter `κ`, every call
+    `t₁ t₂ c` passes a capability expression `c`, and every primitive `op_o(c, t)` takes one.
+    `c` is `κ` or a capability value `cap S`. Reduction: `(λx. λκ. t) v (cap S) —→
+    t[cap S/κ][v/x]`, and `op_o(cap S, v) —lbl o→ r` **only if `lbl o ∈ S`**. Typing
+    `Δ; Γ; κ : Cap K ⊢ t : τ` has no effect: `op_o(κ, t)` needs `lbl o ∈ K`, a call of a
+    function of type `τ₁ → Cap ε → τ₂` (the core's `τ₁ →ε τ₂`, read with its effect as the type
+    of the capability parameter) needs `ε ⊆ K`, and no rule types `cap S`.
+  * **Translation** (`Drics/Cap/Translate.lean`): `⟦λx:τ. t⟧ = λx:τ. λκ. ⟦t⟧`,
+    `⟦t₁ t₂⟧ = ⟦t₁⟧ ⟦t₂⟧ κ`, `⟦op_o(t)⟧ = op_o(κ, ⟦t⟧)`, homomorphic elsewhere; types unchanged.
+    So "each `uses ℓ` becomes an extra parameter": the latent effect `ε` of `τ →ε τ'` becomes the
+    parameter `κ : Cap ε`, which bundles one `Cap ℓ` per `ℓ ∈ ε` (and is abstract for an effect
+    variable, so `Λe` and `t [ε]` need no change).
+  * **Typing** (`Drics/Cap/Typed.lean`, `toCap_typed`): by induction on the source derivation,
+    `Δ; Γ ⊢ t : τ ! ε` gives `Δ; Γ; κ : Cap K ⊢ ⟦t⟧ : τ` for every `K ⊇ ε`.
+  * **Simulation** (`Drics/Cap/Simulation.lean`, `SimBwd.lean`): `s = ⟪t⟫` is a lockstep
+    bisimulation between well-typed `with`-free source terms and target terms. Lemmas: `⟦·⟧`
+    commutes with term and type substitution; `⟪·⟫` of a value is `⟦·⟧` of it (a value needs no
+    capability); `⟪·⟫` commutes with evaluation frames; erasing capabilities inverts `⟦·⟧`, so
+    `⟪·⟫` is injective (for `<` on tuples). The forward direction needs each label in `S`;
+    with `S = ε` that is Theorem 3 (`step_label_in_effect`). Typing is used only to know that
+    the body of a `Λ` is a value (the value restriction of (EGen) and (TGen)).
+  * **No ambient authority** (`Drics/Cap/Authority.lean`): an invariant on capability values,
+    preserved by reduction, without typing.
+
+  ## Why `with` is excluded: the counterexample (F-15)
 
   The term is
 
@@ -15,10 +56,11 @@
   `with`, the caller's real `Cap Io`: the callback is typed `Unit →{Io} Unit` in the caller's
   scope, and the generic function cannot see that `e = {Io}`, so it cannot pass its own
   `fake` capability for `e`. So `⟦t⟧` performs `Io` (`callback_performs_io` is the callback's
-  run on its own), and the traces differ. No target calculus is defined in CORE_CALCULUS.md yet
-  (Section 4, deferral note (1)), so that half is argued here, not checked.
+  run on its own), and the traces differ.
 -/
 import Drics.Termination
+import Drics.EffectSafety
+import Drics.Cap.Authority
 
 namespace Drics
 
@@ -272,5 +314,74 @@ theorem callback_performs_io : Steps (.app arg5 .unit) [.silent, .lab .io] .unit
     (show BaseVal .unit .unit from .unit)) (.refl _))
 
 end T5
+
+/-! ## Theorem 5 for programs without `with` (Amendment C2(a)) -/
+
+namespace Cap
+
+variable [Sig]
+
+/-- Every run of a well-typed `with`-free term is a run of `⟪t⟫`, given a root capability `S`
+    for the labels of its effect. -/
+theorem sim_fwd_steps {S : Eff} {t t' : Tm} {tr : List Act} (hs : Steps t tr t') :
+    ∀ {Δ : List Kind} {Γ : List Ty} {τ : Ty} {ε : Eff}, HasType Mode.paper Δ Γ t τ ε →
+      withFree t → (∀ l, ε (.lab l) → S (.lab l)) → TSteps (run S t) tr (run S t') := by
+  induction hs with
+  | refl => intros; exact .refl _
+  | step h1 _ ih =>
+    intro Δ Γ τ ε h hw hS
+    exact .step (sim_fwd h1 h hw (fun l hl => hS l (step_label_in_effect h1 hl h)))
+      (ih (preservation h1 h) (withFree_step h1 hw) hS)
+
+/-- Every run of `⟪t⟫` comes from a run of `t`. -/
+theorem sim_bwd_steps {S : Eff} {s s' : TTm} {tr : List Act} (hs : TSteps s tr s') :
+    ∀ {t : Tm} {Δ : List Kind} {Γ : List Ty} {τ : Ty} {ε : Eff}, run S t = s →
+      HasType Mode.paper Δ Γ t τ ε → withFree t → ∃ t', Steps t tr t' ∧ s' = run S t' := by
+  induction hs with
+  | refl => intro t _ _ _ _ heq _ _; exact ⟨t, .refl _, heq.symm⟩
+  | step h1 _ ih =>
+    intro t Δ Γ τ ε heq h hw
+    obtain ⟨t₁, hs₁, rfl⟩ := sim_bwd h1 heq h hw
+    obtain ⟨t', hs', rfl⟩ := ih rfl (preservation hs₁ h) (withFree_step hs₁ hw)
+    exact ⟨t', .step hs₁ hs', rfl⟩
+
+end Cap
+
+section Theorem5
+variable [Sig]
+
+open Cap in
+/-- **Theorem 5 (Capability elaboration), as amended by C2(a).** For a closed program `t`
+    without `with`, with `∅; ∅ ⊢ t : τ ! ε`:
+    1. `⟦t⟧` is well typed in the target calculus, whose only authority is the program's
+       capability parameter `κ : Cap ε`;
+    2. `⟦t⟧` contains no capability value;
+    3. given its root capability `cap ε`, `⟪t⟫ = ⟦t⟧[cap ε/κ]` has the same runs as `t`, step
+       for step (same traces, silent steps included, and final states related by `⟪·⟫`);
+    4. every label performed by `⟪t⟫` is in `ε`, granted by its root capability. -/
+theorem theorem5_capability_elaboration {t : Tm} {τ : Ty} {ε : Eff}
+    (h : HasType Mode.paper [] [] t τ ε) (hw : withFree t) :
+    TType [] [] ε (toCap t) τ ∧
+    (∀ A, capsLe A (toCap t)) ∧
+    (∀ tr t', Steps t tr t' → TSteps (run ε t) tr (run ε t')) ∧
+    (∀ tr s', TSteps (run ε t) tr s' → ∃ t', Steps t tr t' ∧ s' = run ε t') ∧
+    (∀ tr s', TSteps (run ε t) tr s' → ∀ l, Act.lab l ∈ tr → ε (.lab l)) :=
+  ⟨toCap_typed h hw ε (Eff.Subset.refl _),
+   fun A => toCap_capsLe A t,
+   fun _ _ hs => sim_fwd_steps hs h hw (fun _ hl => hl),
+   fun _ _ hs => sim_bwd_steps hs rfl h hw,
+   fun _ _ hs => no_ambient_authority hs (run_capsLe ε t)⟩
+
+open Cap in
+/-- "`⟦t⟧` has the same traces as `t`": the set of traces of `t` and of `⟪t⟫` are equal. -/
+theorem theorem5_same_traces {t : Tm} {τ : Ty} {ε : Eff}
+    (h : HasType Mode.paper [] [] t τ ε) (hw : withFree t) (tr : List Act) :
+    (∃ t', Steps t tr t') ↔ (∃ s', TSteps (run ε t) tr s') := by
+  obtain ⟨_, _, hf, hb, _⟩ := theorem5_capability_elaboration h hw
+  constructor
+  · rintro ⟨t', hs⟩; exact ⟨_, hf tr t' hs⟩
+  · rintro ⟨s', hs⟩; obtain ⟨t', hs', _⟩ := hb tr s' hs; exact ⟨t', hs'⟩
+
+end Theorem5
 
 end Drics

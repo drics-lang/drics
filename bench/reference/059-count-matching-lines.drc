@@ -1,0 +1,11 @@
+fn count_matching(path: Str, word: Str) -> Result<Int, Str> uses File {
+    let text = read_file(path).or_err("cannot read ${path}")?
+    if text.is_empty() {
+        return Ok(0)
+    }
+    let mut lines = text.split("\n")
+    if text.ends_with("\n") {
+        lines.pop()
+    }
+    Ok(lines.count(fn(l) { l.contains(word) }))
+}

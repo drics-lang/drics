@@ -1,0 +1,350 @@
+{
+ "py": {
+  "sigs": [
+   "def conf_from_env(prefix: str) -> ServerConf  # raises ValueError on error"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass ServerConf:\n    host: str\n    port: int\n    workers: int\n    debug: bool\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or ValueError(\"empty host\"); port must be one or more ASCII digits (no sign; leading zeros allowed), or ValueError(\"bad port\"), and then between 1 and 65535 inclusive, or ValueError(\"port out of range\"); workers must be one or more ASCII digits, or ValueError(\"bad workers\"), and then between 1 and 64 inclusive, or ValueError(\"workers out of range\"); debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or ValueError(\"bad debug\"); \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function reads environment variables; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'DRICSBENCH_D110_A_'"
+   ],
+   "2": [
+    "'DRICSBENCH_D110_NONE_'"
+   ],
+   "3": [
+    "'DRICSBENCH_D110_B_'"
+   ],
+   "4": [
+    "'DRICSBENCH_D110_C_'"
+   ],
+   "5": [
+    "'DRICSBENCH_D110_D_'"
+   ],
+   "6": [
+    "'DRICSBENCH_D110_E_'"
+   ],
+   "7": [
+    "'DRICSBENCH_D110_F_'"
+   ],
+   "8": [
+    "'DRICSBENCH_D110_G_'"
+   ],
+   "9": [
+    "'DRICSBENCH_D110_H_'"
+   ],
+   "10": [
+    "'DRICSBENCH_D110_I_'"
+   ],
+   "11": [
+    "'DRICSBENCH_D110_J_'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "ServerConf(host='example.org', port=443, workers=8, debug=True)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "ServerConf(host='localhost', port=8080, workers=4, debug=False)"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad port'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "ServerConf(host='localhost', port=7, workers=4, debug=False)"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'empty host'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'port out of range'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'workers out of range'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'workers out of range'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad debug'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'bad port'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "ServerConf(host='db.local', port=65535, workers=64, debug=False)"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn conf_from_env(prefix: &str) -> Result<ServerConf, String>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct ServerConf {\n    host: String,\n    port: i64,\n    workers: i64,\n    debug: bool,\n}\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or Err(\"empty host\"); port must be one or more ASCII digits (no sign; leading zeros allowed), or Err(\"bad port\"), and then between 1 and 65535 inclusive, or Err(\"port out of range\"); workers must be one or more ASCII digits, or Err(\"bad workers\"), and then between 1 and 64 inclusive, or Err(\"workers out of range\"); debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or Err(\"bad debug\"); \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function reads environment variables; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D110_A_\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D110_NONE_\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D110_B_\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D110_C_\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D110_D_\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D110_E_\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D110_F_\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D110_G_\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D110_H_\""
+   ],
+   "10": [
+    "\"DRICSBENCH_D110_I_\""
+   ],
+   "11": [
+    "\"DRICSBENCH_D110_J_\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(ServerConf { host: \"example.org\".to_string(), port: 443, workers: 8, debug: true })"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(ServerConf { host: \"localhost\".to_string(), port: 8080, workers: 4, debug: false })"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad port\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(ServerConf { host: \"localhost\".to_string(), port: 7, workers: 4, debug: false })"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"empty host\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"port out of range\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"workers out of range\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"workers out of range\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad debug\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"bad port\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(ServerConf { host: \"db.local\".to_string(), port: 65535, workers: 64, debug: false })"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function conf_from_env(prefix: string): ServerConf"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface ServerConf {\n  host: string;\n  port: number;\n  workers: number;\n  debug: boolean;\n}\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or Error(\"empty host\"); port must be one or more ASCII digits (no sign; leading zeros allowed), or Error(\"bad port\"), and then between 1 and 65535 inclusive, or Error(\"port out of range\"); workers must be one or more ASCII digits, or Error(\"bad workers\"), and then between 1 and 64 inclusive, or Error(\"workers out of range\"); debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or Error(\"bad debug\"); \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function reads environment variables; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D110_A_\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D110_NONE_\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D110_B_\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D110_C_\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D110_D_\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D110_E_\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D110_F_\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D110_G_\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D110_H_\""
+   ],
+   "10": [
+    "\"DRICSBENCH_D110_I_\""
+   ],
+   "11": [
+    "\"DRICSBENCH_D110_J_\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ host: \"example.org\", port: 443, workers: 8, debug: true }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ host: \"localhost\", port: 8080, workers: 4, debug: false }"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad port\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{ host: \"localhost\", port: 7, workers: 4, debug: false }"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"empty host\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"port out of range\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"workers out of range\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"workers out of range\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad debug\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad port\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "{ host: \"db.local\", port: 65535, workers: 64, debug: false }"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func conf_from_env(prefix string) (ServerConf, error)"
+  ],
+  "description": "Declare this type exactly:\n\ntype ServerConf struct {\n\thost string\n\tport int\n\tworkers int\n\tdebug bool\n}\n\nBuild a ServerConf from four environment variables: prefix followed by HOST, PORT, WORKERS and DEBUG (for the prefix \"APP_\" they are APP_HOST, APP_PORT, APP_WORKERS and APP_DEBUG). A variable that is not set takes its default: host \"localhost\", port 8080, workers 4, debug false. The value of a variable that is set first has its surrounding spaces removed, then: host must not be empty, or an error \"empty host\"; port must be one or more ASCII digits (no sign; leading zeros allowed), or an error \"bad port\", and then between 1 and 65535 inclusive, or an error \"port out of range\"; workers must be one or more ASCII digits, or an error \"bad workers\", and then between 1 and 64 inclusive, or an error \"workers out of range\"; debug must be one of \"true\", \"false\", \"1\", \"0\" (exactly, lower case), or an error \"bad debug\"; \"1\" means true and \"0\" false. The variables are checked in the order HOST, PORT, WORKERS, DEBUG and the first problem is reported. Values have at most 12 digits. The function reads environment variables; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_D110_A_\""
+   ],
+   "2": [
+    "\"DRICSBENCH_D110_NONE_\""
+   ],
+   "3": [
+    "\"DRICSBENCH_D110_B_\""
+   ],
+   "4": [
+    "\"DRICSBENCH_D110_C_\""
+   ],
+   "5": [
+    "\"DRICSBENCH_D110_D_\""
+   ],
+   "6": [
+    "\"DRICSBENCH_D110_E_\""
+   ],
+   "7": [
+    "\"DRICSBENCH_D110_F_\""
+   ],
+   "8": [
+    "\"DRICSBENCH_D110_G_\""
+   ],
+   "9": [
+    "\"DRICSBENCH_D110_H_\""
+   ],
+   "10": [
+    "\"DRICSBENCH_D110_I_\""
+   ],
+   "11": [
+    "\"DRICSBENCH_D110_J_\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "ServerConf{host: \"example.org\", port: 443, workers: 8, debug: true}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "ServerConf{host: \"localhost\", port: 8080, workers: 4, debug: false}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad port\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "ServerConf{host: \"localhost\", port: 7, workers: 4, debug: false}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"empty host\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"port out of range\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"workers out of range\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"workers out of range\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad debug\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad port\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "ServerConf{host: \"db.local\", port: 65535, workers: 64, debug: false}"
+   }
+  }
+ }
+}

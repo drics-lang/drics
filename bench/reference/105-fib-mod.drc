@@ -1,0 +1,26 @@
+fn modulus() -> Int { 999983 }
+
+// Fast doubling: walk the bits of n from the top, keeping (F(k), F(k + 1)).
+fn fib_mod(n: Int) -> Int {
+    let m = modulus()
+    let mut bits = []
+    let mut x = n
+    while x > 0 {
+        bits.push(x % 2)
+        x = x / 2
+    }
+    let mut a = 0
+    let mut b = 1
+    for bit in bits.reverse() {
+        let c = a * ((2 * b - a + m) % m) % m
+        let d = (a * a + b * b) % m
+        if bit == 1 {
+            a = d
+            b = (c + d) % m
+        } else {
+            a = c
+            b = d
+        }
+    }
+    a
+}

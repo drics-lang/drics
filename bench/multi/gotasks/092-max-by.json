@@ -1,0 +1,145 @@
+{
+  "id": "092-max-by",
+  "title": "Word with the largest key",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Return the word whose key(word) is largest. When several words share the largest key, the one that comes first in the list wins. An empty list gives nil. Words are ASCII. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func max_by(words []string, key func(string) int) *string"
+  ],
+  "functions": [
+    {
+      "name": "max_by",
+      "nparams": 2,
+      "params": [
+        "words",
+        "key"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"pear\", \"fig\", \"banana\", \"kiwi\"}",
+        "func(s string) int { return len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"banana\")"
+      },
+      "display": "max_by([]string{\"pear\", \"fig\", \"banana\", \"kiwi\"}, func(s string) int { return len(s) }) == ptr(\"banana\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"bb\", \"aa\", \"c\"}",
+        "func(s string) int { return len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"bb\")"
+      },
+      "display": "max_by([]string{\"bb\", \"aa\", \"c\"}, func(s string) int { return len(s) }) == ptr(\"bb\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{}",
+        "func(s string) int { return len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*string)(nil)"
+      },
+      "display": "max_by([]string{}, func(s string) int { return len(s) }) == (*string)(nil)"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"x\", \"yy\", \"zzz\", \"w\"}",
+        "func(s string) int { return -len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"x\")"
+      },
+      "display": "max_by([]string{\"x\", \"yy\", \"zzz\", \"w\"}, func(s string) int { return -len(s) }) == ptr(\"x\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"apple\", \"avocado\", \"banana\", \"aa\"}",
+        "func(s string) int { n := 0; for _, c := range s { if c == 'a' { n++ } }; return n }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"banana\")"
+      },
+      "display": "max_by([]string{\"apple\", \"avocado\", \"banana\", \"aa\"}, func(s string) int { n := 0; for _, c := range s { if c == 'a' { n++ } }; return n }) == ptr(\"banana\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"q\", \"r\", \"s\"}",
+        "func(s string) int { return 0 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"q\")"
+      },
+      "display": "max_by([]string{\"q\", \"r\", \"s\"}, func(s string) int { return 0 }) == ptr(\"q\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"solo\"}",
+        "func(s string) int { return -len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"solo\")"
+      },
+      "display": "max_by([]string{\"solo\"}, func(s string) int { return -len(s) }) == ptr(\"solo\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"\", \"a\", \"\"}",
+        "func(s string) int { return -len(s) }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"\")"
+      },
+      "display": "max_by([]string{\"\", \"a\", \"\"}, func(s string) int { return -len(s) }) == ptr(\"\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"ba\", \"hedcmcu\", \"ifed\", \"wzabwbnpk\", \"feerzepx\", \"devejn\", \"efosvxn\", \"sz\", \"etyn\", \"xqn\", \"xqf\", \"zf\", \"bgzwuszeh\", \"p\", \"v\", \"ppxpzgacr\", \"zukfcack\", \"xhbmswdbl\", \"in\", \"wucgtk\", \"yjvba\", \"o\", \"aloqrsagk\", \"gbimjpyra\", \"nslvledwt\", \"tw\", \"ph\", \"pixr\", \"t\", \"kgw\", \"nipgfwffh\", \"f\", \"lvhnhtdjx\", \"qls\", \"ubme\", \"bs\", \"yexum\", \"nmuyg\", \"tcouiaud\", \"agi\", \"sdpvz\", \"ah\", \"tezkgu\", \"d\", \"rr\", \"xil\", \"zwevfmcu\", \"ezgxwn\", \"ykwdmjsze\", \"yxgxsot\", \"rhvpbjatf\", \"mfdcmbin\", \"hdtbbj\", \"kf\", \"jsv\", \"w\", \"zbcpndzj\", \"ow\", \"b\", \"y\", \"wpvlqbrw\", \"f\", \"dgqvd\", \"as\", \"hjtx\", \"kymf\", \"ytadvhp\", \"noxbegz\", \"cjum\", \"dxvu\", \"flfbkyb\", \"wulgocim\", \"kpq\", \"stuu\", \"f\", \"lrthuvn\", \"e\", \"zmhfod\", \"mt\", \"c\", \"vyrnqji\", \"zokvxggm\", \"jgf\", \"htomk\", \"gg\", \"jvhbru\", \"jviosvxy\", \"ivrcd\", \"pzurapkn\", \"wqo\", \"gjkkfls\", \"xsqpposb\", \"sdyvetd\", \"uezwkuxs\", \"t\", \"flvbzg\", \"pdikb\", \"pejl\", \"emgdlac\", \"mdjztpmk\", \"dmhr\", \"rudivn\", \"j\", \"cnrte\", \"wlqfevs\", \"vlzgfnh\", \"r\", \"hs\", \"rxrnrky\", \"vatp\", \"drnyvj\", \"ftpn\", \"uo\", \"ivapteb\", \"lktkfbk\", \"tpwam\", \"spoa\", \"we\", \"jydgxiuxb\", \"u\", \"ufrxl\", \"gyeuekwsm\", \"e\", \"lchkhn\", \"o\", \"yje\", \"suu\", \"mrthf\", \"yygyyp\", \"jecogaeg\", \"lsmwxgfy\", \"f\", \"wmihgf\", \"kgw\", \"eevee\", \"syjbcudq\", \"okivshong\", \"f\", \"nkjwdi\", \"u\", \"h\", \"ehiwoj\", \"udohdaywm\", \"w\", \"nnwan\", \"hlvn\", \"sr\", \"yhkmnn\", \"ssasmj\", \"qrascjwsm\", \"oejzs\", \"rtt\", \"hbzyyx\", \"goifec\", \"vwoxx\", \"jet\", \"wlhsz\", \"vlhguesql\", \"rjhfuel\", \"oig\", \"ddvqtms\", \"ybcqod\", \"rljiih\", \"gggtmg\", \"guyohd\", \"aegt\", \"gv\", \"ijkx\", \"kyuflqi\", \"yfqjpbzlw\", \"qcovobsew\", \"ahky\", \"us\", \"rrrr\", \"tsbfnjv\", \"vuttjttgb\", \"gnyd\", \"yj\", \"kqagolmoo\", \"alg\", \"nsuig\", \"idkoqr\", \"ieucgkx\", \"qvxlj\", \"bb\", \"wmjhr\", \"fr\", \"tmj\", \"defs\", \"ljiishau\", \"mxacde\", \"jjjw\", \"tbnslys\", \"vqonsmbz\", \"bgzwjszrh\", \"gwteg\", \"jldzsvytb\", \"i\", \"ppppkp\", \"wtbfmjrl\", \"k\", \"f\", \"fzgjr\", \"oe\", \"kqst\", \"hpr\", \"lrcufnhj\", \"caizpqvmk\", \"zzizk\", \"qvxytzkm\", \"pix\", \"ifnet\", \"vzj\", \"tzbp\", \"uatdtmae\", \"unukuai\", \"yq\", \"zrxn\", \"pmulvcvx\", \"hwbqkgd\", \"rbnthz\", \"weqi\", \"sdpvjboe\", \"v\", \"qdywauigs\", \"o\", \"oqzeginy\", \"mcixwnz\", \"prsfi\", \"kcayixp\", \"qglopqnf\", \"uvwj\", \"darzohn\", \"u\", \"cbanaasti\", \"swgyjqsmc\", \"jfvdnlopz\", \"hfveymzdr\", \"nipgaw\", \"ju\", \"vnlwjip\", \"dfogqxrt\", \"qz\", \"lxj\", \"cgyvdr\", \"afhidjcj\", \"o\", \"ixcfwh\", \"lmvase\", \"ewufsrr\", \"kaw\", \"vt\", \"mcykbv\", \"bkv\", \"uhun\", \"vivb\", \"oftnu\", \"zlpr\", \"dnzsolcvp\", \"ogvcc\", \"jrdv\", \"tk\", \"hevd\", \"ktw\", \"yo\", \"ojih\", \"qlsi\", \"qlswiztok\", \"i\", \"vpnm\", \"qnmlvlk\", \"wqxnn\", \"rbwtxrmc\", \"ponaxn\", \"rppozod\", \"ueqjactzg\", \"sriqgzb\", \"hzwve\", \"eynve\", \"elwcah\", \"nqr\", \"nebm\", \"g\", \"cmqr\", \"hpbgzmo\", \"doatkmkw\", \"hdt\", \"lgnq\", \"nufltq\", \"r\", \"uz\", \"deere\", \"t\", \"adnfkxut\", \"ftpnclpkb\", \"bsgamuae\", \"fh\", \"x\", \"pnezr\", \"scxuysgd\", \"pbxu\", \"i\", \"g\", \"ufalmv\", \"bj\", \"ugk\", \"wiubuhbkc\", \"xjecl\", \"thvb\", \"cmhrd\", \"otdig\", \"keubqjw\", \"nt\", \"j\", \"bbbowbfib\", \"vzabr\", \"wa\", \"lvynlbcj\", \"gg\", \"dsxz\", \"oysdtnifc\", \"fu\", \"bfyuirip\", \"vdouh\", \"mzufgq\", \"gjcy\", \"mn\", \"zhj\", \"exmt\", \"glwbzgw\", \"vtbfxjlyd\", \"wucgtk\", \"xi\", \"axowbeg\", \"pfcnu\", \"xxfxcoexz\", \"gcaauz\", \"que\", \"a\", \"p\", \"mhoeevo\", \"isnxy\", \"hsnlji\", \"ereyur\", \"gtgz\", \"jvzocdh\", \"snuk\", \"radr\", \"mltxp\", \"xrxoiefzx\", \"e\", \"uqybjfz\", \"iydthifd\", \"lawhjsoy\", \"pcywv\", \"mog\", \"gmwpuh\", \"dln\", \"nqrsis\", \"uuu\", \"jpasy\", \"r\", \"xxgknpbe\", \"gpkhaes\", \"irlir\", \"mte\", \"ynsulxu\", \"cpuwiyz\", \"qxqaqk\", \"miqg\", \"dewfa\", \"rzkdy\", \"bext\", \"qm\", \"fuzpye\", \"fi\", \"scou\", \"jyusrqbc\", \"rp\", \"hld\", \"t\", \"rriew\", \"rejy\", \"uttgitwm\", \"kpq\", \"vvdifm\", \"thvblio\", \"pgubfizz\", \"q\", \"xlhsydc\", \"ngnd\", \"gq\", \"equwsyj\", \"pjpgkwiep\", \"xakph\", \"gf\", \"crelusyiw\", \"rmkwj\", \"tndk\", \"c\"}",
+        "func(s string) int { return len(s) % 7 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"devejn\")"
+      },
+      "display": "max_by([]string{\"ba\", \"hedcmcu\", \"ifed\", \"wzabwbnpk\", \"feerzepx\", \"devejn\", \"efosvxn\", \"sz\", \"etyn\", \"xqn\", \"xqf\", \"zf\", \"bgzwuszeh\", \"p\", \"v\", \"ppxpzgacr\", \"zukfcack\", \"xhbmswdbl\", \"in\", \"wucgtk\", \"yjvba\", \"o\", \"aloqrsagk\", \"gbimjpyra\", \"nslvledwt\", \"tw\", \"ph\", \"pixr\", \"t\", \"kgw\", \"nipgfwffh\", \"f\", \"lvhnhtdjx\", \"qls\", \"ubme\", \"bs\", \"yexum\", \"nmuyg\", \"tcouiaud\", \"agi\", \"sdpvz\", \"ah\", \"tezkgu\", \"d\", \"rr\", \"xil\", \"zwevfmcu\", \"ezgxwn\", \"ykwdmjsze\", \"yxgxsot\", \"rhvpbjatf\", \"mfdcmbin\", \"hdtbbj\", \"kf\", \"jsv\", \"w\", \"zbcpndzj\", \"ow\", \"b\", \"y\", \"wpvlqbrw\", \"f\", \"dgqvd\", \"as\", \"hjtx\", \"kymf\", \"ytadvhp\", \"noxbegz\", \"cjum\", \"dxvu\", \"flfbkyb\", \"wulgocim\", \"kpq\", \"stuu\", \"f\", \"lrthuvn\", \"e\", \"zmhfod\", \"mt\", \"c\", \"vyrnqji\", \"zokvxggm\", \"jgf\", \"htomk\", \"gg\", \"jvhbru\", \"jviosvxy\", \"ivrcd\", \"pzurapkn\", \"wqo\", \"gjkkfls\", \"xsqpposb\", \"sdyvetd\", \"uezwkuxs\", \"t\", \"flvbzg\", \"pdikb\", \"pejl\", \"emgdlac\", \"mdjztpmk\", \"dmhr\", \"rudivn\", \"j\", \"cnrte\", \"wlqfevs\", \"vlzgfnh\", \"r\", \"hs\", \"rxrnrky\", \"vatp\", \"drnyvj\", \"ftpn\", \"uo\", \"ivapteb\", \"lktkfbk\", \"tpwam\", \"spoa\", \"we\", \"jydgxiuxb\", \"u\", \"ufrxl\", \"gyeuekwsm\", \"e\", \"lchkhn\", \"o\", \"yje\", \"suu\", \"mrthf\", \"yygyyp\", \"jecogaeg\", \"lsmwxgfy\", \"f\", \"wmihgf\", \"kgw\", \"eevee\", \"syjbcudq\", \"okivshong\", \"f\", \"nkjwdi\", \"u\", \"h\", \"ehiwoj\", \"udohdaywm\", \"w\", \"nnwan\", \"hlvn\", \"sr\", \"yhkmnn\", \"ssasmj\", \"qrascjwsm\", \"oejzs\", \"rtt\", \"hbzyyx\", \"goifec\", \"vwoxx\", \"jet\", \"wlhsz\", \"vlhguesql\", \"rjhfuel\", \"oig\", \"ddvqtms\", \"ybcqod\", \"rljiih\", \"gggtmg\", \"guyohd\", \"aegt\", \"gv\", \"ijkx\", \"kyuflqi\", \"yfqjpbzlw\", \"qcovobsew\", \"ahky\", \"us\", \"rrrr\", \"tsbfnjv\", \"vuttjttgb\", \"gnyd\", \"yj\", \"kqagolmoo\", \"alg\", \"nsuig\", \"idkoqr\", \"ieucgkx\", \"qvxlj\", \"bb\", \"wmjhr\", \"fr\", \"tmj\", \"defs\", \"ljiishau\", \"mxacde\", \"jjjw\", \"tbnslys\", \"vqonsmbz\", \"bgzwjszrh\", \"gwteg\", \"jldzsvytb\", \"i\", \"ppppkp\", \"wtbfmjrl\", \"k\", \"f\", \"fzgjr\", \"oe\", \"kqst\", \"hpr\", \"lrcufnhj\", \"caizpqvmk\", \"zzizk\", \"qvxytzkm\", \"pix\", \"ifnet\", \"vzj\", \"tzbp\", \"uatdtmae\", \"unukuai\", \"yq\", \"zrxn\", \"pmulvcvx\", \"hwbqkgd\", \"rbnthz\", \"weqi\", \"sdpvjboe\", \"v\", \"qdywauigs\", \"o\", \"oqzeginy\", \"mcixwnz\", \"prsfi\", \"kcayixp\", \"qglopqnf\", \"uvwj\", \"darzohn\", \"u\", \"cbanaasti\", \"swgyjqsmc\", \"jfvdnlopz\", \"hfveymzdr\", \"nipgaw\", \"ju\", \"vnlwjip\", \"dfogqxrt\", \"qz\", \"lxj\", \"cgyvdr\", \"afhidjcj\", \"o\", \"ixcfwh\", \"lmvase\", \"ewufsrr\", \"kaw\", \"vt\", \"mcykbv\", \"bkv\", \"uhun\", \"vivb\", \"oftnu\", \"zlpr\", \"dnzsolcvp\", \"ogvcc\", \"jrdv\", \"tk\", \"hevd\", \"ktw\", \"yo\", \"ojih\", \"qlsi\", \"qlswiztok\", \"i\", \"vpnm\", \"qnmlvlk\", \"wqxnn\", \"rbwtxrmc\", \"ponaxn\", \"rppozod\", \"ueqjactzg\", \"sriqgzb\", \"hzwve\", \"eynve\", \"elwcah\", \"nqr\", \"nebm\", \"g\", \"cmqr\", \"hpbgzmo\", \"doatkmkw\", \"hdt\", \"lgnq\", \"nufltq\", \"r\", \"uz\", \"deere\", \"t\", \"adnfkxut\", \"ftpnclpkb\", \"bsgamuae\", \"fh\", \"x\", \"pnezr\", \"scxuysgd\", \"pbxu\", \"i\", \"g\", \"ufalmv\", \"bj\", \"ugk\", \"wiubuhbkc\", \"xjecl\", \"thvb\", \"cmhrd\", \"otdig\", \"keubqjw\", \"nt\", \"j\", \"bbbowbfib\", \"vzabr\", \"wa\", \"lvynlbcj\", \"gg\", \"dsxz\", \"oysdtnifc\", \"fu\", \"bfyuirip\", \"vdouh\", \"mzufgq\", \"gjcy\", \"mn\", \"zhj\", \"exmt\", \"glwbzgw\", \"vtbfxjlyd\", \"wucgtk\", \"xi\", \"axowbeg\", \"pfcnu\", \"xxfxcoexz\", \"gcaauz\", \"que\", \"a\", \"p\", \"mhoeevo\", \"isnxy\", \"hsnlji\", \"ereyur\", \"gtgz\", \"jvzocdh\", \"snuk\", \"radr\", \"mltxp\", \"xrxoiefzx\", \"e\", \"uqybjfz\", \"iydthifd\", \"lawhjsoy\", \"pcywv\", \"mog\", \"gmwpuh\", \"dln\", \"nqrsis\", \"uuu\", \"jpasy\", \"r\", \"xxgknpbe\", \"gpkhaes\", \"irlir\", \"mte\", \"ynsulxu\", \"cpuwiyz\", \"qxqaqk\", \"miqg\", \"dewfa\", \"rzkdy\", \"bext\", \"qm\", \"fuzpye\", \"fi\", \"scou\", \"jyusrqbc\", \"rp\", \"hld\", \"t\", \"rriew\", \"rejy\", \"uttgitwm\", \"kpq\", \"vvdifm\", \"thvblio\", \"pgubfizz\", \"q\", \"xlhsydc\", \"ngnd\", \"gq\", \"equwsyj\", \"pjpgkwiep\", \"xakph\", \"gf\", \"crelusyiw\", \"rmkwj\", \"tndk\", \"c\"}, func(s string) int { return len(s) % 7 }) == ptr(\"devejn\")"
+    },
+    {
+      "call": "max_by",
+      "args": [
+        "[]string{\"jelpmsmud\", \"hel\", \"w\", \"ddl\", \"v\", \"umkv\", \"ycmezwx\", \"cewsqo\", \"lj\", \"e\", \"zex\", \"ommlwle\", \"xrpbjn\", \"kyusrq\", \"lmeaiwrh\", \"zusel\", \"ocpjfcmz\", \"dxvh\", \"ssafmjglu\", \"k\", \"nd\", \"qsk\", \"jcazt\", \"zl\", \"quejgoi\", \"vkx\", \"hdtbgj\", \"sjg\", \"ifeqidr\", \"xnjimg\", \"d\", \"drv\", \"iugnbtcjo\", \"aqnyk\", \"uoml\", \"cfpux\", \"vpfm\", \"b\", \"vdxhtrnwp\", \"fjb\", \"iyugsrcxy\", \"lanudbzrf\", \"rdhjll\", \"xhb\", \"lop\", \"c\", \"tgtaeg\", \"h\", \"rgdo\", \"zlx\", \"ptdibn\", \"mfdcg\", \"rifricrvb\", \"ymaganw\", \"m\", \"rxzn\", \"u\", \"uzbci\", \"k\", \"oxa\", \"csoawlwes\", \"dt\", \"i\", \"llll\", \"ro\", \"cujqv\", \"jlvzsej\", \"hymgnark\", \"fxdtijdrl\", \"hzniuc\", \"v\", \"whlnypmd\", \"w\", \"h\", \"icam\", \"n\", \"idsapi\", \"ntmww\", \"tjgrtdgi\", \"iedphcqi\", \"fqujh\", \"jgweemwq\", \"itwlka\", \"mihggggs\", \"qljvn\", \"e\", \"l\", \"qmlxf\", \"tbv\", \"fv\", \"jktyqc\", \"lzd\", \"tqpcjozvf\", \"jzehnjdy\", \"imwo\", \"cjma\", \"zil\", \"cke\", \"bxwvf\", \"kciyyo\", \"q\", \"fozfolfbx\", \"ruvwbw\", \"idcb\", \"ielpg\", \"vlqgf\", \"edccxc\", \"edmq\", \"nihg\", \"xbcdt\", \"jhht\", \"efogbx\", \"t\", \"y\", \"q\", \"l\", \"c\", \"rcfunj\", \"ejcybvi\", \"fxutnrnr\", \"yh\", \"serkm\", \"awduekpt\", \"sfkm\", \"emoqgr\", \"gnhrxbet\", \"fnh\", \"rhdcla\", \"jdta\", \"ogvcw\", \"ngv\", \"pvolthzt\", \"fdl\", \"kg\", \"itwyua\", \"nwhart\", \"uakqtv\", \"xcmeuwfs\", \"uoml\", \"fuzbxei\", \"jj\", \"up\", \"udxui\", \"wehve\", \"ytrdv\", \"obgvuko\", \"qqhdfytw\", \"jnf\", \"ssa\", \"iapwwerh\", \"m\", \"stchklnoo\", \"sh\", \"suvvb\", \"nsdi\", \"lslilf\", \"tjgrjdcv\", \"an\", \"xmr\", \"rxqnqjxv\", \"h\", \"khg\", \"qysp\", \"tacqtexy\", \"p\", \"wce\", \"mycepgv\", \"afhiy\", \"oavthqxc\", \"fwkrbyip\", \"rpgojxho\", \"noxbegd\", \"aicmcwv\", \"fyvuetpfj\", \"xultnbl\", \"bxevuljh\", \"uhcnoy\", \"vid\", \"zkodm\", \"tiv\", \"siwq\", \"mfmcwsp\", \"twgld\", \"x\", \"yaaobb\", \"qwyzkabbs\", \"xn\", \"vakps\", \"es\", \"rmtw\", \"ydnfgxvt\", \"zroam\", \"bfhhnim\", \"yrgbivbta\", \"ud\", \"sc\", \"wsqduphvo\", \"bvtshrf\", \"m\", \"o\", \"xhcmy\", \"prjs\", \"xvvh\", \"hozenka\", \"lqsge\", \"bzyyixfk\", \"wx\", \"ogvcr\", \"ls\", \"y\", \"o\", \"n\", \"cdddt\", \"tzjccusqx\", \"juhn\", \"zdnfaxn\", \"egghrhhhy\", \"ethbnvts\", \"yegh\", \"rbetrhpp\", \"ikcyauw\", \"yfqjeb\", \"ygikfltzu\", \"ejlzc\", \"jmwojgpp\", \"nchjqmm\", \"zvdtoka\", \"ut\", \"zjvoahcrl\", \"x\", \"viv\", \"pguof\", \"ylpey\", \"doagkmzp\", \"fctovjl\", \"zaanaaxu\", \"qwyz\", \"xnjvwg\", \"cdmqtvd\", \"rlr\", \"esom\", \"oxapdd\", \"nxjcyvxsz\", \"bfguxhpb\", \"pmulfcox\", \"rbngbzt\", \"ikcygua\", \"yf\", \"ztr\", \"mawues\", \"rqqqlqxq\", \"qdzxgvuh\", \"bjva\", \"jopdrrryr\", \"dlf\", \"c\", \"ww\", \"tiepr\", \"v\", \"lfucg\", \"ecbbv\", \"g\", \"eq\", \"muo\", \"ee\", \"pxrbblz\", \"oxibxu\", \"jih\", \"iiq\", \"ghzvy\", \"ehii\", \"mlllqldy\", \"kllywlls\", \"qow\", \"cvsrqqbcg\", \"wfikql\", \"hlent\", \"xutsxsg\", \"eywi\", \"hagjl\", \"hnyqm\", \"rgcaz\", \"czpxm\", \"meknuq\", \"u\", \"gcsaqiazw\", \"vkpseukjn\", \"wl\", \"ismkdh\", \"r\", \"accqyd\", \"njzuwpj\", \"zpvk\", \"jvqbxlle\", \"mkajtr\", \"csgasuweq\", \"y\", \"qavfrqav\", \"fibkvtw\", \"d\", \"auseaqa\", \"vfixflbg\", \"lnobephi\", \"usjecakx\", \"zidatxl\", \"elop\", \"joqemsdz\", \"gahxm\", \"thd\", \"goas\", \"wkgricx\", \"barz\", \"ntvjxxjrp\", \"v\", \"q\", \"vmju\", \"pwhnvs\", \"xbcqdddk\", \"kvynbcgwu\", \"vb\", \"mxsptne\", \"tbmsa\", \"ucwggqp\", \"omdyguar\", \"mzmsrzx\", \"pbn\", \"hklzrm\", \"i\", \"vsje\", \"aiczsw\", \"in\", \"zj\", \"vudhplb\", \"kpasiki\", \"enhex\", \"ip\", \"iqs\", \"nt\", \"twxyyycmh\", \"a\", \"vy\", \"eddds\", \"xabpsckwl\", \"vntjdzs\", \"oxaoxdh\", \"mwibsuwey\", \"mkajor\", \"egy\", \"rnmyg\", \"du\", \"cui\", \"g\", \"wfqjfc\", \"sqypfgtca\", \"rdhjvltmv\", \"x\", \"tsjfnadyx\", \"jbyxr\", \"hnpqmrdsj\", \"zkfp\", \"vvv\", \"vjndrslat\", \"bmqsjuyi\", \"barzeir\", \"wyyzezvzq\", \"eccbwbi\", \"ltnkthdgf\", \"n\", \"vmjimg\", \"juxzfb\", \"smsjnzahs\", \"c\", \"plbwor\", \"ubmfax\", \"kkkk\", \"duzpef\", \"oaegmim\", \"ikclbuxma\", \"ci\", \"c\", \"usi\", \"ocqw\", \"cxvuz\", \"qeslcfh\", \"qsbgo\", \"nesmygfd\", \"ykwdrj\", \"tv\", \"mflogrhg\", \"hdtb\", \"pufx\", \"ohoetuo\", \"isekyqk\", \"p\", \"ervktzwu\", \"watpsmok\", \"bdvrfn\", \"xcvrzof\", \"plbwtr\", \"rnllpk\"}",
+        "func(s string) int { n := 0; for _, c := range s { if c == 'a' { n++ } }; return n }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[string](\"zaanaaxu\")"
+      },
+      "display": "max_by([]string{\"jelpmsmud\", \"hel\", \"w\", \"ddl\", \"v\", \"umkv\", \"ycmezwx\", \"cewsqo\", \"lj\", \"e\", \"zex\", \"ommlwle\", \"xrpbjn\", \"kyusrq\", \"lmeaiwrh\", \"zusel\", \"ocpjfcmz\", \"dxvh\", \"ssafmjglu\", \"k\", \"nd\", \"qsk\", \"jcazt\", \"zl\", \"quejgoi\", \"vkx\", \"hdtbgj\", \"sjg\", \"ifeqidr\", \"xnjimg\", \"d\", \"drv\", \"iugnbtcjo\", \"aqnyk\", \"uoml\", \"cfpux\", \"vpfm\", \"b\", \"vdxhtrnwp\", \"fjb\", \"iyugsrcxy\", \"lanudbzrf\", \"rdhjll\", \"xhb\", \"lop\", \"c\", \"tgtaeg\", \"h\", \"rgdo\", \"zlx\", \"ptdibn\", \"mfdcg\", \"rifricrvb\", \"ymaganw\", \"m\", \"rxzn\", \"u\", \"uzbci\", \"k\", \"oxa\", \"csoawlwes\", \"dt\", \"i\", \"llll\", \"ro\", \"cujqv\", \"jlvzsej\", \"hymgnark\", \"fxdtijdrl\", \"hzniuc\", \"v\", \"whlnypmd\", \"w\", \"h\", \"icam\", \"n\", \"idsapi\", \"ntmww\", \"tjgrtdgi\", \"iedphcqi\", \"fqujh\", \"jgweemwq\", \"itwlka\", \"mihggggs\", \"qljvn\", \"e\", \"l\", \"qmlxf\", \"tbv\", \"fv\", \"jktyqc\", \"lzd\", \"tqpcjozvf\", \"jzehnjdy\", \"imwo\", \"cjma\", \"zil\", \"cke\", \"bxwvf\", \"kciyyo\", \"q\", \"fozfolfbx\", \"ruvwbw\", \"idcb\", \"ielpg\", \"vlqgf\", \"edccxc\", \"edmq\", \"nihg\", \"xbcdt\", \"jhht\", \"efogbx\", \"t\", \"y\", \"q\", \"l\", \"c\", \"rcfunj\", \"ejcybvi\", \"fxutnrnr\", \"yh\", \"serkm\", \"awduekpt\", \"sfkm\", \"emoqgr\", \"gnhrxbet\", \"fnh\", \"rhdcla\", \"jdta\", \"ogvcw\", \"ngv\", \"pvolthzt\", \"fdl\", \"kg\", \"itwyua\", \"nwhart\", \"uakqtv\", \"xcmeuwfs\", \"uoml\", \"fuzbxei\", \"jj\", \"up\", \"udxui\", \"wehve\", \"ytrdv\", \"obgvuko\", \"qqhdfytw\", \"jnf\", \"ssa\", \"iapwwerh\", \"m\", \"stchklnoo\", \"sh\", \"suvvb\", \"nsdi\", \"lslilf\", \"tjgrjdcv\", \"an\", \"xmr\", \"rxqnqjxv\", \"h\", \"khg\", \"qysp\", \"tacqtexy\", \"p\", \"wce\", \"mycepgv\", \"afhiy\", \"oavthqxc\", \"fwkrbyip\", \"rpgojxho\", \"noxbegd\", \"aicmcwv\", \"fyvuetpfj\", \"xultnbl\", \"bxevuljh\", \"uhcnoy\", \"vid\", \"zkodm\", \"tiv\", \"siwq\", \"mfmcwsp\", \"twgld\", \"x\", \"yaaobb\", \"qwyzkabbs\", \"xn\", \"vakps\", \"es\", \"rmtw\", \"ydnfgxvt\", \"zroam\", \"bfhhnim\", \"yrgbivbta\", \"ud\", \"sc\", \"wsqduphvo\", \"bvtshrf\", \"m\", \"o\", \"xhcmy\", \"prjs\", \"xvvh\", \"hozenka\", \"lqsge\", \"bzyyixfk\", \"wx\", \"ogvcr\", \"ls\", \"y\", \"o\", \"n\", \"cdddt\", \"tzjccusqx\", \"juhn\", \"zdnfaxn\", \"egghrhhhy\", \"ethbnvts\", \"yegh\", \"rbetrhpp\", \"ikcyauw\", \"yfqjeb\", \"ygikfltzu\", \"ejlzc\", \"jmwojgpp\", \"nchjqmm\", \"zvdtoka\", \"ut\", \"zjvoahcrl\", \"x\", \"viv\", \"pguof\", \"ylpey\", \"doagkmzp\", \"fctovjl\", \"zaanaaxu\", \"qwyz\", \"xnjvwg\", \"cdmqtvd\", \"rlr\", \"esom\", \"oxapdd\", \"nxjcyvxsz\", \"bfguxhpb\", \"pmulfcox\", \"rbngbzt\", \"ikcygua\", \"yf\", \"ztr\", \"mawues\", \"rqqqlqxq\", \"qdzxgvuh\", \"bjva\", \"jopdrrryr\", \"dlf\", \"c\", \"ww\", \"tiepr\", \"v\", \"lfucg\", \"ecbbv\", \"g\", \"eq\", \"muo\", \"ee\", \"pxrbblz\", \"oxibxu\", \"jih\", \"iiq\", \"ghzvy\", \"ehii\", \"mlllqldy\", \"kllywlls\", \"qow\", \"cvsrqqbcg\", \"wfikql\", \"hlent\", \"xutsxsg\", \"eywi\", \"hagjl\", \"hnyqm\", \"rgcaz\", \"czpxm\", \"meknuq\", \"u\", \"gcsaqiazw\", \"vkpseukjn\", \"wl\", \"ismkdh\", \"r\", \"accqyd\", \"njzuwpj\", \"zpvk\", \"jvqbxlle\", \"mkajtr\", \"csgasuweq\", \"y\", \"qavfrqav\", \"fibkvtw\", \"d\", \"auseaqa\", \"vfixflbg\", \"lnobephi\", \"usjecakx\", \"zidatxl\", \"elop\", \"joqemsdz\", \"gahxm\", \"thd\", \"goas\", \"wkgricx\", \"barz\", \"ntvjxxjrp\", \"v\", \"q\", \"vmju\", \"pwhnvs\", \"xbcqdddk\", \"kvynbcgwu\", \"vb\", \"mxsptne\", \"tbmsa\", \"ucwggqp\", \"omdyguar\", \"mzmsrzx\", \"pbn\", \"hklzrm\", \"i\", \"vsje\", \"aiczsw\", \"in\", \"zj\", \"vudhplb\", \"kpasiki\", \"enhex\", \"ip\", \"iqs\", \"nt\", \"twxyyycmh\", \"a\", \"vy\", \"eddds\", \"xabpsckwl\", \"vntjdzs\", \"oxaoxdh\", \"mwibsuwey\", \"mkajor\", \"egy\", \"rnmyg\", \"du\", \"cui\", \"g\", \"wfqjfc\", \"sqypfgtca\", \"rdhjvltmv\", \"x\", \"tsjfnadyx\", \"jbyxr\", \"hnpqmrdsj\", \"zkfp\", \"vvv\", \"vjndrslat\", \"bmqsjuyi\", \"barzeir\", \"wyyzezvzq\", \"eccbwbi\", \"ltnkthdgf\", \"n\", \"vmjimg\", \"juxzfb\", \"smsjnzahs\", \"c\", \"plbwor\", \"ubmfax\", \"kkkk\", \"duzpef\", \"oaegmim\", \"ikclbuxma\", \"ci\", \"c\", \"usi\", \"ocqw\", \"cxvuz\", \"qeslcfh\", \"qsbgo\", \"nesmygfd\", \"ykwdrj\", \"tv\", \"mflogrhg\", \"hdtb\", \"pufx\", \"ohoetuo\", \"isekyqk\", \"p\", \"ervktzwu\", \"watpsmok\", \"bdvrfn\", \"xcvrzof\", \"plbwtr\", \"rnllpk\"}, func(s string) int { n := 0; for _, c := range s { if c == 'a' { n++ } }; return n }) == ptr(\"zaanaaxu\")"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,181 @@
+{
+  "id": "117-vending-machine",
+  "title": "A vending machine",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n@dataclass\nclass VmEvent:\n    kind: str\n    amount: int\n\n@dataclass\nclass Vending:\n    state: VmState\n    credit: int\n    stock: int\n    returned: int\n\nclass VmState(Enum):\n    IDLE = auto()\n    COLLECTING = auto()\n    SOLD_OUT = auto()\n\nSimulate a vending machine that sells one product at price, starting with stock items, and return its state after all events. It starts with credit 0, returned 0, and state Idle, or SoldOut when stock is 0. Events are handled in order; N below is the event's 0-based index, and amount is ignored by the events that do not mention it. \"coin\": amount must be 5, 10 or 25, or ValueError(\"bad coin at N\"). In SoldOut the coin is given straight back (returned increases by amount); otherwise credit increases by amount and the state becomes Collecting. \"buy\": only in Collecting with credit >= price: stock decreases by 1, the change credit - price is added to returned, credit becomes 0, and the state becomes Idle, or SoldOut if stock is now 0. Otherwise nothing happens. \"refund\": credit is added to returned and credit becomes 0; Collecting becomes Idle, and Idle and SoldOut stay as they are. \"restock\": amount must be at least 1, or ValueError(\"bad restock at N\"); stock increases by amount, and SoldOut becomes Idle (Idle and Collecting stay). Any other kind gives ValueError(\"unknown event at N\"). The first error stops the simulation. price is at least 1 and stock at least 0 in all tests. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def run_vending(price: int, stock: int, events: list[VmEvent]) -> Vending:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "run_vending",
+      "nparams": 3,
+      "params": [
+        "price",
+        "stock",
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_vending",
+      "args": [
+        "30",
+        "2",
+        "[VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.IDLE, credit=0, stock=1, returned=5)"
+      },
+      "display": "run_vending(30, 2, [VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0)]) == Vending(state=VmState.IDLE, credit=0, stock=1, returned=5)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "0",
+        "[VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=3)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.IDLE, credit=0, stock=3, returned=5)"
+      },
+      "display": "run_vending(10, 0, [VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=3)]) == Vending(state=VmState.IDLE, credit=0, stock=3, returned=5)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "5",
+        "[VmEvent(kind='coin', amount=5), VmEvent(kind='coin', amount=1)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad coin at 1'"
+      },
+      "display": "run_vending(10, 5, [VmEvent(kind='coin', amount=5), VmEvent(kind='coin', amount=1)])  # raises ValueError('bad coin at 1')"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "1",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.IDLE, credit=0, stock=1, returned=0)"
+      },
+      "display": "run_vending(10, 1, []) == Vending(state=VmState.IDLE, credit=0, stock=1, returned=0)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "0",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=0)"
+      },
+      "display": "run_vending(10, 0, []) == Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=0)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "20",
+        "1",
+        "[VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+      },
+      "display": "run_vending(20, 1, [VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5)]) == Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "15",
+        "1",
+        "[VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='refund', amount=0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+      },
+      "display": "run_vending(15, 1, [VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='refund', amount=0)]) == Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "[VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=2), VmEvent(kind='buy', amount=99)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.IDLE, credit=0, stock=4, returned=0)"
+      },
+      "display": "run_vending(5, 3, [VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0), VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=2), VmEvent(kind='buy', amount=99)]) == Vending(state=VmState.IDLE, credit=0, stock=4, returned=0)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "[VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=0)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad restock at 1'"
+      },
+      "display": "run_vending(5, 3, [VmEvent(kind='coin', amount=5), VmEvent(kind='restock', amount=0)])  # raises ValueError('bad restock at 1')"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "5",
+        "3",
+        "[VmEvent(kind='coin', amount=5), VmEvent(kind='kick', amount=0), VmEvent(kind='coin', amount=3)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unknown event at 1'"
+      },
+      "display": "run_vending(5, 3, [VmEvent(kind='coin', amount=5), VmEvent(kind='kick', amount=0), VmEvent(kind='coin', amount=3)])  # raises ValueError('unknown event at 1')"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "25",
+        "2",
+        "[VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+      },
+      "display": "run_vending(25, 2, [VmEvent(kind='coin', amount=25), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=25), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='coin', amount=10), VmEvent(kind='buy', amount=0), VmEvent(kind='refund', amount=0)]) == Vending(state=VmState.SOLD_OUT, credit=0, stock=0, returned=20)"
+    },
+    {
+      "call": "run_vending",
+      "args": [
+        "10",
+        "1",
+        "[VmEvent(kind='Coin', amount=10)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unknown event at 0'"
+      },
+      "display": "run_vending(10, 1, [VmEvent(kind='Coin', amount=10)])  # raises ValueError('unknown event at 0')"
+    }
+  ],
+  "spared": []
+}

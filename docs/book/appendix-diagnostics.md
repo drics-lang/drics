@@ -90,7 +90,7 @@ error can reveal more errors behind it. `drics fix` handles that for you, round 
 | E101 | a type mismatch, such as `Int` and `Float` | 2 |
 | E102 | a type that cannot be inferred, such as an empty `Map()` | 2 |
 | E105 | a type without a needed bound, such as sorting enums | 3 |
-| E440, E442 | the program needs more than `--allow` grants | 7 |
+| E440, E442, E702 | the program needs more than `--allow` grants (E702: a program that no `Proc:` grant names) | 7 |
 | E610 | an effect outside a module's budget | 9 |
 | E651 | `drics build` does not support something yet | 11 |
 | W006 | an empty list with no type | 2 |
@@ -98,5 +98,7 @@ error can reveal more errors behind it. `drics fix` handles that for you, round 
 | R001, R002 | a broken `requires` or `ensures` | 5 |
 | R003, R004, R005, R013 | overflow, division by zero, index, missing key | 2, 5 |
 | R008 | a failed `expect` in a test | 8 |
-| R015 | the sandbox refused a path or key at run time | 7 |
+| R015 | the sandbox refused a path, key, host or program at run time | 7 |
+| R709, R710 | `proc.run`: output over its limit, or a command that cannot be passed as given | 10 |
+| R711 | `http.serve` or `tcp.listen` on an address that is not loopback, which no `Net.listen:` grant names | 7 |
 | R016 | a replay diverged from its trace | 8 |

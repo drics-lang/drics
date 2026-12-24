@@ -1,0 +1,17 @@
+{
+  "id": "003-csv-report",
+  "title": "CSV sales report",
+  "group": "cli",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG SALES_CSV`\n\nRead a CSV file of sales and print a report per region.\n\nThe file is CSV as in RFC 4180: fields are separated by `,`; a field may be quoted with `\"`, and inside\nthe quotes `\"\"` stands for one `\"` and `,` is part of the field. No field holds a line break. Lines end\nwith `\\n` or `\\r\\n`. The first line is the header: it names the columns, which include `region`,\n`product`, `units` and `price`, in any order, and maybe others. Blank lines are ignored.\n\nA row is bad if it does not have as many fields as the header, if `units` is not 1 to 6 digits `0-9`,\nor if `price` is not one or more digits, optionally followed by `.` and one or two digits (`12`,\n`12.5` and `12.50` are good; `1.234`, `1.`, `.5`, `-1` and `1e2` are bad). Print `line N: bad row` on\nstandard error for each bad row (N is its line number in the file, the header being line 1) and leave\nit out.\n\nFor each region, add up the units and the revenue (units × price, computed exactly, in cents). Print a\nCSV report on standard output:\n\n    region,units,revenue,top_product\n    <one row per region>\n    TOTAL,<units>,<revenue>,\n\nThe regions are sorted by revenue, highest first, and by region name (byte order) when the revenue is\nequal. `revenue` has exactly two decimals. `top_product` is the region's product with the highest\nrevenue (the first in byte order when several are equal). A field of the report is quoted, as in the\ninput, only when it contains `,` or `\"` (with each `\"` doubled). The `TOTAL` row adds up all good rows\nand has an empty last field. Exit with status 0, even when some rows were bad; if the file cannot be\nread or has no header line, exit with status 1.\n",
+  "example": "\n`sales.csv`:\n\n    date,region,product,units,price\n    2026-01-02,North,\"Widget, large\",3,25.00\n    2026-01-02,South,Gadget,10,9.99\n    2026-01-03,North,Gizmo,5,12.5\n\n    $ PROG sales.csv\n    region,units,revenue,top_product\n    North,8,137.50,\"Widget, large\"\n    South,10,99.90,Gadget\n    TOTAL,18,237.40,\n",
+  "drics_allow": "Io,Env,File:$DIR",
+  "tags": [
+    "cli",
+    "csv",
+    "decimal",
+    "sorting"
+  ]
+}

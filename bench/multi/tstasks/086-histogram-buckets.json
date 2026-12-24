@@ -1,0 +1,130 @@
+{
+  "id": "086-histogram-buckets",
+  "title": "Histogram buckets",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Count the values in buckets of the given width. The bucket of a value v is the largest multiple of width that is less than or equal to v, so with width 10, 0 to 9 go to bucket 0, 10 to 19 to bucket 10, and -1 to -10 to bucket -10 (careful: this is not rounding toward zero). Return a map from each bucket that holds at least one value to its count; an empty list gives an empty map. The function must check the precondition width > 0 with `assert` from `node:assert`, so that callers who break it get an AssertionError. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function histogram(values: number[], width: number): Map<number, number>"
+  ],
+  "functions": [
+    {
+      "name": "histogram",
+      "nparams": 2,
+      "params": [
+        "values",
+        "width"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "histogram",
+      "args": [
+        "[1, 5, 12, 19, 20]",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[0, 2], [10, 2], [20, 1]])"
+      },
+      "display": "histogram([1, 5, 12, 19, 20], 10)  // returns new Map([[0, 2], [10, 2], [20, 1]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[-1, -10, -11, 0]",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[-10, 2], [-20, 1], [0, 1]])"
+      },
+      "display": "histogram([-1, -10, -11, 0], 10)  // returns new Map([[-10, 2], [-20, 1], [0, 1]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[4, 4, 4]",
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "histogram([4, 4, 4], 0)  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[]",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map()"
+      },
+      "display": "histogram([], 5)  // returns new Map()"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[7, -7, 0, 3]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[7, 1], [-7, 1], [0, 1], [3, 1]])"
+      },
+      "display": "histogram([7, -7, 0, 3], 1)  // returns new Map([[7, 1], [-7, 1], [0, 1], [3, 1]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[99, 100, 101]",
+        "100"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[0, 1], [100, 2]])"
+      },
+      "display": "histogram([99, 100, 101], 100)  // returns new Map([[0, 1], [100, 2]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[-3, 3]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[-3, 1], [3, 1]])"
+      },
+      "display": "histogram([-3, 3], 3)  // returns new Map([[-3, 1], [3, 1]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[-500, 419, 338, 257, 176, 95, 14, -67, -148, -229, -310, -391, -472, 447, 366, 285, 204, 123, 42, -39, -120, -201, -282, -363, -444, 475, 394, 313, 232, 151, 70, -11, -92, -173, -254, -335, -416, -497, 422, 341, 260, 179, 98, 17, -64, -145, -226, -307, -388, -469, 450, 369, 288, 207, 126, 45, -36, -117, -198, -279, -360, -441, 478, 397, 316, 235, 154, 73, -8, -89, -170, -251, -332, -413, -494, 425, 344, 263, 182, 101, 20, -61, -142, -223, -304, -385, -466, 453, 372, 291, 210, 129, 48, -33, -114, -195, -276, -357, -438, 481, 400, 319, 238, 157, 76, -5, -86, -167, -248, -329, -410, -491, 428, 347, 266, 185, 104, 23, -58, -139, -220, -301, -382, -463, 456, 375, 294, 213, 132, 51, -30, -111, -192, -273, -354, -435, 484, 403, 322, 241, 160, 79, -2, -83, -164, -245, -326, -407, -488, 431, 350, 269, 188, 107, 26, -55, -136, -217, -298, -379, -460, 459, 378, 297, 216, 135, 54, -27, -108, -189, -270, -351, -432, 487, 406, 325, 244, 163, 82, 1, -80, -161, -242, -323, -404, -485, 434, 353, 272, 191, 110, 29, -52, -133, -214, -295, -376, -457, 462, 381]",
+        "64"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "new Map([[-512, 12], [384, 12], [320, 14], [256, 14], [128, 14], [64, 13], [0, 12], [-128, 11], [-192, 13], [-256, 14], [-320, 11], [-448, 13], [192, 10], [-64, 14], [-384, 13], [448, 10]])"
+      },
+      "display": "histogram([-500, 419, 338, 257, 176, 95, 14, -67, -148, -229, -310, -391, -472, 447, 366, 285, 204, 123, 42, -39, -120, -201, -282, -363, -444, 475, 394, 313, 232, 151, 70, -11, -92, -173, -254, -335, -416, -497, 422, 341, 260, 179, 98, 17, -64, -145, -226, -307, -388, -469, 450, 369, 288, 207, 126, 45, -36, -117, -198, -279, -360, -441, 478, 397, 316, 235, 154, 73, -8, -89, -170, -251, -332, -413, -494, 425, 344, 263, 182, 101, 20, -61, -142, -223, -304, -385, -466, 453, 372, 291, 210, 129, 48, -33, -114, -195, -276, -357, -438, 481, 400, 319, 238, 157, 76, -5, -86, -167, -248, -329, -410, -491, 428, 347, 266, 185, 104, 23, -58, -139, -220, -301, -382, -463, 456, 375, 294, 213, 132, 51, -30, -111, -192, -273, -354, -435, 484, 403, 322, 241, 160, 79, -2, -83, -164, -245, -326, -407, -488, 431, 350, 269, 188, 107, 26, -55, -136, -217, -298, -379, -460, 459, 378, 297, 216, 135, 54, -27, -108, -189, -270, -351, -432, 487, 406, 325, 244, 163, 82, 1, -80, -161, -242, -323, -404, -485, 434, 353, 272, 191, 110, 29, -52, -133, -214, -295, -376, -457, 462, 381], 64)  // returns new Map([[-512, 12], [384, 12], [320, 14], [256, 14], [128, 14], [64, 13], [0, 12], [-128, 11], [-192, 13], [-256, 14], [-320, 11], [-448, 13], [192, 10], [-64, 14], [-384, 13], [448, 10]])"
+    },
+    {
+      "call": "histogram",
+      "args": [
+        "[1]",
+        "-2"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "histogram([1], -2)  // throws AssertionError: precondition broken"
+    }
+  ],
+  "spared": []
+}

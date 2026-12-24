@@ -1,0 +1,90 @@
+{
+  "id": "113-token-expired",
+  "title": "Find expired tokens",
+  "difficulty": "easy",
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives Err(\"bad token N\"), where N is the 0-based index of the first such token. The empty list gives the empty list. The function must declare exactly `uses Clock` and no other effect: it reads the clock.",
+  "function": {
+    "name": "expired_tokens",
+    "params": [
+      {
+        "name": "tokens",
+        "type": "List<Str>"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "Clock"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "[\"alice:0\", \"bob:4000000000000\", \"carol:1\"]"
+      ],
+      "expected": "Ok([\"alice\", \"carol\"])"
+    },
+    {
+      "args": [
+        "[\"x:4000000000000\"]"
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "[\"ok:5\", \"broken\"]"
+      ],
+      "expected": "Err(\"bad token 1\")"
+    },
+    {
+      "args": [
+        "[]"
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "[\":5\"]"
+      ],
+      "expected": "Err(\"bad token 0\")"
+    },
+    {
+      "args": [
+        "[\"a:12x\"]"
+      ],
+      "expected": "Err(\"bad token 0\")"
+    },
+    {
+      "args": [
+        "[\"a:\"]"
+      ],
+      "expected": "Err(\"bad token 0\")"
+    },
+    {
+      "args": [
+        "[\"a:b:1\"]"
+      ],
+      "expected": "Err(\"bad token 0\")"
+    },
+    {
+      "args": [
+        "[\"late:9999999999999\", \"early:0000\", \"z:86400000\"]"
+      ],
+      "expected": "Ok([\"early\", \"z\"])"
+    },
+    {
+      "args": [
+        "[\"a:1\", \"b:-1\", \"c\"]"
+      ],
+      "expected": "Err(\"bad token 1\")"
+    }
+  ],
+  "tags": [
+    "effects",
+    "clock",
+    "result",
+    "parsing"
+  ]
+}

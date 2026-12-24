@@ -1,0 +1,156 @@
+{
+  "id": "072-shell-words",
+  "title": "Split a command line into words",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives an error \"trailing backslash\"; a single quote that is never closed gives an error \"unterminated single quote\"; a double quote that is never closed gives an error \"unterminated double quote\". The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func shell_words(line string) ([]string, error)"
+  ],
+  "functions": [
+    {
+      "name": "shell_words",
+      "nparams": 1,
+      "params": [
+        "line"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "shell_words",
+      "args": [
+        "\"ls -la  'my file'\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"ls\", \"-la\", \"my file\"}"
+      },
+      "display": "shell_words(\"ls -la  'my file'\") == []string{\"ls\", \"-la\", \"my file\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"echo\", \"a \\\"b\\\" \\\\c\", \"\"}"
+      },
+      "display": "shell_words(\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\") == []string{\"echo\", \"a \\\"b\\\" \\\\c\", \"\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"say 'hi\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unterminated single quote\""
+      },
+      "display": "shell_words(\"say 'hi\")  // returns an error: \"unterminated single quote\""
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "shell_words(\"\") == []string{}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"a\\\\ b c\\\\\\\\\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"a b\", \"c\\\\\"}"
+      },
+      "display": "shell_words(\"a\\\\ b c\\\\\\\\\") == []string{\"a b\", \"c\\\\\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"x\\\\\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"trailing backslash\""
+      },
+      "display": "shell_words(\"x\\\\\")  // returns an error: \"trailing backslash\""
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"a'b c'\\\"d\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"ab cd\"}"
+      },
+      "display": "shell_words(\"a'b c'\\\"d\\\"\") == []string{\"ab cd\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\\"open\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unterminated double quote\""
+      },
+      "display": "shell_words(\"\\\"open\")  // returns an error: \"unterminated double quote\""
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"'\\\\'\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"\\\\\"}"
+      },
+      "display": "shell_words(\"'\\\\'\") == []string{\"\\\\\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"\\\\\\\"\"}"
+      },
+      "display": "shell_words(\"\\\"\\\\\\\\\\\\\\\"\\\"\") == []string{\"\\\\\\\"\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\t one\\ttwo three\\t\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"one\", \"two\", \"three\"}"
+      },
+      "display": "shell_words(\"\\t one\\ttwo three\\t\") == []string{\"one\", \"two\", \"three\"}"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"'a\\\"b' \\\"c'd\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"a\\\"b\", \"c'd\"}"
+      },
+      "display": "shell_words(\"'a\\\"b' \\\"c'd\\\"\") == []string{\"a\\\"b\", \"c'd\"}"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,31 @@
+fn parse_duration(text: Str) -> Result<Int, Str> {
+    if text.is_empty() {
+        return Err("empty duration")
+    }
+    let mut total = 0
+    let mut digits = ""
+    let mut last = -1
+    for c in text.chars() {
+        if c >= "0" and c <= "9" {
+            digits = digits + c
+        } else if c == "h" or c == "m" or c == "s" {
+            if digits.is_empty() {
+                return Err("bad duration")
+            }
+            let k = "hms".index_of(c).unwrap_or(0)
+            if k <= last {
+                return Err("unit out of order")
+            }
+            last = k
+            let unit = if c == "h" { 3600 } else if c == "m" { 60 } else { 1 }
+            total += digits.parse_int()? * unit
+            digits = ""
+        } else {
+            return Err("bad duration")
+        }
+    }
+    if not digits.is_empty() {
+        return Err("missing unit")
+    }
+    Ok(total)
+}

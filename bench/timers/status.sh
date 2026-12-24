@@ -3,7 +3,7 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"
 echo "frozen binary: $(cat "$HERE/bin/VERSION"), $(grep drics- "$HERE/bin/SHA256SUMS")"
 total=0
-for name in native treevm ice soak; do
+for name in native treevm ice soak diff; do
   unit="drics-clock-$name"
   state=$(systemctl --user show -p ActiveState --value "$unit" 2>/dev/null)
   pid=$(systemctl --user show -p MainPID --value "$unit" 2>/dev/null)

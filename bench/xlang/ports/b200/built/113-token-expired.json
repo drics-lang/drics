@@ -1,0 +1,322 @@
+{
+ "py": {
+  "sigs": [
+   "def expired_tokens(tokens: list[str]) -> list[str]  # raises ValueError on error"
+  ],
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives ValueError(\"bad token N\"), where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "['alice:0', 'bob:4000000000000', 'carol:1']"
+   ],
+   "2": [
+    "['x:4000000000000']"
+   ],
+   "3": [
+    "['ok:5', 'broken']"
+   ],
+   "4": [
+    "[]"
+   ],
+   "5": [
+    "[':5']"
+   ],
+   "6": [
+    "['a:12x']"
+   ],
+   "7": [
+    "['a:']"
+   ],
+   "8": [
+    "['a:b:1']"
+   ],
+   "9": [
+    "['late:9999999999999', 'early:0000', 'z:86400000']"
+   ],
+   "10": [
+    "['a:1', 'b:-1', 'c']"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['alice', 'carol']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad token 1'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'bad token 0'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'bad token 0'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'bad token 0'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad token 0'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "['early', 'z']"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'bad token 1'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn expired_tokens(tokens: &[String]) -> Result<Vec<String>, String>"
+  ],
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives Err(\"bad token N\"), where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "&[\"alice:0\".to_string(), \"bob:4000000000000\".to_string(), \"carol:1\".to_string()]"
+   ],
+   "2": [
+    "&[\"x:4000000000000\".to_string()]"
+   ],
+   "3": [
+    "&[\"ok:5\".to_string(), \"broken\".to_string()]"
+   ],
+   "4": [
+    "&[]"
+   ],
+   "5": [
+    "&[\":5\".to_string()]"
+   ],
+   "6": [
+    "&[\"a:12x\".to_string()]"
+   ],
+   "7": [
+    "&[\"a:\".to_string()]"
+   ],
+   "8": [
+    "&[\"a:b:1\".to_string()]"
+   ],
+   "9": [
+    "&[\"late:9999999999999\".to_string(), \"early:0000\".to_string(), \"z:86400000\".to_string()]"
+   ],
+   "10": [
+    "&[\"a:1\".to_string(), \"b:-1\".to_string(), \"c\".to_string()]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"alice\".to_string(), \"carol\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad token 1\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"bad token 0\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"bad token 0\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"bad token 0\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad token 0\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(vec![\"early\".to_string(), \"z\".to_string()])"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"bad token 1\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function expired_tokens(tokens: string[]): string[]"
+  ],
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives Error(\"bad token N\"), where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "[\"alice:0\", \"bob:4000000000000\", \"carol:1\"]"
+   ],
+   "2": [
+    "[\"x:4000000000000\"]"
+   ],
+   "3": [
+    "[\"ok:5\", \"broken\"]"
+   ],
+   "4": [
+    "[]"
+   ],
+   "5": [
+    "[\":5\"]"
+   ],
+   "6": [
+    "[\"a:12x\"]"
+   ],
+   "7": [
+    "[\"a:\"]"
+   ],
+   "8": [
+    "[\"a:b:1\"]"
+   ],
+   "9": [
+    "[\"late:9999999999999\", \"early:0000\", \"z:86400000\"]"
+   ],
+   "10": [
+    "[\"a:1\", \"b:-1\", \"c\"]"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"alice\", \"carol\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad token 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[\"early\", \"z\"]"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad token 1\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func expired_tokens(tokens []string) ([]string, error)"
+  ],
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives an error \"bad token N\", where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "[]string{\"alice:0\", \"bob:4000000000000\", \"carol:1\"}"
+   ],
+   "2": [
+    "[]string{\"x:4000000000000\"}"
+   ],
+   "3": [
+    "[]string{\"ok:5\", \"broken\"}"
+   ],
+   "4": [
+    "[]string{}"
+   ],
+   "5": [
+    "[]string{\":5\"}"
+   ],
+   "6": [
+    "[]string{\"a:12x\"}"
+   ],
+   "7": [
+    "[]string{\"a:\"}"
+   ],
+   "8": [
+    "[]string{\"a:b:1\"}"
+   ],
+   "9": [
+    "[]string{\"late:9999999999999\", \"early:0000\", \"z:86400000\"}"
+   ],
+   "10": [
+    "[]string{\"a:1\", \"b:-1\", \"c\"}"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"alice\", \"carol\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad token 1\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad token 0\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]string{\"early\", \"z\"}"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad token 1\""
+   }
+  }
+ }
+}

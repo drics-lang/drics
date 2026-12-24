@@ -1,0 +1,34 @@
+// DricsBench stdlib 012: find duplicate files.
+import std.fs
+import std.hash
+import std.hex
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let mut root = args()[0]
+    while root.len() > 1 and root.ends_with("/") { root = root.slice(0, root.len() - 1) }
+    let st = fs.stat(root)?
+    if not st.map(fn(s) { s.is_dir and not s.is_link }).unwrap_or(false) { return Err("not a directory: ${root}") }
+    let mut groups: Map<Str, List<Str>> = Map()
+    let mut sizes: Map<Str, Int> = Map()
+    for entry in fs.walk(root)? {
+        let p = entry?
+        let s = match fs.stat(p)? { Some(s) => s, None => continue }
+        if s.is_link or not s.is_file or s.size == 0 { continue }
+        let data = fs.read_bytes(p)?
+        let h = hex.encode(hash.sha256(data))
+        let mut g = groups.get_or(h, [])
+        g.push(p.slice_from(root.len() + 1))
+        groups[h] = g
+        sizes[h] = data.len()
+    }
+    let dups = groups.entries().filter(fn(e) { e.1.len() > 1 }).map(fn(e) { (e.1.sort(), e.0) }).sort_by(fn(g) { g.0[0] })
+    let mut out = []
+    let mut wasted = 0
+    for (paths, h) in dups {
+        out.push("${h.slice(0, 12)} ${sizes[h]}: ${paths.join(", ")}")
+        wasted += sizes[h] * (paths.len() - 1)
+    }
+    out.push("groups: ${dups.len()}, wasted: ${wasted} bytes")
+    print(out.join("\n"))
+    Ok(())
+}

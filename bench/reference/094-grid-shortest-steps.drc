@@ -1,0 +1,32 @@
+fn shortest_steps(grid: List<Str>) -> Option<Int> {
+    let h = grid.len()
+    if h == 0 { return None }
+    let cells = grid.map(fn(row: Str) -> List<Str> { row.chars() })
+    let w = cells[0].len()
+    let mut dist = range(0, h).map(fn(_) { range(0, w).map(fn(_) { -1 }) })
+    let mut queue = []
+    for r in range(0, h) {
+        for c in range(0, w) {
+            if cells[r][c] == "S" {
+                dist[r][c] = 0
+                queue.push((r, c))
+            }
+        }
+    }
+    let dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    let mut head = 0
+    while head < queue.len() {
+        let (r, c) = queue[head]
+        head += 1
+        if cells[r][c] == "E" { return Some(dist[r][c]) }
+        for (dr, dc) in dirs {
+            let nr = r + dr
+            let nc = c + dc
+            if nr >= 0 and nr < h and nc >= 0 and nc < w and cells[nr][nc] != "#" and dist[nr][nc] < 0 {
+                dist[nr][nc] = dist[r][c] + 1
+                queue.push((nr, nc))
+            }
+        }
+    }
+    None
+}

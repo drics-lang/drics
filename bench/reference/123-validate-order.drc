@@ -1,0 +1,52 @@
+type OrderLine { sku: Str, qty: Int, price: Int }
+
+type Order { id: Str, customer: Str, lines: List<OrderLine>, coupon: Str }
+
+fn valid_id(id: Str) -> Bool {
+    match id.strip_prefix("ORD-") {
+        Some(digits) => not digits.is_empty() and digits.chars().all(fn(c) { c >= "0" and c <= "9" }),
+        None => false,
+    }
+}
+
+fn validate_order(order: Order, stock: Map<Str, Int>) -> Result<Int, Str> {
+    if not valid_id(order.id) {
+        return Err("bad id")
+    }
+    if order.customer.trim().is_empty() {
+        return Err("missing customer")
+    }
+    if order.lines.is_empty() {
+        return Err("no lines")
+    }
+    let mut skus = []
+    let mut wanted = Map()
+    for (i, line) in order.lines.enumerate() {
+        let n = i + 1
+        if line.qty < 1 {
+            return Err("line ${n}: bad quantity")
+        }
+        if line.price < 0 {
+            return Err("line ${n}: bad price")
+        }
+        if not stock.contains(line.sku) {
+            return Err("line ${n}: unknown sku ${line.sku}")
+        }
+        if not wanted.contains(line.sku) {
+            skus.push(line.sku)
+        }
+        wanted[line.sku] = wanted.get_or(line.sku, 0) + line.qty
+    }
+    for sku in skus {
+        if wanted[sku] > stock[sku] {
+            return Err("not enough ${sku}")
+        }
+    }
+    let subtotal = order.lines.sum_by(fn(l) { l.qty * l.price })
+    match order.coupon {
+        "" => Ok(subtotal),
+        "SAVE10" => Ok(subtotal * 90 / 100),
+        "FLAT500" => if subtotal >= 2000 { Ok(subtotal - 500) } else { Err("coupon not applicable") },
+        _ => Err("bad coupon"),
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "020-url-shortener",
+  "title": "Link shortener",
+  "group": "service",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nA link shortener.\n\n- `POST /links` with a JSON object {\"url\": TEXT}. TEXT must be `http://` or `https://` (lowercase),\n  then a host part of at least one character that runs to the first `/`, `?`, `#` or the end, and must\n  hold no space, tab or line end anywhere; otherwise, or for a body that is not a JSON object with a\n  string `url`, answer 400. The link's code is the first 8 hex digits (lowercase) of the SHA-256 of\n  TEXT's UTF-8 bytes. Answer 201 {\"code\": CODE, \"url\": TEXT, \"short\": \"/r/CODE\"} for a new link, and\n  200 with the same body when the URL was added before.\n- `GET /r/CODE`: 302 with the header `location: TEXT` (the body may be empty), and count one visit.\n  An unknown code is a 404.\n- `GET /links/CODE`: 200 {\"code\": CODE, \"url\": TEXT, \"visits\": N}; an unknown code is a 404.\n- `GET /links`: 200 {\"links\": [...]}, the same objects for every link, sorted by visits, most first,\n  then by code.\n\nOther paths are a 404 and other methods on these paths a 405. The 400, 404 and 405 answers have a JSON\nbody {\"error\": MESSAGE}.\n",
+  "example": "\n    POST /links {\"url\": \"https://example.com/a?b=1\"}\n        ->  201 {\"code\": \"6cb547ac\", \"url\": \"https://example.com/a?b=1\", \"short\": \"/r/6cb547ac\"}\n    GET /r/6cb547ac  ->  302, location: https://example.com/a?b=1\n    GET /links/6cb547ac  ->  200 {\"code\": \"6cb547ac\", \"url\": \"https://example.com/a?b=1\", \"visits\": 1}\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "hashing",
+    "redirects",
+    "json"
+  ]
+}

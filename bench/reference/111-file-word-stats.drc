@@ -1,0 +1,23 @@
+type TextStats { lines: Int, words: Int, chars: Int }
+
+fn file_stats(path: Str) -> Result<TextStats, Str> uses File {
+    let text = read_file(path).or_err("cannot read ${path}")?
+    let mut lines = 0
+    let mut words = 0
+    let mut inside = false
+    for c in text {
+        if c == "\n" {
+            lines += 1
+        }
+        if c == " " or c == "\t" or c == "\n" or c == "\r" {
+            inside = false
+        } else if not inside {
+            inside = true
+            words += 1
+        }
+    }
+    if not text.is_empty() and not text.ends_with("\n") {
+        lines += 1
+    }
+    Ok(TextStats { lines, words, chars: text.len() })
+}

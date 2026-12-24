@@ -27,6 +27,12 @@ open Drics
 #print axioms t5_typed
 #print axioms t5_all_runs_silent
 #print axioms callback_performs_io
+#print axioms Cap.toCap_typed
+#print axioms Cap.sim_fwd
+#print axioms Cap.sim_bwd
+#print axioms Cap.no_ambient_authority
+#print axioms theorem5_capability_elaboration
+#print axioms theorem5_same_traces
 #print axioms Check.infer_sound
 #print axioms Check.check_sound
 #print axioms Check.chk_sound

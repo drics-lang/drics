@@ -1,0 +1,19 @@
+{
+  "id": "019-kv-etag",
+  "title": "Key-value store with ETags",
+  "group": "service",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nA key-value store with versions and conditional requests. A key is 1 to 64 characters from `A-Z`,\n`a-z`, `0-9`, `_` and `-`; a request for `/kv/KEY` with any other key is a 400. A value is text. Each key\nhas a version: 1 when it is created, one more at each change. Its ETag is `\"vN\"`, quotes included\n(`\"v3\"`). A deleted key is gone: creating it again starts at version 1.\n\n- `PUT /kv/KEY` with the value as the body creates the key (201) or replaces its value (200), and\n  answers {\"key\": KEY, \"version\": N} with the header `etag`.\n  With the header `if-match: ETAG`, it does so only if the key exists and ETAG is its current ETag;\n  else 412. With `if-none-match: *`, only if the key does not exist; else 412.\n- `GET /kv/KEY`: 200 with the value as the body, the header `content-type: text/plain; charset=utf-8`\n  and the header `etag`. With `if-none-match: ETAG` equal to the current ETag: 304 with an empty body\n  and the header `etag`. A missing key is a 404.\n- `DELETE /kv/KEY`: 204 with an empty body, with the same `if-match` rule as PUT (412). A missing key is\n  a 404.\n- `GET /kv`: 200 {\"keys\": [...]}, every key in byte order.\n\nThe 400, 404, 405 (a method these paths do not take) and 412 answers have a JSON body {\"error\":\nMESSAGE}. Any other path is a 404.\n",
+  "example": "\n    PUT /kv/color \"blue\"                           ->  201 {\"key\": \"color\", \"version\": 1}, etag: \"v1\"\n    PUT /kv/color \"red\" (if-match: \"v1\")           ->  200 {\"key\": \"color\", \"version\": 2}, etag: \"v2\"\n    PUT /kv/color \"pink\" (if-match: \"v1\")          ->  412 {\"error\": \"etag does not match\"}\n    GET /kv/color (if-none-match: \"v2\")            ->  304, etag: \"v2\"\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "etag",
+    "conditional-requests",
+    "state"
+  ]
+}

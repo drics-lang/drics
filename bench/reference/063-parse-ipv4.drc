@@ -1,0 +1,28 @@
+fn parse_ipv4(text: Str) -> Result<Int, Str> {
+    let parts = text.split(".")
+    if parts.len() != 4 {
+        return Err("expected 4 parts")
+    }
+    let mut total = 0
+    for (i, p) in parts.enumerate() {
+        let k = i + 1
+        if p.is_empty() {
+            return Err("empty part ${k}")
+        }
+        if p.chars().any(fn(c) { c < "0" or c > "9" }) {
+            return Err("bad character in part ${k}")
+        }
+        if p.len() > 1 and p.starts_with("0") {
+            return Err("leading zero in part ${k}")
+        }
+        if p.len() > 3 {
+            return Err("part ${k} out of range")
+        }
+        let v = p.parse_int()?
+        if v > 255 {
+            return Err("part ${k} out of range")
+        }
+        total = total * 256 + v
+    }
+    Ok(total)
+}

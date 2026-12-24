@@ -1,0 +1,86 @@
+// DricsBench stdlib 017: a token-bucket rate limiter. Time comes from the `x-now` header.
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Bucket { units: Int, last: Int }
+type Count { allowed: Int, limited: Int }
+type State { buckets: Map<Str, Bucket>, stats: Map<Str, Count> }
+type Allowed { ok: Bool, remaining: Int }
+
+fn capacity() -> Int { 10000 }
+fn token() -> Int { 2000 }
+
+fn step(st: State, req: http.Request) -> (State, http.Response) {
+    let path = url.path(req.url)
+    if path == "/stats" and req.method == "GET" { return (st, http.respond_json(200, st.stats)) }
+    if not path.starts_with("/api/") { return (st, problem(404, "not found")) }
+    let key = match http.header(req.headers, "x-api-key") { Some(k) => k, None => return (st, problem(401, "missing x-api-key")) }
+    let raw = http.header(req.headers, "x-now").unwrap_or("")
+    if raw.is_empty() or not raw.chars().all(fn(c) { c >= "0" and c <= "9" }) { return (st, problem(400, "bad x-now")) }
+    let now = match raw.parse_int() { Ok(n) => n, Err(_) => return (st, problem(400, "bad x-now")) }
+    let b = st.buckets.get_or(key, Bucket { units: capacity(), last: now })
+    let units = min(capacity(), b.units + max(0, now - b.last))
+    let last = max(b.last, now)
+    let c = st.stats.get_or(key, Count { allowed: 0, limited: 0 })
+    let mut s = st
+    if units >= token() {
+        s.buckets[key] = Bucket { units: units - token(), last }
+        s.stats[key] = Count { allowed: c.allowed + 1, limited: c.limited }
+        return (s, http.respond_json(200, Allowed { ok: true, remaining: (units - token()) / token() }))
+    }
+    s.buckets[key] = Bucket { units, last }
+    s.stats[key] = Count { allowed: c.allowed, limited: c.limited + 1 }
+    let mut resp = problem(429, "rate limited")
+    resp.headers.push(("retry-after", ((token() - units + 999) / 1000).to_str()))
+    (s, resp)
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    let start = State { buckets: Map(), stats: Map() }
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

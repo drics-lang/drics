@@ -1,0 +1,18 @@
+{
+  "id": "029-batch-fetch",
+  "title": "Fetch a list of URLs",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG URLS_FILE`\n\nFetch every URL listed in URLS_FILE (one per line; skip empty lines) and report on each one, in the\norder of the file. Send one `GET` to each URL (exactly once; you may send them in parallel), follow no\nredirects, and wait at most 2 seconds for each answer. Print one line per URL:\n\n    STATUS SIZE SHA URL\n\nthe status, the size of the body in bytes, and the first 12 hex digits (lowercase) of the SHA-256 of\nthe body's bytes; or `ERR - - URL` when no answer came (a refused connection, or nothing within 2\nseconds). Then print `ok: N, failed: M`, where N counts the statuses from 200 to 299 and M every other\nline. Exit with status 0. If URLS_FILE cannot be read, exit with status 1.\n",
+  "example": "\n    $ PROG urls.txt\n    200 5 8ed3f6ad685b http://127.0.0.1:8123/a\n    404 7 ffa63583dfa6 http://127.0.0.1:8123/b\n    ERR - - http://127.0.0.1:9/x\n    ok: 1, failed: 2\n",
+  "drics_allow": "Io,Env,File:$DIR,Net:127.0.0.1:$FPORT,Net:127.0.0.1:$DEADPORT",
+  "tags": [
+    "agent",
+    "http",
+    "timeouts",
+    "hashing",
+    "concurrency"
+  ]
+}

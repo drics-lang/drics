@@ -1,0 +1,18 @@
+{
+  "id": "026-paginate",
+  "title": "Follow a paginated API",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG BASE_URL`\n\nDownload every item from a paginated API and print a summary.\n\nSend `GET BASE_URL/items?limit=50`. A 200 answer is {\"items\": [{\"id\": INT, \"value\": INT, ...}, ...],\n\"next_cursor\": TEXT or null}. While `next_cursor` is not null, send `GET\nBASE_URL/items?limit=50&cursor=CURSOR` with the cursor of the last answer, encoded as a query value (a\ncursor may hold `+`, `/`, `=`, `&` and spaces, which must reach the server unchanged). An item may\nappear on more than one page: count each id once, with the value it had the first time.\n\nPrint:\n\n    pages: P\n    items: N\n    sum: S\n    max: id ID (value V)\n\nP is the number of pages fetched, N the number of distinct ids, S the sum of their values, and the\n`max` line names the item with the greatest value (the smallest id on a tie); leave the `max` line out\nwhen there are no items. Any answer other than 200, or no answer: print an error that includes the\nstatus on standard error, print nothing on standard output, and exit with status 1.\n",
+  "example": "\nIf the first page has ids 1 and 2 (values 5 and 7) and the cursor `a+b`, and the second page has ids 2\nand 3 (values 7 and -1) and no cursor:\n\n    $ PROG http://127.0.0.1:8123\n    pages: 2\n    items: 3\n    sum: 11\n    max: id 2 (value 7)\n",
+  "drics_allow": "Io,Env,Net:127.0.0.1:$FPORT",
+  "tags": [
+    "agent",
+    "http",
+    "pagination",
+    "query-strings",
+    "json"
+  ]
+}

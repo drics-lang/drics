@@ -1,0 +1,112 @@
+{
+  "id": "081-letter-grades",
+  "title": "Letter grades",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\ntype Student struct {\n\tname string\n\tscore int\n}\n\ntype Grade int\n\nconst (\n\tA Grade = iota\n\tB\n\tC\n\tD\n\tF\n)\n\nReturn a map from each student's name to their grade: a score of 90 to 100 is A, 80 to 89 is B, 70 to 79 is C, 60 to 69 is D and 0 to 59 is F. Check the students in order and report the first problem: a score outside 0 to 100 gives an error \"bad score for NAME\"; otherwise a name that already appeared earlier in the list gives an error \"duplicate NAME\". Names are compared exactly. An empty list gives an empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func letter_grades(students []Student) (map[string]Grade, error)"
+  ],
+  "functions": [
+    {
+      "name": "letter_grades",
+      "nparams": 1,
+      "params": [
+        "students"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"ann\", score: 93}, Student{name: \"bob\", score: 59}, Student{name: \"cy\", score: 80}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]Grade{\"ann\": A, \"bob\": F, \"cy\": B}"
+      },
+      "display": "letter_grades([]Student{Student{name: \"ann\", score: 93}, Student{name: \"bob\", score: 59}, Student{name: \"cy\", score: 80}}) == map[string]Grade{\"ann\": A, \"bob\": F, \"cy\": B}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"ann\", score: 70}, Student{name: \"ann\", score: 101}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad score for ann\""
+      },
+      "display": "letter_grades([]Student{Student{name: \"ann\", score: 70}, Student{name: \"ann\", score: 101}})  // returns an error: \"bad score for ann\""
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]Grade{}"
+      },
+      "display": "letter_grades([]Student{}) == map[string]Grade{}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"a\", score: 100}, Student{name: \"b\", score: 0}, Student{name: \"c\", score: 69}, Student{name: \"d\", score: 60}, Student{name: \"e\", score: 79}, Student{name: \"f\", score: 89}, Student{name: \"g\", score: 90}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]Grade{\"a\": A, \"b\": F, \"c\": D, \"d\": D, \"e\": C, \"f\": B, \"g\": A}"
+      },
+      "display": "letter_grades([]Student{Student{name: \"a\", score: 100}, Student{name: \"b\", score: 0}, Student{name: \"c\", score: 69}, Student{name: \"d\", score: 60}, Student{name: \"e\", score: 79}, Student{name: \"f\", score: 89}, Student{name: \"g\", score: 90}}) == map[string]Grade{\"a\": A, \"b\": F, \"c\": D, \"d\": D, \"e\": C, \"f\": B, \"g\": A}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"x\", score: 50}, Student{name: \"y\", score: 60}, Student{name: \"x\", score: 70}, Student{name: \"z\", score: -1}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"duplicate x\""
+      },
+      "display": "letter_grades([]Student{Student{name: \"x\", score: 50}, Student{name: \"y\", score: 60}, Student{name: \"x\", score: 70}, Student{name: \"z\", score: -1}})  // returns an error: \"duplicate x\""
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"x\", score: 50}, Student{name: \"X\", score: 60}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]Grade{\"x\": F, \"X\": D}"
+      },
+      "display": "letter_grades([]Student{Student{name: \"x\", score: 50}, Student{name: \"X\", score: 60}}) == map[string]Grade{\"x\": F, \"X\": D}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"q\", score: -1}}"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad score for q\""
+      },
+      "display": "letter_grades([]Student{Student{name: \"q\", score: -1}})  // returns an error: \"bad score for q\""
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]Student{Student{name: \"s0\", score: 0}, Student{name: \"s1\", score: 1}, Student{name: \"s2\", score: 2}, Student{name: \"s3\", score: 3}, Student{name: \"s4\", score: 4}, Student{name: \"s5\", score: 5}, Student{name: \"s6\", score: 6}, Student{name: \"s7\", score: 7}, Student{name: \"s8\", score: 8}, Student{name: \"s9\", score: 9}, Student{name: \"s10\", score: 10}, Student{name: \"s11\", score: 11}, Student{name: \"s12\", score: 12}, Student{name: \"s13\", score: 13}, Student{name: \"s14\", score: 14}, Student{name: \"s15\", score: 15}, Student{name: \"s16\", score: 16}, Student{name: \"s17\", score: 17}, Student{name: \"s18\", score: 18}, Student{name: \"s19\", score: 19}, Student{name: \"s20\", score: 20}, Student{name: \"s21\", score: 21}, Student{name: \"s22\", score: 22}, Student{name: \"s23\", score: 23}, Student{name: \"s24\", score: 24}, Student{name: \"s25\", score: 25}, Student{name: \"s26\", score: 26}, Student{name: \"s27\", score: 27}, Student{name: \"s28\", score: 28}, Student{name: \"s29\", score: 29}, Student{name: \"s30\", score: 30}, Student{name: \"s31\", score: 31}, Student{name: \"s32\", score: 32}, Student{name: \"s33\", score: 33}, Student{name: \"s34\", score: 34}, Student{name: \"s35\", score: 35}, Student{name: \"s36\", score: 36}, Student{name: \"s37\", score: 37}, Student{name: \"s38\", score: 38}, Student{name: \"s39\", score: 39}, Student{name: \"s40\", score: 40}, Student{name: \"s41\", score: 41}, Student{name: \"s42\", score: 42}, Student{name: \"s43\", score: 43}, Student{name: \"s44\", score: 44}, Student{name: \"s45\", score: 45}, Student{name: \"s46\", score: 46}, Student{name: \"s47\", score: 47}, Student{name: \"s48\", score: 48}, Student{name: \"s49\", score: 49}, Student{name: \"s50\", score: 50}, Student{name: \"s51\", score: 51}, Student{name: \"s52\", score: 52}, Student{name: \"s53\", score: 53}, Student{name: \"s54\", score: 54}, Student{name: \"s55\", score: 55}, Student{name: \"s56\", score: 56}, Student{name: \"s57\", score: 57}, Student{name: \"s58\", score: 58}, Student{name: \"s59\", score: 59}, Student{name: \"s60\", score: 60}, Student{name: \"s61\", score: 61}, Student{name: \"s62\", score: 62}, Student{name: \"s63\", score: 63}, Student{name: \"s64\", score: 64}, Student{name: \"s65\", score: 65}, Student{name: \"s66\", score: 66}, Student{name: \"s67\", score: 67}, Student{name: \"s68\", score: 68}, Student{name: \"s69\", score: 69}, Student{name: \"s70\", score: 70}, Student{name: \"s71\", score: 71}, Student{name: \"s72\", score: 72}, Student{name: \"s73\", score: 73}, Student{name: \"s74\", score: 74}, Student{name: \"s75\", score: 75}, Student{name: \"s76\", score: 76}, Student{name: \"s77\", score: 77}, Student{name: \"s78\", score: 78}, Student{name: \"s79\", score: 79}, Student{name: \"s80\", score: 80}, Student{name: \"s81\", score: 81}, Student{name: \"s82\", score: 82}, Student{name: \"s83\", score: 83}, Student{name: \"s84\", score: 84}, Student{name: \"s85\", score: 85}, Student{name: \"s86\", score: 86}, Student{name: \"s87\", score: 87}, Student{name: \"s88\", score: 88}, Student{name: \"s89\", score: 89}, Student{name: \"s90\", score: 90}, Student{name: \"s91\", score: 91}, Student{name: \"s92\", score: 92}, Student{name: \"s93\", score: 93}, Student{name: \"s94\", score: 94}, Student{name: \"s95\", score: 95}, Student{name: \"s96\", score: 96}, Student{name: \"s97\", score: 97}, Student{name: \"s98\", score: 98}, Student{name: \"s99\", score: 99}, Student{name: \"s100\", score: 100}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "map[string]Grade{\"s0\": F, \"s1\": F, \"s2\": F, \"s3\": F, \"s4\": F, \"s5\": F, \"s6\": F, \"s7\": F, \"s8\": F, \"s9\": F, \"s10\": F, \"s11\": F, \"s12\": F, \"s13\": F, \"s14\": F, \"s15\": F, \"s16\": F, \"s17\": F, \"s18\": F, \"s19\": F, \"s20\": F, \"s21\": F, \"s22\": F, \"s23\": F, \"s24\": F, \"s25\": F, \"s26\": F, \"s27\": F, \"s28\": F, \"s29\": F, \"s30\": F, \"s31\": F, \"s32\": F, \"s33\": F, \"s34\": F, \"s35\": F, \"s36\": F, \"s37\": F, \"s38\": F, \"s39\": F, \"s40\": F, \"s41\": F, \"s42\": F, \"s43\": F, \"s44\": F, \"s45\": F, \"s46\": F, \"s47\": F, \"s48\": F, \"s49\": F, \"s50\": F, \"s51\": F, \"s52\": F, \"s53\": F, \"s54\": F, \"s55\": F, \"s56\": F, \"s57\": F, \"s58\": F, \"s59\": F, \"s60\": D, \"s61\": D, \"s62\": D, \"s63\": D, \"s64\": D, \"s65\": D, \"s66\": D, \"s67\": D, \"s68\": D, \"s69\": D, \"s70\": C, \"s71\": C, \"s72\": C, \"s73\": C, \"s74\": C, \"s75\": C, \"s76\": C, \"s77\": C, \"s78\": C, \"s79\": C, \"s80\": B, \"s81\": B, \"s82\": B, \"s83\": B, \"s84\": B, \"s85\": B, \"s86\": B, \"s87\": B, \"s88\": B, \"s89\": B, \"s90\": A, \"s91\": A, \"s92\": A, \"s93\": A, \"s94\": A, \"s95\": A, \"s96\": A, \"s97\": A, \"s98\": A, \"s99\": A, \"s100\": A}"
+      },
+      "display": "letter_grades([]Student{Student{name: \"s0\", score: 0}, Student{name: \"s1\", score: 1}, Student{name: \"s2\", score: 2}, Student{name: \"s3\", score: 3}, Student{name: \"s4\", score: 4}, Student{name: \"s5\", score: 5}, Student{name: \"s6\", score: 6}, Student{name: \"s7\", score: 7}, Student{name: \"s8\", score: 8}, Student{name: \"s9\", score: 9}, Student{name: \"s10\", score: 10}, Student{name: \"s11\", score: 11}, Student{name: \"s12\", score: 12}, Student{name: \"s13\", score: 13}, Student{name: \"s14\", score: 14}, Student{name: \"s15\", score: 15}, Student{name: \"s16\", score: 16}, Student{name: \"s17\", score: 17}, Student{name: \"s18\", score: 18}, Student{name: \"s19\", score: 19}, Student{name: \"s20\", score: 20}, Student{name: \"s21\", score: 21}, Student{name: \"s22\", score: 22}, Student{name: \"s23\", score: 23}, Student{name: \"s24\", score: 24}, Student{name: \"s25\", score: 25}, Student{name: \"s26\", score: 26}, Student{name: \"s27\", score: 27}, Student{name: \"s28\", score: 28}, Student{name: \"s29\", score: 29}, Student{name: \"s30\", score: 30}, Student{name: \"s31\", score: 31}, Student{name: \"s32\", score: 32}, Student{name: \"s33\", score: 33}, Student{name: \"s34\", score: 34}, Student{name: \"s35\", score: 35}, Student{name: \"s36\", score: 36}, Student{name: \"s37\", score: 37}, Student{name: \"s38\", score: 38}, Student{name: \"s39\", score: 39}, Student{name: \"s40\", score: 40}, Student{name: \"s41\", score: 41}, Student{name: \"s42\", score: 42}, Student{name: \"s43\", score: 43}, Student{name: \"s44\", score: 44}, Student{name: \"s45\", score: 45}, Student{name: \"s46\", score: 46}, Student{name: \"s47\", score: 47}, Student{name: \"s48\", score: 48}, Student{name: \"s49\", score: 49}, Student{name: \"s50\", score: 50}, Student{name: \"s51\", score: 51}, Student{name: \"s52\", score: 52}, Student{name: \"s53\", score: 53}, Student{name: \"s54\", score: 54}, Student{name: \"s55\", score: 55}, Student{name: \"s56\", score: 56}, Student{name: \"s57\", score: 57}, Student{name: \"s58\", score: 58}, Student{name: \"s59\", score: 59}, Student{name: \"s60\", score: 60}, Student{name: \"s61\", score: 61}, Student{name: \"s62\", score: 62}, Student{name: \"s63\", score: 63}, Student{name: \"s64\", score: 64}, Student{name: \"s65\", score: 65}, Student{name: \"s66\", score: 66}, Student{name: \"s67\", score: 67}, Student{name: \"s68\", score: 68}, Student{name: \"s69\", score: 69}, Student{name: \"s70\", score: 70}, Student{name: \"s71\", score: 71}, Student{name: \"s72\", score: 72}, Student{name: \"s73\", score: 73}, Student{name: \"s74\", score: 74}, Student{name: \"s75\", score: 75}, Student{name: \"s76\", score: 76}, Student{name: \"s77\", score: 77}, Student{name: \"s78\", score: 78}, Student{name: \"s79\", score: 79}, Student{name: \"s80\", score: 80}, Student{name: \"s81\", score: 81}, Student{name: \"s82\", score: 82}, Student{name: \"s83\", score: 83}, Student{name: \"s84\", score: 84}, Student{name: \"s85\", score: 85}, Student{name: \"s86\", score: 86}, Student{name: \"s87\", score: 87}, Student{name: \"s88\", score: 88}, Student{name: \"s89\", score: 89}, Student{name: \"s90\", score: 90}, Student{name: \"s91\", score: 91}, Student{name: \"s92\", score: 92}, Student{name: \"s93\", score: 93}, Student{name: \"s94\", score: 94}, Student{name: \"s95\", score: 95}, Student{name: \"s96\", score: 96}, Student{name: \"s97\", score: 97}, Student{name: \"s98\", score: 98}, Student{name: \"s99\", score: 99}, Student{name: \"s100\", score: 100}}) == map[string]Grade{\"s0\": F, \"s1\": F, \"s2\": F, \"s3\": F, \"s4\": F, \"s5\": F, \"s6\": F, \"s7\": F, \"s8\": F, \"s9\": F, \"s10\": F, \"s11\": F, \"s12\": F, \"s13\": F, \"s14\": F, \"s15\": F, \"s16\": F, \"s17\": F, \"s18\": F, \"s19\": F, \"s20\": F, \"s21\": F, \"s22\": F, \"s23\": F, \"s24\": F, \"s25\": F, \"s26\": F, \"s27\": F, \"s28\": F, \"s29\": F, \"s30\": F, \"s31\": F, \"s32\": F, \"s33\": F, \"s34\": F, \"s35\": F, \"s36\": F, \"s37\": F, \"s38\": F, \"s39\": F, \"s40\": F, \"s41\": F, \"s42\": F, \"s43\": F, \"s44\": F, \"s45\": F, \"s46\": F, \"s47\": F, \"s48\": F, \"s49\": F, \"s50\": F, \"s51\": F, \"s52\": F, \"s53\": F, \"s54\": F, \"s55\": F, \"s56\": F, \"s57\": F, \"s58\": F, \"s59\": F, \"s60\": D, \"s61\": D, \"s62\": D, \"s63\": D, \"s64\": D, \"s65\": D, \"s66\": D, \"s67\": D, \"s68\": D, \"s69\": D, \"s70\": C, \"s71\": C, \"s72\": C, \"s73\": C, \"s74\": C, \"s75\": C, \"s76\": C, \"s77\": C, \"s78\": C, \"s79\": C, \"s80\": B, \"s81\": B, \"s82\": B, \"s83\": B, \"s84\": B, \"s85\": B, \"s86\": B, \"s87\": B, \"s88\": B, \"s89\": B, \"s90\": A, \"s91\": A, \"s92\": A, \"s93\": A, \"s94\": A, \"s95\": A, \"s96\": A, \"s97\": A, \"s98\": A, \"s99\": A, \"s100\": A}"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,169 @@
+{
+  "id": "087-value-path",
+  "title": "Look up a path in a value tree",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Value interface{ isValue() }\n\ntype Num struct{ n int }\n\ntype Text struct{ s string }\n\ntype Arr struct{ items []Value }\n\ntype Obj struct{ entries map[string]Value }\n\nfunc (Num) isValue() {}\nfunc (Text) isValue() {}\nfunc (Arr) isValue() {}\nfunc (Obj) isValue() {}\n\nA Value is a number, a text, an array or an object. Follow path from v and return a pointer to the value found or nil. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is nil. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func value_at(v Value, path string) *Value"
+  ],
+  "functions": [
+    {
+      "name": "value_at",
+      "nparams": 2,
+      "params": [
+        "v",
+        "path"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"items.0.tags.1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[Value](Text{s: \"b\"})"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"items.0.tags.1\") == ptr(Text{s: \"b\"})"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"items.3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"items.3\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}}",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[Value](Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}})"
+      },
+      "display": "value_at(Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}}, \"\") == ptr(Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}})"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"meta.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[Value](Text{s: \"zero\"})"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"meta.0\") == ptr(Text{s: \"zero\"})"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"meta.\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[Value](Num{n: 1})"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"meta.\") == ptr(Num{n: 1})"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"meta.x.y\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"meta.x.y\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"items.01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"items.01\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"size.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"size.0\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+        "\"items.999999999999999999\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}, \"items.999999999999999999\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr{items: []Value{Num{n: 1}}}",
+        "\"+0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Arr{items: []Value{Num{n: 1}}}, \"+0\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr{items: []Value{}}",
+        "\"0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*Value)(nil)"
+      },
+      "display": "value_at(Arr{items: []Value{}}, \"0\") == (*Value)(nil)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr{items: []Value{Arr{items: []Value{Arr{items: []Value{Text{s: \"deep\"}}}}}}}",
+        "\"0.0.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[Value](Text{s: \"deep\"})"
+      },
+      "display": "value_at(Arr{items: []Value{Arr{items: []Value{Arr{items: []Value{Text{s: \"deep\"}}}}}}}, \"0.0.0\") == ptr(Text{s: \"deep\"})"
+    }
+  ],
+  "spared": []
+}

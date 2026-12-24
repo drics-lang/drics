@@ -1,0 +1,23 @@
+type Score {
+    name: Str
+    points: Int
+    time: Int
+}
+
+fn top_k(scores: List<Score>, k: Int) -> List<Str> {
+    let mut best: Map<Str, (Int, Int)> = Map()
+    for s in scores {
+        let key = (-s.points, s.time)
+        match best.get(s.name) {
+            Some(old) => {
+                if key < old {
+                    best[s.name] = key
+                }
+            },
+            None => {
+                best[s.name] = key
+            },
+        }
+    }
+    best.entries().sort_by(fn(e) { (e.1, e.0) }).take(k).map(fn(e) { e.0 })
+}

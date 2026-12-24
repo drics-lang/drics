@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.proc - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.proc</code></h1>
+<p>std.proc: running a program (RFC 0011, 8; release 0.9.20). <code>run</code> uses <code>Proc</code>; building a command is pure.</p>
+<pre><code class="language-drics">fn branch() -&gt; Result&lt;Str, Str&gt; uses Proc {
+    let out = proc.run(proc.command(&quot;git&quot;, [&quot;rev-parse&quot;, &quot;--abbrev-ref&quot;, &quot;HEAD&quot;]))?
+    if out.code != 0 {
+        return Err(&quot;git: ${out.stderr.trim()}&quot;)
+    }
+    Ok(out.stdout.trim())
+}</code></pre>
+<p>**No shell, ever.** The program and its arguments are a list, given to the OS as they are: <code>;</code>, <code>|</code>, <code>$()</code>, backticks, quotes and newlines in an argument reach the program as text, and there is no function that takes a command line. A program is an absolute path or a bare name, looked up on the absolute entries of <code>PATH</code> (never <code>.</code>); a relative path such as <code>./tool</code>, or a NUL byte anywhere, stops the run (R710).</p>
+<p>**An explicit environment.** The program sees exactly <code>env</code>, which is empty by default, and <code>PATH</code> from this process only when <code>inherit_path</code> is true (in a sandboxed run that needs <code>Env:PATH</code>). Nothing else of this process's environment, its secrets included, reaches it.</p>
+<p>**The sandbox.** In a sandboxed run the program must be granted: <code>--allow Proc:git</code> looks <code>git</code> up on <code>PATH</code> once, when the run starts, and runs that file whatever <code>PATH</code> says later; <code>--allow Proc:/usr/bin/git</code> names it exactly. A program outside the grants is R015 (E702 for a literal program). The working directory, <code>dir</code> or the current directory, must be inside a <code>File</code> grant for reading and writing (R015). The whole of <code>Proc</code> is W700: a child process is outside every rule of Drics. <code>drics test</code> denies <code>Proc</code> unless <code>--allow</code> grants it or <code>--fakes</code> answers it.</p>
+<p>**Limits.** <code>timeout_ms</code> (30 s by default) ends the program and everything it started (its process group) with SIGKILL, and <code>run</code> gives the output so far with <code>timed_out</code> set. Each of stdout and stderr may be at most <code>max_output</code> bytes (16 MiB by default); over that, the group is killed and the run stops (R709). <code>code</code> is the exit code, or 128 + the signal that ended the program, which is also in <code>signal</code>. Output is UTF-8, with U+FFFD for what is not (<code>lossy</code> is then set). <code>run</code> is <code>Err</code> only if the program could not start.</p>
+<p>**The journal.** Each <code>run</code> is one <code>proc.run</code> event with the whole command and output, so <code>drics replay</code> and <code>--fakes</code> (keyed by program and arguments) answer it without running anything. An argument, <code>env</code> value or <code>stdin</code> that holds a value of <code>secret</code>, or the value of an <code>env</code> variable whose name looks like a secret (<code>*KEY*</code>, <code>*TOKEN*</code>, <code>*SECRET*</code>, <code>*PASS*</code>, <code>*AUTH*</code>, ...), is kept only as its SHA-256, and so is an output that holds one; <code>secret</code> itself is withheld. <code>drics build</code> refuses this module (E651).</p>
+<p>Source: <code>src/std/proc.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-command">type <code>Command</code></a>: A program to run, and how.</li>
+<li><a href="#type-output">type <code>Output</code></a>: What a program did: its exit code (or 128 + the signal), the signal that ended it, and its output.</li>
+<li><a href="#fn-command">fn <code>command</code></a>: A command with an empty environment, no <code>PATH</code>, the current directory, an empty stdin, a timeout of 30 seconds, at most 16 MiB of each output, and no secrets.</li>
+<li><a href="#fn-run">fn <code>run</code></a>: Runs the command and waits for it: <code>Err</code> only if the program could not start.</li>
+</ul>
+<h2 id="type-command">type <code>Command</code></h2>
+<pre><code class="language-drics">pub type Command {
+    program: Str,
+    args: List&lt;Str&gt;,
+    env: List&lt;Tuple&lt;Str, Str&gt;&gt;,
+    inherit_path: Bool,
+    dir: Option&lt;Str&gt;,
+    stdin: Bytes,
+    timeout_ms: Int,
+    max_output: Int,
+    secret: List&lt;Str&gt;,
+}</code></pre>
+<p>Line 49.</p>
+<p>A program to run, and how.</p>
+<h2 id="type-output">type <code>Output</code></h2>
+<pre><code class="language-drics">pub type Output {
+    code: Int,
+    signal: Option&lt;Int&gt;,
+    stdout: Str,
+    stderr: Str,
+    timed_out: Bool,
+    lossy: Bool,
+}</code></pre>
+<p>Line 63.</p>
+<p>What a program did: its exit code (or 128 + the signal), the signal that ended it, and its output.</p>
+<h2 id="fn-command">fn <code>command</code></h2>
+<pre><code class="language-drics">pub fn command(program: Str, args: List&lt;Str&gt;) -&gt; Command</code></pre>
+<p>Effects: pure. Line 74.</p>
+<p>A command with an empty environment, no <code>PATH</code>, the current directory, an empty stdin, a timeout of 30 seconds, at most 16 MiB of each output, and no secrets.</p>
+<h2 id="fn-run">fn <code>run</code></h2>
+<pre><code class="language-drics">pub fn run(c: Command) -&gt; Result&lt;Output, Str&gt; uses Proc</code></pre>
+<p>Effects: Proc. Line 89.</p>
+<p>Runs the command and waits for it: <code>Err</code> only if the program could not start.</p>
+</body>
+</html>

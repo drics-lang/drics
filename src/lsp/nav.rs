@@ -12,15 +12,15 @@ use super::analysis::{Analysis, Docs, analyze};
 const PROBE: &str = "lsp_probe";
 
 /// One module of the program, with its own (not merged) names.
-struct Unit<'a> {
+pub(super) struct Unit<'a> {
     /// The module path, such as `shop.cart`; empty for a program of one file.
-    path: &'a str,
-    file: usize,
-    ast: &'a Program,
-    entry: bool,
+    pub(super) path: &'a str,
+    pub(super) file: usize,
+    pub(super) ast: &'a Program,
+    pub(super) entry: bool,
 }
 
-fn units(an: &Analysis) -> Vec<Unit<'_>> {
+pub(super) fn units(an: &Analysis) -> Vec<Unit<'_>> {
     let l = &an.loaded;
     if l.is_single() {
         return l
@@ -49,12 +49,12 @@ fn units(an: &Analysis) -> Vec<Unit<'_>> {
 
 /// A name bound inside a function or test.
 #[derive(Debug, Clone)]
-struct Bind {
-    name: String,
+pub(super) struct Bind {
+    pub(super) name: String,
     /// Where the name is written.
-    at: usize,
+    pub(super) at: usize,
     ty: Option<String>,
-    kind: &'static str,
+    pub(super) kind: &'static str,
     mutable: bool,
     /// For `let`: the end of the value, where a probe can go after it.
     after: Option<usize>,
@@ -62,7 +62,7 @@ struct Bind {
 
 /// An item of a module.
 #[derive(Clone, Copy)]
-enum Item<'a> {
+pub(super) enum Item<'a> {
     Fn(&'a FnDecl),
     Type(&'a TypeDecl),
     Enum(&'a EnumDecl),
@@ -70,7 +70,7 @@ enum Item<'a> {
 }
 
 impl Item<'_> {
-    fn name(&self) -> &str {
+    pub(super) fn name(&self) -> &str {
         match self {
             Item::Fn(f) => &f.name,
             Item::Type(t) => &t.name,
@@ -79,7 +79,7 @@ impl Item<'_> {
         }
     }
 
-    fn at(&self) -> usize {
+    pub(super) fn at(&self) -> usize {
         match self {
             Item::Fn(f) => f.at,
             Item::Type(t) => t.at,
@@ -89,7 +89,7 @@ impl Item<'_> {
     }
 }
 
-fn item<'a>(p: &'a Program, name: &str) -> Option<Item<'a>> {
+pub(super) fn item<'a>(p: &'a Program, name: &str) -> Option<Item<'a>> {
     if let Some(f) = p.fns.iter().find(|f| f.name == name) {
         return Some(Item::Fn(f));
     }
@@ -108,7 +108,7 @@ fn item<'a>(p: &'a Program, name: &str) -> Option<Item<'a>> {
 }
 
 /// What the cursor is on.
-enum Found<'a> {
+pub(super) enum Found<'a> {
     /// A module, by its index in `units`.
     Module(usize),
     Item(usize, Item<'a>),
@@ -119,18 +119,18 @@ enum Found<'a> {
 }
 
 /// The result of a lookup: what, and the global offsets of the word under the cursor.
-struct Lookup<'a> {
-    found: Found<'a>,
-    word: (usize, usize),
+pub(super) struct Lookup<'a> {
+    pub(super) found: Found<'a>,
+    pub(super) word: (usize, usize),
     /// The tokens around the word (those of a string interpolation, inside one).
-    toks: Vec<Token>,
+    pub(super) toks: Vec<Token>,
     /// The function or test that holds the word.
-    decl: Option<(usize, usize)>,
+    pub(super) decl: Option<(usize, usize)>,
 }
 
 /// The tokens of a file, with each string replaced by the tokens of its
 /// interpolations (`"${total}"`), so that the names in them can be found too.
-fn tokens(text: &str, base: usize) -> Vec<Token> {
+pub(super) fn tokens(text: &str, base: usize) -> Vec<Token> {
     let mut out = vec![];
     flatten(lex(text, base).unwrap_or_default(), &mut out, 0);
     out
@@ -165,19 +165,19 @@ fn locate(toks: &[Token], off: usize) -> Option<usize> {
     matches!(toks[hit].tok, Tok::Ident(_)).then_some(hit)
 }
 
-fn ident(t: Option<&Token>) -> Option<&str> {
+pub(super) fn ident(t: Option<&Token>) -> Option<&str> {
     match t.map(|t| &t.tok) {
         Some(Tok::Ident(s)) => Some(s),
         _ => None,
     }
 }
 
-fn is(t: Option<&Token>, want: &Tok) -> bool {
+pub(super) fn is(t: Option<&Token>, want: &Tok) -> bool {
     t.is_some_and(|t| &t.tok == want)
 }
 
 /// The global offset of the word `name` at or after `from` in the program text.
-fn word_from(all: &str, from: usize, name: &str) -> usize {
+pub(super) fn word_from(all: &str, from: usize, name: &str) -> usize {
     let mut i = from.min(all.len());
     while let Some(k) = all.get(i..).and_then(|r| r.find(name)) {
         let s = i + k;
@@ -385,7 +385,7 @@ impl Binder<'_> {
 
 /// The function or test of `u` that holds `off`, as the range of offsets from its
 /// start to the start of the next declaration, and the names bound in it.
-fn decl_binds(
+pub(super) fn decl_binds(
     u: &Unit,
     all: &str,
     toks: &[Token],
@@ -451,23 +451,28 @@ fn binding<'b>(binds: &'b [Bind], name: &str, off: usize) -> Option<&'b Bind> {
 
 // ---------- the lookup ----------
 
-fn lookup<'a>(an: &'a Analysis, docs: &Docs, us: &[Unit<'a>], off: usize) -> Option<Lookup<'a>> {
-    let cur = us.iter().position(|u| u.file == 0)?;
+/// What the word at the global offset `off` of file `file` is. The type of a
+/// receiver, to tell fields of the same name apart, is asked only in the entry
+/// buffer (file 0), the one a probe can be put in.
+pub(super) fn lookup<'a>(
+    an: &'a Analysis,
+    docs: &Docs,
+    us: &[Unit<'a>],
+    file: usize,
+    off: usize,
+) -> Option<Lookup<'a>> {
+    let cur = us.iter().position(|u| u.file == file)?;
     let u = &us[cur];
-    let text = an.text(0);
+    let text = an.text(file);
     let all = &an.loaded.file.text;
-    let toks = tokens(text, 0);
+    let toks = tokens(text, an.base(file));
     let k = locate(&toks, off)?;
     let w = ident(toks.get(k))?.to_string();
     let word = (toks[k].start, toks[k].end);
     let prev = k.checked_sub(1).and_then(|i| toks.get(i));
     let prev2 = k.checked_sub(2).and_then(|i| toks.get(i));
     let next = toks.get(k + 1);
-    let module_of = |name: &str| -> Option<usize> {
-        let imp = u.ast.imports.iter().find(|i| i.name() == name)?;
-        let path = imp.dotted();
-        us.iter().position(|x| x.path == path)
-    };
+    let module_of = |name: &str| module_named(u, us, name);
     let scope = decl_binds(u, all, &toks, off);
     let decl = scope.as_ref().map(|s| s.0);
     let done = |found| {
@@ -506,6 +511,7 @@ fn lookup<'a>(an: &'a Analysis, docs: &Docs, us: &[Unit<'a>], off: usize) -> Opt
         let mut cands = fields_named(us, &w);
         // Narrow by the receiver's type, when the receiver is a variable.
         if cands.len() > 1
+            && file == 0
             && let Some(q) = q
             && let Some(b) = local(q, prev2.map_or(0, |t| t.start))
             && let Some(ty) = var_type(an, docs, &b, &toks, prev2.map(|t| (t.start, t.end)), decl)
@@ -532,20 +538,20 @@ fn lookup<'a>(an: &'a Analysis, docs: &Docs, us: &[Unit<'a>], off: usize) -> Opt
     {
         return done(Found::Module(m));
     }
+    // A field name in a record's declaration: `type Line { sku: Str }`.
+    if is(next, &Tok::Colon)
+        && scope.is_none()
+        && let Some(t) = type_decl_at(u, off)
+        && t.fields.iter().any(|(f, _)| *f == w)
+    {
+        return done(Found::Field(w, vec![(cur, t)]));
+    }
     // A field name in a record literal: `Line { sku: s }`.
     if is(next, &Tok::Colon)
         && let Some(rec) = record_literal_name(&toks, k)
+        && let Some(f) = literal_field(us, cur, &rec, &w)
     {
-        let (m, name) = match rec.rsplit_once('.') {
-            Some((q, n)) => (module_of(q), n.to_string()),
-            None => (Some(cur), rec.clone()),
-        };
-        if let Some(m) = m
-            && let Some(Item::Type(t)) = item(us[m].ast, &name)
-            && t.fields.iter().any(|(f, _)| *f == w)
-        {
-            return done(Found::Field(w, vec![(m, t)]));
-        }
+        return done(Found::Field(w, vec![f]));
     }
     if let Some(b) = local(&w, word.0) {
         return done(Found::Local(b));
@@ -559,8 +565,51 @@ fn lookup<'a>(an: &'a Analysis, docs: &Docs, us: &[Unit<'a>], off: usize) -> Opt
     None
 }
 
+/// The module that the name `name` imports in unit `u`, by its index in `us`.
+pub(super) fn module_named(u: &Unit, us: &[Unit], name: &str) -> Option<usize> {
+    let imp = u.ast.imports.iter().find(|i| i.name() == name)?;
+    let path = imp.dotted();
+    us.iter().position(|x| x.path == path)
+}
+
+/// The record `rec` (`Line` or `m.Line`) of a literal written in unit `cur`, if it has
+/// the field `w`.
+pub(super) fn literal_field<'a>(
+    us: &[Unit<'a>],
+    cur: usize,
+    rec: &str,
+    w: &str,
+) -> Option<(usize, &'a TypeDecl)> {
+    let (m, name) = match rec.rsplit_once('.') {
+        Some((q, n)) => (module_named(&us[cur], us, q)?, n),
+        None => (cur, rec),
+    };
+    match item(us[m].ast, name)? {
+        Item::Type(t) if t.fields.iter().any(|(f, _)| f == w) => Some((m, t)),
+        _ => None,
+    }
+}
+
+/// The record declaration of unit `u` whose text holds `off`: from its start to the
+/// start of the next declaration.
+fn type_decl_at<'a>(u: &Unit<'a>, off: usize) -> Option<&'a TypeDecl> {
+    let a = u.ast;
+    let mut starts: Vec<usize> = a.fns.iter().map(|f| f.at).collect();
+    starts.extend(a.tests.iter().map(|t| t.at));
+    starts.extend(a.types.iter().map(|t| t.at));
+    starts.extend(a.enums.iter().map(|e| e.at));
+    starts.sort();
+    let t = a
+        .types
+        .iter()
+        .filter(|t| t.at <= off)
+        .max_by_key(|t| t.at)?;
+    let end = starts.iter().copied().find(|s| *s > t.at);
+    (end.is_none_or(|e| off < e)).then_some(t)
+}
+
 /// The record named before the `{` that holds token `k`, as in `Line { sku: s }`.
-fn record_literal_name(toks: &[Token], k: usize) -> Option<String> {
+pub(super) fn record_literal_name(toks: &[Token], k: usize) -> Option<String> {
     let mut depth = 0i32;
     let mut i = k;
     while i > 0 {
@@ -602,7 +651,7 @@ fn fields_named<'a>(us: &[Unit<'a>], w: &str) -> Vec<(usize, &'a TypeDecl)> {
 }
 
 /// A name of unit `u` as the merged program, and so the type checker, shows it.
-fn qualified(u: &Unit, name: &str) -> String {
+pub(super) fn qualified(u: &Unit, name: &str) -> String {
     if u.entry || u.path.is_empty() {
         name.to_string()
     } else {
@@ -708,13 +757,21 @@ fn list(xs: &[String]) -> String {
     }
 }
 
-/// The `//` comment lines just above the line of `at`.
-fn doc_comment(all: &str, at: usize) -> String {
+/// The comment lines just above the line of `at`: a `///` doc comment (0.9.22), or plain
+/// `//` lines as before; a module's `//!` lines are not an item's.
+pub(super) fn doc_comment(all: &str, at: usize) -> String {
     let start = all[..at.min(all.len())].rfind('\n').map_or(0, |i| i + 1);
     let mut lines = vec![];
     for line in all[..start].lines().rev() {
         let t = line.trim();
-        match t.strip_prefix("//") {
+        if t.starts_with("//!") {
+            break;
+        }
+        let text = match t.strip_prefix("///") {
+            Some(rest) if !rest.starts_with('/') => Some(rest),
+            _ => t.strip_prefix("//"),
+        };
+        match text {
             Some(c) => lines.push(c.strip_prefix(' ').unwrap_or(c).to_string()),
             None => break,
         }
@@ -791,7 +848,7 @@ fn in_module(u: &Unit) -> String {
 /// global offsets.
 pub fn hover(an: &Analysis, docs: &Docs, off: usize) -> Option<(String, (usize, usize))> {
     let us = units(an);
-    let lk = lookup(an, docs, &us, off)?;
+    let lk = lookup(an, docs, &us, 0, off)?;
     let all = &an.loaded.file.text;
     let text = match &lk.found {
         Found::Module(m) => module_hover(an, &us[*m]),
@@ -945,7 +1002,7 @@ fn module_hover(an: &Analysis, u: &Unit) -> String {
 /// global offsets of its name.
 pub fn definition(an: &Analysis, docs: &Docs, off: usize) -> Option<(usize, usize, usize)> {
     let us = units(an);
-    let lk = lookup(an, docs, &us, off)?;
+    let lk = lookup(an, docs, &us, 0, off)?;
     let all = &an.loaded.file.text;
     match lk.found {
         Found::Module(m) => {

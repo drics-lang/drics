@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.json - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.json</code></h1>
+<p>std.json: JSON text (RFC 8259) to Drics values and back (RFC 0011, 4). Pure, and written in Drics, so it behaves the same on every engine.</p>
+<pre><code class="language-drics">type Line { sku: Str, qty: Int, note: Option&lt;Str&gt; }
+
+test &quot;json&quot; {
+    let line: Line = json.decode(&quot;{\&quot;sku\&quot;: \&quot;a\&quot;, \&quot;qty\&quot;: 2}&quot;)?
+    expect json.encode(line) == &quot;{\&quot;sku\&quot;:\&quot;a\&quot;,\&quot;qty\&quot;:2,\&quot;note\&quot;:null}&quot;
+    let v: json.Value = json.decode(&quot;[1, 2.5, null]&quot;)?
+    expect v == json.Arr([json.Int(1), json.Float(2.5), json.Null])
+}</code></pre>
+<p><code>decode</code> reads into any <code>Data</code> type, <code>json.Value</code> included. The defaults are strict: a key twice in one object, nesting deeper than 128, and text after the value are errors. Unknown keys are ignored when decoding into a record. An error says where it is, as a JSON Pointer and a line and column: &quot;at /lines/0/qty: expected Int, found Str \&quot;2\&quot; (line 1, column 32)&quot;. A record is written with its fields in the order they are declared, a <code>Map</code> with its keys in order, and an object of a <code>json.Value</code> with its keys as they came.</p>
+<p>On the tree-walker and the VM, <code>parse</code> and <code>write_text</code> are done in Rust (<code>__json_parse</code>, <code>__json_write</code>, 0.9.13); the Drics code below (<code>parse_reference</code>, <code>write_text_reference</code>) is the reference they must agree with, byte for byte and error for error, and it is what native code runs. <code>DRICS_JSON=reference</code> runs it on the other engines too (tests/json_diff.rs).</p>
+<p>Source: <code>src/std/json.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#enum-value">enum <code>Value</code></a>: A JSON value. An integer token that fits in an Int is <code>Int</code>, another integer token is <code>Big</code> (exact), and any other number is <code>Float</code>. An object keeps its keys in the order of the text; <code>decode</code> never gives one with a key twice.</li>
+<li><a href="#fn-decode">fn <code>decode</code></a>: The value that <code>text</code> holds, as any <code>Data</code> type: <code>let o: Order = json.decode(text)?</code>.</li>
+<li><a href="#fn-encode">fn <code>encode</code></a>: Compact JSON text: no spaces. A Float that is NaN or an infinity stops the program (R701): JSON has no form for it.</li>
+<li><a href="#fn-pretty">fn <code>pretty</code></a>: Indented JSON text: two spaces for each level, <code>[]</code> and <code>{}</code> when empty.</li>
+<li><a href="#fn-to_value">fn <code>to_value</code></a>: The <code>json.Value</code> of a Drics value, by the same rules as <code>encode</code>. A NaN stays a <code>Float</code>.</li>
+<li><a href="#fn-from_value">fn <code>from_value</code></a>: A Drics value from a <code>json.Value</code>, by the same rules as <code>decode</code>. Errors have a pointer but no line and column: &quot;at /id: expected Int, found Str \&quot;x\&quot;&quot;.</li>
+<li><a href="#fn-pointer">fn <code>pointer</code></a>: The value at a JSON Pointer (RFC 6901), such as &quot;/items/0/name&quot;; &quot;&quot; is the whole value. <code>~1</code> stands for <code>/</code> and <code>~0</code> for <code>~</code> in a key. In an object with a key twice (one made in code), the first one counts.</li>
+</ul>
+<h2 id="enum-value">enum <code>Value</code></h2>
+<pre><code class="language-drics">pub enum Value {
+    Null,
+    Bool(Bool),
+    Int(Int),
+    Big(BigInt),
+    Float(Float),
+    Str(Str),
+    Arr(List&lt;Value&gt;),
+    Obj(List&lt;Tuple&lt;Str, Value&gt;&gt;),
+}</code></pre>
+<p>Line 31.</p>
+<p>A JSON value. An integer token that fits in an Int is <code>Int</code>, another integer token is <code>Big</code> (exact), and any other number is <code>Float</code>. An object keeps its keys in the order of the text; <code>decode</code> never gives one with a key twice.</p>
+<h2 id="fn-decode">fn <code>decode</code></h2>
+<pre><code class="language-drics">pub fn decode&lt;T: Data&gt;(text: Str) -&gt; Result&lt;T, Str&gt;</code></pre>
+<p>Effects: pure. Line 45.</p>
+<p>The value that <code>text</code> holds, as any <code>Data</code> type: <code>let o: Order = json.decode(text)?</code>.</p>
+<h2 id="fn-encode">fn <code>encode</code></h2>
+<pre><code class="language-drics">pub fn encode&lt;T: Data&gt;(value: T) -&gt; Str</code></pre>
+<p>Effects: pure. Line 55.</p>
+<p>Compact JSON text: no spaces. A Float that is NaN or an infinity stops the program (R701): JSON has no form for it.</p>
+<h2 id="fn-pretty">fn <code>pretty</code></h2>
+<pre><code class="language-drics">pub fn pretty&lt;T: Data&gt;(value: T) -&gt; Str</code></pre>
+<p>Effects: pure. Line 64.</p>
+<p>Indented JSON text: two spaces for each level, <code>[]</code> and <code>{}</code> when empty.</p>
+<pre><code class="language-drics">expect json.pretty([1, 2]) == &quot;[\n  1,\n  2\n]&quot;</code></pre>
+<h2 id="fn-to_value">fn <code>to_value</code></h2>
+<pre><code class="language-drics">pub fn to_value&lt;T: Data&gt;(value: T) -&gt; Value</code></pre>
+<p>Effects: pure. Line 69.</p>
+<p>The <code>json.Value</code> of a Drics value, by the same rules as <code>encode</code>. A NaN stays a <code>Float</code>.</p>
+<h2 id="fn-from_value">fn <code>from_value</code></h2>
+<pre><code class="language-drics">pub fn from_value&lt;T: Data&gt;(v: Value) -&gt; Result&lt;T, Str&gt;</code></pre>
+<p>Effects: pure. Line 75.</p>
+<p>A Drics value from a <code>json.Value</code>, by the same rules as <code>decode</code>. Errors have a pointer but no line and column: &quot;at /id: expected Int, found Str \&quot;x\&quot;&quot;.</p>
+<h2 id="fn-pointer">fn <code>pointer</code></h2>
+<pre><code class="language-drics">pub fn pointer(v: Value, path: Str) -&gt; Option&lt;Value&gt;</code></pre>
+<p>Effects: pure. Line 93.</p>
+<p>The value at a JSON Pointer (RFC 6901), such as &quot;/items/0/name&quot;; &quot;&quot; is the whole value. <code>~1</code> stands for <code>/</code> and <code>~0</code> for <code>~</code> in a key. In an object with a key twice (one made in code), the first one counts.</p>
+<pre><code class="language-drics">let v: json.Value = json.decode(&quot;{\&quot;a\&quot;: [10, 20]}&quot;)?
+expect json.pointer(v, &quot;/a/1&quot;) == Some(json.Int(20))</code></pre>
+</body>
+</html>

@@ -1,24 +1,27 @@
-// std.random: random numbers (RFC 0011, 9.5; release 0.9.14). Every function but the `Rng`
-// ones uses the `Random` effect, so a function that draws says so in its signature, and a
-// pure function, a contract or `--props` never sees a draw.
-//
-//     import std.random
-//
-//     let die = random.int(1, 7)                 // 1 to 6
-//     let x = random.float()                     // 0.0 <= x < 1.0
-//     let order = random.shuffle(names)
-//     let id = random.uuid()                     // "1b4e28ba-2fa1-41d2-883f-0016d3cca427"
-//     let g = random.seeded(42)                  // pure: the same numbers on every run
-//     let (n, g2) = random.next_int(g, 0, 100)
-//
-// Every draw is one journal event (`random.int`, ...), so `drics replay` gives the same numbers
-// again. Without a seed, every draw comes from the operating system's CSPRNG (through the
-// vendored `ring` crate; since 0.9.16). `--seed N` on `run` and `test` makes the draws the same
-// on every run, from ChaCha20 (RFC 8439) keyed by the seed, and `drics test` seeds them with 1
-// unless told otherwise: seeded numbers are not for secrets. `token` is for secrets, so it is
-// never seeded: it comes from the operating system even under `--seed`, and a trace keeps it
-// only as its SHA-256 (a replay that needs it stops with R700). Only `drics test` draws tokens
-// from its seed, so tests repeat. `drics build` does not compile this module (E651).
+//! std.random: random numbers (RFC 0011, 9.5; release 0.9.14). Every function but the `Rng`
+//! ones uses the `Random` effect, so a function that draws says so in its signature, and a
+//! pure function, a contract or `--props` never sees a draw.
+//!
+//! ```drics
+//! let die = random.int(1, 7)                 // 1 to 6
+//! expect die >= 1 and die <= 6
+//! let x = random.float()                     // 0.0 <= x < 1.0
+//! expect x >= 0.0 and x < 1.0
+//! expect random.shuffle([1, 2, 3]).len() == 3
+//! expect random.uuid().len() == 36           // "1b4e28ba-2fa1-41d2-883f-0016d3cca427"
+//! let g = random.seeded(42)                  // pure: the same numbers on every run
+//! let (n, g2) = random.next_int(g, 0, 100)
+//! expect random.next_int(random.seeded(42), 0, 100).0 == n
+//! ```
+//!
+//! Every draw is one journal event (`random.int`, ...), so `drics replay` gives the same numbers
+//! again. Without a seed, every draw comes from the operating system's CSPRNG (through the
+//! vendored `ring` crate; since 0.9.16). `--seed N` on `run` and `test` makes the draws the same
+//! on every run, from ChaCha20 (RFC 8439) keyed by the seed, and `drics test` seeds them with 1
+//! unless told otherwise: seeded numbers are not for secrets. `token` is for secrets, so it is
+//! never seeded: it comes from the operating system even under `--seed`, and a trace keeps it
+//! only as its SHA-256 (a replay that needs it stops with R700). Only `drics test` draws tokens
+//! from its seed, so tests repeat. `drics build` does not compile this module (E651).
 
 intrinsic fn __random_int(lo: Int, hi: Int) -> Int uses Random
 
@@ -40,36 +43,36 @@ intrinsic fn __random_next_int(g: Rng, lo: Int, hi: Int) -> (Int, Rng)
 
 intrinsic fn __random_next_float(g: Rng) -> (Float, Rng)
 
-// A seeded generator, as a value: each draw gives the next generator back. It is opaque: only
-// `seeded` makes one, and it cannot be compared or encoded; it prints as `<random.Rng>`.
+/// A seeded generator, as a value: each draw gives the next generator back. It is opaque: only
+/// `seeded` makes one, and it cannot be compared or encoded; it prints as `<random.Rng>`.
 pub type Rng {}
 
-// A uniform Int with lo <= n < hi, with no modulo bias.
+/// A uniform Int with lo <= n < hi, with no modulo bias.
 pub fn int(lo: Int, hi: Int) -> Int uses Random
     requires lo < hi
 {
     __random_int(lo, hi)
 }
 
-// A uniform Float with 0.0 <= x < 1.0 (53 random bits).
+/// A uniform Float with 0.0 <= x < 1.0 (53 random bits).
 pub fn float() -> Float uses Random {
     __random_float()
 }
 
-// `n` random bytes (at most 16 MiB).
+/// `n` random bytes (at most 16 MiB).
 pub fn bytes(n: Int) -> Bytes uses Random
     requires n >= 0
 {
     __random_bytes(n)
 }
 
-// The items of `xs` in a uniformly random order.
+/// The items of `xs` in a uniformly random order.
 pub fn shuffle<T>(xs: List<T>) -> List<T> uses Random {
     let order = __random_shuffle(xs.len())
     order.map(fn(k: Int) -> T { xs[k] })
 }
 
-// One item of `xs`, each as likely as the others; `None` for an empty list (and no draw).
+/// One item of `xs`, each as likely as the others; `None` for an empty list (and no draw).
 pub fn pick<T>(xs: List<T>) -> Option<T> uses Random {
     if xs.is_empty() {
         return None
@@ -77,33 +80,38 @@ pub fn pick<T>(xs: List<T>) -> Option<T> uses Random {
     Some(xs[__random_pick(xs.len())])
 }
 
-// A random UUID, version 4 (RFC 9562), in lower case: "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".
+/// A random UUID, version 4 (RFC 9562), in lower case: "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".
 pub fn uuid() -> Str uses Random {
     __random_uuid()
 }
 
-// `n_bytes` random bytes from the operating system as URL-safe base64 without padding (RFC
-// 4648, 5): 16 bytes give 22 characters. For secrets: never seeded (see the top of this module).
+/// `n_bytes` random bytes from the operating system as URL-safe base64 without padding (RFC
+/// 4648, 5): 16 bytes give 22 characters. For secrets: never seeded (see the top of this module).
 pub fn token(n_bytes: Int) -> Str uses Random
     requires n_bytes >= 0
 {
     __random_token(n_bytes)
 }
 
-// A generator that gives the same numbers for the same seed, on every run, engine and machine.
-// `seeded(n)` gives the numbers that `--seed n` gives `random.int` and `random.float`.
+/// A generator that gives the same numbers for the same seed, on every run, engine and machine.
+/// `seeded(n)` gives the numbers that `--seed n` gives `random.int` and `random.float`.
 pub fn seeded(seed: Int) -> Rng {
     __random_seeded(seed)
 }
 
-// A uniform Int with lo <= n < hi, and the generator to draw the next number from.
+/// A uniform Int with lo <= n < hi, and the generator to draw the next number from.
 pub fn next_int(g: Rng, lo: Int, hi: Int) -> (Int, Rng)
     requires lo < hi
 {
     __random_next_int(g, lo, hi)
 }
 
-// A uniform Float with 0.0 <= x < 1.0, and the generator to draw the next number from.
+/// A uniform Float with 0.0 <= x < 1.0, and the generator to draw the next number from.
+///
+/// ```drics
+/// let (x, _) = random.next_float(random.seeded(1))
+/// expect x >= 0.0 and x < 1.0
+/// ```
 pub fn next_float(g: Rng) -> (Float, Rng) {
     __random_next_float(g)
 }

@@ -14,10 +14,11 @@ mod lower;
 mod native;
 mod native_c;
 mod native_ty;
+pub mod rcstats;
 mod text_value;
 mod vm;
 
-pub use native::{SUBSET as NATIVE_SUBSET, emit_c};
+pub use native::{SUBSET as NATIVE_SUBSET, emit_c, emit_c_with};
 
 pub use text_value::Text;
 pub use vm::Engine;
@@ -113,7 +114,9 @@ impl FxStack {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// Cloning and dropping a value are counted when `drics run --profile` keeps its memory
+/// statistics (`rcstats.rs`, 0.9.25): `Clone` and `Drop` are written out for that.
+#[derive(Debug, PartialEq)]
 pub enum Value {
     Unit,
     Int(i64),
@@ -145,10 +148,56 @@ pub enum Value {
     /// A `random.Rng` (RFC 0011, 9.5; 0.9.14), an opaque value of `std.random`: a ChaCha20
     /// stream at some point, which each draw gives back moved on.
     Rng(Arc<crate::stdrandom::Stream>),
+    /// A `tcp.Conn`, `tcp.Listener` or `http.Server` (RFC 0011, 7.3 and 7.4; 0.9.21): an
+    /// opaque name for a resource of the run, closed when the last copy is dropped.
+    Handle(Arc<crate::stdtcp::Handle>),
     Ok(Box<Value>),
     Err(Box<Value>),
     Some(Box<Value>),
     None,
+}
+
+impl Clone for Value {
+    #[inline]
+    fn clone(&self) -> Value {
+        let c = match self {
+            Value::Unit => Value::Unit,
+            Value::Int(n) => Value::Int(*n),
+            Value::Float(x) => Value::Float(*x),
+            Value::Bool(b) => Value::Bool(*b),
+            Value::Str(t) => Value::Str(t.clone()),
+            Value::List(a) => Value::List(a.clone()),
+            Value::Map(a) => Value::Map(a.clone()),
+            Value::Struct(s, a) => Value::Struct(s.clone(), a.clone()),
+            Value::Tuple(items) => Value::Tuple(items.clone()),
+            Value::Variant(t, a) => Value::Variant(t.clone(), a.clone()),
+            Value::Func(f) => Value::Func(f.clone()),
+            Value::Big(a) => Value::Big(a.clone()),
+            Value::Heap(a) => Value::Heap(a.clone()),
+            Value::Set(a) => Value::Set(a.clone()),
+            Value::Bytes(a) => Value::Bytes(a.clone()),
+            Value::Regex(a) => Value::Regex(a.clone()),
+            Value::Rng(a) => Value::Rng(a.clone()),
+            Value::Handle(a) => Value::Handle(a.clone()),
+            Value::Ok(b) => Value::Ok(b.clone()),
+            Value::Err(b) => Value::Err(b.clone()),
+            Value::Some(b) => Value::Some(b.clone()),
+            Value::None => Value::None,
+        };
+        if rcstats::on() {
+            rcstats::cloned(self, &c);
+        }
+        c
+    }
+}
+
+impl Drop for Value {
+    #[inline]
+    fn drop(&mut self) {
+        if rcstats::on() {
+            rcstats::dropped(self);
+        }
+    }
 }
 
 /// Unit, the value a register holds when it holds nothing (the VM moves values out of
@@ -428,6 +477,7 @@ impl Value {
             Value::Bytes(_) => "Bytes".into(),
             Value::Regex(_) => "regex.Regex".into(),
             Value::Rng(_) => "random.Rng".into(),
+            Value::Handle(h) => h.kind.into(),
             Value::Ok(_) | Value::Err(_) => "Result".into(),
             Value::Some(_) | Value::None => "Option".into(),
         }
@@ -491,6 +541,7 @@ impl Value {
             Value::Bytes(b) => crate::text::bytes_repr(b),
             Value::Regex(r) => format!("<regex {}>", crate::text::str_repr(r.0.as_str())),
             Value::Rng(_) => "<random.Rng>".into(),
+            Value::Handle(h) => format!("<{} {}>", h.kind, h.id),
             Value::Ok(v) => format!("Ok({})", v.repr()),
             Value::Err(v) => format!("Err({})", v.repr()),
             Value::Some(v) => format!("Some({})", v.repr()),
@@ -793,6 +844,24 @@ pub struct Interp<'p> {
     /// `--clock RFC3339` (RFC 0011, 3.5): a fake clock that starts at that instant and that
     /// only `time.sleep` moves on, without waiting.
     pub clock: Option<FakeClock>,
+    /// The number of the last handle made (`tcp.Conn`, `tcp.Listener`, `http.Server`), so
+    /// that handles are numbered in order of creation (RFC 0011, 7.4; 0.9.21).
+    pub handles: i64,
+    /// True in `drics test` without `--allow` or `--fakes`, which denies `Net` (RFC 0011, 3.5
+    /// and 11: a test that passes because it reached a live service is a flaky test).
+    pub deny_net: bool,
+    /// True in `drics test` without `--allow` or `--fakes`, which denies `Proc` too (0.9.20).
+    pub deny_proc: bool,
+    /// `drics test --coverage` (0.9.22): what ran, counted by the tree-walker
+    /// (`coverage.rs`). None when coverage is off, which costs one test per statement.
+    pub coverage: Option<Box<crate::coverage::Hits>>,
+    /// `drics run --profile` (0.9.23): the calls of the program's functions, timed
+    /// (`profile.rs`). None when off, which costs one test per call.
+    pub profile: Option<Box<crate::profile::Profile>>,
+    /// When set, the lines the interpreter writes to stderr itself (the seeded-secret and
+    /// `http.serve` notes) are kept here instead, so that `drics test`, which runs tests in
+    /// parallel, can print them in the tests' order (0.9.22).
+    pub stderr_lines: Option<Vec<String>>,
 }
 
 /// The fake clock of `--clock`: where it started, and how far `time.sleep` has moved it.
@@ -917,6 +986,12 @@ impl<'p> Interp<'p> {
             warn_seeded: false,
             seed_secrets: false,
             clock: None,
+            handles: 0,
+            deny_net: false,
+            deny_proc: false,
+            coverage: None,
+            profile: None,
+            stderr_lines: None,
         }
     }
 
@@ -955,7 +1030,10 @@ impl<'p> Interp<'p> {
             it.exec_block(&t.body, &mut env)
         });
         match r {
-            Err(Flow::Fail(d)) => TestResult::Fail(*d),
+            Err(Flow::Fail(mut d)) => {
+                self.keep_stack(&mut d, None);
+                TestResult::Fail(*d)
+            }
             Err(Flow::Exit(0)) => TestResult::Pass,
             Err(Flow::Exit(code)) => TestResult::Fail(
                 Diag::error(
@@ -1076,6 +1154,21 @@ impl<'p> Interp<'p> {
     /// In a sandboxed run, checks the grant for a built-in call, the second layer
     /// behind the static check (RFC 0007, section 4).
     fn granted(&self, name: &str, effect: &str, args: &[Value], at: Span) -> R<()> {
+        // Listening (RFC 0011, 3.3 and 7.3; 0.9.21): loopback, or an address a `Net.listen:`
+        // grant names (R711), with or without `--allow`, in a replay and with `--fakes` too.
+        if matches!(name, "__http_listen" | "__tcp_listen")
+            && let Some(Value::Str(addr)) = args.first()
+        {
+            let call = if name == "__tcp_listen" {
+                "tcp.listen"
+            } else {
+                "http.serve"
+            };
+            match crate::stdtcp::check_listen(call, addr.as_str(), self.grants.as_ref()) {
+                Ok(_) | Err(crate::stdhttp::Failure::Err(_)) => {}
+                Err(f) => return Err(self.stop_of(f, at)),
+            }
+        }
         let Some(g) = &self.grants else {
             return Ok(());
         };
@@ -1093,6 +1186,57 @@ impl<'p> Interp<'p> {
                 format!("this run does not grant `{effect}`"),
                 format!("re-run with `--allow {}` added", effect),
             );
+        }
+        if effect == "Proc" {
+            // The program, the working directory and `PATH` (RFC 0011, 3.3 and 8; 0.9.20), in
+            // a replay and with `--fakes` too.
+            let Some(c) = crate::stdproc::command_of(args) else {
+                return fail(
+                    "R006",
+                    format!("`{shown_name}` got arguments of other types than its signature's"),
+                    at,
+                );
+            };
+            return match crate::stdproc::check(&c, Some(g)) {
+                Ok(()) => Ok(()),
+                Err(f) => Err(self.stop_of(f, at)),
+            };
+        }
+        if name == "__tcp_connect" {
+            // The host and port (RFC 0011, 7.4; 0.9.21); the addresses are checked as the
+            // connection is made (`stdtcp::connect`).
+            if let Some((host, port)) = crate::stdtcp::connect_target(args)
+                && !g.allows_net(&host, port)
+            {
+                return deny(
+                    format!(
+                        "`{host}:{port}` is not one of the granted hosts `{}`",
+                        g.net_grants_shown()
+                    ),
+                    format!("grant it with `--allow Net:{host}:{port}`"),
+                );
+            }
+            return Ok(());
+        }
+        if effect == "Net" {
+            // The host and port of each URL (RFC 0011, 3.3); the client checks every redirect
+            // again, and the addresses (`stdhttp::Client::check_hop`).
+            for u in crate::stdhttp::urls_of(name, args) {
+                if let Ok(p) = crate::stdurl::parse(&u) {
+                    let port = p.effective_port();
+                    if !g.allows_net(&p.host, port) {
+                        return deny(
+                            format!(
+                                "`{}:{port}` is not one of the granted hosts `{}`",
+                                p.host,
+                                g.net_grants_shown()
+                            ),
+                            format!("grant it with `--allow Net:{}:{port}`", p.host),
+                        );
+                    }
+                }
+            }
+            return Ok(());
         }
         if effect == "File" {
             // Each path argument, for the access the function makes (RFC 0011, 3.3).
@@ -1112,8 +1256,8 @@ impl<'p> Interp<'p> {
                 ));
             }
             for (p, acc) in paths {
-                if !g.allows_file(&p, acc) {
-                    let (shown, real) = crate::sandbox::describe_path(&p);
+                if !g.allows_file_op(name, &p, acc) {
+                    let (shown, real) = crate::sandbox::describe_op_path(g, name, &p, acc);
                     let mode = if g.has_narrow_file() {
                         format!(" ({})", acc.verb())
                     } else {
@@ -1265,6 +1409,9 @@ impl<'p> Interp<'p> {
 
     /// Calls a function of the program on the tree-walker.
     fn call_user_tree(&mut self, f: &'p FnDecl, args: Vec<Value>, call_at: Span) -> R<Value> {
+        if let Some(c) = self.coverage.as_deref_mut() {
+            c.call(f.at);
+        }
         self.check_args(f, &args, call_at)?;
         let effects = self.call_effects(f, &args);
 
@@ -1294,7 +1441,14 @@ impl<'p> Interp<'p> {
         // Pinned indexes belong to the caller's statement, not to this call.
         let pinned = std::mem::take(&mut self.pinned);
         self.block_locals = Some(0);
-        let result = self.exec_block(&f.body, &mut env);
+        if let Some(p) = self.profile.as_deref_mut() {
+            p.enter(&f.name);
+        }
+        let mut result = self.exec_block(&f.body, &mut env);
+        if let Some(p) = self.profile.as_deref_mut() {
+            p.leave();
+        }
+        self.keep_stack_of(&mut result, None);
         self.pinned = pinned;
         self.stack.pop();
         self.leave();
@@ -1308,7 +1462,9 @@ impl<'p> Interp<'p> {
             Err(Flow::Break | Flow::Continue) => Value::Unit,
             Err(fail) => return Err(fail),
         };
-        self.finish_call(f, &args, value)
+        let mut r = self.finish_call(f, &args, value);
+        self.keep_stack_of(&mut r, Some((f.name.as_str(), call_at)));
+        r
     }
 
     /// R006 on the way into `f`: each argument against its parameter's type.
@@ -1674,6 +1830,9 @@ impl<'p> Interp<'p> {
             ("Bytes", Value::Bytes(_)) => true,
             ("std.regex.Regex", Value::Regex(_)) => true,
             ("std.random.Rng", Value::Rng(_)) => true,
+            ("std.tcp.Conn", Value::Handle(h)) => h.kind == "tcp.Conn",
+            ("std.tcp.Listener", Value::Handle(h)) => h.kind == "tcp.Listener",
+            ("std.http.Server", Value::Handle(h)) => h.kind == "http.Server",
             ("Set", Value::Set(items)) => match arg(0) {
                 Some(et) => items
                     .iter()
@@ -1708,6 +1867,9 @@ impl<'p> Interp<'p> {
         let local = self.block_locals.take().unwrap_or(scope);
         let mut last = Value::Unit;
         for (i, s) in b.iter().enumerate() {
+            if let Some(c) = self.coverage.as_deref_mut() {
+                c.stmt(crate::coverage::stmt_at(s));
+            }
             let r = match self.last_use(b, i, local, env) {
                 Some(name) => self.exec_moving(s, name, env),
                 None => self.exec(s, env),
@@ -2165,7 +2327,7 @@ impl<'p> Interp<'p> {
             env.pop_scope(scope);
             r
         };
-        match iter {
+        match &iter {
             // The list is not copied: each item is, as it is reached.
             Value::List(items) => {
                 for item in items.iter() {
@@ -2376,8 +2538,8 @@ impl<'p> Interp<'p> {
                 for a in args {
                     vals.push(self.eval(a, env)?);
                 }
-                match f {
-                    Value::Func(f) => self.call_value(&f, vals, e.at),
+                match &f {
+                    Value::Func(f) => self.call_value(f, vals, e.at),
                     other => fail(
                         "R006",
                         format!("{} is not a function", other.type_name()),
@@ -2471,7 +2633,7 @@ impl<'p> Interp<'p> {
             }
             ExprKind::Unary { op, expr } => {
                 let v = self.eval(expr, env)?;
-                match (op, v) {
+                match (op, &v) {
                     (UnOp::Neg, Value::Int(n)) => match n.checked_neg() {
                         Some(r) => Ok(Value::Int(r)),
                         None => fail("R003", "integer overflow in negation", e.at),
@@ -2491,10 +2653,13 @@ impl<'p> Interp<'p> {
             }
             ExprKind::Binary { op, left, right } => self.binary(*op, left, right, env, e.at),
             ExprKind::Try(inner) => match self.eval(inner, env)? {
-                Value::Ok(v) | Value::Some(v) => Ok(*v),
-                Value::Err(err) => {
+                mut v @ (Value::Ok(_) | Value::Some(_)) => match &mut v {
+                    Value::Ok(x) | Value::Some(x) => Ok(std::mem::take(&mut **x)),
+                    _ => unreachable!("matched as Ok or Some"),
+                },
+                err @ Value::Err(_) => {
                     self.try_at = e.at;
-                    Err(Flow::Ret(Value::Err(err)))
+                    Err(Flow::Ret(err))
                 }
                 Value::None => {
                     self.try_at = e.at;
@@ -2552,7 +2717,12 @@ impl<'p> Interp<'p> {
                         self.block_locals = Some(scope);
                         self.exec_block(b, env)
                     }
-                    _ => self.eval(&arm.body, env),
+                    _ => {
+                        if let Some(c) = self.coverage.as_deref_mut() {
+                            c.stmt(arm.body.at);
+                        }
+                        self.eval(&arm.body, env)
+                    }
                 };
                 env.pop_scope(scope);
                 return r;
@@ -2690,6 +2860,40 @@ impl<'p> Interp<'p> {
         crate::sandbox::show_path(&hops, line)
     }
 
+    /// The call path of the program's own code, up to the standard function it called:
+    /// `main → load (line 5) → http.get (line 9)`.
+    fn program_path(&self) -> String {
+        let line = |at: Span| match &self.source {
+            Some(f) => f.line_col(at).0,
+            None => self.line_starts.partition_point(|s| *s <= at).max(1),
+        };
+        let mut hops: Vec<crate::sandbox::Hop> = vec![crate::sandbox::Hop {
+            name: self.root.clone(),
+            at: 0,
+        }];
+        let skip = usize::from(self.stack.first().is_some_and(|(n, _)| *n == self.root));
+        for (n, a) in self.stack.iter().skip(skip) {
+            let std_fn = n.strip_prefix("std.");
+            hops.push(crate::sandbox::Hop {
+                name: std_fn.unwrap_or(n).to_string(),
+                at: *a,
+            });
+            if std_fn.is_some() {
+                break;
+            }
+        }
+        crate::sandbox::show_path(&hops, line)
+    }
+
+    /// A line the interpreter itself writes to stderr: kept in `stderr_lines` when that is
+    /// set, else printed.
+    fn note_stderr(&mut self, line: String) {
+        match &mut self.stderr_lines {
+            Some(v) => v.push(line),
+            None => eprintln!("{line}"),
+        }
+    }
+
     /// Prints a line of `print` or `eprint` output, and keeps it.
     fn emit(&mut self, name: &str, line: String) {
         if self.echo {
@@ -2716,14 +2920,20 @@ impl<'p> Interp<'p> {
             Mode::Live => self.perform(name, args, at),
             Mode::Record(_) => {
                 let kept = crate::journal::journal_args(name, &args);
+                // What `proc.run`'s output must not show in clear (0.9.20).
+                let secrets = crate::stdproc::secrets_of(name, &args);
                 let result = self.perform(name, args, at)?;
                 {
                     let module = self.calling_module();
                     // A secret is kept only as its SHA-256 (RFC 0011, 3.4; 0.9.16).
                     let recorded = if crate::journal::is_secret(&call) {
                         crate::journal::redact(&result)
+                    } else if call == "proc.run" {
+                        crate::stdproc::journal_result(&result, &secrets)
+                    } else if call == "http.next" {
+                        crate::stdserve::journal_next(&result)
                     } else {
-                        result.clone()
+                        crate::stdhttp::journal_result(&call, &result)
                     };
                     if let Mode::Record(events) = &mut self.journal {
                         events.push(crate::journal::Event {
@@ -2745,7 +2955,7 @@ impl<'p> Interp<'p> {
                     r.answer(&call, &kept)
                 };
                 match answer {
-                    Ok(v) if crate::journal::redacted_what(&v).is_some() => {
+                    Ok(v) if crate::journal::has_redacted(&v) => {
                         Err(self.r700("replay", &call, &kept, at))
                     }
                     Ok(v) => {
@@ -2770,7 +2980,13 @@ impl<'p> Interp<'p> {
                 }
                 let kept = crate::journal::journal_args(name, &args);
                 match f.answer(&call, &kept) {
-                    Some(v) if crate::journal::redacted_what(&v).is_some() => {
+                    // A loop's call whose answers ran out ends the loop (0.9.21).
+                    None if crate::stdtcp::fakes_end(&call).is_some()
+                        && f.knows(&call, &kept) =>
+                    {
+                        Ok(crate::stdtcp::fakes_end(&call).unwrap_or(Value::Unit))
+                    }
+                    Some(v) if crate::journal::has_redacted(&v) => {
                         Err(self.r700("fakes", &call, &kept, at))
                     }
                     Some(v) => Ok(v),
@@ -2816,8 +3032,22 @@ impl<'p> Interp<'p> {
                 at,
             )
             .with_note(format!("called from: {}", self.call_path(call, at)))
-            .with_note("a trace keeps a secret (`random.token`, `crypto.password_hash`) only as its SHA-256, never in clear")
-            .with_fix(fix),
+            .with_note(if call.starts_with("http.") {
+                "a trace keeps the values of credential headers (`authorization`, `cookie`, `set-cookie`) only as their SHA-256, never in clear"
+            } else if call.starts_with("proc.") {
+                "a trace keeps output that holds a secret of the command (a value of `secret`, or of an `env` variable named like `*_KEY` or `*_TOKEN`) only as its SHA-256, never in clear"
+            } else {
+                "a trace keeps a secret (`random.token`, `crypto.password_hash`) only as its SHA-256, never in clear"
+            })
+            .with_fix(if call == "http.next" {
+                "record the session with requests that carry no credentials, or test the handler by calling it with a request you build"
+            } else if call.starts_with("http.") {
+                "record the trace against a response that sets no cookie, or answer the call in a test from such a trace with `--fakes`"
+            } else if call.starts_with("proc.") {
+                "record the trace with a program that does not print the secret, or with a stand-in secret for the test"
+            } else {
+                fix
+            }),
         ))
     }
 
@@ -2881,11 +3111,280 @@ impl<'p> Interp<'p> {
         crate::stdfs::temp_base(self.grants.as_ref().is_none_or(|g| g.allows_env("TMPDIR")))
     }
 
+    /// `http.send` and `http.send_all` for real (RFC 0011, 7.1): `stdhttp.rs`. A refusal of the
+    /// sandbox or of a safety rule stops the run with its code; anything else is a value.
+    fn http(&mut self, name: &str, args: &[Value], at: Span) -> R<Value> {
+        use crate::stdhttp::{Client, Failure};
+        let shown = crate::builtins::public_name(name);
+        let client = Client::system(self.grants.as_ref());
+        let one = |r: Result<crate::stdhttp::Response, Failure>| match r {
+            Ok(r) => Ok(crate::stdhttp::response_value(Ok(r))),
+            Err(Failure::Err(e)) => Ok(crate::stdhttp::response_value(Err(e))),
+            Err(Failure::Stop {
+                code,
+                msg,
+                note,
+                fix,
+            }) => Err((code, msg, note, fix)),
+        };
+        let result = if name == "__http_send" {
+            match crate::stdhttp::request_of(args) {
+                Some(req) => one(client.send(&req)),
+                None => {
+                    return fail(
+                        "R006",
+                        format!("`{shown}` got arguments of other types than its signature's"),
+                        at,
+                    );
+                }
+            }
+        } else {
+            match crate::stdhttp::requests_of(args) {
+                Some(reqs) => client
+                    .send_all(&reqs)
+                    .into_iter()
+                    .map(one)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|vs| Value::List(vs.into())),
+                None => {
+                    return fail(
+                        "R006",
+                        format!("`{shown}` got arguments of other types than its signature's"),
+                        at,
+                    );
+                }
+            }
+        };
+        match result {
+            Ok(v) => Ok(v),
+            Err((code, msg, note, fix)) => {
+                let mut d = Diag::error(code, msg, at);
+                if let Some(n) = note {
+                    d = d.with_note(n);
+                }
+                Err(Flow::Fail(Box::new(
+                    d.with_note(format!("called from: {}", self.program_path()))
+                        .with_fix(fix),
+                )))
+            }
+        }
+    }
+
+    /// A refusal of the sandbox or of a safety rule, as the diagnostic that stops the run.
+    fn stop_of(&self, f: crate::stdhttp::Failure, at: Span) -> Flow {
+        match f {
+            crate::stdhttp::Failure::Err(msg) => Flow::Fail(Box::new(Diag::error("R006", msg, at))),
+            crate::stdhttp::Failure::Stop {
+                code,
+                msg,
+                note,
+                fix,
+            } => {
+                let mut d = Diag::error(code, msg, at);
+                if let Some(n) = note {
+                    d = d.with_note(n);
+                }
+                Flow::Fail(Box::new(
+                    d.with_note(format!("called from: {}", self.program_path()))
+                        .with_fix(fix),
+                ))
+            }
+        }
+    }
+
+    /// A new handle's number.
+    fn next_handle(&mut self) -> i64 {
+        self.handles += 1;
+        self.handles
+    }
+
+    /// The server of `std.http` and the calls of `std.tcp` for real (RFC 0011, 7.3 and 7.4;
+    /// 0.9.21): `stdserve.rs` and `stdtcp.rs`. A refusal of the sandbox or of a safety rule
+    /// stops the run with its code; anything else is a value.
+    fn net(&mut self, name: &str, args: &[Value], at: Span) -> R<Value> {
+        use crate::stdtcp::{self as tcp, Handle, Resource};
+        let shown = crate::builtins::public_name(name);
+        let bad = || {
+            fail(
+                "R006",
+                format!("`{shown}` got arguments of other types than its signature's"),
+                at,
+            )
+        };
+        let int = |i: usize| match args.get(i) {
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        };
+        let ok = |v: Value| Ok(Value::Ok(Box::new(v)));
+        let err = |e: String| Ok(Value::Err(Box::new(Value::Str(Text::from(e)))));
+        match name {
+            "__http_listen" | "__tcp_listen" => {
+                let Some(Value::Str(addr)) = args.first() else {
+                    return bad();
+                };
+                let call = if name == "__tcp_listen" {
+                    "tcp.listen"
+                } else {
+                    "http.serve"
+                };
+                let a = match tcp::check_listen(call, addr.as_str(), self.grants.as_ref()) {
+                    Ok(a) => a,
+                    Err(crate::stdhttp::Failure::Err(e)) => return err(e),
+                    Err(f) => return Err(self.stop_of(f, at)),
+                };
+                let made = if name == "__tcp_listen" {
+                    tcp::bind(a).map(|l| ("tcp.Listener", Resource::Listener(l), String::new()))
+                } else {
+                    let ints: Option<Vec<i64>> = (1..11).map(int).collect();
+                    let Some(ints) = ints else {
+                        return bad();
+                    };
+                    match crate::stdserve::Limits::from_ints(&ints) {
+                        Err(e) => Err(e),
+                        Ok(limits) => crate::stdserve::Server::start(a, limits).map(|s| {
+                            let local = tcp::local_text_of(s.local);
+                            ("http.Server", Resource::Server(Box::new(s)), local)
+                        }),
+                    }
+                };
+                match made {
+                    Err(e) => err(e),
+                    Ok((kind, res, local)) => {
+                        let id = self.next_handle();
+                        if kind == "http.Server" {
+                            // Where to reach it, which matters when the port was 0. This is
+                            // not the program's output, and not in the trace.
+                            self.note_stderr(format!("http.serve: listening on http://{local}"));
+                        }
+                        Ok(tcp::handle_result(Handle::live(kind, id, res)))
+                    }
+                }
+            }
+            "__http_next" => {
+                let Some(h) = tcp::handle_arg(args) else {
+                    return bad();
+                };
+                let r = h.with(|r| match r {
+                    Resource::Server(s) => Ok(s.next_request()),
+                    _ => Err("http.serve needs a server".into()),
+                });
+                match r {
+                    Ok(n) => Ok(crate::stdserve::next_value(n)),
+                    Err(e) => err(e),
+                }
+            }
+            "__http_reply" => {
+                let (Some(h), Some(id), Some(status), Some(headers), Some(Value::Bytes(body))) = (
+                    tcp::handle_arg(args),
+                    int(1),
+                    int(2),
+                    args.get(3).and_then(crate::stdserve::pairs_of),
+                    args.get(4),
+                ) else {
+                    return bad();
+                };
+                let r = h.with(|r| match r {
+                    Resource::Server(s) => s.reply(id, status, &headers, body),
+                    _ => Err("http.serve needs a server".into()),
+                });
+                match r {
+                    Ok(()) => ok(Value::Unit),
+                    Err(e) => {
+                        // The client got a 500; the reason goes to stderr and the trace.
+                        self.note_stderr(format!("warning: {e}; the client was sent 500 instead"));
+                        err(e)
+                    }
+                }
+            }
+            "__tcp_connect" => {
+                let (Some(Value::Str(host)), Some(port), Some(Value::Bool(tls)), Some(ms)) =
+                    (args.first(), int(1), args.get(2), int(3))
+                else {
+                    return bad();
+                };
+                match tcp::connect(host.as_str(), port, *tls, ms, self.grants.as_ref()) {
+                    Ok(c) => {
+                        let id = self.next_handle();
+                        Ok(tcp::handle_result(Handle::live(
+                            "tcp.Conn",
+                            id,
+                            Resource::Conn(Box::new(c)),
+                        )))
+                    }
+                    Err(crate::stdhttp::Failure::Err(e)) => err(e),
+                    Err(f) => Err(self.stop_of(f, at)),
+                }
+            }
+            "__tcp_accept" => {
+                let (Some(h), Some(ms)) = (tcp::handle_arg(args), int(1)) else {
+                    return bad();
+                };
+                match tcp::accept(h, ms) {
+                    Ok(c) => {
+                        let id = self.next_handle();
+                        Ok(tcp::handle_result(Handle::live(
+                            "tcp.Conn",
+                            id,
+                            Resource::Conn(Box::new(c)),
+                        )))
+                    }
+                    Err(e) => err(e),
+                }
+            }
+            "__tcp_read" => match (tcp::handle_arg(args), int(1), int(2)) {
+                (Some(h), Some(max), Some(ms)) => Ok(tcp::read(h, max, ms)),
+                _ => bad(),
+            },
+            "__tcp_write" => match (tcp::handle_arg(args), args.get(1), int(2)) {
+                (Some(h), Some(Value::Bytes(b)), Some(ms)) => Ok(tcp::write(h, b, ms)),
+                _ => bad(),
+            },
+            "__tcp_close" => match tcp::handle_arg(args) {
+                Some(h) => {
+                    h.close();
+                    Ok(Value::Unit)
+                }
+                None => bad(),
+            },
+            "__tcp_local_addr" => match tcp::handle_arg(args) {
+                Some(h) => Ok(tcp::local_addr(h)),
+                None => bad(),
+            },
+            _ => bad(),
+        }
+    }
+
+    /// `proc.run` for real (RFC 0011, 8; 0.9.20): `stdproc.rs`. A refusal stops the run with
+    /// its code; a program that could not start is an `Err`, and any exit an `Ok`.
+    fn proc_run(&mut self, args: &[Value], at: Span) -> R<Value> {
+        let Some(c) = crate::stdproc::command_of(args) else {
+            return fail(
+                "R006",
+                "`proc.run` got arguments of other types than its signature's",
+                at,
+            );
+        };
+        match crate::stdproc::run(&c, self.grants.as_ref()) {
+            Ok(o) => Ok(crate::stdproc::output_value(Ok(o))),
+            Err(crate::stdhttp::Failure::Err(e)) => Ok(crate::stdproc::output_value(Err(e))),
+            Err(f) => Err(self.stop_of(f, at)),
+        }
+    }
+
     /// Performs an effectful built-in for real.
     fn perform(&mut self, name: &str, args: Vec<Value>, at: Span) -> R<Value> {
         use Value::{Int, Str, Unit};
         if name == "__fs_temp_dir" {
             return Ok(crate::stdfs::temp_dir(&self.temp_base()));
+        }
+        if name == "__http_send" || name == "__http_send_all" {
+            return self.http(name, &args, at);
+        }
+        if name == "__proc_run" {
+            return self.proc_run(&args, at);
+        }
+        if name.starts_with("__tcp_") || name.starts_with("__http_") {
+            return self.net(name, &args, at);
         }
         if name.starts_with("__fs_") {
             return match crate::stdfs::call(name, args) {
@@ -2901,11 +3400,13 @@ impl<'p> Interp<'p> {
         {
             let call = crate::builtins::public_name(name);
             if self.seed_secrets {
-                eprintln!("{call}: Random is seeded (--seed {seed}): not for secrets");
+                self.note_stderr(format!(
+                    "{call}: Random is seeded (--seed {seed}): not for secrets"
+                ));
             } else {
-                eprintln!(
+                self.note_stderr(format!(
                     "{call}: drawn from the operating system, not from --seed {seed}: a secret is never seeded"
-                );
+                ));
             }
         }
         if name.starts_with("__random_") {
@@ -2941,8 +3442,8 @@ impl<'p> Interp<'p> {
                 self.emit(name, line);
                 Ok(Unit)
             }
-            "read_file" => match next() {
-                Str(p) => Ok(match std::fs::read_to_string(&p) {
+            "read_file" => match &next() {
+                Str(p) => Ok(match std::fs::read_to_string(p) {
                     Ok(s) => Value::Ok(Box::new(Str(Text::from(s)))),
                     Err(e) => Value::Err(Box::new(Str(Text::from(format!("{p}: {e}"))))),
                 }),
@@ -2952,8 +3453,8 @@ impl<'p> Interp<'p> {
                     at,
                 ),
             },
-            "write_file" => match (next(), next()) {
-                (Str(p), Str(t)) => Ok(match std::fs::write(&p, t) {
+            "write_file" => match (&next(), &next()) {
+                (Str(p), Str(t)) => Ok(match std::fs::write(p, t) {
                     Ok(()) => Value::Ok(Box::new(Unit)),
                     Err(e) => Value::Err(Box::new(Str(Text::from(format!("{p}: {e}"))))),
                 }),
@@ -2981,8 +3482,8 @@ impl<'p> Interp<'p> {
                 ),
             },
             "__time_local_zone" => Ok(Str(Text::from(crate::stdtime::local_zone()))),
-            "env_var" => match next() {
-                Str(n) => Ok(match std::env::var(&n) {
+            "env_var" => match &next() {
+                Str(n) => Ok(match std::env::var(n) {
                     Ok(v) => Value::Some(Box::new(Str(Text::from(v)))),
                     Err(_) => Value::None,
                 }),
@@ -3076,6 +3577,79 @@ impl<'p> Interp<'p> {
         site
     }
 
+    /// Keeps the Drics call stack in `d` (0.9.25), if it has none yet: called by the
+    /// innermost call a failure leaves, before its frame is popped, so `self.stack` still
+    /// holds every call. `top` is a frame that has been popped already, for `ensures`,
+    /// which is checked after the call's frame is gone but fails inside the function.
+    fn keep_stack(&self, d: &mut Diag, top: Option<(&'p str, Span)>) {
+        if d.stack().is_some() {
+            return;
+        }
+        let mut n = self.stack.len();
+        let entry = |k: usize| -> (&str, Span) {
+            match (k == self.stack.len(), top) {
+                (true, Some(t)) => t,
+                _ => self.stack[k],
+            }
+        };
+        if top.is_some() {
+            n += 1;
+        }
+        // An intrinsic's failure is reported where the program called the standard
+        // function that wraps it (`program_call_site`): the frames of `std` above that
+        // place are left out, as the location leaves them out.
+        let mut first_std = n;
+        while first_std > 0 && entry(first_std - 1).0.starts_with("std.") {
+            first_std -= 1;
+        }
+        if first_std < n && first_std > 0 && entry(first_std).1 == d.at {
+            n = first_std;
+        }
+        // `drics test`: the test is the outermost frame. (`main` is on the stack itself.)
+        let root = n == 0 || (entry(0).0 != self.root && !self.root.starts_with("--"));
+        let raw = (0..n + usize::from(root)).map(|i| {
+            // Frame i from the innermost: entry n-1-i, at the failure or at the call of
+            // the frame inside it.
+            let at = if i == 0 { d.at } else { entry(n - i).1 };
+            let name = if i < n {
+                entry(n - 1 - i).0
+            } else {
+                self.root.as_str()
+            };
+            (name, at)
+        });
+        // The standard library's own frames are folded into the one the program called,
+        // at the place of the innermost: how `std` is written (or its Rust fast paths)
+        // does not change the stack a program shows.
+        let mut frames: Vec<(String, usize)> = vec![];
+        let mut total = 0;
+        let mut open: Option<usize> = None;
+        for (name, at) in raw {
+            if name.starts_with("std.")
+                && let Some(k) = open
+            {
+                if k < frames.len() {
+                    frames[k].0 = name.to_string();
+                }
+                continue;
+            }
+            open = name.starts_with("std.").then_some(total);
+            if frames.len() < crate::diag::STACK_SHOWN {
+                frames.push((name.to_string(), at));
+            }
+            total += 1;
+        }
+        let more = total - frames.len();
+        d.set_stack(crate::diag::Stack { frames, more });
+    }
+
+    /// `keep_stack` on the failure in `r`, if it is one.
+    fn keep_stack_of<T>(&self, r: &mut R<T>, top: Option<(&'p str, Span)>) {
+        if let Err(Flow::Fail(d)) = r {
+            self.keep_stack(d, top);
+        }
+    }
+
     /// Now, in nanoseconds since 1970: the fake clock of `--clock`, or the system's.
     fn now_ns(&self) -> i64 {
         match &self.clock {
@@ -3093,7 +3667,7 @@ impl<'p> Interp<'p> {
             // An intrinsic of the standard library is reported where the program called
             // the standard function that wraps it (`fs.list`), not inside `std/fs.drc`.
             let at = if crate::builtins::is_intrinsic(name) {
-                self.stack.last().map_or(at, |(_, a)| *a)
+                self.program_call_site(self.stack.last().map_or(at, |(_, a)| *a))
             } else {
                 at
             };
@@ -3102,8 +3676,53 @@ impl<'p> Interp<'p> {
                 || format!("`{}`", crate::builtins::public_name(name)),
                 at,
             )?;
+            if eff == "Net"
+                && self.deny_net
+                && !matches!(
+                    self.journal,
+                    crate::journal::Mode::Fakes(_) | crate::journal::Mode::Replay(_)
+                )
+            {
+                return fail_fix(
+                    "R015",
+                    format!(
+                        "`{}` was denied: `drics test` does not grant `Net` unless `--allow` grants it or `--fakes` answers it",
+                        crate::builtins::public_name(name)
+                    ),
+                    at,
+                    "grant the hosts with `--allow Net:HOST:PORT`, or answer the calls from a trace with `--fakes <trace.json>`",
+                );
+            }
+            if eff == "Proc"
+                && self.deny_proc
+                && !matches!(
+                    self.journal,
+                    crate::journal::Mode::Fakes(_) | crate::journal::Mode::Replay(_)
+                )
+            {
+                return fail_fix(
+                    "R015",
+                    format!(
+                        "`{}` was denied: `drics test` does not grant `Proc` unless `--allow` grants it or `--fakes` answers it",
+                        crate::builtins::public_name(name)
+                    ),
+                    at,
+                    "grant the programs with `--allow Proc:PROGRAM`, or answer the calls from a trace with `--fakes <trace.json>`",
+                );
+            }
             self.granted(name, eff, &args, at)?;
             return self.effect_call(name, eff, args, at);
+        }
+        // `std.url`'s parser (RFC 0011, 7.2; 0.9.19): pure, in `stdurl.rs`.
+        if name == "__url_parse" {
+            return match crate::stdurl::call(name, &args) {
+                Some(v) => Ok(v),
+                None => fail(
+                    "R006",
+                    format!("`{name}` got arguments of other types than its signature's"),
+                    at,
+                ),
+            };
         }
         // The pure halves of `std.time` and `std.random` (0.9.14): `stdtime.rs`, `stdrandom.rs`.
         if name.starts_with("__time_") || name.starts_with("__random_") {
@@ -3153,7 +3772,7 @@ impl<'p> Interp<'p> {
             "Map" => Ok(Value::Map(Arc::new(MapItems::default()))),
             "Heap" => Ok(Value::Heap(Arc::new(HeapItems::default()))),
             "Set" => Ok(Value::Set(Arc::new(SetItems::default()))),
-            "Bytes.from_list" => match next() {
+            "Bytes.from_list" => match &next() {
                 List(xs) => {
                     let mut out = Vec::with_capacity(xs.len());
                     for x in xs.iter() {
@@ -3188,7 +3807,7 @@ impl<'p> Interp<'p> {
                 ),
             },
             // `json.encode` of a NaN or an infinity (RFC 0011, 4.3): the message is std.json's.
-            "__r701" => match next() {
+            "__r701" => match &next() {
                 Str(m) => fail_fix(
                     "R701",
                     m.as_str().to_string(),
@@ -3202,7 +3821,7 @@ impl<'p> Interp<'p> {
                 ),
             },
             // The fast path of `std.json` (0.9.13), the Drics reference's results exactly.
-            "__json_parse" => match next() {
+            "__json_parse" => match &next() {
                 Str(t) => Ok(crate::stdjson::parse(t.as_str())),
                 v => fail(
                     "R006",
@@ -3299,9 +3918,9 @@ impl<'p> Interp<'p> {
             "flat_map" => {
                 let mut out = vec![];
                 for v in items.iter() {
-                    match self.call_value(f, vec![v.clone()], at)? {
+                    match &self.call_value(f, vec![v.clone()], at)? {
                         Value::List(xs) => out.extend(xs.iter().cloned()),
-                        other => return wrong("a List", &other),
+                        other => return wrong("a List", other),
                     }
                 }
                 Value::List(out.into())
@@ -3309,10 +3928,10 @@ impl<'p> Interp<'p> {
             "filter_map" => {
                 let mut out = vec![];
                 for v in items.iter() {
-                    match self.call_value(f, vec![v.clone()], at)? {
-                        Value::Some(x) => out.push(*x),
+                    match &mut self.call_value(f, vec![v.clone()], at)? {
+                        Value::Some(x) => out.push(std::mem::take(&mut **x)),
                         Value::None => {}
-                        other => return wrong("an Option", &other),
+                        other => return wrong("an Option", other),
                     }
                 }
                 Value::List(out.into())
@@ -3323,7 +3942,9 @@ impl<'p> Interp<'p> {
                     let k = self.call_value(f, vec![v.clone()], at)?;
                     map_key_check(&groups, &k, at)?;
                     match groups.0.get_mut(&MapKey(k.clone())) {
-                        Option::Some(Value::List(xs)) => Arc::make_mut(xs).push(v.clone()),
+                        Option::Some(Value::List(xs)) => {
+                            rcstats::make_mut(xs, rcstats::K_LIST).push(v.clone())
+                        }
                         _ => groups.insert(k, Value::List(vec![v.clone()].into())),
                     }
                 }
@@ -3387,8 +4008,8 @@ impl<'p> Interp<'p> {
             }
         };
         let str_arg = |i: usize| -> R<String> {
-            match arg(i) {
-                Str(s) => std::result::Result::Ok(s.into_string()),
+            match &arg(i) {
+                Str(s) => std::result::Result::Ok(s.as_str().to_string()),
                 v => fail(
                     "R006",
                     format!("`.{name}()` needs a Str, not {}", v.type_name()),
@@ -3400,16 +4021,17 @@ impl<'p> Interp<'p> {
         if matches!(recv, Ok(_) | Err(_) | Some(_) | None)
             && matches!(name, "map" | "map_err" | "and_then" | "or_else")
         {
-            let Func(f) = arg(0) else {
+            let first = arg(0);
+            let Func(f) = &first else {
                 return fail(
                     "R006",
                     format!("`.{name}()` needs a function, not {}", arg(0).type_name()),
                     at,
                 );
             };
-            let call = |me: &mut Self, v: &Value| me.call_value(&f, vec![v.clone()], at);
+            let call = |me: &mut Self, v: &Value| me.call_value(f, vec![v.clone()], at);
             return match (name, recv) {
-                ("or_else", None) => match self.call_value(&f, vec![], at)? {
+                ("or_else", None) => match self.call_value(f, vec![], at)? {
                     r @ (Some(_) | None) => std::result::Result::Ok(r),
                     r => fail(
                         "R006",
@@ -3451,7 +4073,8 @@ impl<'p> Interp<'p> {
         }
         // Methods that take a function.
         if crate::builtins::FN_METHODS.iter().any(|(m, _)| *m == name) {
-            let List(items) = recv.clone() else {
+            let whole = recv.clone();
+            let List(items) = &whole else {
                 return fail(
                     "R006",
                     format!("{} has no method `.{name}()`", recv.type_name()),
@@ -3460,10 +4083,11 @@ impl<'p> Interp<'p> {
             };
             // The list is read in place; each item is copied as it is passed on.
             let fi = if name == "fold" { 1 } else { 0 };
-            if let Option::Some(r) = self.list_fn_method(&items, name, &arg(fi), at)? {
+            if let Option::Some(r) = self.list_fn_method(items, name, &arg(fi), at)? {
                 return std::result::Result::Ok(r);
             }
-            let Func(f) = arg(fi) else {
+            let fa = arg(fi);
+            let Func(f) = &fa else {
                 return fail(
                     "R006",
                     format!("`.{name}()` needs a function, not {}", arg(fi).type_name()),
@@ -3474,14 +4098,14 @@ impl<'p> Interp<'p> {
                 "map" => {
                     let mut out = Vec::with_capacity(items.len());
                     for v in items.iter() {
-                        out.push(self.call_value(&f, vec![v.clone()], at)?);
+                        out.push(self.call_value(f, vec![v.clone()], at)?);
                     }
                     std::result::Result::Ok(List(out.into()))
                 }
                 "filter" => {
                     let mut out = vec![];
                     for v in items.iter() {
-                        if self.predicate(&f, v.clone(), name, at)? {
+                        if self.predicate(f, v.clone(), name, at)? {
                             out.push(v.clone());
                         }
                     }
@@ -3490,14 +4114,14 @@ impl<'p> Interp<'p> {
                 "fold" => {
                     let mut acc = arg(0);
                     for v in items.iter() {
-                        acc = self.call_value(&f, vec![acc, v.clone()], at)?;
+                        acc = self.call_value(f, vec![acc, v.clone()], at)?;
                     }
                     std::result::Result::Ok(acc)
                 }
                 "any" | "all" => {
                     let want = name == "any";
                     for v in items.iter() {
-                        if self.predicate(&f, v.clone(), name, at)? == want {
+                        if self.predicate(f, v.clone(), name, at)? == want {
                             return std::result::Result::Ok(Bool(want));
                         }
                     }
@@ -3505,7 +4129,7 @@ impl<'p> Interp<'p> {
                 }
                 "find" => {
                     for v in items.iter() {
-                        if self.predicate(&f, v.clone(), name, at)? {
+                        if self.predicate(f, v.clone(), name, at)? {
                             return std::result::Result::Ok(Some(Box::new(v.clone())));
                         }
                     }
@@ -3514,7 +4138,7 @@ impl<'p> Interp<'p> {
                 "count" => {
                     let mut n = 0;
                     for v in items.iter() {
-                        if self.predicate(&f, v.clone(), name, at)? {
+                        if self.predicate(f, v.clone(), name, at)? {
                             n += 1;
                         }
                     }
@@ -3524,7 +4148,7 @@ impl<'p> Interp<'p> {
                     // sort_by: sort by the key the function gives; equal keys keep their order.
                     let mut keyed = Vec::with_capacity(items.len());
                     for v in items.iter() {
-                        keyed.push((self.call_value(&f, vec![v.clone()], at)?, v.clone()));
+                        keyed.push((self.call_value(f, vec![v.clone()], at)?, v.clone()));
                     }
                     sort_values(&mut keyed, |p| &p.0, at)?;
                     std::result::Result::Ok(List(
@@ -3577,9 +4201,9 @@ impl<'p> Interp<'p> {
             ("contains", Str(s)) => Bool(s.contains(&str_arg(0)?)),
             ("starts_with", Str(s)) => Bool(s.starts_with(&str_arg(0)?)),
             ("ends_with", Str(s)) => Bool(s.ends_with(&str_arg(0)?)),
-            ("split", Str(s)) => match arg(0) {
+            ("split", Str(s)) => match &arg(0) {
                 Str(sep) if !sep.is_empty() => {
-                    List(text_pieces(s, crate::text::Pieces::Split, &sep))
+                    List(text_pieces(s, crate::text::Pieces::Split, sep))
                 }
                 _ => {
                     return fail_fix(
@@ -3835,8 +4459,8 @@ fn new_method(recv: &Value, name: &str, args: &[Value], at: Span) -> R<Option<Va
         }
     };
     let str_arg = |i: usize| -> R<String> {
-        match arg(i) {
-            Str(s) => std::result::Result::Ok(s.into_string()),
+        match &arg(i) {
+            Str(s) => std::result::Result::Ok(s.as_str().to_string()),
             v => fail(
                 "R006",
                 format!("`.{name}()` needs a Str, not {}", v.type_name()),
@@ -3947,7 +4571,7 @@ fn new_method(recv: &Value, name: &str, args: &[Value], at: Span) -> R<Option<Va
             text(crate::text::fixed(*x, d as usize))
         }
         // List
-        ("zip", List(a)) => match arg(0) {
+        ("zip", List(a)) => match &arg(0) {
             List(b) => list(
                 a.iter()
                     .zip(b.iter())
@@ -4038,7 +4662,8 @@ fn new_method(recv: &Value, name: &str, args: &[Value], at: Span) -> R<Option<Va
         }
         ("to_list", Set(s)) => list(s.to_vec()),
         ("union" | "intersection" | "difference", Set(a)) => {
-            let Set(b) = arg(0) else {
+            let other = arg(0);
+            let Set(b) = &other else {
                 return fail(
                     "R006",
                     format!("`.{name}()` needs a Set, not {}", arg(0).type_name()),
@@ -4099,7 +4724,7 @@ fn navigate<'v>(
         let last = n + 1 == count;
         slot = match (seg, slot) {
             (Seg::Field(f), Value::Struct(shape, vals)) => match shape.index(f) {
-                Some(i) => &mut Arc::make_mut(vals)[i],
+                Some(i) => &mut rcstats::make_mut_slice(vals, rcstats::K_RECORD)[i],
                 None => {
                     return fail(
                         "R011",
@@ -4116,7 +4741,7 @@ fn navigate<'v>(
                 );
             }
             (Seg::Index(Value::Int(i), iat), Value::List(items)) => {
-                let items = Arc::make_mut(items);
+                let items = rcstats::make_mut(items, rcstats::K_LIST);
                 let len = items.len();
                 if i < 0 || i as usize >= len {
                     return fail("R005", crate::text::list_index_out_of_bounds(i, len), iat);
@@ -4132,7 +4757,7 @@ fn navigate<'v>(
             }
             (Seg::Index(key, iat), Value::Map(entries)) => {
                 map_key_check(entries, &key, iat)?;
-                let entries = Arc::make_mut(entries);
+                let entries = rcstats::make_mut(entries, rcstats::K_MAP);
                 match entries.0.entry(MapKey(key)) {
                     std::collections::btree_map::Entry::Occupied(o) => o.into_mut(),
                     // `m[k] = v` adds a new key; the placeholder is replaced at once.
@@ -4542,16 +5167,16 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
     let mut next = || a.next().unwrap_or(Value::Unit);
     match (name, slot) {
         ("push", Value::List(items)) => {
-            Arc::make_mut(items).push(next());
+            rcstats::make_mut(items, rcstats::K_LIST).push(next());
             Ok(Value::Unit)
         }
-        ("pop", Value::List(items)) => Ok(match Arc::make_mut(items).pop() {
+        ("pop", Value::List(items)) => Ok(match rcstats::make_mut(items, rcstats::K_LIST).pop() {
             Some(v) => Value::Some(Box::new(v)),
             None => Value::None,
         }),
         ("insert", Value::List(items)) => match next() {
             Value::Int(i) if i >= 0 && i as usize <= items.len() => {
-                Arc::make_mut(items).insert(i as usize, next());
+                rcstats::make_mut(items, rcstats::K_LIST).insert(i as usize, next());
                 Ok(Value::Unit)
             }
             Value::Int(i) => fail(
@@ -4570,7 +5195,7 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
         },
         ("remove", Value::List(items)) => match next() {
             Value::Int(i) if i >= 0 && (i as usize) < items.len() => {
-                Ok(Arc::make_mut(items).remove(i as usize))
+                Ok(rcstats::make_mut(items, rcstats::K_LIST).remove(i as usize))
             }
             Value::Int(i) => fail(
                 "R005",
@@ -4587,10 +5212,10 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
             ),
         },
         ("push", Value::Heap(h)) => {
-            Arc::make_mut(h).push(next());
+            rcstats::make_mut(h, rcstats::K_OTHER).push(next());
             Ok(Value::Unit)
         }
-        ("pop", Value::Heap(h)) => Ok(match Arc::make_mut(h).pop() {
+        ("pop", Value::Heap(h)) => Ok(match rcstats::make_mut(h, rcstats::K_OTHER).pop() {
             Some(v) => Value::Some(Box::new(v)),
             None => Value::None,
         }),
@@ -4598,7 +5223,9 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
             let item = next();
             set_item_check(items, &item, at)?;
             if !items.0.contains(&MapKey(item.clone())) {
-                Arc::make_mut(items).0.insert(MapKey(item));
+                rcstats::make_mut(items, rcstats::K_OTHER)
+                    .0
+                    .insert(MapKey(item));
             }
             Ok(Value::Unit)
         }
@@ -4608,14 +5235,14 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
             let key = MapKey(item);
             // An item that is not there changes nothing, and copies nothing.
             Ok(Value::Bool(
-                items.0.contains(&key) && Arc::make_mut(items).0.remove(&key),
+                items.0.contains(&key) && rcstats::make_mut(items, rcstats::K_OTHER).0.remove(&key),
             ))
         }
         ("insert", Value::Map(entries)) => {
             let key = next();
             let value = next();
             map_key_check(entries, &key, at)?;
-            Arc::make_mut(entries).insert(key, value);
+            rcstats::make_mut(entries, rcstats::K_MAP).insert(key, value);
             Ok(Value::Unit)
         }
         ("remove", Value::Map(entries)) => {
@@ -4623,7 +5250,7 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
             map_key_check(entries, &key, at)?;
             // A key that is not there changes nothing, and copies nothing.
             Ok(match entries.get(&key) {
-                Some(_) => match Arc::make_mut(entries).remove(&key) {
+                Some(_) => match rcstats::make_mut(entries, rcstats::K_MAP).remove(&key) {
                     Some(v) => Value::Some(Box::new(v)),
                     None => Value::None,
                 },

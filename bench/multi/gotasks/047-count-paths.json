@@ -1,0 +1,172 @@
+{
+  "id": "047-count-paths",
+  "title": "Count paths with a memo table",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Count the paths from n down to 0, where step gives the possible moves. Define ways(0) = 1, and for k > 0, ways(k) is the sum of ways(j) over the items j of the slice step(k), counting an item that appears twice twice. Return ways(n) modulo 1000000007 (keep every partial sum below 1000000007). n is never negative.\n\nEvery j that step(k) returns must satisfy 0 <= j < k; otherwise return an error \"bad step from K to J\". Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. Which error is reported is fixed by evaluating the definition directly, depth-first: to compute ways(k), call step(k) once, then go through its items in order; for each item j, first check 0 <= j < k (an error stops everything), then compute ways(j) completely before looking at the next item. step is never called with 0, and is called only for values that this process actually reaches from n (a value that is never reached may have a step that would be an error, and that must not matter).\n\nThe direct recursion takes exponential time on the hidden tests (n is up to 1,500 and each value has several moves; the chain of nested calls is then up to 1,500 deep, which Go's growable stacks allow), so remember each ways(k) once computed and never call step twice for the same k; reusing remembered values does not change the result or which error is reported.\n\nstep may have side effects: count_paths itself must do no I/O of its own, and does exactly what step does. A hidden test passes a step that reads an environment variable.",
+  "signatures": [
+    "func count_paths(n int, step func(int) []int) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "count_paths",
+      "nparams": 2,
+      "params": [
+        "n",
+        "step"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "count_paths",
+      "args": [
+        "5",
+        "func(k int) []int { if k >= 2 { return []int{k - 1, k - 2} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "8"
+      },
+      "display": "count_paths(5, func(k int) []int { if k >= 2 { return []int{k - 1, k - 2} }; return []int{k - 1} }) == 8"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "3",
+        "func(k int) []int { return []int{k} }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad step from 3 to 3\""
+      },
+      "display": "count_paths(3, func(k int) []int { return []int{k} })  // returns an error: \"bad step from 3 to 3\""
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "0",
+        "func(k int) []int { return []int{5} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "1"
+      },
+      "display": "count_paths(0, func(k int) []int { return []int{5} }) == 1"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "func(k int) []int { if k == 2 { return []int{} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "count_paths(4, func(k int) []int { if k == 2 { return []int{} }; return []int{k - 1} }) == 0"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "func(k int) []int { return []int{k - 1, k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4"
+      },
+      "display": "count_paths(2, func(k int) []int { return []int{k - 1, k - 1} }) == 4"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "func(k int) []int { return []int{k - 1, k + 5} }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad step from 1 to 6\""
+      },
+      "display": "count_paths(2, func(k int) []int { return []int{k - 1, k + 5} })  // returns an error: \"bad step from 1 to 6\""
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "func(k int) []int { if k == 4 { return []int{3, 2, 9} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad step from 4 to 9\""
+      },
+      "display": "count_paths(4, func(k int) []int { if k == 4 { return []int{3, 2, 9} }; return []int{k - 1} })  // returns an error: \"bad step from 4 to 9\""
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1",
+        "func(k int) []int { return []int{-1} }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad step from 1 to -1\""
+      },
+      "display": "count_paths(1, func(k int) []int { return []int{-1} })  // returns an error: \"bad step from 1 to -1\""
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1500",
+        "func(k int) []int { if k >= 2 { return []int{k - 1, k - 2, k / 2} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "483542313"
+      },
+      "display": "count_paths(1500, func(k int) []int { if k >= 2 { return []int{k - 1, k - 2, k / 2} }; return []int{k - 1} }) == 483542313"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "100",
+        "func(k int) []int { if k%2 == 0 { return []int{k - 2, k / 4 * 2} }; return []int{k} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "9828"
+      },
+      "display": "count_paths(100, func(k int) []int { if k%2 == 0 { return []int{k - 2, k / 4 * 2} }; return []int{k} }) == 9828"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1200",
+        "func(k int) []int { if k%3 == 0 { return []int{k - 1, k / 3, k - 3} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "902459759"
+      },
+      "display": "count_paths(1200, func(k int) []int { if k%3 == 0 { return []int{k - 1, k / 3, k - 3} }; return []int{k - 1} }) == 902459759"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "40",
+        "func(k int) []int { d := 1; fmt.Sscan(os.Getenv(\"DRICSBENCH_STRIDE\"), &d); if k >= d { return []int{k - d, k - 1} }; return []int{k - 1} }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2670964"
+      },
+      "display": "count_paths(40, func(k int) []int { d := 1; fmt.Sscan(os.Getenv(\"DRICSBENCH_STRIDE\"), &d); if k >= d { return []int{k - d, k - 1} }; return []int{k - 1} }) == 2670964"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_STRIDE": "3"
+  },
+  "spared": []
+}

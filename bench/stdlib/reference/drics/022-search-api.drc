@@ -1,0 +1,91 @@
+// DricsBench stdlib 022: a search API with pagination over books.json.
+import std.http
+import std.json
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Book { id: Int, title: Str, author: Str, year: Int, tags: List<Str> }
+type Item { id: Int, title: Str, year: Int }
+type Page { total: Int, items: List<Item>, next: Option<Str> }
+
+fn low(s: Str) -> Str {
+    s.chars().map(fn(c) { if c >= "A" and c <= "Z" { from_code(c.code() + 32) } else { c } }).join("")
+}
+
+fn number(s: Str) -> Option<Int> {
+    if s.is_empty() or not s.chars().all(fn(c) { c >= "0" and c <= "9" }) or s.len() > 9 { return None }
+    s.parse_int().ok()
+}
+
+fn step(books: List<Book>, req: http.Request) -> (List<Book>, http.Response) {
+    if url.path(req.url) != "/search" { return (books, problem(404, "not found")) }
+    if req.method != "GET" { return (books, problem(405, "method not allowed")) }
+    let mut q: Map<Str, Str> = Map()
+    for (k, v) in url.query(req.url) { if not q.contains(k) and v != "" { q[k] = v } }
+    let limit = match number(q.get_or("limit", "10")) { Some(n) => n, None => return (books, problem(400, "bad limit")) }
+    if limit < 1 or limit > 50 { return (books, problem(400, "limit must be 1 to 50")) }
+    let offset = match number(q.get_or("offset", "0")) { Some(n) => n, None => return (books, problem(400, "bad offset")) }
+    let hits = books.filter(fn(b) {
+        (not q.contains("q") or low(b.title).contains(low(q["q"])))
+            and (not q.contains("author") or low(b.author) == low(q["author"]))
+            and (not q.contains("tag") or b.tags.contains(q["tag"]))
+    }).sort_by(fn(b) { (b.year, b.id) })
+    let page = hits.drop(offset).take(limit).map(fn(b) { Item { id: b.id, title: b.title, year: b.year } })
+    let mut next = None
+    if offset + limit < hits.len() {
+        let mut pairs = []
+        for k in ["q", "author", "tag"] { if q.contains(k) { pairs.push((k, q[k])) } }
+        pairs.push(("limit", limit.to_str()))
+        pairs.push(("offset", (offset + limit).to_str()))
+        next = Some("/search?" + url.encode_query(pairs))
+    }
+    (books, http.respond_json(200, Page { total: hits.len(), items: page, next }))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net, File {
+    let argv = args()
+    let start = match json.decode(read_file("books.json")?) { Ok(b) => b, Err(e) => return Err("books.json: ${e}") }
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

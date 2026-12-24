@@ -1,0 +1,371 @@
+{
+ "id": "016-webhook-hmac",
+ "cases": [
+  {
+   "name": "events",
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=d8f25d2c6a08da3bb32466d47686e59bca1dcd72ac0120d60a70433ccface812"
+     },
+     "expect": {
+      "status": 202,
+      "json": {
+       "status": "accepted"
+      }
+     },
+     "body": "{\"id\":\"evt_1\",\"type\":\"order.paid\",\"data\":{\"amount\":1250}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=D8F25D2C6A08DA3BB32466D47686E59BCA1DCD72AC0120D60A70433CCFACE812"
+     },
+     "expect": {
+      "status": 200,
+      "json": {
+       "status": "duplicate"
+      }
+     },
+     "body": "{\"id\":\"evt_1\",\"type\":\"order.paid\",\"data\":{\"amount\":1250}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=fdf41aba78d1f0a29ffe8f5d346d7662b01117b51039febcd3b5e822648ad019"
+     },
+     "expect": {
+      "status": 202,
+      "json": {
+       "status": "accepted"
+      }
+     },
+     "body": "{\"id\": \"evt_2\", \"type\": \"order.refunded\", \"data\": null}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=3c395e4b3dbe436d25c1ebc9053566e3875076b601caab6514fce8fbf9b24151"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_3\",\"type\":\"order.paid\",\"data\":{}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_3\",\"type\":\"order.paid\",\"data\":{}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha1=a330a400e16a164c7deee7a6662cb8ca365fe0a35618b670af6b0d9aaabccc67"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_3\",\"type\":\"order.paid\",\"data\":{}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=zz"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_3\",\"type\":\"order.paid\",\"data\":{}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=5cce8f06e76b02a35f9e477a03d7a580977b20aca875cd05397f6733fff8c786"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_3\",\"type\":\"order.paid\",\"data\":{}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=4cba4ccc642193d43e73e5e086d4a91d160c079f1ecd71eeb6c93835487f7585"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\": 3, \"type\": \"x\", \"data\": 1}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=b487d6546cbf3f4a420575062dc381e022180f706fcf466fbc14b4df8eadfe2d"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "not json"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=a43b12399eef7a6a6588570b90d9bd2b6a6f2b5825426a4928988a89a6900efa"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_4\",\"type\":\"user.created\"}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=bf28e1520a43b8299687360903c13537c543f7fa1531aeefa4a7c631f8474aef"
+     },
+     "expect": {
+      "status": 400,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "[1]"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=33a24c3db094f0ef6740be7764d2a7fca1d5fb111bfdbd55ad24d240c1cbe7ba"
+     },
+     "expect": {
+      "status": 202,
+      "json": {
+       "status": "accepted"
+      }
+     },
+     "body": "{\"id\":\"evt_5\",\"type\":\"order.paid\",\"data\":{\"note\":\"café ☕\"}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=e23e3aeee8859e35928acc407ff3be80663f2a2b68432a26be3415f40ec4661c"
+     },
+     "expect": {
+      "status": 202,
+      "json": {
+       "status": "accepted"
+      }
+     },
+     "body": "{\"type\":\"user.created\",\"id\":\"evt_6\",\"data\":[1,2],\"extra\":true}"
+    },
+    {
+     "method": "GET",
+     "path": "/events",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "events": [
+        {
+         "id": "evt_1",
+         "type": "order.paid"
+        },
+        {
+         "id": "evt_2",
+         "type": "order.refunded"
+        },
+        {
+         "id": "evt_5",
+         "type": "order.paid"
+        },
+        {
+         "id": "evt_6",
+         "type": "user.created"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/events?type=order.paid",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "events": [
+        {
+         "id": "evt_1",
+         "type": "order.paid"
+        },
+        {
+         "id": "evt_5",
+         "type": "order.paid"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/events?type=none",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "events": []
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "/webhook",
+     "headers": {},
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/events",
+     "headers": {
+      "content-type": "application/json"
+     },
+     "expect": {
+      "status": 405,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{}"
+    },
+    {
+     "method": "GET",
+     "path": "/x",
+     "headers": {},
+     "expect": {
+      "status": 404,
+      "json_keys": [
+       "error"
+      ]
+     }
+    }
+   ],
+   "env": {
+    "WEBHOOK_SECRET": "s3cr3t-key"
+   }
+  },
+  {
+   "name": "another secret",
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=d8f25d2c6a08da3bb32466d47686e59bca1dcd72ac0120d60a70433ccface812"
+     },
+     "expect": {
+      "status": 401,
+      "json_keys": [
+       "error"
+      ]
+     },
+     "body": "{\"id\":\"evt_1\",\"type\":\"order.paid\",\"data\":{\"amount\":1250}}"
+    },
+    {
+     "method": "POST",
+     "path": "/webhook",
+     "headers": {
+      "content-type": "application/json",
+      "x-signature": "sha256=6a1ed04f0157cfbba6eab6e8e431b3447835ac3719e704cb20773a93d3fa8fc8"
+     },
+     "expect": {
+      "status": 202,
+      "json": {
+       "status": "accepted"
+      }
+     },
+     "body": "{\"id\":\"evt_1\",\"type\":\"order.paid\",\"data\":{\"amount\":1250}}"
+    },
+    {
+     "method": "GET",
+     "path": "/events",
+     "headers": {},
+     "expect": {
+      "status": 200,
+      "json": {
+       "events": [
+        {
+         "id": "evt_1",
+         "type": "order.paid"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "env": {
+    "WEBHOOK_SECRET": "k2"
+   }
+  }
+ ]
+}

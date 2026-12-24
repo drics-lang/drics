@@ -1,0 +1,102 @@
+{
+  "id": "091-day-of-week",
+  "title": "Day of the week",
+  "difficulty": "hard",
+  "description": "Declare this type exactly:\n\nenum Weekday {\n    Monday,\n    Tuesday,\n    Wednesday,\n    Thursday,\n    Friday,\n    Saturday,\n    Sunday,\n}\n\nCheck a date written \"YYYY-MM-DD\" and return its day of the week in the Gregorian calendar (2000-01-01 was a Saturday). Report the first of these problems: the text is not exactly 10 characters with \"-\" at positions 4 and 7 (0-based) and ASCII digits everywhere else gives Err(\"bad format\"); a year below 1583 gives Err(\"bad year\"); a month outside 01 to 12 gives Err(\"bad month\"); a day below 01 or beyond the last day of that month (February has 29 days in a leap year, else 28) gives Err(\"bad day\"). A leap year is one divisible by 4 but not by 100, or divisible by 400. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "day_of_week",
+    "params": [
+      {
+        "name": "date",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Weekday, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Weekday {\n    Monday,\n    Tuesday,\n    Wednesday,\n    Thursday,\n    Friday,\n    Saturday,\n    Sunday,\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"2000-01-01\""
+      ],
+      "expected": "Ok(Saturday)"
+    },
+    {
+      "args": [
+        "\"2024-02-29\""
+      ],
+      "expected": "Ok(Thursday)"
+    },
+    {
+      "args": [
+        "\"2023-02-29\""
+      ],
+      "expected": "Err(\"bad day\")"
+    },
+    {
+      "args": [
+        "\"1583-01-01\""
+      ],
+      "expected": "Ok(Saturday)"
+    },
+    {
+      "args": [
+        "\"1582-12-31\""
+      ],
+      "expected": "Err(\"bad year\")"
+    },
+    {
+      "args": [
+        "\"9999-12-31\""
+      ],
+      "expected": "Ok(Friday)"
+    },
+    {
+      "args": [
+        "\"1900-02-29\""
+      ],
+      "expected": "Err(\"bad day\")"
+    },
+    {
+      "args": [
+        "\"2026-13-01\""
+      ],
+      "expected": "Err(\"bad month\")"
+    },
+    {
+      "args": [
+        "\"2026-04-31\""
+      ],
+      "expected": "Err(\"bad day\")"
+    },
+    {
+      "args": [
+        "\"0000-99-99\""
+      ],
+      "expected": "Err(\"bad year\")"
+    },
+    {
+      "args": [
+        "\"2400-02-29\""
+      ],
+      "expected": "Ok(Tuesday)"
+    },
+    {
+      "args": [
+        "\" 2026-01-1\""
+      ],
+      "expected": "Err(\"bad format\")"
+    }
+  ],
+  "tags": [
+    "enums",
+    "dates",
+    "result",
+    "validation"
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "id": "084-keep-latest",
+  "title": "Keep the latest event per id",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport interface Event {\n  id: string;\n  ts: number;\n  payload: string;\n}\n\nFor each id, keep only its latest event: the one with the largest ts; if several share the largest ts, the one that appears last in the list. Return the kept events sorted by ts ascending, and events with equal ts by id in ascending code-point order. Ids are compared exactly. An empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function keep_latest(events: Event[]): Event[]"
+  ],
+  "functions": [
+    {
+      "name": "keep_latest",
+      "nparams": 1,
+      "params": [
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"a\", ts: 1, payload: \"x\" }, { id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }]"
+      },
+      "display": "keep_latest([{ id: \"a\", ts: 1, payload: \"x\" }, { id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }])  // returns [{ id: \"b\", ts: 2, payload: \"y\" }, { id: \"a\", ts: 3, payload: \"z\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"k\", ts: 5, payload: \"first\" }, { id: \"k\", ts: 5, payload: \"second\" }, { id: \"k\", ts: 4, payload: \"old\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"k\", ts: 5, payload: \"second\" }]"
+      },
+      "display": "keep_latest([{ id: \"k\", ts: 5, payload: \"first\" }, { id: \"k\", ts: 5, payload: \"second\" }, { id: \"k\", ts: 4, payload: \"old\" }])  // returns [{ id: \"k\", ts: 5, payload: \"second\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "keep_latest([])  // returns []"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"b\", ts: 7, payload: \"1\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"c\", ts: 1, payload: \"3\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"c\", ts: 1, payload: \"3\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"b\", ts: 7, payload: \"1\" }]"
+      },
+      "display": "keep_latest([{ id: \"b\", ts: 7, payload: \"1\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"c\", ts: 1, payload: \"3\" }])  // returns [{ id: \"c\", ts: 1, payload: \"3\" }, { id: \"a\", ts: 7, payload: \"2\" }, { id: \"b\", ts: 7, payload: \"1\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"A\", ts: 1, payload: \"p\" }, { id: \"a\", ts: 0, payload: \"q\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"a\", ts: 0, payload: \"q\" }, { id: \"A\", ts: 1, payload: \"p\" }]"
+      },
+      "display": "keep_latest([{ id: \"A\", ts: 1, payload: \"p\" }, { id: \"a\", ts: 0, payload: \"q\" }])  // returns [{ id: \"a\", ts: 0, payload: \"q\" }, { id: \"A\", ts: 1, payload: \"p\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"x\", ts: 9, payload: \"late\" }, { id: \"x\", ts: 2, payload: \"early\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"x\", ts: 9, payload: \"late\" }]"
+      },
+      "display": "keep_latest([{ id: \"x\", ts: 9, payload: \"late\" }, { id: \"x\", ts: 2, payload: \"early\" }])  // returns [{ id: \"x\", ts: 9, payload: \"late\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"e0\", ts: 0, payload: \"p0\" }, { id: \"e1\", ts: 3, payload: \"p1\" }, { id: \"e2\", ts: 6, payload: \"p2\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 2, payload: \"p4\" }, { id: \"e5\", ts: 5, payload: \"p5\" }, { id: \"e6\", ts: 8, payload: \"p6\" }, { id: \"e0\", ts: 1, payload: \"p7\" }, { id: \"e1\", ts: 4, payload: \"p8\" }, { id: \"e2\", ts: 7, payload: \"p9\" }, { id: \"e3\", ts: 0, payload: \"p10\" }, { id: \"e4\", ts: 3, payload: \"p11\" }, { id: \"e5\", ts: 6, payload: \"p12\" }, { id: \"e6\", ts: 9, payload: \"p13\" }, { id: \"e0\", ts: 2, payload: \"p14\" }, { id: \"e1\", ts: 5, payload: \"p15\" }, { id: \"e2\", ts: 8, payload: \"p16\" }, { id: \"e3\", ts: 1, payload: \"p17\" }, { id: \"e4\", ts: 4, payload: \"p18\" }, { id: \"e5\", ts: 7, payload: \"p19\" }, { id: \"e6\", ts: 0, payload: \"p20\" }, { id: \"e0\", ts: 3, payload: \"p21\" }, { id: \"e1\", ts: 6, payload: \"p22\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 2, payload: \"p24\" }, { id: \"e4\", ts: 5, payload: \"p25\" }, { id: \"e5\", ts: 8, payload: \"p26\" }, { id: \"e6\", ts: 1, payload: \"p27\" }, { id: \"e0\", ts: 4, payload: \"p28\" }, { id: \"e1\", ts: 7, payload: \"p29\" }, { id: \"e2\", ts: 0, payload: \"p30\" }, { id: \"e3\", ts: 3, payload: \"p31\" }, { id: \"e4\", ts: 6, payload: \"p32\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 2, payload: \"p34\" }, { id: \"e0\", ts: 5, payload: \"p35\" }, { id: \"e1\", ts: 8, payload: \"p36\" }, { id: \"e2\", ts: 1, payload: \"p37\" }, { id: \"e3\", ts: 4, payload: \"p38\" }, { id: \"e4\", ts: 7, payload: \"p39\" }, { id: \"e5\", ts: 0, payload: \"p40\" }, { id: \"e6\", ts: 3, payload: \"p41\" }, { id: \"e0\", ts: 6, payload: \"p42\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 2, payload: \"p44\" }, { id: \"e3\", ts: 5, payload: \"p45\" }, { id: \"e4\", ts: 8, payload: \"p46\" }, { id: \"e5\", ts: 1, payload: \"p47\" }, { id: \"e6\", ts: 4, payload: \"p48\" }, { id: \"e0\", ts: 7, payload: \"p49\" }, { id: \"e1\", ts: 0, payload: \"p50\" }, { id: \"e2\", ts: 3, payload: \"p51\" }, { id: \"e3\", ts: 6, payload: \"p52\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 2, payload: \"p54\" }, { id: \"e6\", ts: 5, payload: \"p55\" }, { id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 1, payload: \"p57\" }, { id: \"e2\", ts: 4, payload: \"p58\" }, { id: \"e3\", ts: 7, payload: \"p59\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 9, payload: \"p13\" }]"
+      },
+      "display": "keep_latest([{ id: \"e0\", ts: 0, payload: \"p0\" }, { id: \"e1\", ts: 3, payload: \"p1\" }, { id: \"e2\", ts: 6, payload: \"p2\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 2, payload: \"p4\" }, { id: \"e5\", ts: 5, payload: \"p5\" }, { id: \"e6\", ts: 8, payload: \"p6\" }, { id: \"e0\", ts: 1, payload: \"p7\" }, { id: \"e1\", ts: 4, payload: \"p8\" }, { id: \"e2\", ts: 7, payload: \"p9\" }, { id: \"e3\", ts: 0, payload: \"p10\" }, { id: \"e4\", ts: 3, payload: \"p11\" }, { id: \"e5\", ts: 6, payload: \"p12\" }, { id: \"e6\", ts: 9, payload: \"p13\" }, { id: \"e0\", ts: 2, payload: \"p14\" }, { id: \"e1\", ts: 5, payload: \"p15\" }, { id: \"e2\", ts: 8, payload: \"p16\" }, { id: \"e3\", ts: 1, payload: \"p17\" }, { id: \"e4\", ts: 4, payload: \"p18\" }, { id: \"e5\", ts: 7, payload: \"p19\" }, { id: \"e6\", ts: 0, payload: \"p20\" }, { id: \"e0\", ts: 3, payload: \"p21\" }, { id: \"e1\", ts: 6, payload: \"p22\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 2, payload: \"p24\" }, { id: \"e4\", ts: 5, payload: \"p25\" }, { id: \"e5\", ts: 8, payload: \"p26\" }, { id: \"e6\", ts: 1, payload: \"p27\" }, { id: \"e0\", ts: 4, payload: \"p28\" }, { id: \"e1\", ts: 7, payload: \"p29\" }, { id: \"e2\", ts: 0, payload: \"p30\" }, { id: \"e3\", ts: 3, payload: \"p31\" }, { id: \"e4\", ts: 6, payload: \"p32\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 2, payload: \"p34\" }, { id: \"e0\", ts: 5, payload: \"p35\" }, { id: \"e1\", ts: 8, payload: \"p36\" }, { id: \"e2\", ts: 1, payload: \"p37\" }, { id: \"e3\", ts: 4, payload: \"p38\" }, { id: \"e4\", ts: 7, payload: \"p39\" }, { id: \"e5\", ts: 0, payload: \"p40\" }, { id: \"e6\", ts: 3, payload: \"p41\" }, { id: \"e0\", ts: 6, payload: \"p42\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 2, payload: \"p44\" }, { id: \"e3\", ts: 5, payload: \"p45\" }, { id: \"e4\", ts: 8, payload: \"p46\" }, { id: \"e5\", ts: 1, payload: \"p47\" }, { id: \"e6\", ts: 4, payload: \"p48\" }, { id: \"e0\", ts: 7, payload: \"p49\" }, { id: \"e1\", ts: 0, payload: \"p50\" }, { id: \"e2\", ts: 3, payload: \"p51\" }, { id: \"e3\", ts: 6, payload: \"p52\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 2, payload: \"p54\" }, { id: \"e6\", ts: 5, payload: \"p55\" }, { id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 1, payload: \"p57\" }, { id: \"e2\", ts: 4, payload: \"p58\" }, { id: \"e3\", ts: 7, payload: \"p59\" }])  // returns [{ id: \"e0\", ts: 8, payload: \"p56\" }, { id: \"e1\", ts: 9, payload: \"p43\" }, { id: \"e2\", ts: 9, payload: \"p23\" }, { id: \"e3\", ts: 9, payload: \"p3\" }, { id: \"e4\", ts: 9, payload: \"p53\" }, { id: \"e5\", ts: 9, payload: \"p33\" }, { id: \"e6\", ts: 9, payload: \"p13\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"solo\", ts: -3, payload: \"\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"solo\", ts: -3, payload: \"\" }]"
+      },
+      "display": "keep_latest([{ id: \"solo\", ts: -3, payload: \"\" }])  // returns [{ id: \"solo\", ts: -3, payload: \"\" }]"
+    },
+    {
+      "call": "keep_latest",
+      "args": [
+        "[{ id: \"a\", ts: 2, payload: \"p\" }, { id: \"b\", ts: 1, payload: \"q\" }, { id: \"a\", ts: 2, payload: \"r\" }, { id: \"b\", ts: 1, payload: \"s\" }, { id: \"b\", ts: 0, payload: \"t\" }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ id: \"b\", ts: 1, payload: \"s\" }, { id: \"a\", ts: 2, payload: \"r\" }]"
+      },
+      "display": "keep_latest([{ id: \"a\", ts: 2, payload: \"p\" }, { id: \"b\", ts: 1, payload: \"q\" }, { id: \"a\", ts: 2, payload: \"r\" }, { id: \"b\", ts: 1, payload: \"s\" }, { id: \"b\", ts: 0, payload: \"t\" }])  // returns [{ id: \"b\", ts: 1, payload: \"s\" }, { id: \"a\", ts: 2, payload: \"r\" }]"
+    }
+  ],
+  "spared": []
+}

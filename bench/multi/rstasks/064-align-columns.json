@@ -1,0 +1,144 @@
+{
+  "id": "064-align-columns",
+  "title": "Align a table",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return Err(\"bad alignment X\") where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn align_columns(rows: &[Vec<String>], aligns: &str) -> Result<Vec<String>, String>"
+  ],
+  "functions": [
+    {
+      "name": "align_columns",
+      "nparams": 2,
+      "params": [
+        "rows",
+        "aligns"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"name\".to_string(), \"qty\".to_string()], vec![\"apple\".to_string(), \"3\".to_string()], vec![\"kiwi\".to_string(), \"12\".to_string()]]",
+        "\"lr\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"name   qty\".to_string(), \"apple    3\".to_string(), \"kiwi    12\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"name\".to_string(), \"qty\".to_string()], vec![\"apple\".to_string(), \"3\".to_string()], vec![\"kiwi\".to_string(), \"12\".to_string()]], \"lr\") == Ok(vec![\"name   qty\".to_string(), \"apple    3\".to_string(), \"kiwi    12\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"a\".to_string(), \"bbb\".to_string(), \"c\".to_string()], vec![\"dddd\".to_string()]]",
+        "\"rc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"   a  bbb  c\".to_string(), \"dddd\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"a\".to_string(), \"bbb\".to_string(), \"c\".to_string()], vec![\"dddd\".to_string()]], \"rc\") == Ok(vec![\"   a  bbb  c\".to_string(), \"dddd\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"x\".to_string()]]",
+        "\"lx\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad alignment x\".to_string())"
+      },
+      "display": "align_columns(&[vec![\"x\".to_string()]], \"lx\") == Err(\"bad alignment x\".to_string())"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[]",
+        "\"l\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<String>::new())"
+      },
+      "display": "align_columns(&[], \"l\") == Ok(Vec::<String>::new())"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[Vec::<String>::new()]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"\".to_string()])"
+      },
+      "display": "align_columns(&[Vec::<String>::new()], \"\") == Ok(vec![\"\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"ab\".to_string(), \"c\".to_string()], vec![\"\".to_string(), \"defg\".to_string()]]",
+        "\"cc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"ab   c\".to_string(), \"    defg\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"ab\".to_string(), \"c\".to_string()], vec![\"\".to_string(), \"defg\".to_string()]], \"cc\") == Ok(vec![\"ab   c\".to_string(), \"    defg\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"a\".to_string(), \"b\".to_string()], vec![\"ccc\".to_string(), \"dd\".to_string()]]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"a    b\".to_string(), \"ccc  dd\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"a\".to_string(), \"b\".to_string()], vec![\"ccc\".to_string(), \"dd\".to_string()]], \"\") == Ok(vec![\"a    b\".to_string(), \"ccc  dd\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"1\".to_string(), \"22\".to_string(), \"333\".to_string()], vec![\"4444\".to_string(), \"5\".to_string(), \"\".to_string()]]",
+        "\"rrr\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"   1  22  333\".to_string(), \"4444   5\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"1\".to_string(), \"22\".to_string(), \"333\".to_string()], vec![\"4444\".to_string(), \"5\".to_string(), \"\".to_string()]], \"rrr\") == Ok(vec![\"   1  22  333\".to_string(), \"4444   5\".to_string()])"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"ok\".to_string()]]",
+        "\"lrlq\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad alignment q\".to_string())"
+      },
+      "display": "align_columns(&[vec![\"ok\".to_string()]], \"lrlq\") == Err(\"bad alignment q\".to_string())"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "&[vec![\"\".to_string(), \"\".to_string()], vec![\"\".to_string(), \"\".to_string()]]",
+        "\"rl\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"\".to_string(), \"\".to_string()])"
+      },
+      "display": "align_columns(&[vec![\"\".to_string(), \"\".to_string()], vec![\"\".to_string(), \"\".to_string()]], \"rl\") == Ok(vec![\"\".to_string(), \"\".to_string()])"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,64 @@
+// DricsBench stdlib 011: convert JSON records to CSV.
+import std.json
+
+fn field(s: Str) -> Str {
+    if s.contains(",") or s.contains("\"") or s.contains("\r") or s.contains("\n") or s.starts_with(" ") or s.ends_with(" ") {
+        return "\"" + s.replace("\"", "\"\"") + "\""
+    }
+    s
+}
+
+fn cell(v: Option<json.Value>) -> Str {
+    match v {
+        None => "",
+        Some(json.Null) => "",
+        Some(json.Bool(b)) => if b { "true" } else { "false" },
+        Some(json.Int(n)) => n.to_str(),
+        Some(json.Big(n)) => n.to_str(),
+        Some(json.Float(f)) => if f == f.floor() { f.to_int().to_str() } else { f.to_str() },
+        Some(json.Str(s)) => field(s),
+        Some(_) => "",
+    }
+}
+
+fn get(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    let doc: json.Value = json.decode(read_file(argv[0])?)?
+    let items = match doc {
+        json.Arr(xs) => xs,
+        _ => return Err("not an array of objects"),
+    }
+    let mut rows = []
+    let mut cols = []
+    let mut seen = Set()
+    for (i, item) in items.enumerate() {
+        let obj = match item {
+            json.Obj(o) => o,
+            _ => return Err("row ${i + 1}: not an object"),
+        }
+        for (k, v) in obj {
+            match v {
+                json.Arr(_) | json.Obj(_) => return Err("row ${i + 1}: ${k} is not a scalar"),
+                _ => {},
+            }
+            if not seen.contains(k) {
+                seen.insert(k)
+                cols.push(k)
+            }
+        }
+        rows.push(obj)
+    }
+    let mut parts = []
+    if not rows.is_empty() {
+        parts.push(cols.map(fn(c) { field(c) }).join(",") + "\n")
+        for r in rows { parts.push(cols.map(fn(c) { cell(get(r, c)) }).join(",") + "\n") }
+    }
+    write_file(argv[1], parts.join(""))?
+    print("wrote ${rows.len()} rows, ${cols.len()} columns")
+    Ok(())
+}

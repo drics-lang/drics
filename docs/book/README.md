@@ -1,7 +1,7 @@
 # The Drics Book
 
 *A guide to the Drics programming language, for programmers who know Python, JavaScript or Rust.
-Written for Drics 0.9.18. Every example in it is checked against the `drics` binary (see
+Written for Drics 0.9.19. Every example in it is checked against the `drics` binary (see
 [Checking the book](#checking-the-book)).*
 
 Drics is a language in which a function's signature says everything it can touch, values are
@@ -20,13 +20,15 @@ see [Drics for models](../guide/drics-for-models.md).
 5. [Errors](05-errors.md): `Result`, `?`, `or_err`, contracts and run-time errors
 6. [Effects](06-effects.md): `uses`, effect variables, and why they matter
 7. [The sandbox and grants](07-sandbox.md): `--allow`, and what each denial looks like
-8. [Testing](08-testing.md): `drics test`, `--props`, fakes, record and replay, `--seed`, `--clock`
+8. [Testing](08-testing.md): `drics test`, `--props`, fakes, record and replay, `--seed`, `--clock`,
+   `--filter`, parallel runs, `--coverage` and doc tests
 9. [Modules and packages](09-modules.md): `import`, `pub`, and effect budgets in `drics.toml`
 10. [A tour of the standard library](10-standard-library.md): json, csv, base64, hex, path, fs,
-    regex, time, random, hash and crypto
+    regex, time, random, hash, crypto, url and http
 11. [Native builds](11-native-builds.md): `drics build`, `--release`, and what native code refuses
     today
-12. [Tools](12-tools.md): `drics fix`, `--json`, typed holes, the LSP server and the MCP server
+12. [Tools](12-tools.md): `drics fix`, `--json`, typed holes, the LSP server, the MCP server and
+    `drics doc`
 13. [A complete project](13-project.md): a CSV-to-JSON tool with tests, a budget and grants
 14. [Migrating from Python, JavaScript or Rust](14-migrating.md): the differences that trip
     people up

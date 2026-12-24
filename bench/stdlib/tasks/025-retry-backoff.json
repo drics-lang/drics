@@ -1,0 +1,17 @@
+{
+  "id": "025-retry-backoff",
+  "title": "Retry with exponential backoff",
+  "group": "agent",
+  "difficulty": "medium",
+  "tier": "stdlib",
+  "kind": "program",
+  "description": "\nUsage: `PROG URL`\n\nFetch URL, retrying when the server is in trouble. Send `GET URL` with the header `x-attempt: N`, N\nbeing 1 for the first try, 2 for the second, and so on. After each answer:\n- 200 to 299: print `attempt N: STATUS`, then the body as text, and exit with status 0.\n- 500, 502, 503 or 504, or no answer at all (a refused connection, or nothing within 2 seconds): print\n  `attempt N: STATUS` (or `attempt N: error`) and try again after a delay: 100 ms before attempt 2,\n  200 ms before attempt 3, 400 ms before attempt 4, 800 ms before attempt 5.\n- 429: print `attempt N: 429` and try again in the same way, except that when the answer has a header\n  `retry-after` holding a whole number of seconds, wait that many seconds instead.\n- Any other status: print `attempt N: STATUS`, then `failed: STATUS`, and exit with status 1 without\n  trying again.\nAfter 5 attempts that did not succeed, print `gave up after 5 attempts` and exit with status 1.\n\nThe tests measure the time between the requests: wait at least the delay, and not much more (well under\na second more).\n",
+  "example": "\nIf the server answers 503, 503, then 200 with the body `hello`:\n\n    $ PROG http://127.0.0.1:8123/flaky\n    attempt 1: 503\n    attempt 2: 503\n    attempt 3: 200\n    hello\n",
+  "drics_allow": "Io,Env,Clock,Net:127.0.0.1:$FPORT,Net:127.0.0.1:$DEADPORT",
+  "tags": [
+    "agent",
+    "http",
+    "retry",
+    "time"
+  ]
+}

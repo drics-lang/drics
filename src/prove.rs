@@ -49,6 +49,9 @@ pub struct Options {
     /// `--only FN`
     pub only: Option<String>,
     pub json: bool,
+    /// The file's budget in milliseconds, `FILE_BUDGET_MS` ([tool.prove.budget]). Not a flag:
+    /// only for tests, which cannot wait 30 seconds (0.9.24).
+    pub budget_ms: u64,
 }
 
 impl Default for Options {
@@ -59,6 +62,7 @@ impl Default for Options {
             safety: false,
             only: None,
             json: false,
+            budget_ms: FILE_BUDGET_MS,
         }
     }
 }
@@ -866,7 +870,7 @@ impl<'a, 'p, 's> Prover<'a, 'p, 's> {
     }
 
     fn out_of_time(&self) -> bool {
-        self.started.elapsed().as_millis() as u64 > FILE_BUDGET_MS
+        self.started.elapsed().as_millis() as u64 > self.opts.budget_ms
     }
 
     fn ask(&mut self, q: &Query) -> Result<smt::Answer, String> {
@@ -908,10 +912,13 @@ impl<'a, 'p, 's> Prover<'a, 'p, 's> {
             return Status::Unknown(NO_SOLVER.into());
         }
         if self.out_of_time() {
-            return Status::Unknown(format!(
-                "the file's {} s budget ran out",
-                FILE_BUDGET_MS / 1000
-            ));
+            let b = self.opts.budget_ms;
+            let shown = if b.is_multiple_of(1000) {
+                format!("{} s", b / 1000)
+            } else {
+                format!("{b} ms")
+            };
+            return Status::Unknown(format!("the file's {shown} budget ran out"));
         }
         let branches = &enc.body.branches[..nbranches];
         let mut values: Vec<String> = enc.params.iter().map(|(_, n, _)| n.clone()).collect();

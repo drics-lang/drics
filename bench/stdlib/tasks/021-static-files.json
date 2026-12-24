@@ -1,0 +1,19 @@
+{
+  "id": "021-static-files",
+  "title": "Safe static file server",
+  "group": "service",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\nServe the files under the folder `public` in the working directory.\n\n`GET /static/PATH`: a query (from `?`) is ignored. PATH is percent-decoded (`%20` is a space, `%2e` a\n`.`; a `%` not followed by two hex digits is a 400; the decoded bytes are UTF-8) and then split at `/`.\nIf a part is empty, `.` or `..`, or holds a `\\` or a NUL character, answer 400. If a part starts with\n`.` (a hidden file or folder), or the file does not exist, or it is a folder, answer 404. Otherwise\nanswer 200 with the file's bytes and the `content-type` of its extension, compared without case:\n`.html` text/html; charset=utf-8, `.css` text/css, `.js` text/javascript, `.json` application/json,\n`.txt` text/plain; charset=utf-8, `.png` image/png, and application/octet-stream for any other or no\nextension.\n\nAny other path is a 404, and a method other than GET on `/static/...` a 405. The 400, 404 and 405\nanswers have a JSON body {\"error\": MESSAGE}. Never serve anything outside `public`.\n\nIn `handle` mode the response body is printed as text: the tests use only text files there.\n",
+  "example": "\n    GET /static/index.html            ->  200 \"<h1>Hi</h1>\\n\", content-type: text/html; charset=utf-8\n    GET /static/my%20file.txt         ->  200 \"spaces\\n\", content-type: text/plain; charset=utf-8\n    GET /static/../secret.txt         ->  400 {\"error\": \"bad path\"}\n    GET /static/.secret               ->  404 {\"error\": \"not found\"}\n",
+  "drics_allow": "Io,Env,File:$DIR,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "files",
+    "security",
+    "paths"
+  ]
+}

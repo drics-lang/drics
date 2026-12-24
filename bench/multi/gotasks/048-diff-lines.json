@@ -1,0 +1,157 @@
+{
+  "id": "048-diff-lines",
+  "title": "Line diff from a longest common subsequence",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Compare two slices of lines and return an edit script that turns a into b. Each output line is one input line with a two-character prefix: \"  \" (two spaces) for a line kept from both, \"- \" for a line deleted from a, \"+ \" for a line inserted from b. The kept lines are a longest common subsequence of a and b, so the script has as few \"- \" and \"+ \" lines as possible.\n\nMany scripts are that short, so build exactly this one. Let L(i, j) be the length of the longest common subsequence of a[i:] and b[j:] (L is 0 when either is empty). Start with i = 0 and j = 0 and repeat while i < len(a) and j < len(b):\n- if a[i] == b[j], output \"  \" + a[i] and advance both i and j;\n- otherwise, if L(i + 1, j) >= L(i, j + 1), output \"- \" + a[i] and advance i;\n- otherwise output \"+ \" + b[j] and advance j.\nThen output \"- \" + each remaining line of a, then \"+ \" + each remaining line of b, in order. Lines are compared exactly (case and spaces matter; empty lines are lines too).\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. The hidden tests include slices of dozens of lines that differ in many places, where a recursive LCS without a table takes exponential time; compute L for all i and j once, as a table.",
+  "signatures": [
+    "func diff(a []string, b []string) []string"
+  ],
+  "functions": [
+    {
+      "name": "diff",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"a\", \"b\", \"c\", \"d\"}",
+        "[]string{\"a\", \"c\", \"d\", \"e\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"  a\", \"- b\", \"  c\", \"  d\", \"+ e\"}"
+      },
+      "display": "diff([]string{\"a\", \"b\", \"c\", \"d\"}, []string{\"a\", \"c\", \"d\", \"e\"}) == []string{\"  a\", \"- b\", \"  c\", \"  d\", \"+ e\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"x\", \"y\"}",
+        "[]string{\"y\", \"x\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- x\", \"  y\", \"+ x\"}"
+      },
+      "display": "diff([]string{\"x\", \"y\"}, []string{\"y\", \"x\"}) == []string{\"- x\", \"  y\", \"+ x\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{}",
+        "[]string{\"new\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"+ new\"}"
+      },
+      "display": "diff([]string{}, []string{\"new\"}) == []string{\"+ new\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"same\"}",
+        "[]string{\"same\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"  same\"}"
+      },
+      "display": "diff([]string{\"same\"}, []string{\"same\"}) == []string{\"  same\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"only\"}",
+        "[]string{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- only\"}"
+      },
+      "display": "diff([]string{\"only\"}, []string{}) == []string{\"- only\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{}",
+        "[]string{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "diff([]string{}, []string{}) == []string{}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"a\", \"b\"}",
+        "[]string{\"c\", \"d\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- a\", \"- b\", \"+ c\", \"+ d\"}"
+      },
+      "display": "diff([]string{\"a\", \"b\"}, []string{\"c\", \"d\"}) == []string{\"- a\", \"- b\", \"+ c\", \"+ d\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"a\", \"x\", \"b\", \"x\", \"c\"}",
+        "[]string{\"x\", \"a\", \"b\", \"c\", \"x\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- a\", \"  x\", \"+ a\", \"  b\", \"- x\", \"  c\", \"+ x\"}"
+      },
+      "display": "diff([]string{\"a\", \"x\", \"b\", \"x\", \"c\"}, []string{\"x\", \"a\", \"b\", \"c\", \"x\"}) == []string{\"- a\", \"  x\", \"+ a\", \"  b\", \"- x\", \"  c\", \"+ x\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"\", \"a\", \"\"}",
+        "[]string{\"a\", \"\", \" a\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- \", \"  a\", \"  \", \"+  a\"}"
+      },
+      "display": "diff([]string{\"\", \"a\", \"\"}, []string{\"a\", \"\", \" a\"}) == []string{\"- \", \"  a\", \"  \", \"+  a\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]string{\"p\", \"q\", \"r\", \"p\", \"q\"}",
+        "[]string{\"q\", \"p\", \"r\", \"q\", \"p\"}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"- p\", \"  q\", \"- r\", \"  p\", \"+ r\", \"  q\", \"+ p\"}"
+      },
+      "display": "diff([]string{\"p\", \"q\", \"r\", \"p\", \"q\"}, []string{\"q\", \"p\", \"r\", \"q\", \"p\"}) == []string{\"- p\", \"  q\", \"- r\", \"  p\", \"+ r\", \"  q\", \"+ p\"}"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "func() []string { xs := []string{}; for i := 0; i < 70; i++ { xs = append(xs, fmt.Sprintf(\"l%d\", (i*7)%10)) }; return xs }()",
+        "func() []string { xs := []string{}; for i := 0; i < 70; i++ { xs = append(xs, fmt.Sprintf(\"l%d\", (i*3)%10)) }; return xs }()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"  l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"  l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"  l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"  l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"  l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"  l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"  l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"  l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"  l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"  l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"  l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"  l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"  l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"  l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\"}"
+      },
+      "display": "diff(func() []string { xs := []string{}; for i := 0; i < 70; i++ { xs = append(xs, fmt.Sprintf(\"l%d\", (i*7)%10)) }; return xs }(), func() []string { xs := []string{}; for i := 0; i < 70; i++ { xs = append(xs, fmt.Sprintf(\"l%d\", (i*3)%10)) }; return xs }()) == []string{\"  l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"  l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"  l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"  l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"  l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"  l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"  l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"  l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"  l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"  l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"  l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"  l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"  l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"  l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\"}"
+    }
+  ],
+  "spared": []
+}

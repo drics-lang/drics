@@ -1,0 +1,49 @@
+fn parse_csv_line(line: Str) -> Result<List<Str>, Str> {
+    let cs = line.chars()
+    let n = cs.len()
+    let mut fields = []
+    let mut i = 0
+    while true {
+        if i < n and cs[i] == "\"" {
+            i += 1
+            let mut buf = []
+            let mut closed = false
+            while i < n {
+                if cs[i] == "\"" {
+                    if i + 1 < n and cs[i + 1] == "\"" {
+                        buf.push("\"")
+                        i += 2
+                    } else {
+                        i += 1
+                        closed = true
+                        break
+                    }
+                } else {
+                    buf.push(cs[i])
+                    i += 1
+                }
+            }
+            if not closed {
+                return Err("unterminated quote")
+            }
+            if i < n and cs[i] != "," {
+                return Err("expected comma at ${i}")
+            }
+            fields.push(buf.join(""))
+        } else {
+            let start = i
+            while i < n and cs[i] != "," {
+                if cs[i] == "\"" {
+                    return Err("quote in unquoted field at ${i}")
+                }
+                i += 1
+            }
+            fields.push(cs.slice(start, i).join(""))
+        }
+        if i >= n {
+            break
+        }
+        i += 1
+    }
+    Ok(fields)
+}

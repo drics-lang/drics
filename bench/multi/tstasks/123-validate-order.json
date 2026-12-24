@@ -1,0 +1,168 @@
+{
+  "id": "123-validate-order",
+  "title": "Validate an order",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\nexport interface OrderLine {\n  sku: string;\n  qty: number;\n  price: number;\n}\n\nexport interface Order {\n  id: string;\n  customer: string;\n  lines: OrderLine[];\n  coupon: string;\n}\n\nValidate an order against the stock levels and return its total price in cents. The checks run in this order, and the first that fails gives the error: 1. id must be \"ORD-\" followed by one or more ASCII digits, or Error(\"bad id\"). 2. customer must not be empty after removing surrounding spaces and tabs, or Error(\"missing customer\"). 3. lines must not be empty, or Error(\"no lines\"). 4. Each line in order, with N its 1-based position: qty < 1 gives Error(\"line N: bad quantity\"), then price < 0 gives Error(\"line N: bad price\"), then a sku that is not a key of stock gives Error(\"line N: unknown sku SKU\"). 5. For each sku, in the order of its first line, the total qty over all its lines must not exceed its stock, or Error(\"not enough SKU\"). 6. The subtotal is the sum of qty * price over the lines. coupon \"\" means no coupon; \"SAVE10\" takes 10% off: the total is subtotal * 90 / 100 rounded down; \"FLAT500\" takes 500 off, but only when the subtotal is at least 2000, or Error(\"coupon not applicable\"); any other coupon gives Error(\"bad coupon\"). Return the total. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function validate_order(order: Order, stock: Map<string, number>): number"
+  ],
+  "functions": [
+    {
+      "name": "validate_order",
+      "nparams": 2,
+      "params": [
+        "order",
+        "stock"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-0017\", customer: \"Ann\", lines: [{ sku: \"pen\", qty: 3, price: 150 }, { sku: \"pad\", qty: 1, price: 499 }], coupon: \"\" }",
+        "new Map([[\"pen\", 10], [\"pad\", 1]])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "949"
+      },
+      "display": "validate_order({ id: \"ORD-0017\", customer: \"Ann\", lines: [{ sku: \"pen\", qty: 3, price: 150 }, { sku: \"pad\", qty: 1, price: 499 }], coupon: \"\" }, new Map([[\"pen\", 10], [\"pad\", 1]]))  // returns 949"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-18\", customer: \"Bo\", lines: [{ sku: \"pen\", qty: 4, price: 150 }, { sku: \"pen\", qty: 7, price: 150 }], coupon: \"\" }",
+        "new Map([[\"pen\", 10]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"not enough pen\""
+      },
+      "display": "validate_order({ id: \"ORD-18\", customer: \"Bo\", lines: [{ sku: \"pen\", qty: 4, price: 150 }, { sku: \"pen\", qty: 7, price: 150 }], coupon: \"\" }, new Map([[\"pen\", 10]]))  // throws Error(\"not enough pen\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-19\", customer: \"Cy\", lines: [{ sku: \"ink\", qty: 2, price: 1256 }], coupon: \"SAVE10\" }",
+        "new Map([[\"ink\", 5]])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2260"
+      },
+      "display": "validate_order({ id: \"ORD-19\", customer: \"Cy\", lines: [{ sku: \"ink\", qty: 2, price: 1256 }], coupon: \"SAVE10\" }, new Map([[\"ink\", 5]]))  // returns 2260"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-\", customer: \" \", lines: [], coupon: \"x\" }",
+        "new Map()"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad id\""
+      },
+      "display": "validate_order({ id: \"ORD-\", customer: \" \", lines: [], coupon: \"x\" }, new Map())  // throws Error(\"bad id\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-5\", customer: \" \\t\", lines: [], coupon: \"\" }",
+        "new Map()"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing customer\""
+      },
+      "display": "validate_order({ id: \"ORD-5\", customer: \" \\t\", lines: [], coupon: \"\" }, new Map())  // throws Error(\"missing customer\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-5\", customer: \"Dee\", lines: [], coupon: \"\" }",
+        "new Map([[\"a\", 1]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"no lines\""
+      },
+      "display": "validate_order({ id: \"ORD-5\", customer: \"Dee\", lines: [], coupon: \"\" }, new Map([[\"a\", 1]]))  // throws Error(\"no lines\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"a\", qty: 1, price: 5 }, { sku: \"zz\", qty: 0, price: -1 }], coupon: \"bogus\" }",
+        "new Map([[\"a\", 9]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 2: bad quantity\""
+      },
+      "display": "validate_order({ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"a\", qty: 1, price: 5 }, { sku: \"zz\", qty: 0, price: -1 }], coupon: \"bogus\" }, new Map([[\"a\", 9]]))  // throws Error(\"line 2: bad quantity\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"zz\", qty: 2, price: -1 }], coupon: \"\" }",
+        "new Map()"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: bad price\""
+      },
+      "display": "validate_order({ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"zz\", qty: 2, price: -1 }], coupon: \"\" }, new Map())  // throws Error(\"line 1: bad price\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"zz\", qty: 2, price: 0 }], coupon: \"\" }",
+        "new Map([[\"a\", 1]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: unknown sku zz\""
+      },
+      "display": "validate_order({ id: \"ORD-6\", customer: \"Ed\", lines: [{ sku: \"zz\", qty: 2, price: 0 }], coupon: \"\" }, new Map([[\"a\", 1]]))  // throws Error(\"line 1: unknown sku zz\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-7\", customer: \"Flo\", lines: [{ sku: \"a\", qty: 2, price: 1000 }], coupon: \"FLAT500\" }",
+        "new Map([[\"a\", 2]])"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "1500"
+      },
+      "display": "validate_order({ id: \"ORD-7\", customer: \"Flo\", lines: [{ sku: \"a\", qty: 2, price: 1000 }], coupon: \"FLAT500\" }, new Map([[\"a\", 2]]))  // returns 1500"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-7\", customer: \"Flo\", lines: [{ sku: \"a\", qty: 1, price: 1999 }], coupon: \"FLAT500\" }",
+        "new Map([[\"a\", 2]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"coupon not applicable\""
+      },
+      "display": "validate_order({ id: \"ORD-7\", customer: \"Flo\", lines: [{ sku: \"a\", qty: 1, price: 1999 }], coupon: \"FLAT500\" }, new Map([[\"a\", 2]]))  // throws Error(\"coupon not applicable\")"
+    },
+    {
+      "call": "validate_order",
+      "args": [
+        "{ id: \"ORD-8\", customer: \"Gus\", lines: [{ sku: \"b\", qty: 2, price: 10 }, { sku: \"a\", qty: 5, price: 10 }, { sku: \"b\", qty: 1, price: 10 }], coupon: \"\" }",
+        "new Map([[\"a\", 1], [\"b\", 2]])"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"not enough b\""
+      },
+      "display": "validate_order({ id: \"ORD-8\", customer: \"Gus\", lines: [{ sku: \"b\", qty: 2, price: 10 }, { sku: \"a\", qty: 5, price: 10 }, { sku: \"b\", qty: 1, price: 10 }], coupon: \"\" }, new Map([[\"a\", 1], [\"b\", 2]]))  // throws Error(\"not enough b\")"
+    }
+  ],
+  "spared": []
+}

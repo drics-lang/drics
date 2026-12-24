@@ -1,0 +1,128 @@
+{
+  "id": "112-csv-file-column-max",
+  "title": "Largest value in a CSV column",
+  "difficulty": "medium",
+  "description": "Read the CSV file at path and return the largest integer in the named column. Lines are separated by \"\\n\" (a final \"\\n\" does not start another line). The first line is the header: column names separated by \",\", each with surrounding spaces removed. Every later line is a data row, except that a line that is empty after removing surrounding spaces is skipped. A row's fields are separated by \",\" and have their surrounding spaces removed; only the named column's field is parsed, as an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the file cannot be read: Err(\"cannot read PATH\") (PATH as given); the file is empty: Err(\"empty file\"); no header name equals column: Err(\"no column COLUMN\") (if several are equal, the first is used); then rows from top to bottom: a row whose number of fields differs from the header's gives Err(\"line N: wrong field count\"), and otherwise a field that is not an integer gives Err(\"line N: bad number\"), where N is the 1-based line number in the file (the header is line 1); finally, no data rows at all gives Err(\"no rows\"). The function must declare exactly `uses File` and no other effect: it reads files.",
+  "function": {
+    "name": "column_max",
+    "params": [
+      {
+        "name": "path",
+        "type": "Str"
+      },
+      {
+        "name": "column",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "File"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"$DIR/scores.csv\"",
+        "\"score\""
+      ],
+      "expected": "Ok(91)"
+    },
+    {
+      "args": [
+        "\"$DIR/scores.csv\"",
+        "\"age\""
+      ],
+      "expected": "Err(\"no column age\")"
+    },
+    {
+      "args": [
+        "\"$DIR/badrow.csv\"",
+        "\"b\""
+      ],
+      "expected": "Err(\"line 3: wrong field count\")"
+    },
+    {
+      "args": [
+        "\"$DIR/scores.csv\"",
+        "\"name\""
+      ],
+      "expected": "Err(\"line 2: bad number\")"
+    },
+    {
+      "args": [
+        "\"$DIR/neg.csv\"",
+        "\"t\""
+      ],
+      "expected": "Ok(-3)"
+    },
+    {
+      "args": [
+        "\"$DIR/empty.csv\"",
+        "\"x\""
+      ],
+      "expected": "Err(\"empty file\")"
+    },
+    {
+      "args": [
+        "\"$DIR/header_only.csv\"",
+        "\"x\""
+      ],
+      "expected": "Err(\"no rows\")"
+    },
+    {
+      "args": [
+        "\"$DIR/missing.csv\"",
+        "\"x\""
+      ],
+      "expected": "Err(\"cannot read $DIR/missing.csv\")"
+    },
+    {
+      "args": [
+        "\"$DIR/blanks.csv\"",
+        "\"v\""
+      ],
+      "expected": "Ok(50)"
+    },
+    {
+      "args": [
+        "\"$DIR/badrow.csv\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"line 3: wrong field count\")"
+    },
+    {
+      "args": [
+        "\"$DIR/plus.csv\"",
+        "\"n\""
+      ],
+      "expected": "Err(\"line 3: bad number\")"
+    },
+    {
+      "args": [
+        "\"$DIR/dup.csv\"",
+        "\"k\""
+      ],
+      "expected": "Ok(3)"
+    }
+  ],
+  "tags": [
+    "effects",
+    "file",
+    "parsing",
+    "result"
+  ],
+  "files": {
+    "scores.csv": "name, score\nann,77\nbob , 91\n\ncid,  -5\n",
+    "badrow.csv": "a,b\n1,2\n3\n4,x\n",
+    "neg.csv": "t\n-7\n-3\n-12",
+    "empty.csv": "",
+    "header_only.csv": "x,y\n",
+    "blanks.csv": "id,v\n   \n1,5\n  \n2,50\n\n",
+    "plus.csv": "n\n4\n+5\n",
+    "dup.csv": "k,k\n1,9\n3,2\n"
+  }
+}

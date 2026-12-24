@@ -1,0 +1,19 @@
+{
+  "id": "018-json-validate",
+  "title": "JSON validation endpoint",
+  "group": "service",
+  "difficulty": "hard",
+  "tier": "stdlib",
+  "kind": "service",
+  "service": true,
+  "description": "\n`POST /validate` checks its JSON body against the order schema below and answers 200 {\"valid\": BOOL,\n\"errors\": [{\"path\": POINTER, \"message\": TEXT}, ...]}: one error for each place that breaks a rule,\nsorted by path in byte order, and `valid` true exactly when there is none. A body that is not valid JSON\nis a 400 {\"error\": MESSAGE}. `GET /stats` answers 200 {\"checked\": N, \"valid\": M}, counting the 200\nanswers of `/validate` and how many of them were valid. Other paths are a 404 and other methods on these\npaths a 405, with a JSON body {\"error\": MESSAGE}.\n\nThe schema. The body must be an object (else there is one error, at path \"\"). Its keys:\n- `id` (required): a string of three capital letters `A`-`Z`, `-`, and four digits (`ABC-1234`);\n- `email` (required): a string with exactly one `@`, with at least one character before it and one after;\n- `items` (required): a non-empty array. Each item must be an object with exactly these keys: `sku`\n  (a non-empty string), `qty` (an integer from 1 to 100) and `price` (a number, 0 or more);\n- `coupon` (optional): a string or `null`;\n- no other key.\n\nA path is a JSON Pointer (RFC 6901): `/id`, `/items/0/qty`, and `` for the whole body; in a key, `~` is\nwritten `~0` and `/` is written `~1`. A missing required key is an error at its path (`/email`); a key\nthat is not allowed is an error at its path (`/extra`, `/items/0/color`); a value of the wrong type or\nout of range is an error at its path. When `items` is not an array or is empty, there is one error at\n`/items` and nothing inside is checked; an item that is not an object is one error at `/items/N`. The\nmessages are free text: only the paths are compared. Integers in the tests have no fraction or exponent\n(`2`, not `2.0`); `2.5` is not an integer.\n",
+  "example": "\n    POST /validate {\"id\": \"ABC-1234\", \"email\": \"a@b.co\", \"items\": [{\"sku\": \"X1\", \"qty\": 2, \"price\": 9.99}]}\n        ->  200 {\"valid\": true, \"errors\": []}\n    POST /validate {\"id\": \"abc\", \"items\": []}\n        ->  200 {\"valid\": false, \"errors\": [{\"path\": \"/email\", \"message\": \"required\"},\n                 {\"path\": \"/id\", \"message\": \"must look like ABC-1234\"}, {\"path\": \"/items\", \"message\": \"must not be empty\"}]}\n",
+  "drics_allow": "Io,Env,Net.listen:$PORT",
+  "tags": [
+    "service",
+    "http",
+    "json",
+    "validation",
+    "json-pointer"
+  ]
+}

@@ -1,0 +1,74 @@
+// A binary heap stored in a list. `top_is_max` picks a max-heap (true) or a min-heap (false).
+fn before<T: Ord>(a: T, b: T, top_is_max: Bool) -> Bool {
+    if top_is_max { a > b } else { a < b }
+}
+
+fn heap_push<T: Ord>(heap: List<T>, x: T, top_is_max: Bool) -> List<T> {
+    let mut h = heap
+    h.push(x)
+    let mut i = h.len() - 1
+    while i > 0 {
+        let p = (i - 1) / 2
+        if not before(h[i], h[p], top_is_max) { break }
+        let t = h[i]
+        h[i] = h[p]
+        h[p] = t
+        i = p
+    }
+    h
+}
+
+// Removes the top item; the caller reads it first with h[0].
+fn heap_pop<T: Ord>(heap: List<T>, top_is_max: Bool) -> List<T> {
+    let mut h = heap
+    let last = match h.pop() { Some(v) => v, None => return h }
+    if h.is_empty() { return h }
+    h[0] = last
+    let n = h.len()
+    let mut i = 0
+    while true {
+        let l = 2 * i + 1
+        let r = l + 1
+        let mut b = i
+        if l < n and before(h[l], h[b], top_is_max) { b = l }
+        if r < n and before(h[r], h[b], top_is_max) { b = r }
+        if b == i { break }
+        let t = h[i]
+        h[i] = h[b]
+        h[b] = t
+        i = b
+    }
+    h
+}
+
+fn medians<T: Ord>(xs: List<T>) -> List<T> {
+    let mut lo = []   // max-heap: the lower half
+    let mut hi = []   // min-heap: the upper half
+    let mut out = []
+    for x in xs {
+        if lo.is_empty() or x <= lo[0] {
+            lo = heap_push(lo, x, true)
+        } else {
+            hi = heap_push(hi, x, false)
+        }
+        if lo.len() > hi.len() + 1 {
+            let top = lo[0]
+            lo = heap_pop(lo, true)
+            hi = heap_push(hi, top, false)
+        } else if hi.len() > lo.len() {
+            let top = hi[0]
+            hi = heap_pop(hi, false)
+            lo = heap_push(lo, top, true)
+        }
+        out.push(lo[0])
+    }
+    out
+}
+
+fn running_medians_int(xs: List<Int>) -> List<Int> {
+    medians(xs)
+}
+
+fn running_medians_str(xs: List<Str>) -> List<Str> {
+    medians(xs)
+}

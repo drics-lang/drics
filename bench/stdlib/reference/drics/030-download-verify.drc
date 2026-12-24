@@ -1,0 +1,27 @@
+// DricsBench stdlib 030: download a file and keep it only if its SHA-256 matches.
+import std.fs
+import std.hash
+import std.hex
+import std.http
+import std.path
+
+fn fetch(u: Str) -> Result<Bytes, Str> uses Net {
+    let resp = http.send(http.request("GET", u)).map_err(fn(e) { "download failed: ${e}" })?
+    if resp.status != 200 { return Err("download failed: ${resp.status}") }
+    Ok(resp.body)
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File, Net {
+    let argv = args()
+    let (base, name, outdir) = (argv[0], argv[1], argv[2])
+    let sums = fetch("${base}/files/${name}.sha256")?
+    let data = fetch("${base}/files/${name}")?
+    let text = sums.utf8().unwrap_or("")
+    let want = if text.len() >= 64 { text.slice(0, 64).lower() } else { "" }
+    let good = want.len() == 64 and want.chars().all(fn(c) { (c >= "0" and c <= "9") or (c >= "a" and c <= "f") })
+    if not good or not (hex.encode(hash.sha256(data)) == want) { return Err("checksum mismatch") }
+    fs.make_dir(outdir)?
+    fs.write_bytes(path.join(outdir, name), data)?
+    print("saved ${outdir}/${name} (${data.len()} bytes)")
+    Ok(())
+}

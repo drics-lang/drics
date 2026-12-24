@@ -1,0 +1,101 @@
+{
+  "id": "014-parse-setting",
+  "title": "Parse a key=value setting",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Setting struct {\n\tkey string\n\tvalue string\n}\n\nParse a line of the form key=value. Split at the first \"=\" only, so the value may itself contain \"=\". Remove surrounding spaces from both key and value. The value may be empty. If the line has no \"=\", return an error \"missing =\". If the key is empty after removing spaces, return an error \"empty key\". Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func parse_setting(line string) (Setting, error)"
+  ],
+  "functions": [
+    {
+      "name": "parse_setting",
+      "nparams": 1,
+      "params": [
+        "line"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"name=drics\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting{key: \"name\", value: \"drics\"}"
+      },
+      "display": "parse_setting(\"name=drics\") == Setting{key: \"name\", value: \"drics\"}"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\" port = 8080 \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting{key: \"port\", value: \"8080\"}"
+      },
+      "display": "parse_setting(\" port = 8080 \") == Setting{key: \"port\", value: \"8080\"}"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"url=a=b\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting{key: \"url\", value: \"a=b\"}"
+      },
+      "display": "parse_setting(\"url=a=b\") == Setting{key: \"url\", value: \"a=b\"}"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"novalue\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing =\""
+      },
+      "display": "parse_setting(\"novalue\")  // returns an error: \"missing =\""
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\" =x\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty key\""
+      },
+      "display": "parse_setting(\" =x\")  // returns an error: \"empty key\""
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"debug=\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting{key: \"debug\", value: \"\"}"
+      },
+      "display": "parse_setting(\"debug=\") == Setting{key: \"debug\", value: \"\"}"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing =\""
+      },
+      "display": "parse_setting(\"\")  // returns an error: \"missing =\""
+    }
+  ],
+  "spared": []
+}

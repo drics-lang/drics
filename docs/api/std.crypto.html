@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.crypto - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.crypto</code></h1>
+<p>std.crypto: MACs, constant-time comparison and password hashes (RFC 0011, 9.5; release 0.9.16). Every function is a thin call into a vendored, audited crate (<code>ring</code>, <code>argon2</code>): nothing here is written in the toolchain, and there are no raw ciphers to misuse.</p>
+<pre><code class="language-drics">let key = &quot;k&quot;.bytes()
+let tag = crypto.hmac_sha256(key, &quot;body&quot;.bytes())
+expect crypto.equal(tag, crypto.hmac_sha256(key, &quot;body&quot;.bytes())) // constant time: never `==` for secrets
+let stored = crypto.password_hash(&quot;pw&quot;)                            // uses Random, for its salt
+expect crypto.password_verify(&quot;pw&quot;, stored)
+expect not crypto.password_verify(&quot;other&quot;, stored)</code></pre>
+<p><code>password_hash</code> is Argon2id with OWASP's parameters (19 MiB, 2 passes, 1 lane), a 16-byte salt from the operating system and a 32-byte tag, as a PHC string: &quot;$argon2id$v=19$m=19456,t=2,p=1$&lt;salt&gt;$&lt;tag&gt;&quot;. The salt is a secret's: it never comes from <code>--seed</code>, and a trace keeps the hash only as its SHA-256 and never the password (a replay that needs it stops with R700). Only <code>drics test</code> draws it from its seed, so tests repeat. For random secrets, use <code>random.token</code>. <code>drics build</code> refuses this module (E651).</p>
+<p>Source: <code>src/std/crypto.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#fn-hmac_sha256">fn <code>hmac_sha256</code></a>: HMAC-SHA256 (RFC 2104): a 32-byte tag of <code>message</code> under <code>key</code>.</li>
+<li><a href="#fn-equal">fn <code>equal</code></a>: True when <code>a</code> and <code>b</code> are the same bytes, in a time that does not depend on where they differ: compare MACs, tokens and hashes with this, not <code>==</code>.</li>
+<li><a href="#fn-password_hash">fn <code>password_hash</code></a>: An Argon2id hash of <code>password</code>, with a fresh salt, to store.</li>
+<li><a href="#fn-password_verify">fn <code>password_verify</code></a>: True when <code>hash</code> is the Argon2id PHC string of <code>password</code> (in constant time). Any other string is false, and so is one that asks for more than 256 MiB, 16 passes or 16 lanes.</li>
+</ul>
+<h2 id="fn-hmac_sha256">fn <code>hmac_sha256</code></h2>
+<pre><code class="language-drics">pub fn hmac_sha256(key: Bytes, message: Bytes) -&gt; Bytes</code></pre>
+<p>Effects: pure. Line 30.</p>
+<p>HMAC-SHA256 (RFC 2104): a 32-byte tag of <code>message</code> under <code>key</code>.</p>
+<h2 id="fn-equal">fn <code>equal</code></h2>
+<pre><code class="language-drics">pub fn equal(a: Bytes, b: Bytes) -&gt; Bool</code></pre>
+<p>Effects: pure. Line 41.</p>
+<p>True when <code>a</code> and <code>b</code> are the same bytes, in a time that does not depend on where they differ: compare MACs, tokens and hashes with this, not <code>==</code>.</p>
+<pre><code class="language-drics">expect crypto.equal(&quot;a&quot;.bytes(), &quot;a&quot;.bytes())
+expect not crypto.equal(&quot;a&quot;.bytes(), &quot;b&quot;.bytes())</code></pre>
+<h2 id="fn-password_hash">fn <code>password_hash</code></h2>
+<pre><code class="language-drics">pub fn password_hash(password: Str) -&gt; Str uses Random</code></pre>
+<p>Effects: Random. Line 46.</p>
+<p>An Argon2id hash of <code>password</code>, with a fresh salt, to store.</p>
+<h2 id="fn-password_verify">fn <code>password_verify</code></h2>
+<pre><code class="language-drics">pub fn password_verify(password: Str, hash: Str) -&gt; Bool</code></pre>
+<p>Effects: pure. Line 52.</p>
+<p>True when <code>hash</code> is the Argon2id PHC string of <code>password</code> (in constant time). Any other string is false, and so is one that asks for more than 256 MiB, 16 passes or 16 lanes.</p>
+</body>
+</html>

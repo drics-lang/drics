@@ -1,0 +1,155 @@
+{
+  "id": "090-normalize-phone",
+  "title": "Normalize a phone number",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives Err(\"bad character\") (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives Err(\"bad length\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn normalize_phone(text: &str) -> Result<String, String>"
+  ],
+  "functions": [
+    {
+      "name": "normalize_phone",
+      "nparams": 1,
+      "params": [
+        "text"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"(415) 555-0100\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"+14155550100\".to_string())"
+      },
+      "display": "normalize_phone(\"(415) 555-0100\") == Ok(\"+14155550100\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"+44 20 7946 0958\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"+442079460958\".to_string())"
+      },
+      "display": "normalize_phone(\"+44 20 7946 0958\") == Ok(\"+442079460958\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"555-0100 x12\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character\".to_string())"
+      },
+      "display": "normalize_phone(\"555-0100 x12\") == Err(\"bad character\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"2415550100 \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"+12415550100\".to_string())"
+      },
+      "display": "normalize_phone(\"2415550100 \") == Ok(\"+12415550100\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"24155501000\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad length\".to_string())"
+      },
+      "display": "normalize_phone(\"24155501000\") == Err(\"bad length\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad length\".to_string())"
+      },
+      "display": "normalize_phone(\"\") == Err(\"bad length\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"12+3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character\".to_string())"
+      },
+      "display": "normalize_phone(\"12+3\") == Err(\"bad character\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"+1234567\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad length\".to_string())"
+      },
+      "display": "normalize_phone(\"+1234567\") == Err(\"bad length\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"+123456789012345\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"+123456789012345\".to_string())"
+      },
+      "display": "normalize_phone(\"+123456789012345\") == Ok(\"+123456789012345\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"+1234567890123456\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad length\".to_string())"
+      },
+      "display": "normalize_phone(\"+1234567890123456\") == Err(\"bad length\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"++12345678\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character\".to_string())"
+      },
+      "display": "normalize_phone(\"++12345678\") == Err(\"bad character\".to_string())"
+    },
+    {
+      "call": "normalize_phone",
+      "args": [
+        "\"415555010\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad length\".to_string())"
+      },
+      "display": "normalize_phone(\"415555010\") == Err(\"bad length\".to_string())"
+    }
+  ],
+  "spared": []
+}

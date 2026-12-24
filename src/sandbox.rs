@@ -15,7 +15,12 @@ use crate::builtins;
 use crate::diag::{Diag, levenshtein};
 
 /// Effects that can be narrowed, and what the narrowing names.
-const SCOPED: &[(&str, &str)] = &[("File", "path"), ("Net", "host"), ("Env", "key")];
+const SCOPED: &[(&str, &str)] = &[
+    ("File", "path"),
+    ("Net", "host"),
+    ("Env", "key"),
+    ("Proc", "program"),
+];
 
 /// The two halves of `File` that a grant can narrow to (RFC 0011, 3.3): `File.read:PATH`
 /// allows only reading under `PATH`, `File.write:PATH` only changing.
@@ -61,6 +66,42 @@ pub fn file_access(name: &str) -> &'static [(usize, Access)] {
     }
 }
 
+/// True if the built-in `name` (`__fs_remove`, or `fs.remove` as messages show it) acts on a
+/// path's own directory entry, not on what a symbolic link there points to: removing,
+/// renaming (both paths) and `stat`/`exists` (which read the link itself). Such a path must be
+/// inside a grant twice: where it leads, and where its entry is (its parent resolved, then its
+/// last name). Otherwise a link outside a grant that points into it could be removed, or
+/// replaced by a rename, since the grant check resolved the link (0.9.24, security review G1).
+pub fn acts_on_entry(name: &str) -> bool {
+    let inner = name.strip_prefix("fs.").map(|f| format!("__fs_{f}"));
+    matches!(
+        inner.as_deref().unwrap_or(name),
+        "__fs_remove" | "__fs_remove_tree" | "__fs_rename" | "__fs_stat" | "__fs_exists"
+    )
+}
+
+/// Where the directory entry that `path` names is: its parent resolved as `resolve` does,
+/// then its last name, not followed. A path that ends in `.` or `..`, or that has no last
+/// name, names a directory, and is resolved whole.
+pub fn entry_location(path: &Path) -> PathBuf {
+    match (path.file_name(), path.parent()) {
+        (Some(name), Some(parent))
+            if !matches!(
+                path.components().next_back(),
+                Some(Component::ParentDir | Component::CurDir)
+            ) =>
+        {
+            let parent = if parent.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                parent
+            };
+            resolve(parent).join(name)
+        }
+        _ => resolve(path),
+    }
+}
+
 /// What a run may do. `None` for an effect means the whole effect; `Some(list)` means
 /// only those paths, hosts or keys. `File.read:` and `File.write:` grants are kept
 /// apart, in `narrow`; with only those, `File` is in `effects` with an empty list.
@@ -68,6 +109,55 @@ pub fn file_access(name: &str) -> &'static [(usize, Access)] {
 pub struct Grants {
     effects: BTreeMap<String, Option<Vec<String>>>,
     narrow: Vec<(Access, String)>,
+    /// Every `Net:HOST` and `Net:HOST:PORT` grant, its host parsed as `std.url` parses one,
+    /// kept even when the whole of `Net` is granted too: plain `http` and private addresses
+    /// are allowed only to a host that a grant names (RFC 0011, 3.3 and 7.1; 0.9.19).
+    net: Vec<(String, Option<u16>)>,
+    /// Every `Proc:PROGRAM` grant as written, and the absolute path it was resolved to when
+    /// the grants were read (RFC 0011, 3.3 and 8; 0.9.20): a later change of `PATH`, or a
+    /// file of that name in the working directory, cannot change what it runs.
+    proc: Vec<(String, PathBuf)>,
+    /// Every `Net.listen:PORT` and `Net.listen:ADDR:PORT` grant (RFC 0011, 3.3; 0.9.21): the
+    /// address (None for loopback), the port (0 for one the system chooses), and the grant as
+    /// written. Listening needs one of these: `Net` and `Net:HOST` are for connecting only.
+    listen: Vec<(Option<std::net::IpAddr>, u16, String)>,
+}
+
+/// A `Net:` grant's scope: `HOST`, `HOST:PORT`, `[V6]` or `[V6]:PORT`, with its host
+/// normalized as a URL's is (`stdurl::parse_host`).
+fn net_scope(s: &str) -> Result<(String, Option<u16>), String> {
+    let (host, port) = if let Some(rest) = s.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((h, "")) => (format!("[{h}]"), None),
+            Some((h, p)) => match p.strip_prefix(':') {
+                Some(p) => (format!("[{h}]"), Some(p)),
+                None => return Err(format!("`{s}` has text after its `]` that is not `:PORT`")),
+            },
+            None => return Err(format!("`{s}` has no closing `]`")),
+        }
+    } else {
+        match s.rsplit_once(':') {
+            Some((h, p)) => (h.to_string(), Some(p)),
+            None => (s.to_string(), None),
+        }
+    };
+    let host =
+        crate::stdurl::parse_host(&host).map_err(|e| e.trim_start_matches("url: ").to_string())?;
+    let port = match port {
+        None => None,
+        Some(p) => match p.parse::<u16>() {
+            Ok(n) if n > 0 && p.chars().all(|c| c.is_ascii_digit()) => Some(n),
+            _ => return Err(format!("its port `{p}` is not a number from 1 to 65535")),
+        },
+    };
+    Ok((host, port))
+}
+
+/// True if a grant's host `granted` covers `host`: the same host, or for a domain name, one of
+/// its subdomains. An IP address covers only itself.
+fn host_covers(granted: &str, host: &str) -> bool {
+    let is_ip = granted.starts_with('[') || granted.parse::<std::net::Ipv4Addr>().is_ok();
+    host == granted || (!is_ip && host.ends_with(&format!(".{granted}")))
 }
 
 /// A grant that cannot be read: E444.
@@ -105,6 +195,31 @@ impl Grants {
                     "File.write" => Some(Access::Write),
                     _ => None,
                 };
+                // `Net.listen:PORT` and `Net.listen:ADDR:PORT` (RFC 0011, 3.3; 0.9.21).
+                if name == "Net.listen" {
+                    let parsed = match scope {
+                        Some(s) if !s.is_empty() => crate::stdtcp::listen_scope(s),
+                        _ => Err("name a port after `Net.listen:`".into()),
+                    };
+                    match parsed {
+                        Ok((ip, port)) => {
+                            g.effects.entry("Net".to_string()).or_insert(Some(vec![]));
+                            g.listen.push((ip, port, scope.unwrap_or("").to_string()));
+                        }
+                        Err(why) => {
+                            return Err(GrantError {
+                                name: item.to_string(),
+                                msg: format!(
+                                    "the sandbox policy has an unknown key or effect `{item}`"
+                                ),
+                                fix: Some(format!(
+                                    "{why}; write `Net.listen:PORT` for loopback, or `Net.listen:ADDR:PORT` for one address, as in `Net.listen:8080` or `Net.listen:0.0.0.0:8080`"
+                                )),
+                            });
+                        }
+                    }
+                    continue;
+                }
                 if let Some(acc) = access {
                     match scope {
                         Some(s) if !s.is_empty() => {
@@ -153,7 +268,7 @@ impl Grants {
                                     "the sandbox policy has an unknown key or effect `{item}`"
                                 ),
                                 fix: Some(format!(
-                                    "`{name}` cannot be narrowed; only `File:path`, `File.read:path`, `File.write:path`, `Net:host` and `Env:key` can: write `{name}`"
+                                    "`{name}` cannot be narrowed; only `File:path`, `File.read:path`, `File.write:path`, `Net:host`, `Net:host:port`, `Net.listen:port`, `Net.listen:addr:port`, `Env:key` and `Proc:program` can: write `{name}`"
                                 )),
                             });
                         };
@@ -168,6 +283,40 @@ impl Grants {
                                     example(name)
                                 )),
                             });
+                        }
+                        if name == "Net" {
+                            // `Net:HOST` or `Net:HOST:PORT` (RFC 0011, 3.3; 0.9.19).
+                            match net_scope(s) {
+                                Ok(hp) => g.net.push(hp),
+                                Err(why) => {
+                                    return Err(GrantError {
+                                        name: item.to_string(),
+                                        msg: format!(
+                                            "the sandbox policy has an unknown key or effect `{item}`"
+                                        ),
+                                        fix: Some(format!(
+                                            "{why}; write `Net:HOST` or `Net:HOST:PORT`, as in `Net:api.example.com:443` or `Net:[::1]:8080`"
+                                        )),
+                                    });
+                                }
+                            }
+                        }
+                        if name == "Proc" {
+                            // `Proc:PROGRAM` (RFC 0011, 3.3; 0.9.20): resolved now, once.
+                            match crate::stdproc::grant_program(s) {
+                                Ok(p) => g.proc.push((s.to_string(), p)),
+                                Err(why) => {
+                                    return Err(GrantError {
+                                        name: item.to_string(),
+                                        msg: format!(
+                                            "the sandbox policy has an unknown key or effect `{item}`"
+                                        ),
+                                        fix: Some(format!(
+                                            "{why}; write `Proc:NAME` for a program on PATH, or `Proc:/absolute/path`, as in `Proc:git` or `Proc:/usr/bin/git`"
+                                        )),
+                                    });
+                                }
+                            }
                         }
                         match g.effects.entry(name.to_string()).or_insert(Some(vec![])) {
                             // The whole effect is already granted.
@@ -196,6 +345,13 @@ impl Grants {
             match scope {
                 None => parts.push(e.clone()),
                 Some(list) => parts.extend(list.iter().map(|s| format!("{e}:{s}"))),
+            }
+            if e == "Net" {
+                parts.extend(
+                    self.listen
+                        .iter()
+                        .map(|(_, _, w)| format!("Net.listen:{w}")),
+                );
             }
             if e == "File" && scope.is_some() {
                 parts.extend(
@@ -230,6 +386,33 @@ impl Grants {
             Some(None) => true,
             Some(Some(roots)) => {
                 let p = resolve(Path::new(path));
+                roots
+                    .iter()
+                    .chain(
+                        self.narrow
+                            .iter()
+                            .filter(|(a, _)| *a == access)
+                            .map(|(_, r)| r),
+                    )
+                    .any(|r| p.starts_with(resolve(Path::new(r))))
+            }
+        }
+    }
+
+    /// `allows_file` for the built-in `name`: for one that acts on the entry itself
+    /// (`acts_on_entry`), the entry's location must be granted too (0.9.24, G1).
+    pub fn allows_file_op(&self, name: &str, path: &str, access: Access) -> bool {
+        if !self.allows_file(path, access) {
+            return false;
+        }
+        if !acts_on_entry(name) {
+            return true;
+        }
+        match self.scope("File") {
+            None => false,
+            Some(None) => true,
+            Some(Some(roots)) => {
+                let p = entry_location(Path::new(path));
                 roots
                     .iter()
                     .chain(
@@ -287,21 +470,124 @@ impl Grants {
         }
     }
 
-    /// True if `host` may be reached: the granted host itself or one of its subdomains.
-    /// (No built-in uses `Net` yet; this is here so the grant means one thing from the
-    /// start.)
+    /// True if `host` may be reached on some port: the granted host itself or, for a domain
+    /// name, one of its subdomains.
     pub fn allows_host(&self, host: &str) -> bool {
         match self.scope("Net") {
             None => false,
             Some(None) => true,
-            Some(Some(hosts)) => {
+            Some(Some(_)) => {
                 let host = host.to_ascii_lowercase();
-                hosts.iter().any(|h| {
-                    let h = h.to_ascii_lowercase();
-                    host == h || host.ends_with(&format!(".{h}"))
-                })
+                self.net.iter().any(|(h, _)| host_covers(h, &host))
             }
         }
+    }
+
+    /// True if `host` (as `std.url` parses it) may be reached on `port` (RFC 0011, 3.3): the
+    /// whole of `Net` is granted, or a `Net:HOST` grant covers the host, or a `Net:HOST:PORT`
+    /// grant covers it on that port.
+    pub fn allows_net(&self, host: &str, port: u16) -> bool {
+        match self.scope("Net") {
+            None => false,
+            Some(None) => true,
+            Some(Some(_)) => self
+                .net
+                .iter()
+                .any(|(h, p)| host_covers(h, host) && p.is_none_or(|p| p == port)),
+        }
+    }
+
+    /// True if a `Net:` grant names exactly `host` (not a parent domain of it), on `port` or
+    /// on any port. Plain `http` needs this (0.9.19).
+    pub fn names_host(&self, host: &str, port: u16) -> bool {
+        self.net
+            .iter()
+            .any(|(h, p)| h == host && p.is_none_or(|p| p == port))
+    }
+
+    /// True if a `Net:HOST:PORT` grant names exactly `host` and `port`. Only such a grant, of
+    /// an IP address or `localhost`, lets a connection reach a loopback, private or link-local
+    /// address (0.9.19).
+    pub fn names_host_port(&self, host: &str, port: u16) -> bool {
+        self.net.iter().any(|(h, p)| h == host && *p == Some(port))
+    }
+
+    /// True if a `Net.listen:` grant covers listening on `a` (RFC 0011, 3.3; 0.9.21): one that
+    /// names that address and port, or, for a loopback address, a `Net.listen:PORT` grant of
+    /// that port. Port 0 (one the system chooses) needs a grant of port 0.
+    pub fn allows_listen(&self, a: std::net::SocketAddr) -> bool {
+        self.listen.iter().any(|(ip, port, _)| {
+            *port == a.port()
+                && match ip {
+                    Some(ip) => *ip == a.ip(),
+                    None => a.ip().is_loopback(),
+                }
+        })
+    }
+
+    /// True if a `Net.listen:ADDR:PORT` grant names exactly the address `a`: only such a grant
+    /// lets a server listen on an address that is not loopback (R711).
+    pub fn names_listen(&self, a: std::net::SocketAddr) -> bool {
+        self.listen
+            .iter()
+            .any(|(ip, port, _)| *port == a.port() && *ip == Some(a.ip()))
+    }
+
+    /// The `Net.listen:` grants as written, for messages.
+    pub fn listen_grants_shown(&self) -> String {
+        self.listen
+            .iter()
+            .map(|(_, _, w)| format!("Net.listen:{w}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// The `Net` grants as written, for messages.
+    pub fn net_grants_shown(&self) -> String {
+        self.scoped("Net").join(", ")
+    }
+
+    /// True if the whole of `Proc` is granted: any program (W700).
+    pub fn allows_any_proc(&self) -> bool {
+        self.scope("Proc") == Some(&None)
+    }
+
+    /// The path that a `Proc:` grant written exactly as `program` fixed, if one was.
+    pub fn proc_program(&self, program: &str) -> Option<PathBuf> {
+        self.proc
+            .iter()
+            .find(|(w, _)| w == program)
+            .map(|(_, p)| p.clone())
+    }
+
+    /// The granted path equal to `path`, if a `Proc:` grant resolved to it.
+    pub fn proc_path(&self, path: &Path) -> Option<PathBuf> {
+        self.proc
+            .iter()
+            .find(|(_, p)| p == path)
+            .map(|(_, p)| p.clone())
+    }
+
+    /// True if a call naming `program` may run: the whole of `Proc`, a grant written as
+    /// `program`, or a grant that resolved to the path `program`.
+    pub fn allows_proc_name(&self, program: &str) -> bool {
+        self.allows_any_proc()
+            || self.proc_program(program).is_some()
+            || self.proc_path(Path::new(program)).is_some()
+            || (crate::stdproc::program_kind(program) == Ok(false)
+                && crate::stdproc::find_on_path(program, std::env::var_os("PATH").as_deref())
+                    .is_some_and(|p| self.proc_path(&p).is_some()))
+    }
+
+    /// Each `Proc:` grant as written and the path it runs, for the report at the start of a
+    /// run: `Proc:git` is `/usr/bin/git`.
+    pub fn proc_resolved(&self) -> Vec<(String, PathBuf)> {
+        self.proc.clone()
+    }
+
+    /// The `Proc` grants as written, for messages.
+    pub fn proc_grants_shown(&self) -> String {
+        self.scoped("Proc").join(", ")
     }
 
     /// The granted paths, hosts or keys of `effect`, for messages.
@@ -325,6 +611,7 @@ fn example(effect: &str) -> &'static str {
     match effect {
         "File" => "File:./data",
         "Net" => "Net:example.com",
+        "Proc" => "Proc:git",
         _ => "Env:PORT",
     }
 }
@@ -353,6 +640,22 @@ pub fn describe_path(path: &str) -> (String, String) {
         format!("`{path}` (which leads to `{real}`)")
     };
     (shown, real)
+}
+
+/// `describe_path` for a denial of the built-in `name` on `path`: when what the path leads to
+/// is granted but its own entry is not (`Grants::allows_file_op`, G1), the entry is shown, and
+/// is what a fix grants.
+pub fn describe_op_path(g: &Grants, name: &str, path: &str, access: Access) -> (String, String) {
+    if acts_on_entry(name) && g.allows_file(path, access) {
+        let entry = entry_location(Path::new(path)).display().to_string();
+        let shown = if entry == path {
+            format!("`{path}` (this call acts on the link itself, not on what it leads to)")
+        } else {
+            format!("`{path}` (this call acts on the link itself, at `{entry}`)")
+        };
+        return (shown, entry);
+    }
+    describe_path(path)
 }
 
 /// An absolute path with `.` and `..` resolved, and symbolic links resolved for the
@@ -912,8 +1215,8 @@ pub fn check(
         }
         lits.sort_by_key(|(_, at, _, _)| *at);
         for (path, at, builtin, access) in lits {
-            if !grants.allows_file(&path, access) {
-                let (shown, real) = describe_path(&path);
+            if !grants.allows_file_op(&builtin, &path, access) {
+                let (shown, real) = describe_op_path(grants, &builtin, &path, access);
                 let mode = if grants.has_narrow_file() {
                     format!(" ({})", access.verb())
                 } else {
@@ -938,7 +1241,261 @@ pub fn check(
             }
         }
     }
+    // Literal URLs given to `http.get` and `http.request`, against the `Net` grants (E443;
+    // RFC 0011, 3.3; 0.9.19). The run-time check (R015) covers every other URL.
+    if !grants.scoped("Net").is_empty() && grants.has("Net") {
+        let bodies = program_bodies(prog, roots);
+        let mut urls = vec![];
+        for b in bodies {
+            literal_urls(b, &mut urls);
+        }
+        urls.sort_by_key(|(_, at, _)| *at);
+        urls.dedup();
+        for (text, at, shown) in urls {
+            let Ok(u) = crate::stdurl::parse(&text) else {
+                continue;
+            };
+            let port = u.effective_port();
+            if !grants.allows_net(&u.host, port) {
+                diags.push(
+                    Diag::error(
+                        "E443",
+                        format!(
+                            "the URL at line {} goes to `{}:{port}`, which is outside the granted `Net` hosts `{}`",
+                            line(at),
+                            u.host,
+                            grants.net_grants_shown()
+                        ),
+                        at,
+                    )
+                    .with_note(format!("`{shown}` would be denied at run time (R015)"))
+                    .with_fix(format!(
+                        "change the URL, or grant it with `--allow Net:{}:{port}`",
+                        u.host
+                    )),
+                );
+            }
+        }
+    }
+    // Literal addresses given to `http.serve` (and its forms) and `tcp.listen`, against the
+    // `Net.listen:` grants (E443; RFC 0011, 3.3; 0.9.21). The run-time check (R015, R711)
+    // covers every other address.
+    if grants.has("Net") {
+        let mut addrs = vec![];
+        for b in program_bodies(prog, roots) {
+            literal_listens(b, &mut addrs);
+        }
+        addrs.sort_by_key(|(_, at, _)| *at);
+        addrs.dedup();
+        for (text, at, shown) in addrs {
+            let Ok(a) = crate::stdtcp::listen_addr(&text) else {
+                continue;
+            };
+            if grants.allows_listen(a) {
+                continue;
+            }
+            let granted = grants.listen_grants_shown();
+            let at_text = crate::stdtcp::local_text_of(a);
+            diags.push(
+                Diag::error(
+                    "E443",
+                    if granted.is_empty() {
+                        format!(
+                            "the listen address `{text}` at line {} needs a `Net.listen:` grant, and this run grants none",
+                            line(at)
+                        )
+                    } else {
+                        format!(
+                            "the listen address `{text}` at line {} is outside the granted `Net.listen` addresses `{granted}`",
+                            line(at)
+                        )
+                    },
+                    at,
+                )
+                .with_note(format!("`{shown}` would be denied at run time (R015)"))
+                .with_fix(if a.ip().is_loopback() {
+                    format!(
+                        "change the address, or grant it with `--allow Net.listen:{}`",
+                        a.port()
+                    )
+                } else {
+                    format!("change the address, or grant it with `--allow Net.listen:{at_text}`")
+                }),
+            );
+        }
+    }
+    // Literal programs given to `proc.command`, against the `Proc` grants (E702; RFC 0011, 3.3
+    // and 12; 0.9.20). The run-time check (R015) covers every other program.
+    if grants.has("Proc") && !grants.allows_any_proc() {
+        let mut progs = vec![];
+        for b in program_bodies(prog, roots) {
+            literal_programs(b, &mut progs);
+        }
+        progs.sort_by_key(|(_, at)| *at);
+        progs.dedup();
+        for (program, at) in progs {
+            if !grants.allows_proc_name(&program) {
+                diags.push(
+                    Diag::error(
+                        "E702",
+                        format!(
+                            "the program `{program}` at line {} is not one of the granted programs `{}`",
+                            line(at),
+                            grants.proc_grants_shown()
+                        ),
+                        at,
+                    )
+                    .with_note("`proc.run` would be denied at run time (R015)")
+                    .with_fix(format!(
+                        "grant it with `--allow Proc:{program}`, or change the call"
+                    )),
+                );
+            }
+        }
+    }
     diags
+}
+
+/// The bodies of the program's own code that the roots reach: `main` or the tests, and every
+/// function of the program they call, but not the standard library's.
+fn program_bodies(prog: &Program, roots: Roots) -> Vec<&Block> {
+    let g = Graph::new(prog);
+    let mut bodies: Vec<&Block> = vec![];
+    let mut queue: Vec<&str> = vec![];
+    match roots {
+        Roots::Main => queue.extend(
+            prog.fns
+                .iter()
+                .filter(|f| f.name == "main")
+                .map(|f| f.name.as_str()),
+        ),
+        Roots::Tests => {
+            for t in &prog.tests {
+                bodies.push(&t.body);
+                let mut body = Body::default();
+                scan_block(&t.body, &g.fns, &mut body);
+                queue.extend(
+                    body.calls
+                        .iter()
+                        .filter_map(|(n, _)| g.fns.get_key_value(n.as_str()).map(|(k, _)| *k)),
+                );
+            }
+        }
+    }
+    let mut reached: BTreeSet<&str> = BTreeSet::new();
+    while let Some(f) = queue.pop() {
+        if f.starts_with("std.") || !reached.insert(f) {
+            continue;
+        }
+        bodies.push(&g.fns[f].body);
+        queue.extend(
+            g.bodies[f]
+                .calls
+                .iter()
+                .filter_map(|(n, _)| g.fns.get_key_value(n.as_str()).map(|(k, _)| *k)),
+        );
+    }
+    bodies
+}
+
+/// Literal programs given to `proc.command(program, args)`: (text, place).
+fn literal_programs(b: &Block, out: &mut Vec<(String, Span)>) {
+    fn expr(e: &Expr, out: &mut Vec<(String, Span)>) {
+        if let ExprKind::Call { name, args } = &e.kind
+            && name == "std.proc.command"
+            && let Some(arg) = args.first()
+            && let ExprKind::Str(pieces) = &arg.kind
+            && let [StrPiece::Lit(p)] = pieces.as_slice()
+        {
+            out.push((p.clone(), arg.at));
+        }
+        walk_children(e, &mut |c| expr(c, out));
+    }
+    for_each_expr(b, &mut |e| expr(e, out));
+}
+
+/// Literal URLs given to `http.get(url)` and `http.request(method, url)`: (text, place, the
+/// function as the program names it).
+fn literal_urls(b: &Block, out: &mut Vec<(String, Span, String)>) {
+    fn expr(e: &Expr, out: &mut Vec<(String, Span, String)>) {
+        if let ExprKind::Call { name, args } = &e.kind {
+            let k = match name.as_str() {
+                "std.http.get" => Some(0),
+                "std.http.request" => Some(1),
+                _ => None,
+            };
+            if let Some(k) = k
+                && let Some(arg) = args.get(k)
+                && let ExprKind::Str(pieces) = &arg.kind
+                && let [StrPiece::Lit(u)] = pieces.as_slice()
+            {
+                out.push((u.clone(), arg.at, name["std.".len()..].to_string()));
+            }
+        }
+        walk_children(e, &mut |c| expr(c, out));
+    }
+    for_each_expr(b, &mut |e| expr(e, out));
+}
+
+/// Literal addresses given to `http.serve(addr, ...)`, its other forms and `tcp.listen(addr)`:
+/// (text, place, the function as the program names it).
+fn literal_listens(b: &Block, out: &mut Vec<(String, Span, String)>) {
+    fn expr(e: &Expr, out: &mut Vec<(String, Span, String)>) {
+        if let ExprKind::Call { name, args } = &e.kind
+            && matches!(
+                name.as_str(),
+                "std.http.serve"
+                    | "std.http.serve_with"
+                    | "std.http.serve_state"
+                    | "std.http.serve_state_with"
+                    | "std.tcp.listen"
+            )
+            && let Some(arg) = args.first()
+            && let ExprKind::Str(pieces) = &arg.kind
+            && let [StrPiece::Lit(a)] = pieces.as_slice()
+        {
+            out.push((a.clone(), arg.at, name["std.".len()..].to_string()));
+        }
+        walk_children(e, &mut |c| expr(c, out));
+    }
+    for_each_expr(b, &mut |e| expr(e, out));
+}
+
+/// `drics test` without `--allow` or `--fakes` (RFC 0011, 3.5): E440 for each test that needs
+/// `Net` or (since 0.9.20) `Proc`.
+pub fn test_net_denials(prog: &Program, line: impl Fn(Span) -> usize) -> Vec<Diag> {
+    let caps = capabilities(prog);
+    let mut out = vec![];
+    for (_, needs) in &caps.tests {
+        // `Proc` too (0.9.20): a test that starts a program depends on what is installed.
+        for n in needs.iter().filter(|n| n.effect == "Proc") {
+            let site = n.path.get(1).map(|h| h.at).unwrap_or(n.path[0].at);
+            out.push(
+                Diag::error(
+                    "E440",
+                    "this test needs `Proc`, which `drics test` does not grant unless asked",
+                    site,
+                )
+                .with_note(format!("`Proc` is used by: {}", show_path(&n.path, &line)))
+                .with_note("`drics test` is hermetic: a test that passes only where a program is installed is a flaky test")
+                .with_fix("answer the calls from a recorded trace with `--fakes <trace.json>`, or grant the programs with `--allow`, as in `--allow Proc:git,File:.`"),
+            );
+        }
+        for n in needs.iter().filter(|n| n.effect == "Net") {
+            let site = n.path.get(1).map(|h| h.at).unwrap_or(n.path[0].at);
+            out.push(
+                Diag::error(
+                    "E440",
+                    "this test needs `Net`, which `drics test` does not grant unless asked",
+                    site,
+                )
+                .with_note(format!("`Net` is used by: {}", show_path(&n.path, &line)))
+                .with_note("`drics test` is hermetic: a test that passes only while a live service answers is a flaky test")
+                .with_fix("answer the calls from a recorded trace with `--fakes <trace.json>`, or grant the hosts with `--allow`, as in `--allow Io,Net:127.0.0.1:8080`"),
+            );
+        }
+    }
+    out
 }
 
 /// The first place where code of the program itself (not of the standard library)

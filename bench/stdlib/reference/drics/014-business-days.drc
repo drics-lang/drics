@@ -1,0 +1,57 @@
+// DricsBench stdlib 014: count business days.
+import std.regex
+import std.time
+
+fn parse_day(s: Str) -> Result<time.Date, Str> {
+    let re = regex.new("^([0-9]{4})-([0-9]{2})-([0-9]{2})$")?
+    let m = regex.find(re, s).ok_or("bad date: ${s}")?
+    time.date(m.groups[0].unwrap_or("").parse_int()?, m.groups[1].unwrap_or("").parse_int()?, m.groups[2].unwrap_or("").parse_int()?)
+        .map_err(fn(e) { "bad date: ${s}: ${e}" })
+}
+
+fn pad(n: Int, w: Int) -> Str { n.to_str().pad_start(w, "0") }
+
+fn key(d: time.Date) -> Int { d.year * 10000 + d.month * 100 + d.day }
+
+fn business(d: time.Date, hol: Set<Int>) -> Bool { time.weekday(d) <= 5 and not hol.contains(key(d)) }
+
+fn main() -> Result<Unit, Str> uses Io, Env, File {
+    let argv = args()
+    if argv.len() != 3 { return Err("usage: PROG FROM TO HOLIDAYS_FILE") }
+    let from = parse_day(argv[0])?
+    let to = parse_day(argv[1])?
+    if from > to { return Err("FROM is after TO") }
+    let mut hol = Set()
+    for (i, line) in read_file(argv[2])?.split("\n").enumerate() {
+        if line.trim().is_empty() or line.starts_with("#") { continue }
+        if line.len() > 10 and line[10] != " " { return Err("line ${i + 1}: bad holiday") }
+        let d = parse_day(line.slice(0, min(10, line.len()))).map_err(fn(e) { "line ${i + 1}: ${e}" })?
+        hol.insert(key(d))
+    }
+    let mut out = []
+    let mut total = 0
+    let mut month = ""
+    let mut count = 0
+    let mut d = from
+    while d <= to {
+        let key = "${pad(d.year, 4)}-${pad(d.month, 2)}"
+        if key != month {
+            if month != "" { out.push("${month}: ${count}") }
+            month = key
+            count = 0
+        }
+        if business(d, hol) {
+            count += 1
+            total += 1
+        }
+        d = time.add_days(d, 1)
+    }
+    out.push("${month}: ${count}")
+    let mut next = time.add_days(to, 1)
+    while not business(next, hol) { next = time.add_days(next, 1) }
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    out.push("total: ${total}")
+    out.push("next: ${pad(next.year, 4)}-${pad(next.month, 2)}-${pad(next.day, 2)} ${names[time.weekday(next) - 1]}")
+    print(out.join("\n"))
+    Ok(())
+}

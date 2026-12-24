@@ -1,0 +1,45 @@
+type Sale {
+    region: Str
+    month: Int
+    amount: Int
+}
+
+type PivotRow {
+    region: Str
+    cells: List<Int>
+    total: Int
+}
+
+fn pivot(sales: List<Sale>, months: Int) -> Result<List<PivotRow>, Str> {
+    if months < 1 {
+        return Err("no months")
+    }
+    for (i, s) in sales.enumerate() {
+        if s.month < 1 or s.month > months {
+            return Err("sale ${i + 1}: bad month")
+        }
+        if s.amount < 0 {
+            return Err("sale ${i + 1}: negative amount")
+        }
+    }
+    let zeros = range(0, months).map(fn(_) { 0 })
+    let mut by: Map<Str, List<Int>> = Map()
+    let mut all = zeros
+    for s in sales {
+        if not by.contains(s.region) {
+            by[s.region] = zeros
+        }
+        let mut cells = by[s.region]
+        cells[s.month - 1] = cells[s.month - 1] + s.amount
+        by[s.region] = cells
+        all[s.month - 1] = all[s.month - 1] + s.amount
+    }
+    let mut rows = []
+    for region in by {
+        let cells = by[region]
+        rows.push(PivotRow { region, cells, total: cells.sum() })
+    }
+    rows = rows.sort_by(fn(r) { (-r.total, r.region) })
+    rows.push(PivotRow { region: "*", cells: all, total: all.sum() })
+    Ok(rows)
+}

@@ -1,0 +1,245 @@
+{
+  "id": "133-glob-match",
+  "title": "Glob patterns for paths",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\ntype Span {\n    lo: Str\n    hi: Str\n}\n\nenum Tok {\n    Lit(Str),\n    AnyOne,\n    Star,\n    Globstar,\n    Class(Bool, List<Span>),\n}\n\nWrite three functions. Characters are Unicode code points and indexes count them from 0.\n\ncompile_glob(pat) turns a pattern into tokens, reading left to right:\n- A run of two or more `*` is one Globstar; a single `*` is Star; `?` is AnyOne.\n- `\\` followed by any character is Lit of that character; a `\\` at the end gives Err(\"trailing\n  backslash\").\n- `[` starts a class at index I: an optional `!` right after it (negated), then the members up to the\n  first `]` after that; with no such `]`, Err(\"unclosed class at I\"); with nothing between,\n  Err(\"empty class at I\"). Members are read left to right: a character, `-` and a character form a\n  range Span(lo, hi), any other character c is Span(c, c) (so a `-` first or last is itself). A range\n  with lo after hi gives Err(\"bad range at J\"), J being the index of lo in pat. There are no escapes\n  inside a class. The result is Class(negated, spans).\n- Every other character is Lit of itself. The first error met is reported.\n\nmatch_tokens(toks, path) tells whether the tokens match the whole path. Lit matches that exact character (also `/`). AnyOne matches any one character except `/`. Class matches one character except `/` that lies in one of its spans (lo <= c <= hi by code point), or, when negated, in none of them. Star matches any sequence of characters, possibly empty, that contains no `/`. Globstar matches any sequence, `/` included. Patterns such as many Stars on long paths must still be fast (no exponential backtracking).\n\nglob_filter(pat, paths) compiles pat (errors as above) and returns the paths it matches, in their order. Every function must be pure: none may declare or use any effects.",
+  "function": {
+    "name": "glob_filter",
+    "params": [
+      {
+        "name": "pat",
+        "type": "Str"
+      },
+      {
+        "name": "paths",
+        "type": "List<Str>"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Span {\n    lo: Str\n    hi: Str\n}",
+    "enum Tok {\n    Lit(Str),\n    AnyOne,\n    Star,\n    Globstar,\n    Class(Bool, List<Span>),\n}"
+  ],
+  "also": [
+    {
+      "name": "compile_glob",
+      "params": [
+        {
+          "name": "pat",
+          "type": "Str"
+        }
+      ],
+      "returns": "Result<List<Tok>, Str>",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    },
+    {
+      "name": "match_tokens",
+      "params": [
+        {
+          "name": "toks",
+          "type": "List<Tok>"
+        },
+        {
+          "name": "path",
+          "type": "Str"
+        }
+      ],
+      "returns": "Bool",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    }
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"src/*.drc\"",
+        "[\"src/main.drc\", \"src/lib/util.drc\", \"README.md\", \"docs/a.md\", \"src/x.txt\", \"main.drc\"]"
+      ],
+      "expected": "Ok([\"src/main.drc\"])"
+    },
+    {
+      "args": [
+        "\"**/*.drc\"",
+        "[\"src/main.drc\", \"src/lib/util.drc\", \"README.md\", \"docs/a.md\", \"src/x.txt\", \"main.drc\"]"
+      ],
+      "expected": "Ok([\"src/main.drc\", \"src/lib/util.drc\"])"
+    },
+    {
+      "call": "compile_glob",
+      "args": [
+        "\"a?[!x-z]*\\\\*\""
+      ],
+      "expected": "Ok([Lit(\"a\"), AnyOne, Class(true, [Span { lo: \"x\", hi: \"z\" }]), Star, Lit(\"*\")])"
+    },
+    {
+      "args": [
+        "\"x[z-a]\"",
+        "[\"src/main.drc\", \"src/lib/util.drc\", \"README.md\", \"docs/a.md\", \"src/x.txt\", \"main.drc\"]"
+      ],
+      "expected": "Err(\"bad range at 2\")"
+    },
+    {
+      "args": [
+        "\"[abc\"",
+        "[]"
+      ],
+      "expected": "Err(\"unclosed class at 0\")"
+    },
+    {
+      "args": [
+        "\"a[]\"",
+        "[]"
+      ],
+      "expected": "Err(\"empty class at 1\")"
+    },
+    {
+      "args": [
+        "\"[!]\"",
+        "[]"
+      ],
+      "expected": "Err(\"empty class at 0\")"
+    },
+    {
+      "args": [
+        "\"ab\\\\\"",
+        "[]"
+      ],
+      "expected": "Err(\"trailing backslash\")"
+    },
+    {
+      "args": [
+        "\"*[q\"",
+        "[]"
+      ],
+      "expected": "Err(\"unclosed class at 1\")"
+    },
+    {
+      "args": [
+        "\"a?b\"",
+        "[\"a/b\", \"axb\", \"ab\", \"aéb\"]"
+      ],
+      "expected": "Ok([\"axb\", \"aéb\"])"
+    },
+    {
+      "args": [
+        "\"x[!a]y\"",
+        "[\"x/y\", \"xby\", \"xay\"]"
+      ],
+      "expected": "Ok([\"xby\"])"
+    },
+    {
+      "args": [
+        "\"*\"",
+        "[\"a\", \"a/b\", \"\", \"/\"]"
+      ],
+      "expected": "Ok([\"a\", \"\"])"
+    },
+    {
+      "args": [
+        "\"a***b\"",
+        "[\"ab\", \"a/x/b\", \"a/b/\"]"
+      ],
+      "expected": "Ok([\"ab\", \"a/x/b\"])"
+    },
+    {
+      "args": [
+        "\"[-a][a-][a-c-e]\"",
+        "[\"--b\", \"aa-\", \"a-d\", \"-ae\"]"
+      ],
+      "expected": "Ok([\"--b\", \"aa-\", \"-ae\"])"
+    },
+    {
+      "args": [
+        "\"?.txt\"",
+        "[\"é.txt\", \"ab.txt\", \"/.txt\"]"
+      ],
+      "expected": "Ok([\"é.txt\"])"
+    },
+    {
+      "args": [
+        "\"[à-ÿ]*\"",
+        "[\"été\", \"ete\", \"ÿ\"]"
+      ],
+      "expected": "Ok([\"été\", \"ÿ\"])"
+    },
+    {
+      "call": "match_tokens",
+      "args": [
+        "[Star, Lit(\"a\")]",
+        "\"bba\""
+      ],
+      "expected": "true"
+    },
+    {
+      "call": "match_tokens",
+      "args": [
+        "[Globstar, Lit(\"/\")]",
+        "\"x/y\""
+      ],
+      "expected": "false"
+    },
+    {
+      "args": [
+        "\"\"",
+        "[\"\", \"a\"]"
+      ],
+      "expected": "Ok([\"\"])"
+    },
+    {
+      "args": [
+        "\"\\\\[x\\\\]\\\\\\\\\"",
+        "[\"[x]\\\\\", \"x\"]"
+      ],
+      "expected": "Ok([\"[x]\\\\\"])"
+    },
+    {
+      "args": [
+        "\"[]-]\"",
+        "[\"]-]\", \"]\", \"-\"]"
+      ],
+      "expected": "Err(\"empty class at 0\")"
+    },
+    {
+      "args": [
+        "\"*/*\"",
+        "[\"src/main.drc\", \"src/lib/util.drc\", \"README.md\", \"docs/a.md\", \"src/x.txt\", \"main.drc\"]"
+      ],
+      "expected": "Ok([\"src/main.drc\", \"docs/a.md\", \"src/x.txt\"])"
+    },
+    {
+      "args": [
+        "\"*a*a*a*a*a*a*a*a*a*a*a*a*b\"",
+        "[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"]"
+      ],
+      "expected": "Ok([\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"])"
+    },
+    {
+      "args": [
+        "\"**a**a**a**a**a**a**a**a**b\"",
+        "[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"]"
+      ],
+      "expected": "Ok([\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"])"
+    },
+    {
+      "args": [
+        "\"dir1*/**/file?2*.[dm]*\"",
+        "[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\", \"dir0/sub0/file0.drc\", \"dir1/sub1/file1.md\", \"dir2/sub2/file2.txt\", \"dir3/sub3/file3.drc\", \"dir4/sub4/file4.md\", \"dir5/sub5/file5.txt\", \"dir6/sub6/file6.drc\", \"dir7/sub0/file7.md\", \"dir8/sub1/file8.txt\", \"dir9/sub2/file9.drc\", \"dir10/sub3/file10.md\", \"dir11/sub4/file11.txt\", \"dir12/sub5/file12.drc\", \"dir0/sub6/file13.md\", \"dir1/sub0/file14.txt\", \"dir2/sub1/file15.drc\", \"dir3/sub2/file16.md\", \"dir4/sub3/file17.txt\", \"dir5/sub4/file18.drc\", \"dir6/sub5/file19.md\", \"dir7/sub6/file20.txt\", \"dir8/sub0/file21.drc\", \"dir9/sub1/file22.md\", \"dir10/sub2/file23.txt\", \"dir11/sub3/file24.drc\", \"dir12/sub4/file25.md\", \"dir0/sub5/file26.txt\", \"dir1/sub6/file27.drc\", \"dir2/sub0/file28.md\", \"dir3/sub1/file29.txt\", \"dir4/sub2/file30.drc\", \"dir5/sub3/file31.md\", \"dir6/sub4/file32.txt\", \"dir7/sub5/file33.drc\", \"dir8/sub6/file34.md\", \"dir9/sub0/file35.txt\", \"dir10/sub1/file36.drc\", \"dir11/sub2/file37.md\", \"dir12/sub3/file38.txt\", \"dir0/sub4/file39.drc\", \"dir1/sub5/file40.md\", \"dir2/sub6/file41.txt\", \"dir3/sub0/file42.drc\", \"dir4/sub1/file43.md\", \"dir5/sub2/file44.txt\", \"dir6/sub3/file45.drc\", \"dir7/sub4/file46.md\", \"dir8/sub5/file47.txt\", \"dir9/sub6/file48.drc\", \"dir10/sub0/file49.md\", \"dir11/sub1/file50.txt\", \"dir12/sub2/file51.drc\", \"dir0/sub3/file52.md\", \"dir1/sub4/file53.txt\", \"dir2/sub5/file54.drc\", \"dir3/sub6/file55.md\", \"dir4/sub0/file56.txt\", \"dir5/sub1/file57.drc\", \"dir6/sub2/file58.md\", \"dir7/sub3/file59.txt\", \"dir8/sub4/file60.drc\", \"dir9/sub5/file61.md\", \"dir10/sub6/file62.txt\", \"dir11/sub0/file63.drc\", \"dir12/sub1/file64.md\", \"dir0/sub2/file65.txt\", \"dir1/sub3/file66.drc\", \"dir2/sub4/file67.md\", \"dir3/sub5/file68.txt\", \"dir4/sub6/file69.drc\", \"dir5/sub0/file70.md\", \"dir6/sub1/file71.txt\", \"dir7/sub2/file72.drc\", \"dir8/sub3/file73.md\", \"dir9/sub4/file74.txt\", \"dir10/sub5/file75.drc\", \"dir11/sub6/file76.md\", \"dir12/sub0/file77.txt\", \"dir0/sub1/file78.drc\", \"dir1/sub2/file79.md\", \"dir2/sub3/file80.txt\", \"dir3/sub4/file81.drc\", \"dir4/sub5/file82.md\", \"dir5/sub6/file83.txt\", \"dir6/sub0/file84.drc\", \"dir7/sub1/file85.md\", \"dir8/sub2/file86.txt\", \"dir9/sub3/file87.drc\", \"dir10/sub4/file88.md\", \"dir11/sub5/file89.txt\", \"dir12/sub6/file90.drc\", \"dir0/sub0/file91.md\", \"dir1/sub1/file92.txt\", \"dir2/sub2/file93.drc\", \"dir3/sub3/file94.md\", \"dir4/sub4/file95.txt\", \"dir5/sub5/file96.drc\", \"dir6/sub6/file97.md\", \"dir7/sub0/file98.txt\", \"dir8/sub1/file99.drc\", \"dir9/sub2/file100.md\", \"dir10/sub3/file101.txt\", \"dir11/sub4/file102.drc\", \"dir12/sub5/file103.md\", \"dir0/sub6/file104.txt\", \"dir1/sub0/file105.drc\", \"dir2/sub1/file106.md\", \"dir3/sub2/file107.txt\", \"dir4/sub3/file108.drc\", \"dir5/sub4/file109.md\", \"dir6/sub5/file110.txt\", \"dir7/sub6/file111.drc\", \"dir8/sub0/file112.md\", \"dir9/sub1/file113.txt\", \"dir10/sub2/file114.drc\", \"dir11/sub3/file115.md\", \"dir12/sub4/file116.txt\", \"dir0/sub5/file117.drc\", \"dir1/sub6/file118.md\", \"dir2/sub0/file119.txt\", \"dir3/sub1/file120.drc\", \"dir4/sub2/file121.md\", \"dir5/sub3/file122.txt\", \"dir6/sub4/file123.drc\", \"dir7/sub5/file124.md\", \"dir8/sub6/file125.txt\", \"dir9/sub0/file126.drc\", \"dir10/sub1/file127.md\", \"dir11/sub2/file128.txt\", \"dir12/sub3/file129.drc\", \"dir0/sub4/file130.md\", \"dir1/sub5/file131.txt\", \"dir2/sub6/file132.drc\", \"dir3/sub0/file133.md\", \"dir4/sub1/file134.txt\", \"dir5/sub2/file135.drc\", \"dir6/sub3/file136.md\", \"dir7/sub4/file137.txt\", \"dir8/sub5/file138.drc\", \"dir9/sub6/file139.md\", \"dir10/sub0/file140.txt\", \"dir11/sub1/file141.drc\", \"dir12/sub2/file142.md\", \"dir0/sub3/file143.txt\", \"dir1/sub4/file144.drc\", \"dir2/sub5/file145.md\", \"dir3/sub6/file146.txt\", \"dir4/sub0/file147.drc\", \"dir5/sub1/file148.md\", \"dir6/sub2/file149.txt\", \"dir7/sub3/file150.drc\", \"dir8/sub4/file151.md\", \"dir9/sub5/file152.txt\", \"dir10/sub6/file153.drc\", \"dir11/sub0/file154.md\", \"dir12/sub1/file155.txt\", \"dir0/sub2/file156.drc\", \"dir1/sub3/file157.md\", \"dir2/sub4/file158.txt\", \"dir3/sub5/file159.drc\", \"dir4/sub6/file160.md\", \"dir5/sub0/file161.txt\", \"dir6/sub1/file162.drc\", \"dir7/sub2/file163.md\", \"dir8/sub3/file164.txt\", \"dir9/sub4/file165.drc\", \"dir10/sub5/file166.md\", \"dir11/sub6/file167.txt\", \"dir12/sub0/file168.drc\", \"dir0/sub1/file169.md\", \"dir1/sub2/file170.txt\", \"dir2/sub3/file171.drc\", \"dir3/sub4/file172.md\", \"dir4/sub5/file173.txt\", \"dir5/sub6/file174.drc\", \"dir6/sub0/file175.md\", \"dir7/sub1/file176.txt\", \"dir8/sub2/file177.drc\", \"dir9/sub3/file178.md\", \"dir10/sub4/file179.txt\", \"dir11/sub5/file180.drc\", \"dir12/sub6/file181.md\", \"dir0/sub0/file182.txt\", \"dir1/sub1/file183.drc\", \"dir2/sub2/file184.md\", \"dir3/sub3/file185.txt\", \"dir4/sub4/file186.drc\", \"dir5/sub5/file187.md\", \"dir6/sub6/file188.txt\", \"dir7/sub0/file189.drc\", \"dir8/sub1/file190.md\", \"dir9/sub2/file191.txt\", \"dir10/sub3/file192.drc\", \"dir11/sub4/file193.md\", \"dir12/sub5/file194.txt\", \"dir0/sub6/file195.drc\", \"dir1/sub0/file196.md\", \"dir2/sub1/file197.txt\", \"dir3/sub2/file198.drc\", \"dir4/sub3/file199.md\", \"dir5/sub4/file200.txt\", \"dir6/sub5/file201.drc\", \"dir7/sub6/file202.md\", \"dir8/sub0/file203.txt\", \"dir9/sub1/file204.drc\", \"dir10/sub2/file205.md\", \"dir11/sub3/file206.txt\", \"dir12/sub4/file207.drc\", \"dir0/sub5/file208.md\", \"dir1/sub6/file209.txt\", \"dir2/sub0/file210.drc\", \"dir3/sub1/file211.md\", \"dir4/sub2/file212.txt\", \"dir5/sub3/file213.drc\", \"dir6/sub4/file214.md\", \"dir7/sub5/file215.txt\", \"dir8/sub6/file216.drc\", \"dir9/sub0/file217.md\", \"dir10/sub1/file218.txt\", \"dir11/sub2/file219.drc\", \"dir12/sub3/file220.md\", \"dir0/sub4/file221.txt\", \"dir1/sub5/file222.drc\", \"dir2/sub6/file223.md\", \"dir3/sub0/file224.txt\", \"dir4/sub1/file225.drc\", \"dir5/sub2/file226.md\", \"dir6/sub3/file227.txt\", \"dir7/sub4/file228.drc\", \"dir8/sub5/file229.md\", \"dir9/sub6/file230.txt\", \"dir10/sub0/file231.drc\", \"dir11/sub1/file232.md\", \"dir12/sub2/file233.txt\", \"dir0/sub3/file234.drc\", \"dir1/sub4/file235.md\", \"dir2/sub5/file236.txt\", \"dir3/sub6/file237.drc\", \"dir4/sub0/file238.md\", \"dir5/sub1/file239.txt\", \"dir6/sub2/file240.drc\", \"dir7/sub3/file241.md\", \"dir8/sub4/file242.txt\", \"dir9/sub5/file243.drc\", \"dir10/sub6/file244.md\", \"dir11/sub0/file245.txt\", \"dir12/sub1/file246.drc\", \"dir0/sub2/file247.md\", \"dir1/sub3/file248.txt\", \"dir2/sub4/file249.drc\", \"dir3/sub5/file250.md\", \"dir4/sub6/file251.txt\", \"dir5/sub0/file252.drc\", \"dir6/sub1/file253.md\", \"dir7/sub2/file254.txt\", \"dir8/sub3/file255.drc\", \"dir9/sub4/file256.md\", \"dir10/sub5/file257.txt\", \"dir11/sub6/file258.drc\", \"dir12/sub0/file259.md\", \"dir0/sub1/file260.txt\", \"dir1/sub2/file261.drc\", \"dir2/sub3/file262.md\", \"dir3/sub4/file263.txt\", \"dir4/sub5/file264.drc\", \"dir5/sub6/file265.md\", \"dir6/sub0/file266.txt\", \"dir7/sub1/file267.drc\", \"dir8/sub2/file268.md\", \"dir9/sub3/file269.txt\", \"dir10/sub4/file270.drc\", \"dir11/sub5/file271.md\", \"dir12/sub6/file272.txt\", \"dir0/sub0/file273.drc\", \"dir1/sub1/file274.md\", \"dir2/sub2/file275.txt\", \"dir3/sub3/file276.drc\", \"dir4/sub4/file277.md\", \"dir5/sub5/file278.txt\", \"dir6/sub6/file279.drc\", \"dir7/sub0/file280.md\", \"dir8/sub1/file281.txt\", \"dir9/sub2/file282.drc\", \"dir10/sub3/file283.md\", \"dir11/sub4/file284.txt\", \"dir12/sub5/file285.drc\", \"dir0/sub6/file286.md\", \"dir1/sub0/file287.txt\", \"dir2/sub1/file288.drc\", \"dir3/sub2/file289.md\", \"dir4/sub3/file290.txt\", \"dir5/sub4/file291.drc\", \"dir6/sub5/file292.md\", \"dir7/sub6/file293.txt\", \"dir8/sub0/file294.drc\", \"dir9/sub1/file295.md\", \"dir10/sub2/file296.txt\", \"dir11/sub3/file297.drc\", \"dir12/sub4/file298.md\", \"dir0/sub5/file299.txt\"]"
+      ],
+      "expected": "Ok([\"dir12/sub5/file12.drc\", \"dir10/sub1/file127.md\", \"dir12/sub3/file129.drc\", \"dir12/sub3/file220.md\", \"dir1/sub5/file222.drc\"])"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "dynamic-programming",
+    "strings",
+    "result"
+  ]
+}

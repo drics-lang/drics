@@ -22,8 +22,8 @@ budget**, which the checker enforces (E610, [mod.budget.rule]).
 ## 6.1 Effect labels
 
 [effects.labels]
-The effects are exactly these six labels (`drics effects` lists them); `Random` is new in 0.9.14
-(RFC 0011, 3.1, approved by Hardik with its open question 2):
+The effects are exactly these seven labels (`drics effects` lists them); `Random` is new in 0.9.14
+(RFC 0011, 3.1, approved by Hardik with its open question 2), and `Proc` in 0.9.20 (RFC 0011, 3.1):
 
 | Effect | Meaning | Built-ins that need it |
 |---|---|---|
@@ -31,12 +31,24 @@ The effects are exactly these six labels (`drics effects` lists them); `Random` 
 | `File` | reading and writing files | `read_file`, `write_file`; since 0.9.12 the thirteen functions of `std.fs` |
 | `Clock` | reading the current time | `now_ms`; since 0.9.14 `time.now`, `time.monotonic`, `time.sleep` |
 | `Env` | reading environment variables, the arguments and the current directory | `env_var`; since 0.9.10 `args`, `env_vars`, `cwd`; since 0.9.14 `time.local_zone` |
-| `Net` | network access | none yet (reserved) |
+| `Net` | network access | since 0.9.19 `http.send` and `http.send_all` of `std.http` (and `http.get`, which calls `send`); `std.url` is pure |
+| `Proc` | starting programs | since 0.9.20 `proc.run` of `std.proc` (`proc.command` is pure) |
 | `Random` | random numbers | since 0.9.14 `random.int`, `random.float`, `random.bytes`, `random.shuffle`, `random.pick`, `random.uuid`, `random.token` (not `random.seeded` and the `Rng` functions, which are pure); since 0.9.16 `crypto.password_hash`, for its salt (`std.hash` and the other functions of `std.crypto` are pure) |
 
 `Db` and `Unsafe` from docs/PLAN.md section 4.2 are not labels yet, and nor are the internal effects
 `Panic` and `Div` of the core calculus. The labels of the standard modules' intrinsics are listed in
 `builtins::FUNCTIONS`, which is the trusted list ([std.intrinsic]).
+
+```console
+$ drics effects
+Io     the terminal: printing, reading standard input, ending the run
+File   reading and writing files
+Clock  reading the current time
+Env    reading environment variables, the arguments and the current directory
+Net    network access: the HTTP client of std.http (narrowed with Net:HOST and Net:HOST:PORT)
+Proc   starting programs: std.proc (narrowed with Proc:PROGRAM; no shell, an explicit environment)
+Random random numbers: std.random, and the salt of crypto.password_hash (seeded with --seed and in drics test; tokens and salts only in drics test)
+```
 
 [effects.unknown]
 A name in a `uses` clause that is neither an effect label nor an effect variable allowed at that place
@@ -46,6 +58,12 @@ A name in a `uses` clause that is neither an effect label nor an effect variable
 [effects.duplicate]
 A label listed twice in one `uses` clause is warning W002.
 
+```drics
+fn main() uses Io, Io { // warning: W002
+    print("hi")
+}
+```
+
 ## 6.2 Declaring effects
 
 [effects.uses]
@@ -54,7 +72,9 @@ type (or, for a test, after the name). A function without `uses` is pure: it can
 has an effect.
 
 ```drics
-fn main() uses Io { print("hi") }
+fn main() uses Io {
+    print("hi") // output: hi
+}
 ```
 
 [effects.builtin]
@@ -71,9 +91,16 @@ callee actually uses it, and, for each effect variable in it, the effects of the
 ([effects.var.call]). Effects are taken from declarations, not inferred.
 
 ```drics
-fn log(msg: Str) uses Io { print(msg) }
-fn work() { log("x") }           // E003: `work` calls `log`, which uses effect `Io`
+fn log(msg: Str) uses Io {
+    print(msg)
+}
+
+fn work() {
+    log("x") // error: E003
+}
 ```
+
+`work` calls `log`, which uses effect `Io`, so `work` must declare it.
 
 [effects.missing]
 A call that needs an effect that the enclosing function or test does not declare is error E003, with
@@ -88,13 +115,53 @@ all when the program has any error, since a missing `uses` in a callee can make 
 unneeded.
 
 [effects.net]
-Because no built-in needs `Net`, a function declaring `uses Net` is W001 unless it calls a user
-function that declares `Net`.
+Since 0.9.19 `std.http`'s client needs `Net` ([std.http]). Until then no built-in needed it, and a
+function declaring `uses Net` was W001 unless it called a function that declares `Net`; it still is
+W001 when nothing in it reaches `std.http` or such a function.
+
+Since 0.9.21 `http.serve` and its forms ([std.http.serve]) and every function of `std.tcp`
+([std.tcp]) need `Net` too: listening is the same label as connecting, and the grants tell them
+apart ([effects.sandbox.listen]).
+
+```drics
+fn fetch() -> Int uses Net { // warning: W001
+    1
+}
+
+fn main() uses Io, Net {
+    print(fetch())
+}
+```
+
+[effects.proc]
+Since 0.9.20 `std.proc`'s `run` needs `Proc` ([std.proc]). A function declaring `uses Proc` that
+reaches no such call is W001, as for any label.
+
+```drics
+fn tool() -> Int uses Proc { // warning: W001
+    0
+}
+
+fn main() uses Io, Proc {
+    print(tool())
+}
+```
 
 [effects.everywhere]
 Effect checking covers every call in a body, including calls inside string interpolations, `match`
 arms, conditions and nested blocks. The body of a function literal is checked against the literal's own
 `uses`, not the enclosing function's ([effects.lambda]).
+
+```drics
+fn shout(s: Str) -> Str uses Io {
+    print(s)
+    s
+}
+
+fn greet(name: Str) -> Str {
+    "hello ${shout(name)}" // error: E003
+}
+```
 
 ## 6.3 Effect variables
 
@@ -104,7 +171,13 @@ stands for the effects of the function values passed in for it, so a function li
 when given a pure function and uses `Io` when given one that prints.
 
 ```drics
-fn apply_all(xs: List<Int>, f: Fn(Int) -> Int uses e) -> List<Int> uses e { xs.map(f) }
+fn apply_all(xs: List<Int>, f: Fn(Int) -> Int uses e) -> List<Int> uses e {
+    xs.map(f)
+}
+
+fn main() uses Io {
+    print(apply_all([1, 2], fn(x: Int) -> Int { x * 10 })) // output: [10, 20]
+}
 ```
 
 [effects.var.where]
@@ -126,12 +199,19 @@ that holds such a value. (Records and enums cannot hold a function type with an 
 [effects.var.where], so they need no rule.) Since v0.6 this closes errata E37.
 
 ```drics
-fn run_opt(o: Option<Fn() -> Unit uses e>) uses e { if let Some(f) = o { f() } }
+fn run_opt(o: Option<(Fn() -> Unit uses e)>) uses e {
+    if let Some(f) = o {
+        f()
+    }
+}
 
 fn quiet() {
-    run_opt(Some(fn() uses Io { print(1) }))   // E003: `quiet` calls the function passed to `run_opt`, which uses `Io`
+    run_opt(Some(fn() uses Io { print(1) })) // error: E003
 }
 ```
+
+`quiet` calls the function passed to `run_opt`, which uses `Io`. (The formatter writes a function
+type that is a type argument in parentheses, `Option<(Fn() -> Unit uses e)>`.)
 
 [effects.var.body]
 Inside the function, calling a parameter whose type is `Fn(...) uses e` needs `e`, which the
@@ -170,14 +250,24 @@ functions may go to `List<Fn(Int) -> Int uses Io>` (Amendment B, B6, covariance 
 containers). Since 0.9.17 the type arguments of a record or enum are not covariant: a function type in them is fixed as in argument position ([types.generic.invariant], F-17). 0.9.8 does not yet check this for the type written on a `let`. The run-time check of [effects.runtime.fn-type] (R006) stays as a second line of defense.
 
 ```drics
-fn quiet(n: Int) { }
-fn log(n: Int) uses Io { print(n) }
+fn quiet(n: Int) {}
+
+fn log(n: Int) uses Io {
+    print(n)
+}
 
 fn pick(c: Bool) {
     let f = if c { quiet } else { log }
-    f(1)                                // E003: `f` uses `Io`, since one branch does
+    f(1) // error: E003
+}
+
+fn first() {
+    let fs = [quiet, log]
+    fs[0](1) // error: E003
 }
 ```
+
+`f` uses `Io`, since one branch does, and `fs[0]` uses it, since one element does.
 
 [effects.fn-value.call]
 Calling a function value needs its effects, as E003 if they are not declared (E006 in a contract).
@@ -200,9 +290,20 @@ literal fields, enum variant payloads and return values (including `return`). A 
 effect variable accepts any effects.
 
 ```drics
-fn twice(f: Fn(Int) -> Int, x: Int) -> Int { f(f(x)) }
-twice(fn(x: Int) -> Int uses Io { print(x)
-    x }, 1)                                   // E025
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn main() uses Io {
+    let n = twice(
+        fn(x: Int) -> Int uses Io { // error: E025
+            print(x)
+            x
+        },
+        1,
+    )
+    print(n)
+}
 ```
 
 [effects.fn-methods]
@@ -220,6 +321,25 @@ calling it does ([effects.fn-value.call]).
 At run time, an effect variable in a function literal's `uses` stands for every effect the call that
 creates the literal may use.
 
+```drics
+fn twice(f: Fn(Int) -> Int uses e) -> Int uses e {
+    let g = fn() -> Int uses e { f(1) + f(2) }
+    g()
+}
+
+fn show(n: Int) -> Int uses Io {
+    print(n)
+    n
+}
+
+fn main() uses Io {
+    print(twice(show))
+}
+// output: 1
+// output: 2
+// output: 3
+```
+
 ## 6.5 Contracts are pure
 
 [effects.contract]
@@ -228,7 +348,11 @@ known effect, including an effect variable, is error E006 (not E003), even if th
 declares that effect. Such a call does not count as a use of the effect for W001.
 
 ```drics
-fn checked(n: Int) -> Int requires print(n) == n { n }   // E006
+fn checked(n: Int) -> Int
+    requires print(n) == n // error: E006
+{
+    n
+}
 ```
 
 ## 6.6 Checking effects at run time
@@ -248,21 +372,60 @@ with no W003 warning; this is not proved (docs/CORE_CALCULUS.md, theorem 3). No 
 errata E37, the last known one, is fixed.
 
 ```drics
-fn log(n: Int) uses Io { print(n) }
+fn log(n: Int) uses Io {
+    print(n)
+}
 
 fn quiet() -> Int {
-    let run = fn(h) { for g in h { g(1) } }   // W003: the type of `h` is not inferred
-    run([log])                                // R012 when it runs: `quiet` declares no effects
+    let run = fn(h) {
+        for g in h {
+            g(1) // warning: W003 // runtime error: R012
+        }
+    }
+    run([log])
     0
 }
 
-fn main() uses Io { print(quiet()) }
+fn main() uses Io {
+    print(quiet())
+}
 ```
+
+The type of `h` is not inferred, so the checker cannot tell the effects of `g` (W003); when it runs,
+`log` needs `Io`, which `quiet` does not declare.
 
 [effects.runtime.fn-type]
 When a function value is checked against a function type at run time ([types.match.fn]), its effects
 must be listed in the type unless the type has an effect variable; otherwise the check fails with
 R006.
+
+```drics
+fn log(n: Int) -> Int uses Io {
+    print(n)
+    n
+}
+
+fn take(f: Fn(Int) -> Int) -> Int {
+    1
+}
+
+fn quiet() -> Int {
+    let run = fn(h) {
+        for g in h {
+            let n = take(g) // warning: W003 // runtime error: R006
+        }
+    }
+    run([log])
+    0
+}
+
+fn main() uses Io {
+    print(quiet())
+}
+```
+
+The checker cannot tell the effects of `g` (W003); at run time `log` uses `Io`, which the parameter
+type `Fn(Int) -> Int` does not list.
 
 ## 6.7 What 0.9.3 does not have
 
@@ -275,6 +438,21 @@ only: they have no user-visible effect, but they may abort, and in the surface l
 terminate. That is the rule of the core calculus too since December 23, 2026 (docs/CORE_CALCULUS.md,
 Theorem 4(a), decision 4A): a panic inside a contract is reported as a contract failure, and a step
 limit stops a contract that does not terminate. Prototype 0.9.8 does both ([fn.contract.errors]).
+
+```drics
+fn ratio(n: Int) -> Int
+    requires 10 / n > 0
+{
+    10 / n
+}
+
+fn main() uses Io {
+    print(ratio(0)) // runtime error: R001
+}
+```
+
+The division by zero inside the contract is reported as the contract failing (R001, with the note
+"inside the contract: error[R004]: division by zero"), not as R004 of the program.
 
 ## 6.8 Sandboxed runs
 
@@ -393,6 +571,37 @@ clock. Grants add up, and a narrow grant counts as a grant of
 "reading", "writing" or "reading and writing", and the narrowest grants that would do
 (`File.read:PATH`); with `--json`, `"file_access": ["read", "write"]`.
 
+<!-- ref: as=save.drc -->
+```drics
+fn save(path: Str) -> Bool uses File {
+    write_file(path, "x").is_ok()
+}
+
+fn main() uses Io, File {
+    print(read_file("save.drc").is_ok())
+    print(save("out.txt"))
+}
+```
+
+<!-- ref: covers=effects.sandbox.guarantee -->
+```console
+$ drics run save.drc --allow Io,File.read:.
+true
+error[R015]: `write_file` was denied: `out.txt` is outside the granted paths `File.read:.` (writing)
+ --> save.drc:2:5
+  |
+2 |     write_file(path, "x").is_ok()
+  |     ^
+  = fix: change the path, or grant it with `--allow File.write:out.txt`
+$ drics run save.drc --allow Io,File.read
+error[E444]: the sandbox policy has an unknown key or effect `File.read`
+ --> the --allow option
+  = fix: name a path after `File.read:`, as in `File.read:./data`; to grant every path, write `File.read:/`
+```
+
+The read is allowed and the write is not, so the run stops at the write, and nothing is written.
+This also shows [effects.sandbox.guarantee]: the denied `write_file` does not act.
+
 [effects.sandbox.path.dotdot-link]
 A `..` applies to the real location of what comes before it, as in the operating system: links before
 a `..` are resolved first. So `data/link/../passwd`, where `data/link` is a link to `/etc/ssl`, is
@@ -421,10 +630,161 @@ Since 0.9.14, `--allow Random` grants every draw of `std.random`, and since 0.9.
 grant: `--seed N` ([tool.seed]) only fixes the draws, and never a secret's ([std.random.secrets]).
 The hashes of `std.hash` and the pure functions of `std.crypto` need no grant.
 
+```console
+$ drics run save.drc --allow Io,Random:x
+error[E444]: the sandbox policy has an unknown key or effect `Random:x`
+ --> the --allow option
+  = fix: `Random` cannot be narrowed; only `File:path`, `File.read:path`, `File.write:path`, `Net:host`, `Net:host:port`, `Net.listen:port`, `Net.listen:addr:port`, `Env:key` and `Proc:program` can: write `Random`
+```
+
 [effects.sandbox.net]
-`Net:HOST` grants the host `HOST` and its subdomains, compared without case: `Net:example.com`
-allows `api.example.com` but not `example.com.evil.org` or `notexample.com`. No built-in uses `Net` in
-v0.6 ([effects.net]), so a `Net` grant is accepted and has no other effect yet.
+`Net:HOST` grants the host `HOST` and its subdomains on any port, compared without case:
+`Net:example.com` allows `api.example.com` but not `example.com.evil.org` or `notexample.com`. Since
+0.9.19 (RFC 0011, 3.3) `Net:HOST:PORT` grants them on that port only, `HOST` may be an IPv4 address
+or a bracketed IPv6 address (`Net:[::1]:8080`), and an IP address grants only itself. The host is
+read as a URL's host ([std.url]): lowercased, and `0x7f.1` is `127.0.0.1`. A host or port that
+cannot be read (`Net:h:99999`, `Net:[::1`, `Net:a b`) is E444. `http.send` checks the host and port of
+the URL, and of every redirect, before it resolves or connects (R015, "`H:P` is not one of the
+granted hosts `G`"); a literal URL outside the grants is E443 before the run
+([effects.sandbox.literal-urls]). A grant is not an exemption from the address rules: only a grant
+of the exact host and port lets a connection reach a loopback or private address ([std.http.ssrf]).
+
+Since 0.9.21 `tcp.connect` and `tcp.connect_tls` are checked the same way, against their host and
+port ([std.tcp.connect]). `Net` and `Net:HOST` grants are for connecting only: they grant no
+listening.
+
+[effects.sandbox.listen]
+Since 0.9.21 (RFC 0011, 3.3), listening (`http.serve` and its forms, `tcp.listen`) needs its own
+grant. `Net.listen:PORT` grants listening on that port on a loopback address (`127.0.0.1`, any of
+`127.0.0.0/8`, `::1`), and `Net.listen:ADDR:PORT` on that address only, where `ADDR` is an IPv4
+address, a bracketed IPv6 address or `localhost` (which is loopback). Port 0 is a grant of a port
+the system chooses, and only that. A scope that is not one of these (`Net.listen:example.com:80`,
+`Net.listen:99999`, `Net.listen:`) is E444. Either grant makes `Net` granted for E440, and neither
+grants a connection. In a sandboxed run, listening on an address no grant covers is R015
+("`http.serve` was denied: `A` is not one of the granted listen addresses `G`", or "this run does
+not grant listening (`Net.listen:`), and `Net` grants are for connecting only"). **Off loopback**,
+with or without `--allow`, only a `Net.listen:ADDR:PORT` grant that names the address lets a
+program listen: otherwise the run stops with R711 before anything binds, so a server reachable from
+other machines is always written out (`--allow Net.listen:0.0.0.0:8080`). A literal address given
+to `http.serve`, `serve_with`, `serve_state`, `serve_state_with` or `tcp.listen` outside the
+grants is E443 before the run ([effects.sandbox.literal-urls]).
+
+```console
+$ drics run save.drc --allow Io,Net.listen:99999
+error[E444]: the sandbox policy has an unknown key or effect `Net.listen:99999`
+ --> the --allow option
+  = fix: the port `99999` is not a number from 0 to 65535; write `Net.listen:PORT` for loopback, or `Net.listen:ADDR:PORT` for one address, as in `Net.listen:8080` or `Net.listen:0.0.0.0:8080`
+```
+
+[effects.sandbox.proc]
+Since 0.9.20 (RFC 0011, 3.3), `Proc:PROGRAM` grants running one program. `PROGRAM` is an absolute
+path to an executable file, or a bare name looked up on the absolute entries of `PATH` when the
+grants are read, and fixed there: the run says which file on stderr (``note: `Proc:git` runs
+`/usr/bin/git` ``), and a later call of `git` runs that file whatever `PATH` says then. A program
+that is not found, is not executable, or is a relative path (`Proc:./tool`) is E444. A call is
+allowed when its program is a grant as written, or resolves (on `PATH`, at the call) to a granted
+file; otherwise R015, "`proc.run` was denied: `P` is not one of the granted programs `G`". The
+whole of `Proc` grants every program and is W700, "`Proc` is granted for every program: the sandbox
+does not apply inside child processes". In a sandboxed run the working directory of the call
+(`dir`, or the current directory) must be inside a `File` grant for both reading and writing, and
+`inherit_path` needs `Env:PATH` (R015). A grant cannot reach into the child: what the program does
+is outside every rule of Drics, which is why `Proc` is its own label and never implied.
+
+```console
+$ drics run save.drc --allow Io,Proc:./tool
+error[E444]: the sandbox policy has an unknown key or effect `Proc:./tool`
+ --> the --allow option
+  = fix: the program `./tool` is a relative path, which would depend on the current directory; write `Proc:NAME` for a program on PATH, or `Proc:/absolute/path`, as in `Proc:git` or `Proc:/usr/bin/git`
+```
+
+[effects.sandbox.literal-programs]
+Since 0.9.20, with `Proc:` grants, a string literal given as the program of `proc.command`, in code
+that `main` (or a test) reaches, is checked before the run; if no grant covers it, it is E702, "the
+program `P` at line N is not one of the granted programs `G`".
+
+<!-- ref: as=prog.drc -->
+```drics
+import std.proc
+
+fn main() uses Io, Proc {
+    match proc.run(proc.command("ls", [])) {
+        Ok(out) => print(out.code),
+        Err(e) => print(e),
+    }
+}
+```
+
+```console
+$ drics run prog.drc --allow Io,Proc:/bin/true
+note: `Proc:/bin/true` runs `/bin/true`
+error[E702]: the program `ls` at line 4 is not one of the granted programs `/bin/true`
+ --> prog.drc:4:33
+  |
+4 |     match proc.run(proc.command("ls", [])) {
+  |                                 ^
+  = note: `proc.run` would be denied at run time (R015)
+  = fix: grant it with `--allow Proc:ls`, or change the call
+```
+
+[effects.sandbox.literal-urls]
+Since 0.9.19, with `Net:` grants, a string literal given to `http.get`, or as the URL of
+`http.request`, in code that `main` (or a test) reaches, is parsed before the run; if the grants do
+not cover its host and port it is E443, "the URL at line N goes to `H:P`, which is outside the granted
+`Net` hosts `G`". A URL made at run time is checked when it is sent (R015). Since 0.9.21, with any
+`Net` grant, a string literal given as the address of `http.serve` (or `serve_with`, `serve_state`,
+`serve_state_with`) or `tcp.listen` that no `Net.listen:` grant covers is E443 too: "the listen
+address `A` at line N is outside the granted `Net.listen` addresses `G`", or, with no such grant,
+"the listen address `A` at line N needs a `Net.listen:` grant, and this run grants none"; the fix
+names the grant.
+
+<!-- ref: as=url.drc -->
+```drics
+import std.http
+
+fn main() uses Io, Net {
+    match http.get("https://other.example.org/") {
+        Ok(r) => print(r.status),
+        Err(e) => print(e),
+    }
+}
+```
+
+<!-- ref: as=listen.drc -->
+```drics
+import std.http
+
+fn hello(req: http.Request) -> http.Response {
+    http.respond(200, "hi")
+}
+
+fn main() uses Io, Net {
+    match http.serve("127.0.0.1:8080", hello) {
+        Ok(_) => print("done"),
+        Err(e) => print(e),
+    }
+}
+```
+
+```console
+$ drics run url.drc --allow Io,Net:example.com
+error[E443]: the URL at line 4 goes to `other.example.org:443`, which is outside the granted `Net` hosts `example.com`
+ --> url.drc:4:20
+  |
+4 |     match http.get("https://other.example.org/") {
+  |                    ^
+  = note: `http.get` would be denied at run time (R015)
+  = fix: change the URL, or grant it with `--allow Net:other.example.org:443`
+$ drics run listen.drc --allow Io,Net.listen:9000
+error[E443]: the listen address `127.0.0.1:8080` at line 8 is outside the granted `Net.listen` addresses `Net.listen:9000`
+...
+  = fix: change the address, or grant it with `--allow Net.listen:8080`
+$ drics run listen.drc --allow Io,Net:example.com
+error[E443]: the listen address `127.0.0.1:8080` at line 8 needs a `Net.listen:` grant, and this run grants none
+...
+```
+
+Neither run sends a request or listens: E443 is reported before the program starts. A `Net.listen:`
+grant also stops the listen in `listen.drc` before it binds; see [effects.sandbox.listen].
 
 [effects.sandbox.guarantee]
 What the sandbox guarantees, in the prototype's own terms: a sandboxed run that is not rejected calls
@@ -449,6 +809,24 @@ there is no sandbox at all. Compared with RFC 0007, v0.6 has no policy file (`--
 `--limits`, no E441 or E443, and denial stops the program (R015) rather than returning an `Err`;
 separate read and write grants came in 0.9.12. A native binary (`drics build`) has no sandbox, which
 is why it refuses `std.fs`, `read_file` and `write_file` (E651).
+
+<!-- ref: as=both.drc -->
+```drics
+fn main() uses Io {
+    print("to stdout")
+    eprint("to stderr")
+}
+```
+
+```console
+$ drics run both.drc --allow Io
+to stdout
+to stderr
+$ drics run both.drc --allow Io:stdout
+error[E444]: the sandbox policy has an unknown key or effect `Io:stdout`
+ --> the --allow option
+  = fix: `Io` cannot be narrowed; only `File:path`, `File.read:path`, `File.write:path`, `Net:host`, `Net:host:port`, `Net.listen:port`, `Net.listen:addr:port`, `Env:key` and `Proc:program` can: write `Io`
+```
 
 ## 6.9 The effect journal
 
@@ -536,6 +914,22 @@ from the trace, and nothing touches the outside world" and the fix "record a tra
 call, with `drics run <file.drc> --record <trace.json>`". So, except for `Io`, a test under `--fakes`
 touches nothing outside the program, and gives the same result on every machine.
 
+Since 0.9.21 three calls are not answered again when their results run out, because a loop calls
+them until they end: `http.next` then gives `Ok(None)` (the server is done), `tcp.read` gives empty
+Bytes (the peer closed), and `tcp.accept` gives `Err("the fakes have no more connections")`. The
+server's and `std.tcp`'s calls are grouped as [std.http.serve.journal] and [std.tcp.journal] say.
+
+A trace recorded from a run that read `data.txt`:
+
+<!-- ref: as=trace.json -->
+```json
+{"drics_trace":1,"drics":"0.9.23","program":"journal.drc","seed":null,"tzdb":"2026f","events":[
+  {"call":"read_file","effect":"File","args":["data.txt"],"result":{"Ok":"one\ntwo\n"}},
+  {"call":"print","effect":"Io","args":["2"],"result":null}
+]}
+```
+
+<!-- ref: as=journal.drc test="--fakes trace.json" -->
 ```drics
 fn load(path: Str) -> Result<Str, Str> uses File {
     read_file(path)
@@ -547,8 +941,8 @@ test "reads the data" uses File {
 }
 ```
 
-With a trace recorded from a run that read `data.txt`, `drics test FILE --fakes trace.json` passes
-this test without a `data.txt`; a test that reads `other.txt` fails with R017.
+`drics test journal.drc --fakes trace.json` passes this test without a `data.txt`; a test that reads
+`other.txt` fails with R017.
 
 [effects.journal.sandbox]
 The journal does not replace the sandbox: `drics replay` and `drics test --fakes` apply `--allow` as
@@ -573,12 +967,66 @@ R700, "the replay needs a value the trace redacted: `CALL`" (or "the fakes need 
 clear". Unlike RFC 0011's design there is no `--record-secrets`: no trace keeps these secrets in
 clear. Output is not redacted: a program that prints a token records the line it printed.
 
+<!-- ref: as=secret.drc -->
+```drics
+import std.random
+
+fn main() uses Io, Random {
+    let t = random.token(16)
+    print(t.len() > 0)
+}
+```
+
+```console
+$ drics run secret.drc --record secret.json
+true
+recorded 2 effect call(s) to secret.json
+warning[W701]: the trace redacted the result of `random.token`: a replay stops at the first such call (R700)
+ --> secret.json
+  = fix: a trace never keeps a secret in clear; test the code that makes it with `drics test`, where `Random` is seeded
+$ drics replay secret.drc secret.json
+error[R700]: the replay needs a value the trace redacted: `random.token(16)`
+ --> secret.drc:4:13
+...
+  = note: a trace keeps a secret (`random.token`, `crypto.password_hash`) only as its SHA-256, never in clear
+  = fix: test the code that makes the secret with `drics test`, where `Random` is seeded
+```
+
 [effects.journal.limits]
 A trace records effects, not the program: replaying a changed program is reported only where the
 change alters an effect call, its arguments or the number of calls; a change with no visible effect
 replays cleanly. Only `drics run` records, and only `main` is replayed: there is no recording of a
-test run, and `--fakes` does not check that a test makes the same calls as the recorded run. `Net`
-has no built-in yet, so it never appears in a trace.
+test run, and `--fakes` does not check that a test makes the same calls as the recorded run. Since
+0.9.19 `http.send` and `http.send_all` are events, with credential headers redacted
+([std.http.journal]), and since 0.9.20 `proc.run`, with the command's secrets redacted
+([std.proc.journal]).
+
+<!-- ref: as=bye.drc -->
+```drics
+fn main() uses Io {
+    print("bye")
+    exit(3)
+}
+```
+
+<!-- ref: as=bye2.drc -->
+```drics
+fn main() uses Io {
+    let message = "bye"
+    print(message)
+    exit(3)
+}
+```
+
+```console
+$ drics run bye.drc --record bye.json
+bye
+recorded 2 effect call(s) to bye.json
+$ drics replay bye2.drc bye.json --check
+replay: matches the trace (2 of 2 effect call(s))
+```
+
+`bye2.drc` is a different program with the same effect calls, so it replays cleanly.
 
 [effects.journal.exit]
 Since 0.9.10, `exit(n)` is an event like the others, with its status as its argument and `()` as its
@@ -590,10 +1038,47 @@ from a recording. The trace format stays version 1: none of these calls takes or
 version 1 cannot write (RFC 0011's version 2 adds blobs, redaction and a header, which later stages
 need).
 
+The trace of `bye.drc` above records `exit` as an event, and its replay ends with status 3, as the
+run did:
+
+<!-- ref: matches=bye.json -->
+```json
+{"drics_trace":1,"drics":"0.9.23","program":"bye.drc","seed":null,"tzdb":"2026f","events":[
+  {"call":"print","effect":"Io","args":["bye"],"result":null},
+  {"call":"exit","effect":"Io","args":[3],"result":null}
+]}
+```
+
+The result `()` is written `null`, as in every event whose result is Unit.
+
 [effects.journal.seed]
 Since 0.9.14 the header of a trace has two more keys, which a version-1 reader ignores as it ignores
 `module`: `seed`, the `--seed` the run was recorded with, or `null`, and `tzdb`, the version of the
 embedded tz database (`"2026f"`). A seeded run's trace is the same byte for byte on every run and
 engine: the draws are fixed by the seed, and nothing else in the header changes. `time.sleep` is
-recorded with its argument and answered at once in a replay, which never waits. `random.token`
-results are recorded in the clear for now (RFC 0011's redaction comes with 0.9.16).
+recorded with its argument and answered at once in a replay, which never waits. Since 0.9.16
+`random.token` results are redacted ([effects.journal.secrets]).
+
+<!-- ref: as=die.drc -->
+```drics
+import std.random
+
+fn main() uses Io, Random {
+    print(random.int(1, 6))
+}
+```
+
+```console
+$ drics run die.drc --seed 7 --record die.json
+Random is seeded (--seed 7): not for secrets
+1
+recorded 2 effect call(s) to die.json
+```
+
+<!-- ref: matches=die.json -->
+```json
+{"drics_trace":1,"drics":"0.9.23","program":"die.drc","seed":7,"tzdb":"2026f","events":[
+  {"call":"random.int","effect":"Random","args":[1,6],"result":1,"module":"die"},
+  {"call":"print","effect":"Io","args":["1"],"result":null,"module":"die"}
+]}
+```

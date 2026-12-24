@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def parse_ini(text: str) -> dict[str, dict[str, str]]  # raises ValueError on error"
+  ],
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives ValueError(\"line L: bad section header\"); an empty section name gives ValueError(\"line L: empty section name\"); a line with no \"=\" gives ValueError(\"line L: expected key = value\"); an empty key gives ValueError(\"line L: empty key\"); a key line before any header gives ValueError(\"line L: key outside section\"); a key already set in the same section gives ValueError(\"line L: duplicate key KEY\"). When several apply to one key line, report the first in the order listed here. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n'"
+   ],
+   "2": [
+    "'; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b'"
+   ],
+   "3": [
+    "'[a]\\nkey value'"
+   ],
+   "4": [
+    "''"
+   ],
+   "5": [
+    "'x = 1'"
+   ],
+   "6": [
+    "'[a\\nx=1'"
+   ],
+   "7": [
+    "'[  ]'"
+   ],
+   "8": [
+    "'[a]\\n = 3'"
+   ],
+   "9": [
+    "'[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3'"
+   ],
+   "10": [
+    "'   [ sp ace ]   \\n  k  =  v v  '"
+   ],
+   "11": [
+    "'[a]\\nx=1\\nbad\\n[c'"
+   ],
+   "12": [
+    "'[a]b]\\nq=[x]'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{'server': {'host': 'example.com', 'port': '8080'}, 'empty': {}}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{'a': {'x': '1', 'z': 'a=b'}, 'b': {'y': ''}}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'line 2: expected key = value'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'line 1: key outside section'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'line 1: bad section header'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'line 1: empty section name'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'line 2: empty key'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'line 6: duplicate key k'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "{'sp ace': {'k': 'v v'}}"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'line 3: expected key = value'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "{'a]b': {'q': '[x]'}}"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn parse_ini(text: &str) -> Result<HashMap<String, HashMap<String, String>>, String>"
+  ],
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives Err(\"line L: bad section header\"); an empty section name gives Err(\"line L: empty section name\"); a line with no \"=\" gives Err(\"line L: expected key = value\"); an empty key gives Err(\"line L: empty key\"); a key line before any header gives Err(\"line L: key outside section\"); a key already set in the same section gives Err(\"line L: duplicate key KEY\"). When several apply to one key line, report the first in the order listed here. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\""
+   ],
+   "2": [
+    "\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\""
+   ],
+   "3": [
+    "\"[a]\\nkey value\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"x = 1\""
+   ],
+   "6": [
+    "\"[a\\nx=1\""
+   ],
+   "7": [
+    "\"[  ]\""
+   ],
+   "8": [
+    "\"[a]\\n = 3\""
+   ],
+   "9": [
+    "\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\""
+   ],
+   "10": [
+    "\"   [ sp ace ]   \\n  k  =  v v  \""
+   ],
+   "11": [
+    "\"[a]\\nx=1\\nbad\\n[c\""
+   ],
+   "12": [
+    "\"[a]b]\\nq=[x]\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"server\".to_string(), std::collections::HashMap::from([(\"host\".to_string(), \"example.com\".to_string()), (\"port\".to_string(), \"8080\".to_string())])), (\"empty\".to_string(), std::collections::HashMap::<String, String>::new())]))"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"a\".to_string(), std::collections::HashMap::from([(\"x\".to_string(), \"1\".to_string()), (\"z\".to_string(), \"a=b\".to_string())])), (\"b\".to_string(), std::collections::HashMap::from([(\"y\".to_string(), \"\".to_string())]))]))"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"line 2: expected key = value\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::<String, HashMap<String, String>>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"line 1: key outside section\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad section header\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"line 1: empty section name\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"line 2: empty key\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"line 6: duplicate key k\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"sp ace\".to_string(), std::collections::HashMap::from([(\"k\".to_string(), \"v v\".to_string())]))]))"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"line 3: expected key = value\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"a]b\".to_string(), std::collections::HashMap::from([(\"q\".to_string(), \"[x]\".to_string())]))]))"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function parse_ini(text: string): Map<string, Map<string, string>>"
+  ],
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives Error(\"line L: bad section header\"); an empty section name gives Error(\"line L: empty section name\"); a line with no \"=\" gives Error(\"line L: expected key = value\"); an empty key gives Error(\"line L: empty key\"); a key line before any header gives Error(\"line L: key outside section\"); a key already set in the same section gives Error(\"line L: duplicate key KEY\"). When several apply to one key line, report the first in the order listed here. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\""
+   ],
+   "2": [
+    "\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\""
+   ],
+   "3": [
+    "\"[a]\\nkey value\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"x = 1\""
+   ],
+   "6": [
+    "\"[a\\nx=1\""
+   ],
+   "7": [
+    "\"[  ]\""
+   ],
+   "8": [
+    "\"[a]\\n = 3\""
+   ],
+   "9": [
+    "\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\""
+   ],
+   "10": [
+    "\"   [ sp ace ]   \\n  k  =  v v  \""
+   ],
+   "11": [
+    "\"[a]\\nx=1\\nbad\\n[c\""
+   ],
+   "12": [
+    "\"[a]b]\\nq=[x]\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "new Map([[\"server\", new Map([[\"host\", \"example.com\"], [\"port\", \"8080\"]])], [\"empty\", new Map()]])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "new Map([[\"a\", new Map([[\"x\", \"1\"], [\"z\", \"a=b\"]])], [\"b\", new Map([[\"y\", \"\"]])]])"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 2: expected key = value\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "new Map()"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"line 1: key outside section\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"line 1: bad section header\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"line 1: empty section name\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"line 2: empty key\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"line 6: duplicate key k\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "new Map([[\"sp ace\", new Map([[\"k\", \"v v\"]])]])"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"line 3: expected key = value\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "new Map([[\"a]b\", new Map([[\"q\", \"[x]\"]])]])"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func parse_ini(text string) (map[string]map[string]string, error)"
+  ],
+  "description": "Parse INI text into a map from section name to that section's map of keys to values. The text is ASCII without tabs or carriage returns; lines are separated by \"\\n\" and numbered from 1. Each line is first trimmed of leading and trailing spaces. Empty lines and lines starting with \";\" or \"#\" are skipped. A line starting with \"[\" is a section header: it must end with \"]\", and the name is the text between the brackets, trimmed of spaces. A header names the section that the following keys belong to; a section that appears again continues the same section, and a section with no keys still appears with an empty map. Any other line must contain \"=\": the key is the text before the first \"=\", the value the text after it, both trimmed of spaces. Errors, reported for the first bad line (L is its line number): a header not ending with \"]\" gives an error \"line L: bad section header\"; an empty section name gives an error \"line L: empty section name\"; a line with no \"=\" gives an error \"line L: expected key = value\"; an empty key gives an error \"line L: empty key\"; a key line before any header gives an error \"line L: key outside section\"; a key already set in the same section gives an error \"line L: duplicate key KEY\". When several apply to one key line, report the first in the order listed here. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"[server]\\nhost = example.com\\nport=8080\\n\\n[empty]\\n\""
+   ],
+   "2": [
+    "\"; comment\\n[a]\\nx = 1\\n[b]\\n# note\\ny =\\n[a]\\nz = a=b\""
+   ],
+   "3": [
+    "\"[a]\\nkey value\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"x = 1\""
+   ],
+   "6": [
+    "\"[a\\nx=1\""
+   ],
+   "7": [
+    "\"[  ]\""
+   ],
+   "8": [
+    "\"[a]\\n = 3\""
+   ],
+   "9": [
+    "\"[a]\\nk=1\\n[b]\\nk=2\\n[a]\\nk=3\""
+   ],
+   "10": [
+    "\"   [ sp ace ]   \\n  k  =  v v  \""
+   ],
+   "11": [
+    "\"[a]\\nx=1\\nbad\\n[c\""
+   ],
+   "12": [
+    "\"[a]b]\\nq=[x]\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "map[string]map[string]string{\"server\": map[string]string{\"host\": \"example.com\", \"port\": \"8080\"}, \"empty\": map[string]string{}}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "map[string]map[string]string{\"a\": map[string]string{\"x\": \"1\", \"z\": \"a=b\"}, \"b\": map[string]string{\"y\": \"\"}}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"line 2: expected key = value\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "map[string]map[string]string{}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"line 1: key outside section\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"line 1: bad section header\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"line 1: empty section name\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"line 2: empty key\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"line 6: duplicate key k\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "map[string]map[string]string{\"sp ace\": map[string]string{\"k\": \"v v\"}}"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"line 3: expected key = value\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "map[string]map[string]string{\"a]b\": map[string]string{\"q\": \"[x]\"}}"
+   }
+  }
+ }
+}

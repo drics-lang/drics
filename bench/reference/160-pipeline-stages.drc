@@ -1,0 +1,35 @@
+type Failure {
+    stage: Int
+    message: Str
+}
+
+fn run_stages(items: List<Str>, stage_count: Int, stage: Fn(Int, Str) -> Result<Str, Str> uses e, max_failures: Int) -> Result<List<Str>, Str> uses e
+    requires stage_count >= 0 and max_failures >= 1
+{
+    let mut values = items
+    let mut failed: List<Option<Failure>> = items.map(fn(_) { None })
+    let mut count = 0
+    for k in range(0, stage_count) {
+        for i in range(0, values.len()) {
+            if failed[i].is_some() { continue }
+            match stage(k, values[i]) {
+                Ok(v) => values[i] = v,
+                Err(m) => {
+                    failed[i] = Some(Failure { stage: k, message: m })
+                    count += 1
+                    if count == max_failures {
+                        return Err("aborted at stage ${k} on item ${i}: ${m}")
+                    }
+                }
+            }
+        }
+    }
+    let mut out = []
+    for i in range(0, values.len()) {
+        match failed[i] {
+            Some(f) => out.push("failed at stage ${f.stage}: ${f.message}"),
+            None => out.push("ok ${values[i]}"),
+        }
+    }
+    Ok(out)
+}

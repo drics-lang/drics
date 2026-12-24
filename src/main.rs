@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use drics::ast::Program;
 use drics::diag::{Diag, SourceFile, json_str, render_human, render_json, render_json_with};
-use drics::interp::{Interp, TestResult, Value};
-use drics::journal::{Fakes, Mode, Replayer, Trace};
+use drics::interp::{Interp, Value};
+use drics::journal::{Mode, Replayer, Trace};
 use drics::modules::ModuleCaps;
 use drics::sandbox::{Grants, Roots};
 
@@ -18,14 +18,30 @@ const USAGE: &str = concat!(
     "
 usage:
   drics run   <file.drc> [ARGS...] [--allow EFFECTS] [--record TRACE] [--seed N]
-              [--clock RFC3339] [--json] [-- ARGS...]
+              [--clock RFC3339] [--profile] [--profile-out FOLDED] [--json] [-- ARGS...]
                                                       check the program, then run `main`; `args()`
-                                                      gives ARGS (words after `--` too, even `--x`)
+                                                      gives ARGS (words after `--` too, even `--x`);
+                                                      --profile prints each function's calls, self
+                                                      and total time to stderr; --profile-out also
+                                                      writes folded stacks for flame-graph tools
   drics test  <file.drc> [--allow EFFECTS] [--fakes TRACE] [--seed N] [--clock RFC3339] [--json]
               [--verbose | --compact] [--props[=extreme] [--cases N] [--only FN]]
+              [--filter TEXT] [--list] [-j N] [--coverage] [--coverage-out LCOV]
                                                       check the program, then run its `test` blocks;
                                                       the default prints only failures and the totals;
-                                                      --verbose lists every test (--compact: the default)
+                                                      --verbose lists every test (--compact: the default);
+                                                      --filter runs the tests whose name has TEXT in it,
+                                                      --list prints their names; -j N runs N at once
+                                                      (default: one per CPU), each on its own, results
+                                                      in order; --coverage counts the statements run
+                                                      (on the tree-walker), --coverage-out writes lcov
+  drics test  <file.drc | std | std.NAME> --doc [--filter TEXT] [--list] [-j N] [--json] [--verbose]
+                                                      run the doc tests: the ```drics blocks of the
+                                                      `///` and `//!` doc comments
+  drics doc   <file.drc | std | std.NAME>... [--format html|md] [-o DIR]
+                                                      write API documentation of every `pub` item from
+                                                      its `///` comment: a page per module and an
+                                                      index, to DIR (default `doc`)
   drics replay <file.drc> <trace.json> [--check] [--diff] [--allow EFFECTS] [--seed N] [--json]
                                                       run `main` again, answering every effect from
                                                       the trace; nothing touches the outside world
@@ -36,10 +52,12 @@ usage:
   drics fix   <file.drc> [--code CODE] [--dry-run] [--check] [--likely]
                                                       apply the checker's safe fixes, then check again;
                                                       --likely also changes other modules' `pub` signatures
+  drics fix   <file.drc> --edition YEAR [--dry-run] [--check]
+                                                      migrate the package to an edition and update drics.toml
   drics fmt   <file.drc | dir>... [--check] [--diff]  format files in place, the one canonical way;
                                                       --check lists files that would change (exit 1)
   drics effects                                       list the effects a function can declare with `uses`
-  drics build <file.drc> [-o OUT] [-O0|-O1|-O2|-O3] [--release] [--emit-c]
+  drics build <file.drc> [-o OUT] [-O0|-O1|-O2|-O3] [-g] [--release] [--emit-c]
                                                       early stage (RFC 0010, stage 3): compile to a
                                                       native binary through C, with the C compiler in
                                                       DRICS_CC, else cc, gcc, clang or zig cc; scalars,
@@ -48,7 +66,11 @@ usage:
                                                       functions and contracts (E651 otherwise);
                                                       --release checks only the `requires` of `pub`
                                                       functions (debug, the default, checks all);
-                                                      --emit-c writes the C instead (OUT.c)
+                                                      --emit-c writes the C instead: to OUT with
+                                                      -o, else to FILE.c
+                                                      -g adds debug information (DWARF) that maps
+                                                      the machine code to .drc lines, for gdb,
+                                                      lldb and perf
   drics lsp [--stdio]                                 a language server for editors (LSP on stdin and
                                                       stdout); it never runs or writes anything
   drics mcp [--root DIR] [--write]                    a Model Context Protocol server for AI agents
@@ -95,6 +117,8 @@ struct Opts {
     only: Option<String>,
     /// `drics fix --likely`: also the `likely` fixes (RFC 0009, 7.1).
     likely: bool,
+    /// `drics fix --edition YEAR`: the edition migrations (COMPATIBILITY.md §4.7).
+    edition: Option<String>,
     /// `drics build --emit-c`: write the C, do not compile it.
     emit_c: bool,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
@@ -104,6 +128,22 @@ struct Opts {
     /// `drics test --compact`: only the failures and the totals (the default since 0.9.1;
     /// kept so scripts that pass it keep working).
     compact: bool,
+    /// `drics test --filter PATTERN` (0.9.22): only tests whose name has PATTERN in it.
+    filter: Option<String>,
+    /// `drics test --list` (0.9.22): print the tests' names, run nothing.
+    list: bool,
+    /// `drics test -j N` (0.9.22): run N tests at once (the default: one per CPU).
+    jobs: Option<String>,
+    /// `drics test --coverage` (0.9.22), and `--coverage-out FILE` for an lcov file.
+    coverage: bool,
+    coverage_out: Option<String>,
+    /// `drics test --doc` (0.9.22): run the doc tests instead of the `test` blocks.
+    doc: bool,
+    /// `drics doc --format html|md` (0.9.22).
+    format: Option<String>,
+    /// `drics run --profile` (0.9.23), and `--profile-out FILE` for folded stacks.
+    profile: bool,
+    profile_out: Option<String>,
     rest: Vec<String>,
     /// `drics run app.drc a b -- --c`: the program's own arguments, for `args()`.
     program_args: Vec<String>,
@@ -129,23 +169,40 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             "--verbose" => o.verbose = true,
             "--compact" => o.compact = true,
             "--props" => o.props = true,
+            "--list" => o.list = true,
+            "--coverage" => o.coverage = true,
+            "--doc" => o.doc = true,
+            "--profile" => o.profile = true,
             "--props=extreme" => {
                 o.props = true;
                 o.extreme = true;
             }
             "--allow" | "--code" | "--record" | "--fakes" | "--seed" | "--clock" | "--cases"
-            | "--only" => {
+            | "--only" | "--filter" | "-j" | "--coverage-out" | "--format" | "--profile-out"
+            | "--edition" => {
                 let Some(v) = it.next() else {
                     return Err(format!("{a} needs a value"));
                 };
                 match a.as_str() {
                     "--allow" => o.allow.get_or_insert_with(Vec::new).push(v),
                     "--code" => o.code = Some(v),
+                    "--edition" => o.edition = Some(v),
                     "--record" => o.record = Some(v),
                     "--fakes" => o.fakes = Some(v),
                     "--seed" => o.seed = Some(v),
                     "--clock" => o.clock = Some(v),
                     "--cases" => o.cases = Some(v),
+                    "--filter" => o.filter = Some(v),
+                    "-j" => o.jobs = Some(v),
+                    "--coverage-out" => {
+                        o.coverage = true;
+                        o.coverage_out = Some(v);
+                    }
+                    "--format" => o.format = Some(v),
+                    "--profile-out" => {
+                        o.profile = true;
+                        o.profile_out = Some(v);
+                    }
                     _ => o.only = Some(v),
                 }
             }
@@ -154,6 +211,12 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                 .get_or_insert_with(Vec::new)
                 .push(a["--allow=".len()..].to_string()),
             _ if a.starts_with("--code=") => o.code = Some(a["--code=".len()..].to_string()),
+            _ if a.starts_with("-j")
+                && a.len() > 2
+                && a[2..].bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                o.jobs = Some(a[2..].to_string())
+            }
             _ if a.starts_with("--") && a != "--version" => {
                 return Err(format!("unknown option `{a}`"));
             }
@@ -210,7 +273,10 @@ fn cli_main() -> ExitCode {
     quiet_on_broken_pipe();
     // `drics check --prove` (RFC 0008, part C) reads its own options: src/prove.rs.
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    if argv.iter().any(|a| a == "--help" || a == "-h") {
+    // Only before `--`: after it, `--help` is an argument of the program (`drics run app.drc
+    // -- --help`, for `std.cli`).
+    let own = argv.iter().take_while(|a| *a != "--");
+    if own.into_iter().any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
@@ -257,10 +323,20 @@ fn cli_main() -> ExitCode {
             ("--cases", opts.cases.is_some()),
             ("--only", opts.only.is_some()),
             ("--likely", opts.likely),
+            ("--edition", opts.edition.is_some()),
             ("--emit-c", opts.emit_c),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
             ("--compact", opts.compact),
+            ("--filter", opts.filter.is_some()),
+            ("--list", opts.list),
+            ("-j", opts.jobs.is_some()),
+            ("--coverage", opts.coverage && opts.coverage_out.is_none()),
+            ("--coverage-out", opts.coverage_out.is_some()),
+            ("--doc", opts.doc),
+            ("--format", opts.format.is_some()),
+            ("--profile", opts.profile && opts.profile_out.is_none()),
+            ("--profile-out", opts.profile_out.is_some()),
         ];
         match used.iter().find(|(n, on)| *on && !ok.contains(n)) {
             Some((n, _)) => Err(format!("`drics {cmd}` does not take {n}")),
@@ -272,7 +348,12 @@ fn cli_main() -> ExitCode {
     let props_flags = !opts.props && [&opts.cases, &opts.only].iter().any(|o| o.is_some());
     // `fix` and `effects` print no diagnostics of their own, so `--json` would mean
     // nothing for them (erratum E41).
-    if opts.json && matches!(rest.first(), Some(&("fix" | "effects" | "fmt" | "build"))) {
+    if opts.json
+        && matches!(
+            rest.first(),
+            Some(&("fix" | "effects" | "fmt" | "build" | "doc"))
+        )
+    {
         eprintln!("error: `drics {}` does not take --json\n\n{USAGE}", rest[0]);
         return ExitCode::from(2);
     }
@@ -285,7 +366,28 @@ fn cli_main() -> ExitCode {
         return ExitCode::from(2);
     }
     let allowed = match rest.as_slice() {
-        ["run", _] => only("run", &["--allow", "--record", "--seed", "--clock"]),
+        ["test", _] if opts.doc => only(
+            "test --doc",
+            &[
+                "--doc",
+                "--filter",
+                "--list",
+                "-j",
+                "--verbose",
+                "--compact",
+            ],
+        ),
+        ["run", _] => only(
+            "run",
+            &[
+                "--allow",
+                "--record",
+                "--seed",
+                "--clock",
+                "--profile",
+                "--profile-out",
+            ],
+        ),
         ["test", _] => only(
             "test",
             &[
@@ -298,12 +400,21 @@ fn cli_main() -> ExitCode {
                 "--only",
                 "--verbose",
                 "--compact",
+                "--filter",
+                "--list",
+                "-j",
+                "--coverage",
+                "--coverage-out",
             ],
         ),
         ["replay", _, _] => only("replay", &["--allow", "--check", "--diff", "--seed"]),
+        ["fix", _] if opts.edition.is_some() => {
+            only("fix --edition", &["--edition", "--dry-run", "--check"])
+        }
         ["fix", _] => only("fix", &["--code", "--dry-run", "--check", "--likely"]),
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
         ["build", ..] => only("build", &["--emit-c", "--release"]),
+        ["doc", ..] => only("doc", &["--format"]),
         [cmd, _] => only(cmd, &[]),
         _ => Ok(()),
     };
@@ -311,8 +422,56 @@ fn cli_main() -> ExitCode {
         eprintln!("error: {e}\n\n{USAGE}");
         return ExitCode::from(2);
     }
+    let jobs = match opts.jobs.as_deref().map(str::parse::<usize>) {
+        None => None,
+        Some(Ok(n)) if n >= 1 => Some(n),
+        Some(_) => {
+            eprintln!(
+                "error: -j needs a whole number from 1, not `{}`\n\n{USAGE}",
+                opts.jobs.as_deref().unwrap_or("")
+            );
+            return ExitCode::from(2);
+        }
+    };
+    if opts.list && opts.props {
+        eprintln!("error: --list cannot go with --props\n\n{USAGE}");
+        return ExitCode::from(2);
+    }
 
     match rest.as_slice() {
+        ["test", target] if opts.doc => drics::doc::test_command(
+            target,
+            &drics::doc::TestOpts {
+                filter: opts.filter.as_deref(),
+                list: opts.list,
+                jobs,
+                json: opts.json,
+                verbose: opts.verbose,
+            },
+        ),
+        ["doc", args @ ..] => {
+            let mut targets = vec![];
+            let mut out = None;
+            let mut it = args.iter();
+            while let Some(a) = it.next() {
+                if *a == "-o" {
+                    match it.next() {
+                        Some(d) => out = Some(*d),
+                        None => {
+                            eprintln!("error: -o needs a value\n\n{USAGE}");
+                            return ExitCode::from(2);
+                        }
+                    }
+                } else {
+                    targets.push(*a);
+                }
+            }
+            if targets.is_empty() {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            drics::doc::command(&targets, opts.format.as_deref(), out)
+        }
         ["effects"] => {
             for (name, what) in drics::builtins::EFFECTS {
                 println!("{name:<6} {what}");
@@ -320,9 +479,15 @@ fn cli_main() -> ExitCode {
             ExitCode::SUCCESS
         }
         [cmd @ ("run" | "test" | "check" | "capabilities"), path] => {
-            command(cmd, path, None, &opts)
+            command(cmd, path, None, &opts, jobs)
         }
-        ["replay", path, trace] => command("replay", path, Some(trace), &opts),
+        ["replay", path, trace] => command("replay", path, Some(trace), &opts, None),
+        ["fix", path] if opts.edition.is_some() => drics::fix::edition_command(
+            path,
+            opts.edition.as_deref().unwrap_or_default(),
+            opts.dry_run,
+            opts.check,
+        ),
         ["fix", path] => drics::fix::command(
             path,
             opts.code.as_deref(),
@@ -392,7 +557,13 @@ fn failed(bad: bool) -> ExitCode {
     }
 }
 
-fn command(cmd: &str, path: &str, trace_path: Option<&str>, opts: &Opts) -> ExitCode {
+fn command(
+    cmd: &str,
+    path: &str,
+    trace_path: Option<&str>,
+    opts: &Opts,
+    jobs: Option<usize>,
+) -> ExitCode {
     let json = opts.json;
     if let Err(e) = std::fs::read_to_string(path) {
         eprintln!("error: cannot read {path}: {e}");
@@ -401,7 +572,26 @@ fn command(cmd: &str, path: &str, trace_path: Option<&str>, opts: &Opts) -> Exit
     let grants = match &opts.allow {
         None => None,
         Some(specs) => match Grants::parse(specs.iter().map(|s| s.as_str())) {
-            Ok(g) => Some(g),
+            Ok(g) => {
+                // What each `Proc:` grant runs, fixed now (RFC 0011, 3.3; 0.9.20), and W700
+                // for the whole of `Proc`.
+                for (written, path) in g.proc_resolved() {
+                    eprintln!("note: `Proc:{written}` runs `{}`", path.display());
+                }
+                if g.allows_any_proc() {
+                    report_cli(
+                        &Diag::warning(
+                            "W700",
+                            "`Proc` is granted for every program: the sandbox does not apply inside child processes",
+                            0,
+                        )
+                        .with_fix("grant only the programs needed, as in `--allow Proc:git`"),
+                        json,
+                        "the --allow option",
+                    );
+                }
+                Some(g)
+            }
             Err(e) => {
                 report_cli(&e.to_diag(), json, "the --allow option");
                 return ExitCode::from(2);
@@ -533,6 +723,16 @@ fn command(cmd: &str, path: &str, trace_path: Option<&str>, opts: &Opts) -> Exit
         }
     }
 
+    // `drics test` is hermetic (RFC 0011, 3.5 and 11): without `--allow` or `--fakes`, a test
+    // that needs `Net` does not run (E440), since a test that passes only while a live service
+    // answers is a flaky test.
+    if cmd == "test" && grants.is_none() && trace.is_none() {
+        let denied = drics::sandbox::test_net_denials(&prog, |at| file.line_col(at).0);
+        if !denied.is_empty() {
+            report(&denied, &file, json, false);
+            return ExitCode::FAILURE;
+        }
+    }
     // Which roots draw from `Random`: `--seed` says so once on stderr (RFC 0011, 3.5), and
     // outside `--props`, `drics test --seed` needs a test that draws.
     let caps = drics::sandbox::capabilities(&prog);
@@ -550,7 +750,7 @@ fn command(cmd: &str, path: &str, trace_path: Option<&str>, opts: &Opts) -> Exit
     {
         eprintln!("Random is seeded (--seed {n}): not for secrets");
     }
-    let timing = Timing { seed, clock };
+    let timing = Timing { seed, clock, jobs };
     match cmd {
         "run" => run_main(&prog, &file, grants, opts, entry_module, timing),
         "replay" => replay(&prog, &file, grants, trace.unwrap_or_default(), opts),
@@ -558,11 +758,12 @@ fn command(cmd: &str, path: &str, trace_path: Option<&str>, opts: &Opts) -> Exit
     }
 }
 
-/// `--seed` and `--clock`, for `run` and `test` (RFC 0011, 3.5).
+/// `--seed` and `--clock`, for `run` and `test` (RFC 0011, 3.5), and `drics test -j N`.
 #[derive(Clone, Copy)]
 struct Timing {
     seed: Option<u64>,
     clock: Option<drics::interp::FakeClock>,
+    jobs: Option<usize>,
 }
 
 fn run_main(
@@ -586,7 +787,36 @@ fn run_main(
     if opts.record.is_some() {
         it.journal = Mode::Record(vec![]);
     }
+    if opts.profile {
+        it.profile = Some(Box::default());
+        drics::interp::rcstats::start();
+    }
     let outcome = it.run_main();
+    let memory = opts.profile.then(drics::interp::rcstats::stop);
+    // The profile is reported even when the run fails, as the trace is.
+    if let Some(mut p) = it.profile.take() {
+        p.finish();
+        eprint!("{}", p.summary());
+        // Allocation and reference-count statistics (0.9.25), text or `--json`.
+        if let Some(m) = &memory {
+            let engine = match it.engine {
+                drics::interp::Engine::Vm => "vm",
+                drics::interp::Engine::Tree => "tree-walker",
+            };
+            if opts.json {
+                eprintln!("{}", m.json(engine));
+            } else {
+                eprint!("{}", m.summary(engine));
+            }
+        }
+        if let Some(out) = &opts.profile_out {
+            if let Err(e) = std::fs::write(out, p.folded()) {
+                eprintln!("error: cannot write the profile {out}: {e}");
+                return ExitCode::from(2);
+            }
+            eprintln!("wrote the folded stacks to {out} (for flame-graph tools)");
+        }
+    }
     // The trace is written even when the run fails: that is when it is most useful.
     if let (Some(out), Mode::Record(events)) = (&opts.record, std::mem::take(&mut it.journal)) {
         let n = events.len();
@@ -612,7 +842,15 @@ fn run_main(
                     ),
                     0,
                 )
-                .with_fix("a trace never keeps a secret in clear; test the code that makes it with `drics test`, where `Random` is seeded"),
+                .with_fix(if secrets.iter().any(|c| c == "http.next") {
+                    "a trace never keeps a credential header (`authorization`, `cookie`) of a request in clear; record a session whose requests carry none, and test the handler by calling it"
+                } else if secrets.iter().all(|c| c.starts_with("http.")) {
+                    "a trace never keeps a `set-cookie` value in clear; answer the call in tests with `--fakes` and a trace whose response sets no cookie"
+                } else if secrets.iter().all(|c| c.starts_with("proc.")) {
+                    "a trace never keeps a secret of a command in clear; record with a program that does not print it, or with a stand-in secret"
+                } else {
+                    "a trace never keeps a secret in clear; test the code that makes it with `drics test`, where `Random` is seeded"
+                }),
                 opts.json,
                 out,
             );
@@ -622,7 +860,7 @@ fn run_main(
         return ExitCode::from(code as u8);
     }
     match outcome {
-        Ok(Value::Err(e)) => {
+        Ok(Value::Err(ref e)) => {
             eprintln!("main returned Err({})", e.repr());
             ExitCode::FAILURE
         }
@@ -656,7 +894,7 @@ fn replay(
     let mut problems = vec![];
     let mut ended_err = None;
     match outcome {
-        Ok(Value::Err(e)) => ended_err = Some(e.repr()),
+        Ok(Value::Err(ref e)) => ended_err = Some(e.repr()),
         Ok(_) => {}
         Err(d) => problems.push(d),
     }
@@ -756,37 +994,71 @@ fn run_tests(
         eprintln!("{path}: no tests");
         return ExitCode::SUCCESS;
     }
-    let (mut passed, mut failed_n) = (0, 0);
-    if !prog.tests.is_empty() {
-        let mut it = Interp::new(prog, false);
-        it.grants = grants;
-        it.set_source_file(file);
-        // Hermetic: standard input is empty, and `args()` gives `[]`. `Random` is seeded,
-        // with --seed or 1, and each test starts from the seed's first draw (RFC 0011, 3.5).
-        it.real_stdin = false;
-        it.random = drics::stdrandom::Source::seeded(timing.seed.unwrap_or(1));
-        it.warn_seeded = timing.seed.is_some();
-        // The one place where secrets come from the seed: a test keeps none (0.9.16).
-        it.seed_secrets = true;
-        it.clock = timing.clock;
-        if let Some(t) = &fakes {
-            it.journal = Mode::Fakes(Fakes::new(t));
-        }
-        for t in &prog.tests {
-            match it.run_test(t) {
-                TestResult::Pass => {
-                    passed += 1;
-                    if each {
-                        println!("test {} ... ok", t.name);
-                    }
-                }
-                TestResult::Fail(d) => {
-                    failed_n += 1;
-                    println!("test {} ... FAILED", t.name);
-                    report(&[d], file, json, false);
-                }
+    let selected: Vec<&drics::ast::TestDecl> = prog
+        .tests
+        .iter()
+        .filter(|t| drics::testrun::selected(&t.name, opts.filter.as_deref()))
+        .collect();
+    let filtered = prog.tests.len() - selected.len();
+    if opts.list {
+        if json {
+            let items: Vec<String> = selected
+                .iter()
+                .map(|t| {
+                    format!(
+                        "{{\"kind\":\"test\",\"name\":{},\"file\":{},\"line\":{}}}",
+                        json_str(&t.name),
+                        json_str(file.file_name(t.at)),
+                        file.line_col(t.at).0
+                    )
+                })
+                .collect();
+            println!("{{\"tests\":[{}]}}", items.join(","));
+        } else {
+            for t in &selected {
+                println!("test {}", t.name);
             }
         }
+        return ExitCode::SUCCESS;
+    }
+    let (mut passed, mut failed_n) = (0, 0);
+    let mut hits = drics::coverage::Hits::default();
+    if !selected.is_empty() {
+        // Each test on an interpreter of its own, several at once; the results in order.
+        let settings = drics::testrun::Settings {
+            grants,
+            fakes,
+            seed: timing.seed,
+            clock: timing.clock,
+            coverage: opts.coverage,
+            json,
+        };
+        let jobs = timing
+            .jobs
+            .unwrap_or_else(|| drics::testrun::default_jobs(selected.len()));
+        drics::testrun::in_order(
+            selected.len(),
+            jobs,
+            |i| drics::testrun::run_one(prog, file, selected[i], &settings),
+            |i, r| {
+                for l in &r.stderr {
+                    eprintln!("{l}");
+                }
+                if let Some(h) = &r.hits {
+                    hits.merge(h);
+                }
+                if r.passed {
+                    passed += 1;
+                    if each {
+                        println!("test {} ... ok", selected[i].name);
+                    }
+                } else {
+                    failed_n += 1;
+                    println!("test {} ... FAILED", selected[i].name);
+                    eprintln!("{}", r.report);
+                }
+            },
+        );
     }
     let mut props_failed = false;
     if let Some(p) = props {
@@ -832,7 +1104,30 @@ fn run_tests(
     }
     if !prog.tests.is_empty() {
         let gap = if each || failed_n > 0 { "\n" } else { "" };
-        println!("{gap}{passed} passed, {failed_n} failed");
+        let filtered_text = if opts.filter.is_some() {
+            format!(", {filtered} filtered out")
+        } else {
+            String::new()
+        };
+        println!("{gap}{passed} passed, {failed_n} failed{filtered_text}");
+    }
+    if opts.coverage {
+        let rep = drics::coverage::report(prog, file, &hits);
+        if json {
+            println!("{}", rep.json());
+        } else {
+            print!("\n{}", rep.text());
+        }
+        if let Some(out) = &opts.coverage_out {
+            if let Err(e) = std::fs::write(out, rep.lcov()) {
+                eprintln!("error: cannot write the coverage file {out}: {e}");
+                return ExitCode::from(2);
+            }
+            eprintln!(
+                "wrote the lcov coverage of {} file(s) to {out}",
+                rep.files.len()
+            );
+        }
     }
     failed(failed_n > 0 || props_failed)
 }

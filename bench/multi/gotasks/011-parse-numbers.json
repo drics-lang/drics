@@ -1,0 +1,112 @@
+{
+  "id": "011-parse-numbers",
+  "title": "Parse a comma-separated list of integers",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Parse text made of integers separated by commas. Spaces around each item are ignored. An integer is an optional + or - sign followed by decimal digits that fit in a 64-bit signed integer. If the text is empty or only spaces, return an empty slice. Otherwise every item must be an integer; for the first item that is not, return an error \"invalid number: \" followed by that item with surrounding spaces removed. An empty item (as in \"1,,2\") is invalid and gives the error \"invalid number: \". Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func parse_numbers(text string) ([]int, error)"
+  ],
+  "functions": [
+    {
+      "name": "parse_numbers",
+      "nparams": 1,
+      "params": [
+        "text"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"1,2,3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{1, 2, 3}"
+      },
+      "display": "parse_numbers(\"1,2,3\") == []int{1, 2, 3}"
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\" 4 , -5 ,6 \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{4, -5, 6}"
+      },
+      "display": "parse_numbers(\" 4 , -5 ,6 \") == []int{4, -5, 6}"
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{}"
+      },
+      "display": "parse_numbers(\"\") == []int{}"
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"1,x,3\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"invalid number: x\""
+      },
+      "display": "parse_numbers(\"1,x,3\")  // returns an error: \"invalid number: x\""
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"1,,2\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"invalid number: \""
+      },
+      "display": "parse_numbers(\"1,,2\")  // returns an error: \"invalid number: \""
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"  \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{}"
+      },
+      "display": "parse_numbers(\"  \") == []int{}"
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"7\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]int{7}"
+      },
+      "display": "parse_numbers(\"7\") == []int{7}"
+    },
+    {
+      "call": "parse_numbers",
+      "args": [
+        "\"1, 2 3\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"invalid number: 2 3\""
+      },
+      "display": "parse_numbers(\"1, 2 3\")  // returns an error: \"invalid number: 2 3\""
+    }
+  ],
+  "spared": []
+}

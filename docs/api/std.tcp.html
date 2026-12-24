@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.tcp - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.tcp</code></h1>
+<p>std.tcp: byte streams over TCP (RFC 0011, 7.4; release 0.9.21). Every function uses <code>Net</code>.</p>
+<pre><code class="language-drics">fn echo() -&gt; Result&lt;Bytes, Str&gt; uses Net {
+    let c = tcp.connect(&quot;example.com&quot;, 7)?
+    tcp.write(c, &quot;hello\n&quot;.bytes())?
+    let reply = tcp.read(c, 4096)? // empty: the peer closed
+    tcp.close(c)
+    Ok(reply)
+}</code></pre>
+<p>**Handles are names.** A <code>Conn</code> and a <code>Listener</code> are opaque: copying one copies the name, and both copies are the one connection. Using a handle after <code>close</code> is an <code>Err</code>; when the last copy is dropped, it is closed.</p>
+<p>**Connecting** follows <code>http.send</code>'s rules, with the same code: in a sandboxed run the host and port must be granted (<code>Net:HOST:PORT</code>, else R015); the name is resolved once, and every address it gives must be public: loopback, private, link-local (the cloud metadata service), unique-local, multicast and unspecified addresses are refused (R703) unless a <code>Net:HOST:PORT</code> grant names that address, or <code>localhost</code>, and that port. The connection goes to the address that was checked. <code>connect_tls</code> speaks TLS 1.2 or 1.3 (<code>rustls</code>) and always checks the certificate against the <code>webpki-roots</code> store.</p>
+<p>**Listening** needs <code>Net.listen:PORT</code> in a sandboxed run (<code>Net</code> and <code>Net:HOST</code> grants are for connecting only) and binds loopback: <code>&quot;8080&quot;</code> and <code>&quot;:8080&quot;</code> are <code>127.0.0.1:8080</code>, and port 0 lets the system choose (<code>local_addr</code> says which). Any address that is not loopback, such as <code>0.0.0.0:8080</code>, needs a <code>Net.listen:ADDR:PORT</code> grant that names it, with or without <code>--allow</code> (R711).</p>
+<p>**Limits.** Every connect, read, write and accept waits at most 30 seconds (the <code>_timeout</code> forms take another, up to an hour), and is then an <code>Err</code>. One read gives at most <code>max</code> bytes, at most 16 MiB; one write sends at most 64 MiB; a run holds at most 1,024 open handles.</p>
+<p>**The journal.** Each call is one event (<code>tcp.connect</code>, <code>tcp.read</code>, ...), handles appear as <code>{&quot;$handle&quot;:[&quot;tcp.Conn&quot;,1]}</code>, numbered in order, so <code>drics replay</code> runs with no socket. <code>--fakes</code> answers a connection by its host, port and TLS, then its reads in order; a read past the recorded ones is the peer closing. The bytes are recorded as they are: nothing in them is redacted. <code>drics test</code> denies <code>Net</code> unless <code>--allow</code> grants it or <code>--fakes</code> answers it. <code>drics build</code> refuses this module (E651).</p>
+<p>Source: <code>src/std/tcp.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-conn">type <code>Conn</code></a>: A connection. It is opaque: only <code>connect</code>, <code>connect_tls</code> and <code>accept</code> make one.</li>
+<li><a href="#type-listener">type <code>Listener</code></a>: A listening socket. It is opaque: only <code>listen</code> makes one.</li>
+<li><a href="#fn-connect">fn <code>connect</code></a>: A plain TCP connection to <code>host</code> and <code>port</code>, within 30 seconds.</li>
+<li><a href="#fn-connect_tls">fn <code>connect_tls</code></a>: A TLS connection to <code>host</code> and <code>port</code>, its certificate checked, within 30 seconds.</li>
+<li><a href="#fn-connect_timeout">fn <code>connect_timeout</code></a>: <code>connect</code> or <code>connect_tls</code>, within <code>timeout_ms</code>.</li>
+<li><a href="#fn-read">fn <code>read</code></a>: At most <code>max</code> bytes, as soon as some arrive, within 30 seconds; empty when the peer closed.</li>
+<li><a href="#fn-read_timeout">fn <code>read_timeout</code></a>: <code>read</code>, within <code>timeout_ms</code>.</li>
+<li><a href="#fn-write">fn <code>write</code></a>: All of <code>data</code>, within 30 seconds.</li>
+<li><a href="#fn-write_timeout">fn <code>write_timeout</code></a>: <code>write</code>, within <code>timeout_ms</code>.</li>
+<li><a href="#fn-close">fn <code>close</code></a>: Closes the connection, for every copy of the handle. A second close does nothing.</li>
+<li><a href="#fn-listen">fn <code>listen</code></a>: A listener on <code>addr</code> (loopback unless it names another address; see above).</li>
+<li><a href="#fn-accept">fn <code>accept</code></a>: The next connection, within 30 seconds.</li>
+<li><a href="#fn-accept_timeout">fn <code>accept_timeout</code></a>: <code>accept</code>, within <code>timeout_ms</code>.</li>
+<li><a href="#fn-local_addr">fn <code>local_addr</code></a>: The address the listener is bound to, as <code>127.0.0.1:41234</code>: the port the system chose for 0.</li>
+</ul>
+<h2 id="type-conn">type <code>Conn</code></h2>
+<pre><code class="language-drics">pub type Conn {
+
+}</code></pre>
+<p>Line 43.</p>
+<p>A connection. It is opaque: only <code>connect</code>, <code>connect_tls</code> and <code>accept</code> make one.</p>
+<h2 id="type-listener">type <code>Listener</code></h2>
+<pre><code class="language-drics">pub type Listener {
+
+}</code></pre>
+<p>Line 46.</p>
+<p>A listening socket. It is opaque: only <code>listen</code> makes one.</p>
+<h2 id="fn-connect">fn <code>connect</code></h2>
+<pre><code class="language-drics">pub fn connect(host: Str, port: Int) -&gt; Result&lt;Conn, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 63.</p>
+<p>A plain TCP connection to <code>host</code> and <code>port</code>, within 30 seconds.</p>
+<h2 id="fn-connect_tls">fn <code>connect_tls</code></h2>
+<pre><code class="language-drics">pub fn connect_tls(host: Str, port: Int) -&gt; Result&lt;Conn, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 68.</p>
+<p>A TLS connection to <code>host</code> and <code>port</code>, its certificate checked, within 30 seconds.</p>
+<h2 id="fn-connect_timeout">fn <code>connect_timeout</code></h2>
+<pre><code class="language-drics">pub fn connect_timeout(host: Str, port: Int, tls: Bool, timeout_ms: Int) -&gt; Result&lt;Conn, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 73.</p>
+<p><code>connect</code> or <code>connect_tls</code>, within <code>timeout_ms</code>.</p>
+<h2 id="fn-read">fn <code>read</code></h2>
+<pre><code class="language-drics">pub fn read(c: Conn, max: Int) -&gt; Result&lt;Bytes, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 78.</p>
+<p>At most <code>max</code> bytes, as soon as some arrive, within 30 seconds; empty when the peer closed.</p>
+<h2 id="fn-read_timeout">fn <code>read_timeout</code></h2>
+<pre><code class="language-drics">pub fn read_timeout(c: Conn, max: Int, timeout_ms: Int) -&gt; Result&lt;Bytes, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 83.</p>
+<p><code>read</code>, within <code>timeout_ms</code>.</p>
+<h2 id="fn-write">fn <code>write</code></h2>
+<pre><code class="language-drics">pub fn write(c: Conn, data: Bytes) -&gt; Result&lt;Unit, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 88.</p>
+<p>All of <code>data</code>, within 30 seconds.</p>
+<h2 id="fn-write_timeout">fn <code>write_timeout</code></h2>
+<pre><code class="language-drics">pub fn write_timeout(c: Conn, data: Bytes, timeout_ms: Int) -&gt; Result&lt;Unit, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 93.</p>
+<p><code>write</code>, within <code>timeout_ms</code>.</p>
+<h2 id="fn-close">fn <code>close</code></h2>
+<pre><code class="language-drics">pub fn close(c: Conn) uses Net</code></pre>
+<p>Effects: Net. Line 98.</p>
+<p>Closes the connection, for every copy of the handle. A second close does nothing.</p>
+<h2 id="fn-listen">fn <code>listen</code></h2>
+<pre><code class="language-drics">pub fn listen(addr: Str) -&gt; Result&lt;Listener, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 103.</p>
+<p>A listener on <code>addr</code> (loopback unless it names another address; see above).</p>
+<h2 id="fn-accept">fn <code>accept</code></h2>
+<pre><code class="language-drics">pub fn accept(l: Listener) -&gt; Result&lt;Conn, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 108.</p>
+<p>The next connection, within 30 seconds.</p>
+<h2 id="fn-accept_timeout">fn <code>accept_timeout</code></h2>
+<pre><code class="language-drics">pub fn accept_timeout(l: Listener, timeout_ms: Int) -&gt; Result&lt;Conn, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 113.</p>
+<p><code>accept</code>, within <code>timeout_ms</code>.</p>
+<h2 id="fn-local_addr">fn <code>local_addr</code></h2>
+<pre><code class="language-drics">pub fn local_addr(l: Listener) -&gt; Str uses Net</code></pre>
+<p>Effects: Net. Line 118.</p>
+<p>The address the listener is bound to, as <code>127.0.0.1:41234</code>: the port the system chose for 0.</p>
+</body>
+</html>

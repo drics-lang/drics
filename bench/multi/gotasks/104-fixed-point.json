@@ -1,0 +1,169 @@
+{
+  "id": "104-fixed-point",
+  "title": "Iterate to a fixed point",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Starting from v = start, repeat at most limit times: compute w = f(v); if w == v, return v; otherwise set v = w. If no fixed point is found within limit calls of f, return nil. So limit 0 always gives nil, and f is called at most limit times. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func fixed_point(f func(int) int, start int, limit int) *int"
+  ],
+  "functions": [
+    {
+      "name": "fixed_point",
+      "nparams": 3,
+      "params": [
+        "f",
+        "start",
+        "limit"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v / 2 }",
+        "100",
+        "20"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "fixed_point(func(v int) int { return v / 2 }, 100, 20) == ptr(0)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v + 1 }",
+        "0",
+        "1000"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "fixed_point(func(v int) int { return v + 1 }, 0, 1000) == (*int)(nil)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v }",
+        "5",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](5)"
+      },
+      "display": "fixed_point(func(v int) int { return v }, 5, 1) == ptr(5)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v }",
+        "5",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "fixed_point(func(v int) int { return v }, 5, 0) == (*int)(nil)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v / 2 }",
+        "100",
+        "7"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "fixed_point(func(v int) int { return v / 2 }, 100, 7) == (*int)(nil)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return v / 2 }",
+        "100",
+        "8"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "fixed_point(func(v int) int { return v / 2 }, 100, 8) == ptr(0)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return func() int { if v > 10 { return v - 1 }; return v }() }",
+        "15",
+        "6"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](10)"
+      },
+      "display": "fixed_point(func(v int) int { return func() int { if v > 10 { return v - 1 }; return v }() }, 15, 6) == ptr(10)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return func() int { if v > 10 { return v - 1 }; return v }() }",
+        "15",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "fixed_point(func(v int) int { return func() int { if v > 10 { return v - 1 }; return v }() }, 15, 5) == (*int)(nil)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return func() int { if v < 10 { return v }; return v%10 + v/10 }() }",
+        "99999",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](9)"
+      },
+      "display": "fixed_point(func(v int) int { return func() int { if v < 10 { return v }; return v%10 + v/10 }() }, 99999, 10) == ptr(9)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return 10 - v }",
+        "3",
+        "50"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "fixed_point(func(v int) int { return 10 - v }, 3, 50) == (*int)(nil)"
+    },
+    {
+      "call": "fixed_point",
+      "args": [
+        "func(v int) int { return 10 - v }",
+        "5",
+        "50"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](5)"
+      },
+      "display": "fixed_point(func(v int) int { return 10 - v }, 5, 50) == ptr(5)"
+    }
+  ],
+  "spared": []
+}

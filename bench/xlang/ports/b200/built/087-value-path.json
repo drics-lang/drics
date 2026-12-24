@@ -1,0 +1,454 @@
+{
+ "py": {
+  "sigs": [
+   "def value_at(v: Value, path: str) -> Value | None"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Num:\n    n: int\n\n@dataclass\nclass Text:\n    s: str\n\n@dataclass\nclass Arr:\n    items: list[Value]\n\n@dataclass\nclass Obj:\n    entries: dict[str, Value]\n\nValue = Num | Text | Arr | Obj\n\nA Value is a number, a text, an array or an object. Follow path from v and return the value found or None. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is None. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'items.0.tags.1'"
+   ],
+   "2": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'items.3'"
+   ],
+   "3": [
+    "Arr(items=[Num(n=4), Text(s='t')])",
+    "''"
+   ],
+   "4": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'meta.0'"
+   ],
+   "5": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'meta.'"
+   ],
+   "6": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'meta.x.y'"
+   ],
+   "7": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'items.01'"
+   ],
+   "8": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'size.0'"
+   ],
+   "9": [
+    "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+    "'items.999999999999999999'"
+   ],
+   "10": [
+    "Arr(items=[Num(n=1)])",
+    "'+0'"
+   ],
+   "11": [
+    "Arr(items=[])",
+    "'0'"
+   ],
+   "12": [
+    "Arr(items=[Arr(items=[Arr(items=[Text(s='deep')])])])",
+    "'0.0.0'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Text(s='b')"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Arr(items=[Num(n=4), Text(s='t')])"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Text(s='zero')"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Num(n=1)"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Text(s='deep')"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn value_at(v: &Value, path: &str) -> Option<Value>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Value {\n    Num(i64),\n    Text(String),\n    Arr(Vec<Value>),\n    Obj(HashMap<String, Value>),\n}\n\nA Value is a number, a text, an array or an object. Follow path from v and return Some(the value found) or None. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is None. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"items.0.tags.1\""
+   ],
+   "2": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"items.3\""
+   ],
+   "3": [
+    "&Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())])",
+    "\"\""
+   ],
+   "4": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"meta.0\""
+   ],
+   "5": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"meta.\""
+   ],
+   "6": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"meta.x.y\""
+   ],
+   "7": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"items.01\""
+   ],
+   "8": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"size.0\""
+   ],
+   "9": [
+    "&Value::Obj(std::collections::HashMap::from([(\"name\".to_string(), Value::Text(\"box\".to_string())), (\"size\".to_string(), Value::Num(3)), (\"items\".to_string(), Value::Arr(vec![Value::Obj(std::collections::HashMap::from([(\"id\".to_string(), Value::Num(7)), (\"tags\".to_string(), Value::Arr(vec![Value::Text(\"a\".to_string()), Value::Text(\"b\".to_string())]))])), Value::Num(-2), Value::Arr(Vec::<Value>::new())])), (\"meta\".to_string(), Value::Obj(std::collections::HashMap::from([(\"\".to_string(), Value::Num(1)), (\"0\".to_string(), Value::Text(\"zero\".to_string())), (\"x.y\".to_string(), Value::Num(9))])))]))",
+    "\"items.999999999999999999\""
+   ],
+   "10": [
+    "&Value::Arr(vec![Value::Num(1)])",
+    "\"+0\""
+   ],
+   "11": [
+    "&Value::Arr(Vec::<Value>::new())",
+    "\"0\""
+   ],
+   "12": [
+    "&Value::Arr(vec![Value::Arr(vec![Value::Arr(vec![Value::Text(\"deep\".to_string())])])])",
+    "\"0.0.0\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Some(Value::Text(\"b\".to_string()))"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Some(Value::Arr(vec![Value::Num(4), Value::Text(\"t\".to_string())]))"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Some(Value::Text(\"zero\".to_string()))"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Some(Value::Num(1))"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "None"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Some(Value::Text(\"deep\".to_string()))"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function value_at(v: Value, path: string): Value | null"
+  ],
+  "description": "Declare this type exactly:\n\nexport type Value =\n  | { kind: \"Num\"; n: number }\n  | { kind: \"Text\"; s: string }\n  | { kind: \"Arr\"; items: Value[] }\n  | { kind: \"Obj\"; entries: Map<string, Value> };\n\nA Value is a number, a text, an array or an object. Follow path from v and return the value found or null. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is null. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"items.0.tags.1\""
+   ],
+   "2": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"items.3\""
+   ],
+   "3": [
+    "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }",
+    "\"\""
+   ],
+   "4": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"meta.0\""
+   ],
+   "5": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"meta.\""
+   ],
+   "6": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"meta.x.y\""
+   ],
+   "7": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"items.01\""
+   ],
+   "8": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"size.0\""
+   ],
+   "9": [
+    "{ kind: \"Obj\", entries: new Map([[\"name\", { kind: \"Text\", s: \"box\" }], [\"size\", { kind: \"Num\", n: 3 }], [\"items\", { kind: \"Arr\", items: [{ kind: \"Obj\", entries: new Map([[\"id\", { kind: \"Num\", n: 7 }], [\"tags\", { kind: \"Arr\", items: [{ kind: \"Text\", s: \"a\" }, { kind: \"Text\", s: \"b\" }] }]]) }, { kind: \"Num\", n: -2 }, { kind: \"Arr\", items: [] }] }], [\"meta\", { kind: \"Obj\", entries: new Map([[\"\", { kind: \"Num\", n: 1 }], [\"0\", { kind: \"Text\", s: \"zero\" }], [\"x.y\", { kind: \"Num\", n: 9 }]]) }]]) }",
+    "\"items.999999999999999999\""
+   ],
+   "10": [
+    "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 1 }] }",
+    "\"+0\""
+   ],
+   "11": [
+    "{ kind: \"Arr\", items: [] }",
+    "\"0\""
+   ],
+   "12": [
+    "{ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Arr\", items: [{ kind: \"Text\", s: \"deep\" }] }] }] }",
+    "\"0.0.0\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ kind: \"Text\", s: \"b\" }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "{ kind: \"Arr\", items: [{ kind: \"Num\", n: 4 }, { kind: \"Text\", s: \"t\" }] }"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{ kind: \"Text\", s: \"zero\" }"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", n: 1 }"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "null"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "{ kind: \"Text\", s: \"deep\" }"
+   }
+  },
+  "variant_fields": {
+   "Num": [
+    "n"
+   ],
+   "Text": [
+    "s"
+   ],
+   "Arr": [
+    "items"
+   ],
+   "Obj": [
+    "entries"
+   ]
+  }
+ },
+ "go": {
+  "sigs": [
+   "func value_at(v Value, path string) *Value"
+  ],
+  "description": "Declare this type exactly:\n\ntype Value interface{ isValue() }\n\ntype Num struct{ n int }\n\ntype Text struct{ s string }\n\ntype Arr struct{ items []Value }\n\ntype Obj struct{ entries map[string]Value }\n\nfunc (Num) isValue() {}\nfunc (Text) isValue() {}\nfunc (Arr) isValue() {}\nfunc (Obj) isValue() {}\n\nA Value is a number, a text, an array or an object. Follow path from v and return a pointer to the value found or nil. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is nil. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "args": {
+   "1": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"items.0.tags.1\""
+   ],
+   "2": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"items.3\""
+   ],
+   "3": [
+    "Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}}",
+    "\"\""
+   ],
+   "4": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"meta.0\""
+   ],
+   "5": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"meta.\""
+   ],
+   "6": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"meta.x.y\""
+   ],
+   "7": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"items.01\""
+   ],
+   "8": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"size.0\""
+   ],
+   "9": [
+    "Obj{entries: map[string]Value{\"name\": Text{s: \"box\"}, \"size\": Num{n: 3}, \"items\": Arr{items: []Value{Obj{entries: map[string]Value{\"id\": Num{n: 7}, \"tags\": Arr{items: []Value{Text{s: \"a\"}, Text{s: \"b\"}}}}}, Num{n: -2}, Arr{items: []Value{}}}}, \"meta\": Obj{entries: map[string]Value{\"\": Num{n: 1}, \"0\": Text{s: \"zero\"}, \"x.y\": Num{n: 9}}}}}",
+    "\"items.999999999999999999\""
+   ],
+   "10": [
+    "Arr{items: []Value{Num{n: 1}}}",
+    "\"+0\""
+   ],
+   "11": [
+    "Arr{items: []Value{}}",
+    "\"0\""
+   ],
+   "12": [
+    "Arr{items: []Value{Arr{items: []Value{Arr{items: []Value{Text{s: \"deep\"}}}}}}}",
+    "\"0.0.0\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "bench_ptr[Value](Text{s: \"b\"})"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "bench_ptr[Value](Arr{items: []Value{Num{n: 4}, Text{s: \"t\"}}})"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "bench_ptr[Value](Text{s: \"zero\"})"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "bench_ptr[Value](Num{n: 1})"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "(*Value)(nil)"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "bench_ptr[Value](Text{s: \"deep\"})"
+   }
+  },
+  "variant_fields": {
+   "Num": [
+    "n"
+   ],
+   "Text": [
+    "s"
+   ],
+   "Arr": [
+    "items"
+   ],
+   "Obj": [
+    "entries"
+   ]
+  }
+ }
+}

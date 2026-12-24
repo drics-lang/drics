@@ -1,0 +1,228 @@
+{
+ "id": "028-post-records",
+ "cases": [
+  {
+   "name": "users",
+   "args": [
+    "$URL",
+    "users.csv"
+   ],
+   "expect": {
+    "stdout": "created Ada@Example.com id=100\nexists grace@example.com id=7\nrejected bob@example.com: unknown plan gold\ncreated zoe@example.com id=101\ncreated 2, existing 1, rejected 1, failed 0\n",
+    "exit": 1,
+    "server": {
+     "requests": [
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Ada Lovelace",
+        "email": "Ada@Example.com",
+        "plan": "pro"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "b5fc85e55755f9e0d030a10ab4429b6b2944855f9a0d60077fe832becbc41d72"
+       }
+      },
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Hopper, Grace",
+        "email": "grace@example.com",
+        "plan": "team"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "b533d4547eaa5a0fa955965a1ca393ccd2ea013032a105726f232eb41bddc4fa"
+       }
+      },
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Bob",
+        "email": "bob@example.com",
+        "plan": "gold"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "5ff860bf1190596c7188ab851db691f0f3169c453936e9e1eba2f9a47f7a0018"
+       }
+      },
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Zoë",
+        "email": "zoe@example.com",
+        "plan": "free"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "3e693cf7e5b67880bff33b2d2626dadb7bf1d4bc737192e47cf8baa89acf2250"
+       }
+      }
+     ]
+    }
+   },
+   "files": {
+    "users.csv": "name,email,plan\nAda Lovelace,Ada@Example.com,pro\n\"Hopper, Grace\",grace@example.com,team\nBob,bob@example.com,gold\nZoë,zoe@example.com,free\n"
+   },
+   "fixture": {
+    "name": "users",
+    "token": "tok-7f3a",
+    "existing": {
+     "grace@example.com": 7
+    },
+    "first_id": 100
+   },
+   "env": {
+    "API_TOKEN": "tok-7f3a"
+   }
+  },
+  {
+   "name": "stops on 401",
+   "args": [
+    "$URL",
+    "users.csv"
+   ],
+   "expect": {
+    "stdout": "failed Ada@Example.com: 401\ncreated 0, existing 0, rejected 0, failed 1\n",
+    "exit": 1,
+    "server": {
+     "requests": [
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Ada Lovelace",
+        "email": "Ada@Example.com",
+        "plan": "pro"
+       },
+       "headers": {
+        "authorization": "Bearer nope",
+        "content-type": "application/json",
+        "idempotency-key": "b5fc85e55755f9e0d030a10ab4429b6b2944855f9a0d60077fe832becbc41d72"
+       }
+      }
+     ]
+    }
+   },
+   "files": {
+    "users.csv": "name,email,plan\nAda Lovelace,Ada@Example.com,pro\n\"Hopper, Grace\",grace@example.com,team\nBob,bob@example.com,gold\nZoë,zoe@example.com,free\n"
+   },
+   "fixture": {
+    "name": "users",
+    "token": "tok-7f3a",
+    "existing": {
+     "grace@example.com": 7
+    },
+    "first_id": 100
+   },
+   "env": {
+    "API_TOKEN": "nope"
+   }
+  },
+  {
+   "name": "all created",
+   "args": [
+    "$URL",
+    "u.csv"
+   ],
+   "expect": {
+    "stdout": "created a@x.io id=100\ncreated b@x.io id=101\nexists B@X.IO id=101\ncreated 2, existing 1, rejected 0, failed 0\n",
+    "server": {
+     "requests": [
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "Al \"the\" One",
+        "email": "a@x.io",
+        "plan": "free"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "aa8a6b1226018606fb52fd4fb5e6f407d7a610c996250306acf156a247c08e26"
+       }
+      },
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "B",
+        "email": "b@x.io",
+        "plan": "team"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "da9a33894db95b4ef8d14624dff99d9843211cb5bc458ea25fa45ecf5c0f73a8"
+       }
+      },
+      {
+       "method": "POST",
+       "path": "/users",
+       "json": {
+        "name": "B2",
+        "email": "B@X.IO",
+        "plan": "pro"
+       },
+       "headers": {
+        "authorization": "Bearer tok-7f3a",
+        "content-type": "application/json",
+        "idempotency-key": "da9a33894db95b4ef8d14624dff99d9843211cb5bc458ea25fa45ecf5c0f73a8"
+       }
+      }
+     ]
+    }
+   },
+   "files": {
+    "u.csv": "name,email,plan\r\n\"Al \"\"the\"\" One\",a@x.io,free\r\nB,b@x.io,team\r\nB2,B@X.IO,pro\r\n"
+   },
+   "fixture": {
+    "name": "users",
+    "token": "tok-7f3a",
+    "existing": {
+     "grace@example.com": 7
+    },
+    "first_id": 100
+   },
+   "env": {
+    "API_TOKEN": "tok-7f3a"
+   }
+  },
+  {
+   "name": "no token",
+   "args": [
+    "$URL",
+    "users.csv"
+   ],
+   "expect": {
+    "exit": 1,
+    "stdout": "",
+    "server": {
+     "count": 0
+    }
+   },
+   "files": {
+    "users.csv": "name,email,plan\nAda Lovelace,Ada@Example.com,pro\n\"Hopper, Grace\",grace@example.com,team\nBob,bob@example.com,gold\nZoë,zoe@example.com,free\n"
+   },
+   "fixture": {
+    "name": "users",
+    "token": "tok-7f3a",
+    "existing": {
+     "grace@example.com": 7
+    },
+    "first_id": 100
+   }
+  }
+ ]
+}

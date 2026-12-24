@@ -30,6 +30,66 @@ pub struct Aux {
     /// More structured data for `--json`: a key and a JSON value, such as the
     /// `"hole"` object of E031.
     pub extra: Option<(&'static str, String)>,
+    /// The Drics call stack of a run-time error (0.9.25), when the engine kept it.
+    pub stack: Option<Stack>,
+}
+
+/// The call stack of a run-time error (0.9.25, PRODUCTION.md Sections 5 and 8, "symbolized
+/// traces on abort"): the innermost `STACK_SHOWN` frames, innermost first, each a function
+/// and the place in it (a byte offset, as `Diag::at`): where it failed, for the innermost,
+/// else where it called the frame above it. `more` counts the frames left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stack {
+    pub frames: Vec<(String, usize)>,
+    pub more: usize,
+}
+
+/// How many frames of a call stack are kept and shown; deeper ones are counted.
+pub const STACK_SHOWN: usize = 50;
+
+impl Stack {
+    /// The number of frames, shown or not.
+    pub fn depth(&self) -> usize {
+        self.frames.len() + self.more
+    }
+
+    /// The text `render_human` adds: nothing for a stack of one frame, whose place the
+    /// diagnostic already shows.
+    pub fn render(&self, f: &SourceFile) -> String {
+        if self.depth() < 2 {
+            return String::new();
+        }
+        let mut s = String::from("stack (innermost first):\n");
+        for (name, at) in &self.frames {
+            let (line, col) = f.line_col(*at);
+            s.push_str(&format!("  {name} at {}:{line}:{col}\n", f.file_name(*at)));
+        }
+        if self.more > 0 {
+            s.push_str(&format!("  … and {} more\n", self.more));
+        }
+        s
+    }
+
+    /// The `"stack"` and `"stack_more"` of `--json`.
+    pub fn json(&self, f: &SourceFile) -> String {
+        let frames: Vec<String> = self
+            .frames
+            .iter()
+            .map(|(name, at)| {
+                let (line, col) = f.line_col(*at);
+                format!(
+                    "{{\"function\":{},\"file\":{},\"line\":{line},\"column\":{col}}}",
+                    json_str(name),
+                    json_str(f.file_name(*at))
+                )
+            })
+            .collect();
+        format!(
+            "\"stack\":[{}],\"stack_more\":{}",
+            frames.join(","),
+            self.more
+        )
+    }
 }
 
 /// A fix that a tool can apply without asking (RFC 0007, section 3). `id` is stable:
@@ -131,6 +191,15 @@ impl Diag {
 
     pub fn set_span(&mut self, start: usize, end: usize) {
         self.aux.get_or_insert_with(Box::default).span = Some((start as u32, end as u32));
+    }
+
+    /// The call stack of a run-time error, if the engine kept it.
+    pub fn stack(&self) -> Option<&Stack> {
+        self.aux.as_ref().and_then(|a| a.stack.as_ref())
+    }
+
+    pub fn set_stack(&mut self, stack: Stack) {
+        self.aux.get_or_insert_with(Box::default).stack = Some(stack);
     }
 
     /// The structured data for `--json`, if any.
@@ -297,6 +366,9 @@ pub fn render_human(d: &Diag, f: &SourceFile) -> String {
     if let Some(fix) = &d.fix {
         s.push_str(&format!("{pad} = fix: {fix}\n"));
     }
+    if let Some(st) = d.stack() {
+        s.push_str(&st.render(f));
+    }
     s
 }
 
@@ -324,6 +396,10 @@ pub fn render_json_with(ds: &[Diag], f: &SourceFile, extra: &[Option<&str>]) -> 
             };
             if let Some(x) = d.extra() {
                 cx.push_str(&format!(",{}:{}", json_str(x.0), x.1));
+            }
+            if let Some(st) = d.stack() {
+                cx.push(',');
+                cx.push_str(&st.json(f));
             }
             format!(
                 "{{\"severity\":\"{sev}\",\"code\":\"{}\",\"message\":{},\"file\":{},\"line\":{line},\"column\":{col},\"fix\":{fix},\"notes\":[{}],\"edit\":{}{cx}}}",

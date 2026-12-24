@@ -1,0 +1,101 @@
+{
+  "id": "064-align-columns",
+  "title": "Align a table",
+  "difficulty": "medium",
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return Err(\"bad alignment X\") where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "align_columns",
+    "params": [
+      {
+        "name": "rows",
+        "type": "List<List<Str>>"
+      },
+      {
+        "name": "aligns",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "[[\"name\", \"qty\"], [\"apple\", \"3\"], [\"kiwi\", \"12\"]]",
+        "\"lr\""
+      ],
+      "expected": "Ok([\"name   qty\", \"apple    3\", \"kiwi    12\"])"
+    },
+    {
+      "args": [
+        "[[\"a\", \"bbb\", \"c\"], [\"dddd\"]]",
+        "\"rc\""
+      ],
+      "expected": "Ok([\"   a  bbb  c\", \"dddd\"])"
+    },
+    {
+      "args": [
+        "[[\"x\"]]",
+        "\"lx\""
+      ],
+      "expected": "Err(\"bad alignment x\")"
+    },
+    {
+      "args": [
+        "[]",
+        "\"l\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "[[]]",
+        "\"\""
+      ],
+      "expected": "Ok([\"\"])"
+    },
+    {
+      "args": [
+        "[[\"ab\", \"c\"], [\"\", \"defg\"]]",
+        "\"cc\""
+      ],
+      "expected": "Ok([\"ab   c\", \"    defg\"])"
+    },
+    {
+      "args": [
+        "[[\"a\", \"b\"], [\"ccc\", \"dd\"]]",
+        "\"\""
+      ],
+      "expected": "Ok([\"a    b\", \"ccc  dd\"])"
+    },
+    {
+      "args": [
+        "[[\"1\", \"22\", \"333\"], [\"4444\", \"5\", \"\"]]",
+        "\"rrr\""
+      ],
+      "expected": "Ok([\"   1  22  333\", \"4444   5\"])"
+    },
+    {
+      "args": [
+        "[[\"ok\"]]",
+        "\"lrlq\""
+      ],
+      "expected": "Err(\"bad alignment q\")"
+    },
+    {
+      "args": [
+        "[[\"\", \"\"], [\"\", \"\"]]",
+        "\"rl\""
+      ],
+      "expected": "Ok([\"\", \"\"])"
+    }
+  ],
+  "tags": [
+    "strings",
+    "lists",
+    "result"
+  ]
+}

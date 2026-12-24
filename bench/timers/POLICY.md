@@ -64,3 +64,22 @@ and logs move to `logs/archive/<clock>-<version>-<date>/`.
 
 All clocks together: at most 4 cores (CPU affinity 8 to 11), nice 19, and 3000 MiB of memory
 (systemd `MemoryMax` per unit: native 700M, treevm 700M, ice 800M, soak 800M; no swap).
+
+## Moving to another machine (approved by Hardik, December 23, 2026)
+
+Moving the clocks to another Linux x86-64 machine is a **pause**, like a reboot: the clocks stop,
+`bench/timers/` (state, logs, frozen binaries in `bin/`) is copied, and they resume from their saved
+state. This holds only while the binaries keep the same sha256 (checked against `bin/SHA256SUMS`
+before resuming) and the platform stays Linux x86-64. Record the stop and the resume, with both
+machines' names, in RUNNING.md.
+
+## Clock (e): the 30-day checker differential (started December 24, 2026)
+
+`diff_clock.sh` runs `differential/difftest.py` in one-hour chunks against the frozen
+`bin/drics-$VERSION` and `bin/drics-core-check-$VERSION` (the Lean model's checker, sha256 in
+`bin/SHA256SUMS`), each chunk with its own seed, and counts finished hours in `state/diff.state`.
+It is met at 720 hours with no chunk reporting any `UNSOUND_*`, `UNEXPECTED_*`, `RUST_CRASH` or
+`RUST_MISSES_*` result. A chunk that reports one stops the clock: the finding is fixed, a new
+release is frozen, and (e) starts again from zero. A chunk cut short (reboot, move) is lost, and the
+clock resumes at the next hour. A release that does not change `src/types.rs`, `src/checker.rs`,
+`src/derive.rs`, the parser or the lexer, nor `proofs/Drics/Check/`, leaves (e) counting.

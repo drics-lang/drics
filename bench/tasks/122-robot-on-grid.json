@@ -1,0 +1,143 @@
+{
+  "id": "122-robot-on-grid",
+  "title": "A robot on a grid with obstacles",
+  "difficulty": "hard",
+  "description": "Declare these types exactly:\n\ntype Pos { x: Int, y: Int }\n\nenum Heading { North, East, South, West }\n\ntype RobotEnd { x: Int, y: Int, heading: Heading, blocked: Int }\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives Err(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "run_robot",
+    "params": [
+      {
+        "name": "width",
+        "type": "Int"
+      },
+      {
+        "name": "height",
+        "type": "Int"
+      },
+      {
+        "name": "obstacles",
+        "type": "List<Pos>"
+      },
+      {
+        "name": "commands",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<RobotEnd, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Pos { x: Int, y: Int }",
+    "enum Heading { North, East, South, West }",
+    "type RobotEnd { x: Int, y: Int, heading: Heading, blocked: Int }"
+  ],
+  "examples": [
+    {
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FFRF\""
+      ],
+      "expected": "Ok(RobotEnd { x: 1, y: 2, heading: East, blocked: 0 })"
+    },
+    {
+      "args": [
+        "3",
+        "3",
+        "[Pos { x: 0, y: 1 }]",
+        "\"FRFLF\""
+      ],
+      "expected": "Ok(RobotEnd { x: 1, y: 1, heading: North, blocked: 1 })"
+    },
+    {
+      "args": [
+        "5",
+        "5",
+        "[]",
+        "\"FFxF\""
+      ],
+      "expected": "Err(\"bad command x at 2\")"
+    },
+    {
+      "args": [
+        "1",
+        "1",
+        "[]",
+        "\"\""
+      ],
+      "expected": "Ok(RobotEnd { x: 0, y: 0, heading: North, blocked: 0 })"
+    },
+    {
+      "args": [
+        "1",
+        "1",
+        "[]",
+        "\"FBLFRRB\""
+      ],
+      "expected": "Ok(RobotEnd { x: 0, y: 0, heading: East, blocked: 4 })"
+    },
+    {
+      "args": [
+        "4",
+        "2",
+        "[]",
+        "\"LLLLFFFFFFRB\""
+      ],
+      "expected": "Ok(RobotEnd { x: 0, y: 1, heading: East, blocked: 6 })"
+    },
+    {
+      "args": [
+        "5",
+        "5",
+        "[Pos { x: 2, y: 2 }, Pos { x: 1, y: 3 }]",
+        "\"FFRFFLFLB\""
+      ],
+      "expected": "Ok(RobotEnd { x: 1, y: 2, heading: West, blocked: 3 })"
+    },
+    {
+      "args": [
+        "5",
+        "5",
+        "[]",
+        "\"RRFF\""
+      ],
+      "expected": "Ok(RobotEnd { x: 0, y: 0, heading: South, blocked: 2 })"
+    },
+    {
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FfF\""
+      ],
+      "expected": "Err(\"bad command f at 1\")"
+    },
+    {
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FFFRFFFRFFFRFFF\""
+      ],
+      "expected": "Ok(RobotEnd { x: 0, y: 0, heading: West, blocked: 4 })"
+    },
+    {
+      "args": [
+        "10",
+        "10",
+        "[Pos { x: 0, y: 1 }, Pos { x: 3, y: 8 }, Pos { x: 6, y: 6 }, Pos { x: 9, y: 4 }, Pos { x: 2, y: 2 }, Pos { x: 5, y: 9 }, Pos { x: 8, y: 7 }, Pos { x: 1, y: 5 }, Pos { x: 4, y: 3 }, Pos { x: 7, y: 1 }, Pos { x: 0, y: 8 }, Pos { x: 3, y: 6 }, Pos { x: 6, y: 4 }, Pos { x: 9, y: 2 }, Pos { x: 2, y: 9 }, Pos { x: 5, y: 7 }, Pos { x: 8, y: 5 }, Pos { x: 1, y: 3 }, Pos { x: 4, y: 1 }, Pos { x: 7, y: 8 }, Pos { x: 0, y: 6 }, Pos { x: 3, y: 4 }, Pos { x: 6, y: 2 }, Pos { x: 9, y: 9 }, Pos { x: 2, y: 7 }]",
+        "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+      ],
+      "expected": "Ok(RobotEnd { x: 1, y: 2, heading: West, blocked: 40 })"
+    }
+  ],
+  "tags": [
+    "simulation",
+    "grid",
+    "result",
+    "enums"
+  ]
+}

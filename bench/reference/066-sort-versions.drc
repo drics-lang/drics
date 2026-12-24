@@ -1,0 +1,57 @@
+type Version {
+    major: Int,
+    minor: Int,
+    patch: Int,
+    pre: Str,
+}
+
+fn all_digits(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn pre_char_ok(c: Str) -> Bool {
+    (c >= "0" and c <= "9") or (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "-" or c == "."
+}
+
+fn parse_version(text: Str) -> Result<Version, Str> {
+    let (core, pre, has_pre) = match text.split_once("-") {
+        Some((c, p)) => (c, p, true),
+        None => (text, "", false),
+    }
+    let parts = core.split(".")
+    if parts.len() != 3 {
+        return Err("expected major.minor.patch in ${text}")
+    }
+    for p in parts {
+        if not all_digits(p) { return Err("bad number in ${text}") }
+    }
+    for p in parts {
+        if p.len() > 1 and p.starts_with("0") { return Err("leading zero in ${text}") }
+    }
+    if has_pre {
+        if pre.split(".").any(fn(id) { id.is_empty() }) or not pre.chars().all(pre_char_ok) {
+            return Err("bad pre-release in ${text}")
+        }
+    }
+    Ok(Version { major: parts[0].parse_int()?, minor: parts[1].parse_int()?, patch: parts[2].parse_int()?, pre })
+}
+
+// Sort key: core numbers, then 0 for a pre-release (1 for none), then the identifiers,
+// a numeric one as (0, n, "") and any other as (1, 0, text).
+fn precedence(v: Version) -> (Int, Int, Int, Int, List<(Int, Int, Str)>) {
+    if v.pre.is_empty() {
+        return (v.major, v.minor, v.patch, 1, [])
+    }
+    let ids = v.pre.split(".").map(fn(id) {
+        if all_digits(id) { (0, id.parse_int().unwrap_or(0), "") } else { (1, 0, id) }
+    })
+    (v.major, v.minor, v.patch, 0, ids)
+}
+
+fn sort_versions(texts: List<Str>) -> Result<List<Version>, Str> {
+    let mut vs = []
+    for t in texts {
+        vs.push(parse_version(t)?)
+    }
+    Ok(vs.sort_by(precedence))
+}

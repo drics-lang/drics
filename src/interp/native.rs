@@ -170,6 +170,20 @@ const METHODS: &[&str] = &[
 /// The C file for a checked program, or the diagnostic that stops the build: R000 when the
 /// program has no `main`, as `drics run` reports it, or E651.
 pub fn emit_c(prog: &Program, file: &SourceFile, release: bool) -> Result<String, Diag> {
+    emit_c_with(prog, file, release, false)
+}
+
+/// `emit_c`, and with `debug` (`drics build -g`, 0.9.23) a `#line N "file.drc"` directive
+/// (C11, 6.10.4) before the C of each instruction whose `.drc` line differs from the one
+/// before, and before each function, so the C compiler's DWARF line table maps the machine
+/// code to `.drc` lines. Nothing else in the C changes but the place of `drc_main`, which
+/// comes before the functions, so that only C made from Drics follows a `#line`.
+pub fn emit_c_with(
+    prog: &Program,
+    file: &SourceFile,
+    release: bool,
+    debug: bool,
+) -> Result<String, Diag> {
     let mut it = Interp::new(prog, false);
     it.set_source_file(file);
     let Some(main) = prog.fns.iter().find(|f| f.name == "main") else {
@@ -193,6 +207,7 @@ pub fn emit_c(prog: &Program, file: &SourceFile, release: bool) -> Result<String
         lits: HashMap::new(),
         lambda_types: &typed.facts.lambdas,
         release,
+        debug,
         units: vec![],
         unit_ids: HashMap::new(),
         sites: HashMap::new(),
@@ -205,9 +220,18 @@ pub fn emit_c(prog: &Program, file: &SourceFile, release: bool) -> Result<String
     while k < cx.units.len() {
         let (sig, body) = cx.emit_unit(&mut it, k)?;
         let _ = writeln!(protos, "static {sig};");
+        // In a debug build the body starts with the `#line` of the function, which goes
+        // before its signature, so that the function itself is at its `.drc` line.
+        let (head, body) = match body.strip_prefix("#line ") {
+            Some(rest) => {
+                let (l, b) = rest.split_once('\n').unwrap_or((rest, ""));
+                (format!("#line {l}\n"), b.to_string())
+            }
+            None => (String::new(), body),
+        };
         let _ = write!(
             bodies,
-            "/* {} */\nstatic {sig} {{\n{body}}}\n\n",
+            "/* {} */\n{head}static {sig} {{\n{body}}}\n\n",
             cx.units[k].what
         );
         k += 1;
@@ -249,11 +273,15 @@ pub fn emit_c(prog: &Program, file: &SourceFile, release: bool) -> Result<String
     c.push('\n');
     c.push_str(&protos);
     c.push('\n');
-    c.push_str(&bodies);
-    let _ = write!(
-        c,
-        "static U drc_main(uint32_t d) {{\n{call_main}    return 0;\n}}\n"
-    );
+    let drc_main = format!("static U drc_main(uint32_t d) {{\n{call_main}    return 0;\n}}\n");
+    if debug {
+        c.push_str(&drc_main);
+        c.push('\n');
+        c.push_str(&bodies);
+    } else {
+        c.push_str(&bodies);
+        c.push_str(&drc_main);
+    }
     Ok(c)
 }
 
@@ -698,6 +726,26 @@ impl<'p> Subset<'_, 'p> {
                         "crypto",
                         "std.crypto needs the `ring` and `argon2` crates, which native code does not link",
                     ),
+                    // `std.http` and `std.url` (0.9.19): the client needs the `Net` sandbox,
+                    // `rustls` and the journal, and the URL parser is the one in `stdurl.rs`.
+                    (
+                        "http",
+                        "std.http needs the `Net` sandbox, the `rustls` crate and the journal, which native code does not have",
+                    ),
+                    (
+                        "url",
+                        "std.url's parser is the Rust one that the `Net` sandbox uses, which native code does not link",
+                    ),
+                    // `std.proc` (0.9.20): the `Proc` sandbox and the journal.
+                    (
+                        "proc",
+                        "std.proc needs the `Proc` sandbox and the journal, which native code does not have",
+                    ),
+                    // `std.tcp` (0.9.21): the `Net` sandbox, its listen grants and the journal.
+                    (
+                        "tcp",
+                        "std.tcp needs the `Net` sandbox, `rustls` and the journal, which native code does not have",
+                    ),
                 ] {
                     if let Some(f) = name.strip_prefix(&format!("std.{module}.")) {
                         for a in args {
@@ -789,6 +837,20 @@ fn span_of(op: &Op) -> Option<Span> {
     }
 }
 
+/// Lines of C, each after a `#line` that puts it at `line` of the `.drc` file `name`
+/// (`drics build -g`): every C line of an instruction is at the instruction's line.
+fn at_line(c: &str, (name, line): &(String, usize)) -> String {
+    let dir = format!("#line {line} {}\n", c_str(name));
+    let mut out = String::with_capacity(c.len() * 2);
+    for l in c.split_inclusive('\n') {
+        if !l.starts_with("#line ") {
+            out.push_str(&dir);
+        }
+        out.push_str(l);
+    }
+    out
+}
+
 /// A C string literal.
 pub(super) fn c_str(s: &str) -> String {
     let mut o = String::from("\"");
@@ -838,6 +900,8 @@ struct Cx<'d> {
     lambda_types: &'d HashMap<Span, crate::types::Type>,
     /// `drics build --release`: only the `requires` of public functions are checked.
     release: bool,
+    /// `drics build -g`: `#line` directives for the C compiler's debug information.
+    debug: bool,
     /// The C functions to emit, made as they are first called or used (0.9.7).
     units: Vec<Unit>,
     unit_ids: HashMap<String, usize>,
@@ -934,6 +998,7 @@ impl<'d> Cx<'d> {
             mask,
             head,
             ensures,
+            frame,
         } = spec;
         let mut uf = Uf::default();
         let info = nt::analyse(c, &mut uf, ptys.len(), discard)
@@ -969,7 +1034,12 @@ impl<'d> Cx<'d> {
             nodes: HashMap::new(),
             prologue: String::new(),
             ensures,
+            framed: frame.is_some(),
         };
+        if let Some(name) = frame {
+            let t = f.cx.text(name);
+            let _ = writeln!(f.prologue, "    DRC_PUSH({t});");
+        }
         f.solve()?;
         f.resolve();
         let rc = f.cx.types.c(&ret);
@@ -1300,6 +1370,7 @@ impl<'d> Cx<'d> {
                         mask,
                         head: Head::Fn(name, poly),
                         ensures: ensures.then_some(idx),
+                        frame: Some(decl.name.clone()),
                     },
                 )
             }
@@ -1326,6 +1397,7 @@ impl<'d> Cx<'d> {
                         mask: None,
                         head: Head::Lambda(name, q, !lambda.uses.is_empty()),
                         ensures: None,
+                        frame: None,
                     },
                 )
             }
@@ -1393,6 +1465,7 @@ impl<'d> Cx<'d> {
                         mask: Some(0),
                         head: Head::Fn(name, false),
                         ensures: None,
+                        frame: None,
                     },
                 )
             }
@@ -1525,7 +1598,7 @@ impl<'d> Cx<'d> {
                 let failed = self.contract_failed(f, "requires", &f.requires[k].text, args, None);
                 let _ = writeln!(
                     b,
-                    "    {{ DCx cx_; cx_.prev = drc_cx; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev;{failed} drc_site_fail({site}, \"R001\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail({site}, \"R001\", &m_, n_, {nn}, NULL); }} }}"
+                    "    {{ DCx cx_; cx_.prev = drc_cx; cx_.sp = drc_sp; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev; drc_sp = cx_.sp;{failed} drc_site_fail({site}, \"R001\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail({site}, \"R001\", &m_, n_, {nn}, NULL); }} }}"
                 );
             }
         }
@@ -1539,7 +1612,7 @@ impl<'d> Cx<'d> {
         let what = self.text(format!("`{}`", f.name));
         let _ = writeln!(
             b,
-            "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail({site}, {what});\n    drc_step();"
+            "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail({site}, {what});\n    drc_step();\n    drc_sh[drc_sp - 1].at = ({site})->loc;"
         );
         b
     }
@@ -1706,6 +1779,10 @@ struct Spec<'a> {
     head: Head,
     /// The function whose `ensures` are checked before it returns.
     ensures: Option<usize>,
+    /// The name of the function of the program this is, which then has a frame on the
+    /// shadow call stack (0.9.25); None for a function literal, a wrapper or a contract,
+    /// which have none on the VM either.
+    frame: Option<String>,
 }
 
 /// One function being emitted.
@@ -1751,6 +1828,8 @@ struct Fn<'a, 'd> {
     nodes: HashMap<usize, HashMap<String, usize>>,
     /// C that comes first in the body.
     prologue: String,
+    /// It pushed a frame on the shadow call stack, which it pops as it returns.
+    framed: bool,
     /// The function whose `ensures` are checked before it returns.
     ensures: Option<usize>,
 }
@@ -2609,6 +2688,12 @@ impl<'d> Fn<'_, 'd> {
 
     // ---------- C ----------
 
+    /// The `.drc` file and the line of a place, for `#line`.
+    fn line_of(&self, at: Span) -> (String, usize) {
+        let f = self.cx.file;
+        (f.file_name(at).to_string(), f.line_col(at).0)
+    }
+
     fn line(&mut self, s: impl AsRef<str>) {
         let s = s.as_ref();
         if s.trim().is_empty() {
@@ -2879,10 +2964,20 @@ impl<'d> Fn<'_, 'd> {
             if !self.info.reached[i] {
                 continue;
             }
+            let start = self.out.len();
             if targets.contains(&i) {
                 let _ = writeln!(self.out, "L{i}:;");
             }
             self.op(it, i, op)?;
+            if self.cx.debug {
+                let chunk = self.out.split_off(start);
+                // The instruction's own place, else that of the expression it was made from.
+                let at = span_of(op)
+                    .or_else(|| c.spans.get(i).copied())
+                    .unwrap_or(self.home);
+                let here = self.line_of(at);
+                self.out.push_str(&at_line(&chunk, &here));
+            }
         }
         let ops = std::mem::replace(&mut self.out, code);
         // The variables, then the code, then the end that every return goes through.
@@ -2894,6 +2989,13 @@ impl<'d> Fn<'_, 'd> {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         let prologue = std::mem::take(&mut self.prologue);
+        // In a debug build, every line of C made before and after the instructions is at the
+        // function's own line.
+        let head = self.out.len();
+        if self.cx.debug {
+            let (name, line) = self.line_of(self.home);
+            let _ = writeln!(self.out, "#line {line} {}", c_str(&name));
+        }
         self.out.push_str(&prologue);
         for ((r, t), v) in &vars {
             if self.is_param_var(*r, t) {
@@ -2904,7 +3006,15 @@ impl<'d> Fn<'_, 'd> {
             self.line(format!("{ct} {v} = {z};"));
         }
         self.line(format!("{ret_c} ret_ = {ret_z};"));
+        let home = self.line_of(self.home);
+        if self.cx.debug {
+            // The `#line` of the function stays first, for `emit_c_with` to move.
+            let at = self.out[head..].find('\n').map_or(head, |k| head + k + 1);
+            let rest = self.out.split_off(at);
+            self.out.push_str(&at_line(&rest, &home));
+        }
         self.out.push_str(&ops);
+        let tail = self.out.len();
         self.out.push_str("done_:;\n");
         if let Some(idx) = self.ensures {
             self.check_ensures(idx);
@@ -2916,7 +3026,14 @@ impl<'d> Fn<'_, 'd> {
             let d = self.cx.types.drop(t, v);
             self.line(d);
         }
+        if self.framed {
+            self.line("drc_sp--;");
+        }
         self.line("return ret_;");
+        if self.cx.debug {
+            let rest = self.out.split_off(tail);
+            self.out.push_str(&at_line(&rest, &home));
+        }
         Ok(())
     }
 
@@ -2953,7 +3070,7 @@ impl<'d> Fn<'_, 'd> {
                 self.cx
                     .contract_failed(f, "ensures", &c.text, &args, Some(("ret_", &ret)));
             self.line(format!(
-                "{{ DCx cx_; cx_.prev = drc_cx; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}, ret_); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev;{failed} drc_site_fail(&{site}, \"R002\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail(&{site}, \"R002\", &m_, n_, {nn}, NULL); }} }}"
+                "{{ DCx cx_; cx_.prev = drc_cx; cx_.sp = drc_sp; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}, ret_); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev; drc_sp = cx_.sp;{failed} drc_site_fail(&{site}, \"R002\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail(&{site}, \"R002\", &m_, n_, {nn}, NULL); }} }}"
             ));
         }
     }
@@ -3671,7 +3788,14 @@ impl<'d> Fn<'_, 'd> {
                     self.line("ret_ = 0; goto done_;");
                 } else {
                     let (s, t) = self.rv(i, src);
-                    let v = self.take(&s, &t);
+                    // `return x` of a parameter returns the variable itself (lowering's
+                    // operand is not owned): the function borrows it, so the value
+                    // returned is a copy, not the caller's reference.
+                    let v = if self.is_param_var(src, &t) {
+                        self.cx.types.dup(&t, &s)
+                    } else {
+                        self.take(&s, &t)
+                    };
                     self.line(format!("ret_ = {v}; goto done_;"));
                 }
             }

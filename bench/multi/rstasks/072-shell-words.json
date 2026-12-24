@@ -1,0 +1,155 @@
+{
+  "id": "072-shell-words",
+  "title": "Split a command line into words",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Split a command line into words the way a POSIX shell does, without any expansion. The line is ASCII with no newlines. Outside quotes, spaces and tabs separate words (several in a row count as one, and leading or trailing ones make no word). A backslash outside quotes makes the next character part of the word, whatever it is. Single quotes: every character up to the next single quote is part of the word, literally (a backslash is an ordinary character there). Double quotes: every character up to the next unescaped double quote is part of the word, except that a backslash followed by `\"` or `\\` stands for that character alone; a backslash followed by anything else is kept together with that character. Quoted and unquoted pieces next to each other form one word, so a'b c'\"d\" is the single word \"ab cd\", and an empty pair of quotes still makes a word (possibly the empty word). Errors: a backslash at the very end of the line outside quotes gives Err(\"trailing backslash\"); a single quote that is never closed gives Err(\"unterminated single quote\"); a double quote that is never closed gives Err(\"unterminated double quote\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn shell_words(line: &str) -> Result<Vec<String>, String>"
+  ],
+  "functions": [
+    {
+      "name": "shell_words",
+      "nparams": 1,
+      "params": [
+        "line"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "shell_words",
+      "args": [
+        "\"ls -la  'my file'\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"ls\".to_string(), \"-la\".to_string(), \"my file\".to_string()])"
+      },
+      "display": "shell_words(\"ls -la  'my file'\") == Ok(vec![\"ls\".to_string(), \"-la\".to_string(), \"my file\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"echo\".to_string(), \"a \\\"b\\\" \\\\c\".to_string(), \"\".to_string()])"
+      },
+      "display": "shell_words(\"echo \\\"a \\\\\\\"b\\\\\\\" \\\\c\\\" ''\") == Ok(vec![\"echo\".to_string(), \"a \\\"b\\\" \\\\c\".to_string(), \"\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"say 'hi\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unterminated single quote\".to_string())"
+      },
+      "display": "shell_words(\"say 'hi\") == Err(\"unterminated single quote\".to_string())"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<String>::new())"
+      },
+      "display": "shell_words(\"\") == Ok(Vec::<String>::new())"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"a\\\\ b c\\\\\\\\\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"a b\".to_string(), \"c\\\\\".to_string()])"
+      },
+      "display": "shell_words(\"a\\\\ b c\\\\\\\\\") == Ok(vec![\"a b\".to_string(), \"c\\\\\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"x\\\\\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"trailing backslash\".to_string())"
+      },
+      "display": "shell_words(\"x\\\\\") == Err(\"trailing backslash\".to_string())"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"a'b c'\\\"d\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"ab cd\".to_string()])"
+      },
+      "display": "shell_words(\"a'b c'\\\"d\\\"\") == Ok(vec![\"ab cd\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\\"open\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unterminated double quote\".to_string())"
+      },
+      "display": "shell_words(\"\\\"open\") == Err(\"unterminated double quote\".to_string())"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"'\\\\'\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"\\\\\".to_string()])"
+      },
+      "display": "shell_words(\"'\\\\'\") == Ok(vec![\"\\\\\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\\"\\\\\\\\\\\\\\\"\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"\\\\\\\"\".to_string()])"
+      },
+      "display": "shell_words(\"\\\"\\\\\\\\\\\\\\\"\\\"\") == Ok(vec![\"\\\\\\\"\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"\\t one\\ttwo three\\t\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"one\".to_string(), \"two\".to_string(), \"three\".to_string()])"
+      },
+      "display": "shell_words(\"\\t one\\ttwo three\\t\") == Ok(vec![\"one\".to_string(), \"two\".to_string(), \"three\".to_string()])"
+    },
+    {
+      "call": "shell_words",
+      "args": [
+        "\"'a\\\"b' \\\"c'd\\\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"a\\\"b\".to_string(), \"c'd\".to_string()])"
+      },
+      "display": "shell_words(\"'a\\\"b' \\\"c'd\\\"\") == Ok(vec![\"a\\\"b\".to_string(), \"c'd\".to_string()])"
+    }
+  ],
+  "spared": []
+}

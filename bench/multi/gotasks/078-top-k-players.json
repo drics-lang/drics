@@ -1,0 +1,121 @@
+{
+  "id": "078-top-k-players",
+  "title": "Top k players by best score",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Score struct {\n\tname string\n\tpoints int\n\ttime int\n}\n\nEach score is one game by a player: points (higher is better) and time in seconds (lower is better). A player may have several scores; only their best one counts: the one with the most points, and among those the lowest time. Rank the players by their best score: more points first, then lower time, then name in ascending code-point order. Return the names of the first k players in rank order, or all of them if there are fewer than k. k is never negative; k of 0 or an empty list gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func top_k(scores []Score, k int) []string"
+  ],
+  "functions": [
+    {
+      "name": "top_k",
+      "nparams": 2,
+      "params": [
+        "scores",
+        "k"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"ann\", points: 50, time: 30}, Score{name: \"bob\", points: 70, time: 40}, Score{name: \"cy\", points: 50, time: 20}}",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"bob\", \"cy\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"ann\", points: 50, time: 30}, Score{name: \"bob\", points: 70, time: 40}, Score{name: \"cy\", points: 50, time: 20}}, 2) == []string{\"bob\", \"cy\"}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"ann\", points: 50, time: 30}, Score{name: \"ann\", points: 90, time: 99}, Score{name: \"bob\", points: 90, time: 50}}",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"bob\", \"ann\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"ann\", points: 50, time: 30}, Score{name: \"ann\", points: 90, time: 99}, Score{name: \"bob\", points: 90, time: 50}}, 5) == []string{\"bob\", \"ann\"}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{}",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "top_k([]Score{}, 3) == []string{}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"b\", points: 10, time: 5}, Score{name: \"a\", points: 10, time: 5}, Score{name: \"c\", points: 10, time: 4}}",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"c\", \"a\", \"b\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"b\", points: 10, time: 5}, Score{name: \"a\", points: 10, time: 5}, Score{name: \"c\", points: 10, time: 4}}, 3) == []string{\"c\", \"a\", \"b\"}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"z\", points: 1, time: 1}}",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "top_k([]Score{Score{name: \"z\", points: 1, time: 1}}, 0) == []string{}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"x\", points: 5, time: 9}, Score{name: \"x\", points: 5, time: 3}, Score{name: \"y\", points: 5, time: 4}, Score{name: \"x\", points: 4, time: 1}}",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"x\", \"y\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"x\", points: 5, time: 9}, Score{name: \"x\", points: 5, time: 3}, Score{name: \"y\", points: 5, time: 4}, Score{name: \"x\", points: 4, time: 1}}, 2) == []string{\"x\", \"y\"}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"Bo\", points: 3, time: 3}, Score{name: \"bo\", points: 3, time: 3}, Score{name: \"al\", points: 3, time: 3}}",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"Bo\", \"al\", \"bo\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"Bo\", points: 3, time: 3}, Score{name: \"bo\", points: 3, time: 3}, Score{name: \"al\", points: 3, time: 3}}, 10) == []string{\"Bo\", \"al\", \"bo\"}"
+    },
+    {
+      "call": "top_k",
+      "args": [
+        "[]Score{Score{name: \"p0\", points: 0, time: 0}, Score{name: \"p1\", points: 37, time: 11}, Score{name: \"p2\", points: 74, time: 5}, Score{name: \"p3\", points: 10, time: 16}, Score{name: \"p4\", points: 47, time: 10}, Score{name: \"p5\", points: 84, time: 4}, Score{name: \"p6\", points: 20, time: 15}, Score{name: \"p7\", points: 57, time: 9}, Score{name: \"p8\", points: 94, time: 3}, Score{name: \"p9\", points: 30, time: 14}, Score{name: \"p10\", points: 67, time: 8}, Score{name: \"p11\", points: 3, time: 2}, Score{name: \"p12\", points: 40, time: 13}, Score{name: \"p0\", points: 77, time: 7}, Score{name: \"p1\", points: 13, time: 1}, Score{name: \"p2\", points: 50, time: 12}, Score{name: \"p3\", points: 87, time: 6}, Score{name: \"p4\", points: 23, time: 0}, Score{name: \"p5\", points: 60, time: 11}, Score{name: \"p6\", points: 97, time: 5}, Score{name: \"p7\", points: 33, time: 16}, Score{name: \"p8\", points: 70, time: 10}, Score{name: \"p9\", points: 6, time: 4}, Score{name: \"p10\", points: 43, time: 15}, Score{name: \"p11\", points: 80, time: 9}, Score{name: \"p12\", points: 16, time: 3}, Score{name: \"p0\", points: 53, time: 14}, Score{name: \"p1\", points: 90, time: 8}, Score{name: \"p2\", points: 26, time: 2}, Score{name: \"p3\", points: 63, time: 13}, Score{name: \"p4\", points: 100, time: 7}, Score{name: \"p5\", points: 36, time: 1}, Score{name: \"p6\", points: 73, time: 12}, Score{name: \"p7\", points: 9, time: 6}, Score{name: \"p8\", points: 46, time: 0}, Score{name: \"p9\", points: 83, time: 11}, Score{name: \"p10\", points: 19, time: 5}, Score{name: \"p11\", points: 56, time: 16}, Score{name: \"p12\", points: 93, time: 10}, Score{name: \"p0\", points: 29, time: 4}, Score{name: \"p1\", points: 66, time: 15}, Score{name: \"p2\", points: 2, time: 9}, Score{name: \"p3\", points: 39, time: 3}, Score{name: \"p4\", points: 76, time: 14}, Score{name: \"p5\", points: 12, time: 8}, Score{name: \"p6\", points: 49, time: 2}, Score{name: \"p7\", points: 86, time: 13}, Score{name: \"p8\", points: 22, time: 7}, Score{name: \"p9\", points: 59, time: 1}, Score{name: \"p10\", points: 96, time: 12}, Score{name: \"p11\", points: 32, time: 6}, Score{name: \"p12\", points: 69, time: 0}, Score{name: \"p0\", points: 5, time: 11}, Score{name: \"p1\", points: 42, time: 5}, Score{name: \"p2\", points: 79, time: 16}, Score{name: \"p3\", points: 15, time: 10}, Score{name: \"p4\", points: 52, time: 4}, Score{name: \"p5\", points: 89, time: 15}, Score{name: \"p6\", points: 25, time: 9}, Score{name: \"p7\", points: 62, time: 3}, Score{name: \"p8\", points: 99, time: 14}, Score{name: \"p9\", points: 35, time: 8}, Score{name: \"p10\", points: 72, time: 2}, Score{name: \"p11\", points: 8, time: 13}, Score{name: \"p12\", points: 45, time: 7}, Score{name: \"p0\", points: 82, time: 1}, Score{name: \"p1\", points: 18, time: 12}, Score{name: \"p2\", points: 55, time: 6}, Score{name: \"p3\", points: 92, time: 0}, Score{name: \"p4\", points: 28, time: 11}, Score{name: \"p5\", points: 65, time: 5}, Score{name: \"p6\", points: 1, time: 16}, Score{name: \"p7\", points: 38, time: 10}, Score{name: \"p8\", points: 75, time: 4}, Score{name: \"p9\", points: 11, time: 15}, Score{name: \"p10\", points: 48, time: 9}, Score{name: \"p11\", points: 85, time: 3}, Score{name: \"p12\", points: 21, time: 14}, Score{name: \"p0\", points: 58, time: 8}, Score{name: \"p1\", points: 95, time: 2}}",
+        "6"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"p4\", \"p8\", \"p6\", \"p10\", \"p1\", \"p12\"}"
+      },
+      "display": "top_k([]Score{Score{name: \"p0\", points: 0, time: 0}, Score{name: \"p1\", points: 37, time: 11}, Score{name: \"p2\", points: 74, time: 5}, Score{name: \"p3\", points: 10, time: 16}, Score{name: \"p4\", points: 47, time: 10}, Score{name: \"p5\", points: 84, time: 4}, Score{name: \"p6\", points: 20, time: 15}, Score{name: \"p7\", points: 57, time: 9}, Score{name: \"p8\", points: 94, time: 3}, Score{name: \"p9\", points: 30, time: 14}, Score{name: \"p10\", points: 67, time: 8}, Score{name: \"p11\", points: 3, time: 2}, Score{name: \"p12\", points: 40, time: 13}, Score{name: \"p0\", points: 77, time: 7}, Score{name: \"p1\", points: 13, time: 1}, Score{name: \"p2\", points: 50, time: 12}, Score{name: \"p3\", points: 87, time: 6}, Score{name: \"p4\", points: 23, time: 0}, Score{name: \"p5\", points: 60, time: 11}, Score{name: \"p6\", points: 97, time: 5}, Score{name: \"p7\", points: 33, time: 16}, Score{name: \"p8\", points: 70, time: 10}, Score{name: \"p9\", points: 6, time: 4}, Score{name: \"p10\", points: 43, time: 15}, Score{name: \"p11\", points: 80, time: 9}, Score{name: \"p12\", points: 16, time: 3}, Score{name: \"p0\", points: 53, time: 14}, Score{name: \"p1\", points: 90, time: 8}, Score{name: \"p2\", points: 26, time: 2}, Score{name: \"p3\", points: 63, time: 13}, Score{name: \"p4\", points: 100, time: 7}, Score{name: \"p5\", points: 36, time: 1}, Score{name: \"p6\", points: 73, time: 12}, Score{name: \"p7\", points: 9, time: 6}, Score{name: \"p8\", points: 46, time: 0}, Score{name: \"p9\", points: 83, time: 11}, Score{name: \"p10\", points: 19, time: 5}, Score{name: \"p11\", points: 56, time: 16}, Score{name: \"p12\", points: 93, time: 10}, Score{name: \"p0\", points: 29, time: 4}, Score{name: \"p1\", points: 66, time: 15}, Score{name: \"p2\", points: 2, time: 9}, Score{name: \"p3\", points: 39, time: 3}, Score{name: \"p4\", points: 76, time: 14}, Score{name: \"p5\", points: 12, time: 8}, Score{name: \"p6\", points: 49, time: 2}, Score{name: \"p7\", points: 86, time: 13}, Score{name: \"p8\", points: 22, time: 7}, Score{name: \"p9\", points: 59, time: 1}, Score{name: \"p10\", points: 96, time: 12}, Score{name: \"p11\", points: 32, time: 6}, Score{name: \"p12\", points: 69, time: 0}, Score{name: \"p0\", points: 5, time: 11}, Score{name: \"p1\", points: 42, time: 5}, Score{name: \"p2\", points: 79, time: 16}, Score{name: \"p3\", points: 15, time: 10}, Score{name: \"p4\", points: 52, time: 4}, Score{name: \"p5\", points: 89, time: 15}, Score{name: \"p6\", points: 25, time: 9}, Score{name: \"p7\", points: 62, time: 3}, Score{name: \"p8\", points: 99, time: 14}, Score{name: \"p9\", points: 35, time: 8}, Score{name: \"p10\", points: 72, time: 2}, Score{name: \"p11\", points: 8, time: 13}, Score{name: \"p12\", points: 45, time: 7}, Score{name: \"p0\", points: 82, time: 1}, Score{name: \"p1\", points: 18, time: 12}, Score{name: \"p2\", points: 55, time: 6}, Score{name: \"p3\", points: 92, time: 0}, Score{name: \"p4\", points: 28, time: 11}, Score{name: \"p5\", points: 65, time: 5}, Score{name: \"p6\", points: 1, time: 16}, Score{name: \"p7\", points: 38, time: 10}, Score{name: \"p8\", points: 75, time: 4}, Score{name: \"p9\", points: 11, time: 15}, Score{name: \"p10\", points: 48, time: 9}, Score{name: \"p11\", points: 85, time: 3}, Score{name: \"p12\", points: 21, time: 14}, Score{name: \"p0\", points: 58, time: 8}, Score{name: \"p1\", points: 95, time: 2}}, 6) == []string{\"p4\", \"p8\", \"p6\", \"p10\", \"p1\", \"p12\"}"
+    }
+  ],
+  "spared": []
+}

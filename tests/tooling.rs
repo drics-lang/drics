@@ -1213,3 +1213,371 @@ fn nested_ifs_and_loops_check_in_linear_time() {
         assert!(secs < 10.0, "{name}: {secs:.1} s");
     }
 }
+
+// ---------- `drics build -g` (0.9.23): DWARF line tables that name `.drc` lines ----------
+
+const DEBUG_SRC: &str = "fn half(n: Int) -> Int {\n    let h = n / 2\n    h\n}\n\nfn main() uses Io {\n    let xs = [1, 2, 3]\n    print(half(10))\n    print(xs[5])\n}\n";
+
+/// The decoded DWARF line table of a binary, from objdump or else readelf; None when
+/// neither is installed.
+fn decoded_lines(exe: &std::path::Path) -> Option<String> {
+    for (tool, flag) in [
+        ("objdump", "--dwarf=decodedline"),
+        ("readelf", "--debug-dump=decodedline"),
+    ] {
+        if let Ok(o) = std::process::Command::new(tool).arg(flag).arg(exe).output()
+            && o.status.success()
+        {
+            return Some(String::from_utf8_lossy(&o.stdout).into_owned());
+        }
+    }
+    None
+}
+
+/// The `.drc` lines that a line table names for `file`.
+fn drc_lines(table: &str, file: &str) -> std::collections::BTreeSet<usize> {
+    table
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            (w.next()? == file).then_some(())?;
+            w.next()?.parse().ok()
+        })
+        .collect()
+}
+
+#[test]
+fn native_build_with_g_maps_machine_code_to_drc_lines_reproducibly() {
+    if let Err(d) = drics::native::find_compiler() {
+        eprintln!(
+            "note: no C compiler, so `drics build -g` was not tested ({})",
+            d.msg
+        );
+        return;
+    }
+    let dir = fresh_dir("build-g");
+    std::fs::write(dir.join("half.drc"), DEBUG_SRC).unwrap();
+    // The C: a `#line` before each function and each instruction's C.
+    let (code, _, err) = drics_in(
+        &dir,
+        &["build", "-g", "half.drc", "--emit-c", "-o", "half.c"],
+    );
+    assert_eq!(code, 0, "{err}");
+    let c = std::fs::read_to_string(dir.join("half.c")).unwrap();
+    for n in [1, 2, 3, 6, 7, 8, 9] {
+        assert!(
+            c.contains(&format!("#line {n} \"half.drc\"\n")),
+            "no #line {n}"
+        );
+    }
+    let (code, _, err) = drics_in(&dir, &["build", "half.drc", "--emit-c", "-o", "plain.c"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        !std::fs::read_to_string(dir.join("plain.c"))
+            .unwrap()
+            .contains("#line")
+    );
+    // The binary: `-g` and the same output twice.
+    for out in ["a.bin", "b.bin", "plain.bin"] {
+        let mut args = vec!["build", "-O0", "half.drc", "-o", out];
+        if out != "plain.bin" {
+            args.insert(1, "-g");
+        }
+        let (code, _, err) = drics_in(&dir, &args);
+        assert_eq!(code, 0, "{err}");
+        if out != "plain.bin" {
+            assert!(err.contains("-O0, -g, with"), "{err}");
+        }
+    }
+    let a = std::fs::read(dir.join("a.bin")).unwrap();
+    assert_eq!(
+        a,
+        std::fs::read(dir.join("b.bin")).unwrap(),
+        "-g is not reproducible"
+    );
+    let here = dir.canonicalize().unwrap();
+    let text = String::from_utf8_lossy(&a);
+    assert!(
+        !text.contains(here.to_str().unwrap()),
+        "the build directory is in the binary"
+    );
+    // A run-time error of the debug binary names its `.drc` line, as without `-g`.
+    let run = std::process::Command::new(dir.join("a.bin"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "5\n");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("error[R005]") && stderr.contains("--> half.drc:9:"),
+        "{stderr}"
+    );
+    let Some(table) = decoded_lines(&dir.join("a.bin")) else {
+        eprintln!("note: neither objdump nor readelf is installed; the line table was not read");
+        return;
+    };
+    let lines = drc_lines(&table, "half.drc");
+    for n in [1, 2, 3, 6, 7, 8, 9] {
+        assert!(
+            lines.contains(&n),
+            "line {n} of half.drc is not in {lines:?}"
+        );
+    }
+    assert!(lines.iter().all(|n| *n <= 10), "{lines:?}");
+    let plain = decoded_lines(&dir.join("plain.bin")).unwrap_or_default();
+    assert!(drc_lines(&plain, "half.drc").is_empty());
+}
+
+#[test]
+fn gdb_stops_at_a_drc_line_of_a_g_build() {
+    let gdb = std::process::Command::new("gdb").arg("--version").output();
+    if !gdb.is_ok_and(|o| o.status.success()) || drics::native::find_compiler().is_err() {
+        eprintln!("note: gdb or a C compiler is not installed; gdb was not tested");
+        return;
+    }
+    let dir = fresh_dir("build-g-gdb");
+    std::fs::write(dir.join("half.drc"), DEBUG_SRC).unwrap();
+    let (code, _, err) = drics_in(&dir, &["build", "-g", "-O0", "half.drc", "-o", "half.bin"]);
+    assert_eq!(code, 0, "{err}");
+    let out = std::process::Command::new("gdb")
+        .current_dir(&dir)
+        .args(["-nx", "-batch", "-ex", "set debuginfod enabled off"])
+        .args([
+            "-ex",
+            "break half.drc:2",
+            "-ex",
+            "run",
+            "-ex",
+            "bt",
+            "./half.bin",
+        ])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("half.drc:2"), "{text}");
+    assert!(
+        text.contains("half.drc:8"),
+        "the caller's line is not in the backtrace: {text}"
+    );
+}
+
+// ---------- `drics run --profile` (0.9.23) ----------
+
+const PROFILED: &str = "fn fib(n: Int) -> Int {\n    if n < 2 {\n        return n\n    }\n    fib(n - 1) + fib(n - 2)\n}\n\nfn twice(x: Int) -> Int {\n    x * 2\n}\n\nfn main() uses Io {\n    print(fib(10))\n    print([1, 2, 3].map(fn(x: Int) -> Int { twice(x) }))\n}\n";
+
+/// The rows of a profile summary: function, calls, self ms, self %, total ms.
+fn profile_rows(stderr: &str) -> Vec<(String, u64, f64, f64, f64)> {
+    let mut lines = stderr.lines().skip_while(|l| !l.starts_with("profile: "));
+    let head = lines.next().expect("a profile summary");
+    assert!(
+        head.contains("function(s) called") && head.ends_with(')'),
+        "{head}"
+    );
+    let cols: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+    assert_eq!(
+        cols,
+        [
+            "calls", "self", "ms", "self", "%", "total", "ms", "function"
+        ]
+    );
+    lines
+        .take_while(|l| l.starts_with(' '))
+        .map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            assert_eq!(w.len(), 5, "{l}");
+            (
+                w[4].to_string(),
+                w[0].parse().unwrap(),
+                w[1].parse().unwrap(),
+                w[2].parse().unwrap(),
+                w[3].parse().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn run_profile_counts_calls_exactly_and_writes_folded_stacks_on_both_engines() {
+    let dir = fresh_dir("profile");
+    std::fs::write(dir.join("fib.drc"), PROFILED).unwrap();
+    let mut seen = vec![];
+    for engine in ["vm", "tree"] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_drics"))
+            .current_dir(&dir)
+            .args(["run", "fib.drc", "--profile-out", "fib.folded"])
+            .env("DRICS_ENGINE", engine)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{stderr}");
+        // The program's output is untouched.
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "55\n[2, 4, 6]\n");
+        let mut rows = profile_rows(&stderr);
+        // Sorted by self time, the most first.
+        assert!(rows.windows(2).all(|w| w[0].2 >= w[1].2), "{rows:?}");
+        for (name, _, self_ms, pct, total_ms) in &rows {
+            assert!(*total_ms >= *self_ms, "{name}");
+            assert!((0.0..=100.0).contains(pct), "{name}");
+        }
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        let calls: Vec<(&str, u64)> = rows.iter().map(|r| (r.0.as_str(), r.1)).collect();
+        // fib(10) makes 177 calls; `twice` is called by the literal, 3 times.
+        assert_eq!(calls, [("fib", 177), ("main", 1), ("twice", 3)], "{engine}");
+        assert!(stderr.contains("wrote the folded stacks to fib.folded"));
+        let folded = std::fs::read_to_string(dir.join("fib.folded")).unwrap();
+        let mut paths = vec![];
+        for l in folded.lines() {
+            let (path, n) = l.rsplit_once(' ').unwrap();
+            n.parse::<u64>().unwrap();
+            paths.push(path.to_string());
+        }
+        // fib(10) is 10 calls deep at most: main, then fib 10 times.
+        let mut want = vec!["main".to_string(), "main;twice".to_string()];
+        for d in 1..=10 {
+            want.push(format!("main{}", ";fib".repeat(d)));
+        }
+        want.sort();
+        assert_eq!(paths, want, "{engine}");
+        seen.push(
+            calls
+                .iter()
+                .map(|(n, c)| format!("{n}{c}"))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(seen[0], seen[1]);
+}
+
+#[test]
+fn run_profile_reports_a_failed_or_exited_run_and_only_run_takes_it() {
+    let dir = fresh_dir("profile-fail");
+    std::fs::write(
+        dir.join("f.drc"),
+        "fn f(n: Int) -> Int {\n    10 / n\n}\n\nfn main() uses Io {\n    print(f(2))\n    print(f(0))\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("e.drc"),
+        "fn g() uses Io {\n    exit(3)\n}\n\nfn main() uses Io {\n    g()\n}\n",
+    )
+    .unwrap();
+    let (code, out, err) = drics_in(&dir, &["run", "f.drc", "--profile"]);
+    assert_eq!((code, out.as_str()), (1, "5\n"), "{err}");
+    assert!(err.contains("error[R004]"), "{err}");
+    let rows = profile_rows(&err);
+    let calls: Vec<(&str, u64)> = rows.iter().map(|r| (r.0.as_str(), r.1)).collect();
+    assert!(
+        calls.contains(&("f", 2)) && calls.contains(&("main", 1)),
+        "{calls:?}"
+    );
+    let (code, _, err) = drics_in(&dir, &["run", "e.drc", "--profile"]);
+    assert_eq!(code, 3, "{err}");
+    let rows = profile_rows(&err);
+    assert_eq!(rows.len(), 2, "{err}");
+    let (code, _, err) = drics_in(&dir, &["test", "f.drc", "--profile"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("`drics test` does not take --profile"),
+        "{err}"
+    );
+    let (code, _, err) = drics_in(&dir, &["run", "f.drc", "--profile-out"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("--profile-out needs a value"), "{err}");
+}
+
+/// The codes `"X123"` written in the Rust sources under `dir`.
+fn codes_in_sources(dir: &std::path::Path, out: &mut std::collections::BTreeSet<String>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            codes_in_sources(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            let text = std::fs::read_to_string(&p).unwrap();
+            let b = text.as_bytes();
+            for i in 0..b.len().saturating_sub(5) {
+                if b[i] == b'"'
+                    && b"ELPWR".contains(&b[i + 1])
+                    && b[i + 2..i + 5].iter().all(u8::is_ascii_digit)
+                    && b[i + 5] == b'"'
+                {
+                    out.insert(text[i + 1..i + 5].to_string());
+                }
+            }
+        }
+    }
+}
+
+/// The codes in the first cell of each row of the markdown tables of `text`; `A001–A009` is a
+/// range.
+fn codes_in_tables(text: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let is_code = |w: &str| {
+        w.len() == 4 && "ELPWR".contains(&w[..1]) && w[1..].bytes().all(|c| c.is_ascii_digit())
+    };
+    for line in text.lines().filter(|l| l.starts_with('|')) {
+        let first = line.split('|').nth(1).unwrap_or("").replace('`', "");
+        let words: Vec<&str> = first
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '–')
+            .filter(|w| !w.is_empty())
+            .collect();
+        for w in words {
+            if let Some((a, b)) = w.split_once('–')
+                && is_code(a)
+                && is_code(b)
+                && a[..1] == b[..1]
+            {
+                let (x, y): (u32, u32) = (a[1..].parse().unwrap(), b[1..].parse().unwrap());
+                for n in x..=y {
+                    out.insert(format!("{}{n:03}", &a[..1]));
+                }
+            } else if is_code(w) {
+                out.insert(w.to_string());
+            }
+        }
+    }
+    out
+}
+
+// [diag.unused-codes]: every code the toolchain uses is in the Reference's table and the
+// README's, and the codes in those tables that no source uses are exactly the retired ones the
+// paragraph names (L004, L006 and W007); the codes it calls designed but not reported are not
+// used (0.9.24).
+#[test]
+fn diag_unused_codes_every_used_code_is_documented_and_the_unused_list_is_accurate() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut used = std::collections::BTreeSet::new();
+    codes_in_sources(&root.join("src"), &mut used);
+    assert!(
+        used.len() > 100 && used.contains("E001") && used.contains("R711"),
+        "{used:?}"
+    );
+    let reference = codes_in_tables(
+        &std::fs::read_to_string(root.join("docs/reference/diagnostics.md")).unwrap(),
+    );
+    let readme = codes_in_tables(&std::fs::read_to_string(root.join("README.md")).unwrap());
+    let missing: Vec<_> = used.difference(&reference).collect();
+    assert!(
+        missing.is_empty(),
+        "used but not in docs/reference/diagnostics.md: {missing:?}"
+    );
+    let missing: Vec<_> = used.difference(&readme).collect();
+    assert!(
+        missing.is_empty(),
+        "used but not in the README's table: {missing:?}"
+    );
+    let retired: std::collections::BTreeSet<String> = ["L004", "L006", "W007"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let unused: std::collections::BTreeSet<String> = reference.difference(&used).cloned().collect();
+    assert_eq!(
+        unused, retired,
+        "documented in the Reference but used nowhere"
+    );
+    assert!(readme.difference(&used).all(|c| retired.contains(c)));
+    for designed in ["E441", "E500", "E501", "E502", "E514", "R500", "W511"] {
+        assert!(
+            !used.contains(designed),
+            "{designed} is listed as not reported, but is used"
+        );
+    }
+}

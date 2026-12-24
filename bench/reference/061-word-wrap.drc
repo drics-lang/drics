@@ -1,0 +1,31 @@
+fn word_wrap(text: Str, width: Int) -> List<Str>
+    requires width >= 1
+{
+    let mut pieces = []
+    for w in text.split(" ") {
+        let mut rest = w
+        while rest.len() > width {
+            pieces.push(rest.slice(0, width))
+            rest = rest.slice_from(width)
+        }
+        if not rest.is_empty() {
+            pieces.push(rest)
+        }
+    }
+    let mut lines = []
+    let mut cur = ""
+    for p in pieces {
+        if cur.is_empty() {
+            cur = p
+        } else if cur.len() + 1 + p.len() <= width {
+            cur = cur + " " + p
+        } else {
+            lines.push(cur)
+            cur = p
+        }
+    }
+    if not cur.is_empty() {
+        lines.push(cur)
+    }
+    lines
+}

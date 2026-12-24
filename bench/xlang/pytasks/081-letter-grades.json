@@ -1,0 +1,111 @@
+{
+  "id": "081-letter-grades",
+  "title": "Letter grades",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n@dataclass\nclass Student:\n    name: str\n    score: int\n\nclass Grade(Enum):\n    A = auto()\n    B = auto()\n    C = auto()\n    D = auto()\n    F = auto()\n\nReturn a map from each student's name to their grade: a score of 90 to 100 is A, 80 to 89 is B, 70 to 79 is C, 60 to 69 is D and 0 to 59 is F. Check the students in order and report the first problem: a score outside 0 to 100 gives ValueError(\"bad score for NAME\"); otherwise a name that already appeared earlier in the list gives ValueError(\"duplicate NAME\"). Names are compared exactly. An empty list gives an empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def letter_grades(students: list[Student]) -> dict[str, Grade]:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "letter_grades",
+      "nparams": 1,
+      "params": [
+        "students"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='ann', score=93), Student(name='bob', score=59), Student(name='cy', score=80)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'ann': Grade.A, 'bob': Grade.F, 'cy': Grade.B}"
+      },
+      "display": "letter_grades([Student(name='ann', score=93), Student(name='bob', score=59), Student(name='cy', score=80)]) == {'ann': Grade.A, 'bob': Grade.F, 'cy': Grade.B}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='ann', score=70), Student(name='ann', score=101)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad score for ann'"
+      },
+      "display": "letter_grades([Student(name='ann', score=70), Student(name='ann', score=101)])  # raises ValueError('bad score for ann')"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{}"
+      },
+      "display": "letter_grades([]) == {}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='a', score=100), Student(name='b', score=0), Student(name='c', score=69), Student(name='d', score=60), Student(name='e', score=79), Student(name='f', score=89), Student(name='g', score=90)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'a': Grade.A, 'b': Grade.F, 'c': Grade.D, 'd': Grade.D, 'e': Grade.C, 'f': Grade.B, 'g': Grade.A}"
+      },
+      "display": "letter_grades([Student(name='a', score=100), Student(name='b', score=0), Student(name='c', score=69), Student(name='d', score=60), Student(name='e', score=79), Student(name='f', score=89), Student(name='g', score=90)]) == {'a': Grade.A, 'b': Grade.F, 'c': Grade.D, 'd': Grade.D, 'e': Grade.C, 'f': Grade.B, 'g': Grade.A}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='x', score=50), Student(name='y', score=60), Student(name='x', score=70), Student(name='z', score=-1)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'duplicate x'"
+      },
+      "display": "letter_grades([Student(name='x', score=50), Student(name='y', score=60), Student(name='x', score=70), Student(name='z', score=-1)])  # raises ValueError('duplicate x')"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='x', score=50), Student(name='X', score=60)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'x': Grade.F, 'X': Grade.D}"
+      },
+      "display": "letter_grades([Student(name='x', score=50), Student(name='X', score=60)]) == {'x': Grade.F, 'X': Grade.D}"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='q', score=-1)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad score for q'"
+      },
+      "display": "letter_grades([Student(name='q', score=-1)])  # raises ValueError('bad score for q')"
+    },
+    {
+      "call": "letter_grades",
+      "args": [
+        "[Student(name='s0', score=0), Student(name='s1', score=1), Student(name='s2', score=2), Student(name='s3', score=3), Student(name='s4', score=4), Student(name='s5', score=5), Student(name='s6', score=6), Student(name='s7', score=7), Student(name='s8', score=8), Student(name='s9', score=9), Student(name='s10', score=10), Student(name='s11', score=11), Student(name='s12', score=12), Student(name='s13', score=13), Student(name='s14', score=14), Student(name='s15', score=15), Student(name='s16', score=16), Student(name='s17', score=17), Student(name='s18', score=18), Student(name='s19', score=19), Student(name='s20', score=20), Student(name='s21', score=21), Student(name='s22', score=22), Student(name='s23', score=23), Student(name='s24', score=24), Student(name='s25', score=25), Student(name='s26', score=26), Student(name='s27', score=27), Student(name='s28', score=28), Student(name='s29', score=29), Student(name='s30', score=30), Student(name='s31', score=31), Student(name='s32', score=32), Student(name='s33', score=33), Student(name='s34', score=34), Student(name='s35', score=35), Student(name='s36', score=36), Student(name='s37', score=37), Student(name='s38', score=38), Student(name='s39', score=39), Student(name='s40', score=40), Student(name='s41', score=41), Student(name='s42', score=42), Student(name='s43', score=43), Student(name='s44', score=44), Student(name='s45', score=45), Student(name='s46', score=46), Student(name='s47', score=47), Student(name='s48', score=48), Student(name='s49', score=49), Student(name='s50', score=50), Student(name='s51', score=51), Student(name='s52', score=52), Student(name='s53', score=53), Student(name='s54', score=54), Student(name='s55', score=55), Student(name='s56', score=56), Student(name='s57', score=57), Student(name='s58', score=58), Student(name='s59', score=59), Student(name='s60', score=60), Student(name='s61', score=61), Student(name='s62', score=62), Student(name='s63', score=63), Student(name='s64', score=64), Student(name='s65', score=65), Student(name='s66', score=66), Student(name='s67', score=67), Student(name='s68', score=68), Student(name='s69', score=69), Student(name='s70', score=70), Student(name='s71', score=71), Student(name='s72', score=72), Student(name='s73', score=73), Student(name='s74', score=74), Student(name='s75', score=75), Student(name='s76', score=76), Student(name='s77', score=77), Student(name='s78', score=78), Student(name='s79', score=79), Student(name='s80', score=80), Student(name='s81', score=81), Student(name='s82', score=82), Student(name='s83', score=83), Student(name='s84', score=84), Student(name='s85', score=85), Student(name='s86', score=86), Student(name='s87', score=87), Student(name='s88', score=88), Student(name='s89', score=89), Student(name='s90', score=90), Student(name='s91', score=91), Student(name='s92', score=92), Student(name='s93', score=93), Student(name='s94', score=94), Student(name='s95', score=95), Student(name='s96', score=96), Student(name='s97', score=97), Student(name='s98', score=98), Student(name='s99', score=99), Student(name='s100', score=100)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'s0': Grade.F, 's1': Grade.F, 's2': Grade.F, 's3': Grade.F, 's4': Grade.F, 's5': Grade.F, 's6': Grade.F, 's7': Grade.F, 's8': Grade.F, 's9': Grade.F, 's10': Grade.F, 's11': Grade.F, 's12': Grade.F, 's13': Grade.F, 's14': Grade.F, 's15': Grade.F, 's16': Grade.F, 's17': Grade.F, 's18': Grade.F, 's19': Grade.F, 's20': Grade.F, 's21': Grade.F, 's22': Grade.F, 's23': Grade.F, 's24': Grade.F, 's25': Grade.F, 's26': Grade.F, 's27': Grade.F, 's28': Grade.F, 's29': Grade.F, 's30': Grade.F, 's31': Grade.F, 's32': Grade.F, 's33': Grade.F, 's34': Grade.F, 's35': Grade.F, 's36': Grade.F, 's37': Grade.F, 's38': Grade.F, 's39': Grade.F, 's40': Grade.F, 's41': Grade.F, 's42': Grade.F, 's43': Grade.F, 's44': Grade.F, 's45': Grade.F, 's46': Grade.F, 's47': Grade.F, 's48': Grade.F, 's49': Grade.F, 's50': Grade.F, 's51': Grade.F, 's52': Grade.F, 's53': Grade.F, 's54': Grade.F, 's55': Grade.F, 's56': Grade.F, 's57': Grade.F, 's58': Grade.F, 's59': Grade.F, 's60': Grade.D, 's61': Grade.D, 's62': Grade.D, 's63': Grade.D, 's64': Grade.D, 's65': Grade.D, 's66': Grade.D, 's67': Grade.D, 's68': Grade.D, 's69': Grade.D, 's70': Grade.C, 's71': Grade.C, 's72': Grade.C, 's73': Grade.C, 's74': Grade.C, 's75': Grade.C, 's76': Grade.C, 's77': Grade.C, 's78': Grade.C, 's79': Grade.C, 's80': Grade.B, 's81': Grade.B, 's82': Grade.B, 's83': Grade.B, 's84': Grade.B, 's85': Grade.B, 's86': Grade.B, 's87': Grade.B, 's88': Grade.B, 's89': Grade.B, 's90': Grade.A, 's91': Grade.A, 's92': Grade.A, 's93': Grade.A, 's94': Grade.A, 's95': Grade.A, 's96': Grade.A, 's97': Grade.A, 's98': Grade.A, 's99': Grade.A, 's100': Grade.A}"
+      },
+      "display": "letter_grades([Student(name='s0', score=0), Student(name='s1', score=1), Student(name='s2', score=2), Student(name='s3', score=3), Student(name='s4', score=4), Student(name='s5', score=5), Student(name='s6', score=6), Student(name='s7', score=7), Student(name='s8', score=8), Student(name='s9', score=9), Student(name='s10', score=10), Student(name='s11', score=11), Student(name='s12', score=12), Student(name='s13', score=13), Student(name='s14', score=14), Student(name='s15', score=15), Student(name='s16', score=16), Student(name='s17', score=17), Student(name='s18', score=18), Student(name='s19', score=19), Student(name='s20', score=20), Student(name='s21', score=21), Student(name='s22', score=22), Student(name='s23', score=23), Student(name='s24', score=24), Student(name='s25', score=25), Student(name='s26', score=26), Student(name='s27', score=27), Student(name='s28', score=28), Student(name='s29', score=29), Student(name='s30', score=30), Student(name='s31', score=31), Student(name='s32', score=32), Student(name='s33', score=33), Student(name='s34', score=34), Student(name='s35', score=35), Student(name='s36', score=36), Student(name='s37', score=37), Student(name='s38', score=38), Student(name='s39', score=39), Student(name='s40', score=40), Student(name='s41', score=41), Student(name='s42', score=42), Student(name='s43', score=43), Student(name='s44', score=44), Student(name='s45', score=45), Student(name='s46', score=46), Student(name='s47', score=47), Student(name='s48', score=48), Student(name='s49', score=49), Student(name='s50', score=50), Student(name='s51', score=51), Student(name='s52', score=52), Student(name='s53', score=53), Student(name='s54', score=54), Student(name='s55', score=55), Student(name='s56', score=56), Student(name='s57', score=57), Student(name='s58', score=58), Student(name='s59', score=59), Student(name='s60', score=60), Student(name='s61', score=61), Student(name='s62', score=62), Student(name='s63', score=63), Student(name='s64', score=64), Student(name='s65', score=65), Student(name='s66', score=66), Student(name='s67', score=67), Student(name='s68', score=68), Student(name='s69', score=69), Student(name='s70', score=70), Student(name='s71', score=71), Student(name='s72', score=72), Student(name='s73', score=73), Student(name='s74', score=74), Student(name='s75', score=75), Student(name='s76', score=76), Student(name='s77', score=77), Student(name='s78', score=78), Student(name='s79', score=79), Student(name='s80', score=80), Student(name='s81', score=81), Student(name='s82', score=82), Student(name='s83', score=83), Student(name='s84', score=84), Student(name='s85', score=85), Student(name='s86', score=86), Student(name='s87', score=87), Student(name='s88', score=88), Student(name='s89', score=89), Student(name='s90', score=90), Student(name='s91', score=91), Student(name='s92', score=92), Student(name='s93', score=93), Student(name='s94', score=94), Student(name='s95', score=95), Student(name='s96', score=96), Student(name='s97', score=97), Student(name='s98', score=98), Student(name='s99', score=99), Student(name='s100', score=100)]) == {'s0': Grade.F, 's1': Grade.F, 's2': Grade.F, 's3': Grade.F, 's4': Grade.F, 's5': Grade.F, 's6': Grade.F, 's7': Grade.F, 's8': Grade.F, 's9': Grade.F, 's10': Grade.F, 's11': Grade.F, 's12': Grade.F, 's13': Grade.F, 's14': Grade.F, 's15': Grade.F, 's16': Grade.F, 's17': Grade.F, 's18': Grade.F, 's19': Grade.F, 's20': Grade.F, 's21': Grade.F, 's22': Grade.F, 's23': Grade.F, 's24': Grade.F, 's25': Grade.F, 's26': Grade.F, 's27': Grade.F, 's28': Grade.F, 's29': Grade.F, 's30': Grade.F, 's31': Grade.F, 's32': Grade.F, 's33': Grade.F, 's34': Grade.F, 's35': Grade.F, 's36': Grade.F, 's37': Grade.F, 's38': Grade.F, 's39': Grade.F, 's40': Grade.F, 's41': Grade.F, 's42': Grade.F, 's43': Grade.F, 's44': Grade.F, 's45': Grade.F, 's46': Grade.F, 's47': Grade.F, 's48': Grade.F, 's49': Grade.F, 's50': Grade.F, 's51': Grade.F, 's52': Grade.F, 's53': Grade.F, 's54': Grade.F, 's55': Grade.F, 's56': Grade.F, 's57': Grade.F, 's58': Grade.F, 's59': Grade.F, 's60': Grade.D, 's61': Grade.D, 's62': Grade.D, 's63': Grade.D, 's64': Grade.D, 's65': Grade.D, 's66': Grade.D, 's67': Grade.D, 's68': Grade.D, 's69': Grade.D, 's70': Grade.C, 's71': Grade.C, 's72': Grade.C, 's73': Grade.C, 's74': Grade.C, 's75': Grade.C, 's76': Grade.C, 's77': Grade.C, 's78': Grade.C, 's79': Grade.C, 's80': Grade.B, 's81': Grade.B, 's82': Grade.B, 's83': Grade.B, 's84': Grade.B, 's85': Grade.B, 's86': Grade.B, 's87': Grade.B, 's88': Grade.B, 's89': Grade.B, 's90': Grade.A, 's91': Grade.A, 's92': Grade.A, 's93': Grade.A, 's94': Grade.A, 's95': Grade.A, 's96': Grade.A, 's97': Grade.A, 's98': Grade.A, 's99': Grade.A, 's100': Grade.A}"
+    }
+  ],
+  "spared": []
+}

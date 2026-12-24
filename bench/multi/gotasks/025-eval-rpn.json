@@ -1,0 +1,145 @@
+{
+  "id": "025-eval-rpn",
+  "title": "Evaluate a reverse Polish expression",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Evaluate an integer expression in reverse Polish notation. Tokens are separated by one or more spaces; leading and trailing spaces are ignored. A token is one of the operators + - * / or an integer (an optional + or - sign followed by digits, so \"-7\" is a number but \"-\" alone is the operator). An operator pops the top value b, then the next value a, and pushes a op b. Division truncates toward zero (as Go's `/` on int does). Errors, reported for the first problem met while reading tokens left to right: no tokens at all gives an error \"empty expression\"; an operator with fewer than two values available gives an error \"stack underflow\"; dividing by zero gives an error \"division by zero\"; a token that is neither an operator nor an integer gives an error \"invalid token: T\" where T is the token. If, after the last token, the stack does not hold exactly one value, return an error \"leftover values\". Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func eval_rpn(expr string) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "eval_rpn",
+      "nparams": 1,
+      "params": [
+        "expr"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"3 4 +\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "7"
+      },
+      "display": "eval_rpn(\"3 4 +\") == 7"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"5 1 2 + 4 * + 3 -\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "14"
+      },
+      "display": "eval_rpn(\"5 1 2 + 4 * + 3 -\") == 14"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"7 2 /\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "eval_rpn(\"7 2 /\") == 3"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"-7 2 /\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "eval_rpn(\"-7 2 /\") == -3"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty expression\""
+      },
+      "display": "eval_rpn(\"\")  // returns an error: \"empty expression\""
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"1 +\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"stack underflow\""
+      },
+      "display": "eval_rpn(\"1 +\")  // returns an error: \"stack underflow\""
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"4 0 /\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_rpn(\"4 0 /\")  // returns an error: \"division by zero\""
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"2 x +\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"invalid token: x\""
+      },
+      "display": "eval_rpn(\"2 x +\")  // returns an error: \"invalid token: x\""
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"1 2\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"leftover values\""
+      },
+      "display": "eval_rpn(\"1 2\")  // returns an error: \"leftover values\""
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"  42  \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "42"
+      },
+      "display": "eval_rpn(\"  42  \") == 42"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "\"2 3 -\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-1"
+      },
+      "display": "eval_rpn(\"2 3 -\") == -1"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,96 @@
+{
+  "id": "109-env-list",
+  "title": "Read a list from an environment variable",
+  "difficulty": "easy",
+  "description": "Read the environment variable whose name is given and return its value as a list of items. If the variable is not set, return fallback unchanged. Otherwise split the value on \",\", remove surrounding spaces from every item, and drop the items that are then empty; keep the others in their order (duplicates are kept). A variable that is set to the empty text gives the empty list, not fallback. The function must declare exactly `uses Env` and no other effect: it reads environment variables.",
+  "function": {
+    "name": "env_list",
+    "params": [
+      {
+        "name": "name",
+        "type": "Str"
+      },
+      {
+        "name": "fallback",
+        "type": "List<Str>"
+      }
+    ],
+    "returns": "List<Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "Env"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"DRICSBENCH_D109_A\"",
+        "[\"x\"]"
+      ],
+      "expected": "[\"red\", \"green\", \"blue\"]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_UNSET\"",
+        "[\"a\", \"b\"]"
+      ],
+      "expected": "[\"a\", \"b\"]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_B\"",
+        "[\"x\"]"
+      ],
+      "expected": "[\"a\", \"b\"]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_EMPTY\"",
+        "[\"x\"]"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_C\"",
+        "[]"
+      ],
+      "expected": "[\"single\"]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_D\"",
+        "[\"z\"]"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_UNSET\"",
+        "[]"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_D109_E\"",
+        "[]"
+      ],
+      "expected": "[\"x\", \"x\", \"y y\", \"x\"]"
+    }
+  ],
+  "tags": [
+    "effects",
+    "env"
+  ],
+  "env": {
+    "DRICSBENCH_D109_A": "red, green ,blue",
+    "DRICSBENCH_D109_B": "a,, b , ",
+    "DRICSBENCH_D109_EMPTY": "",
+    "DRICSBENCH_D109_C": "single",
+    "DRICSBENCH_D109_D": " , ,  ",
+    "DRICSBENCH_D109_E": "x,x, y y ,x"
+  }
+}

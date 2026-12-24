@@ -1,0 +1,123 @@
+{
+  "id": "080-shape-areas",
+  "title": "Areas of shapes",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\ntype Shape interface{ isShape() }\n\ntype Square struct{ side int }\n\ntype Rect struct{ width int; height int }\n\ntype Tri struct{ base int; height int }\n\nfunc (Square) isShape() {}\nfunc (Rect) isShape() {}\nfunc (Tri) isShape() {}\n\nThe area of Square(side) is side * side, of Rect(width, height) is width * height, and of Tri(base, height) is base * height / 2 rounded down. All dimensions are 0 or more. Return a pointer to I, where I is the 0-based index of the shape with the largest area (the first such shape if several share it), or nil for an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "func largest_index(shapes []Shape) *int"
+  ],
+  "functions": [
+    {
+      "name": "largest_index",
+      "nparams": 1,
+      "params": [
+        "shapes"
+      ],
+      "returns_error": false
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Square{side: 3}, Rect{width: 2, height: 5}, Tri{base: 3, height: 3}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](1)"
+      },
+      "display": "largest_index([]Shape{Square{side: 3}, Rect{width: 2, height: 5}, Tri{base: 3, height: 3}}) == ptr(1)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Tri{base: 4, height: 5}, Rect{width: 2, height: 5}, Square{side: 1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "largest_index([]Shape{Tri{base: 4, height: 5}, Rect{width: 2, height: 5}, Square{side: 1}}) == ptr(0)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "(*int)(nil)"
+      },
+      "display": "largest_index([]Shape{}) == (*int)(nil)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Tri{base: 1, height: 1}, Square{side: 0}, Tri{base: 3, height: 1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](2)"
+      },
+      "display": "largest_index([]Shape{Tri{base: 1, height: 1}, Square{side: 0}, Tri{base: 3, height: 1}}) == ptr(2)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Square{side: 0}, Rect{width: 0, height: 9}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "largest_index([]Shape{Square{side: 0}, Rect{width: 0, height: 9}}) == ptr(0)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Square{side: 1000}, Rect{width: 999, height: 1001}, Tri{base: 2001, height: 999}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "largest_index([]Shape{Square{side: 1000}, Rect{width: 999, height: 1001}, Tri{base: 2001, height: 999}}) == ptr(0)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Square{side: 0}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](0)"
+      },
+      "display": "largest_index([]Shape{Square{side: 0}}) == ptr(0)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Rect{width: 1, height: 3}, Tri{base: 3, height: 3}, Square{side: 2}, Rect{width: 4, height: 1}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](1)"
+      },
+      "display": "largest_index([]Shape{Rect{width: 1, height: 3}, Tri{base: 3, height: 3}, Square{side: 2}, Rect{width: 4, height: 1}}) == ptr(1)"
+    },
+    {
+      "call": "largest_index",
+      "args": [
+        "[]Shape{Tri{base: 5, height: 3}, Tri{base: 3, height: 5}, Tri{base: 2, height: 8}}"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "bench_ptr[int](2)"
+      },
+      "display": "largest_index([]Shape{Tri{base: 5, height: 3}, Tri{base: 3, height: 5}, Tri{base: 2, height: 8}}) == ptr(2)"
+    }
+  ],
+  "spared": []
+}

@@ -1,6 +1,14 @@
 # 12. Tooling
 
-*The Drics Reference, v0.8. Ground truth: `src/main.rs` (the commands, their options and exit
+*The Drics Reference, v0.8. **Revised for 0.9.25**: section 12.17 (the language server's
+completion, `drics fix --edition` and the manifest's `edition`); ground truth `src/lsp/complete.rs`,
+`src/fix.rs` and `src/manifest.rs`, tests in `tests/lsp.rs`, `tests/fix.rs` and the unit tests of
+`src/fix.rs`. **Revised for 0.9.23**: section 12.16 (`drics run --profile`,
+`drics build -g`, the language server's references and rename); ground truth `src/profile.rs`,
+`src/native.rs`, `src/interp/native.rs` and `src/lsp/rename.rs`, tests in `tests/tooling.rs` and
+`tests/lsp.rs`. **Revised for 0.9.22**: sections 12.14 (`--filter`, `--list`, `-j`,
+`--coverage`) and 12.15 (`drics doc`, doc tests); ground truth `src/testrun.rs`, `src/coverage.rs`
+and `src/doc.rs`, tests in `tests/doc.rs`. Ground truth: `src/main.rs` (the commands, their options and exit
 statuses), `src/sandbox.rs` (`--allow` and `drics capabilities`), `src/fix.rs` (`drics fix`),
 `src/journal.rs` and `src/json.rs` (`--record`, `drics replay`, `--fakes` and the trace format),
 `src/props.rs` (`--props`), `src/prove.rs` and `src/prove/` (`--prove`), `src/fmt.rs` (`drics fmt`)
@@ -36,18 +44,22 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | Command | Does | Options |
 |---|---|---|
 | `drics check FILE` | parses and checks the file; runs nothing | `--json`; with `--prove`, also `--prove=MODES`, `--timeout-ms`, `--only` ([tool.prove]) |
-| `drics run FILE [ARGS...] [-- ARGS...]` | checks, then runs `main`; since 0.9.10 the ARGS are the program's `args()` | `--allow`, `--record`, `--json`; since 0.9.14 `--seed`, `--clock` |
-| `drics test FILE` | checks, then runs every `test` block | `--allow`, `--fakes`, `--props` or `--props=extreme`, `--seed`, `--cases`, `--only`, `--json`, `--verbose` or `--compact` (0.9.1); since 0.9.14 `--clock` |
+| `drics run FILE [ARGS...] [-- ARGS...]` | checks, then runs `main`; since 0.9.10 the ARGS are the program's `args()` | `--allow`, `--record`, `--json`; since 0.9.14 `--seed`, `--clock`; since 0.9.23 `--profile`, `--profile-out` ([tool.profile]) |
+| `drics test FILE` | checks, then runs every `test` block | `--allow`, `--fakes`, `--props` or `--props=extreme`, `--seed`, `--cases`, `--only`, `--json`, `--verbose` or `--compact` (0.9.1); since 0.9.14 `--clock`; since 0.9.22 `--filter`, `--list`, `-j`, `--coverage`, `--coverage-out` ([tool.test.select], [tool.test.parallel], [tool.test.coverage]) |
 | `drics replay FILE TRACE` | checks, then runs `main` with every effect answered from the trace | `--check`, `--diff`, `--allow`, `--json`; since 0.9.14 `--seed` |
 | `drics capabilities FILE` | checks, then prints the effects `main` and each test need, and, for a program of several modules, each module's budget and effects | `--json` |
-| `drics fix FILE` | applies the checker's machine-applicable edits, then checks again | `--code`, `--dry-run`, `--check`, `--likely` (0.9.0) |
+| `drics fix FILE` | applies the checker's machine-applicable edits, then checks again | `--code`, `--dry-run`, `--check`, `--likely` (0.9.0); since 0.9.25 `--edition YEAR`, with `--dry-run` and `--check` only ([tool.fix.edition]) |
 | `drics fmt PATH...` | formats files, or every `.drc` file under a directory, in place | `--check`, `--diff` |
-| `drics effects` | lists the effect labels (six since 0.9.14) and what each means | |
-| `drics version`, `drics --version` | prints `drics 0.9.3` | |
+| `drics test FILE --doc` (0.9.22) | runs the doc tests of FILE's doc comments; FILE may be `std` or `std.NAME` ([tool.doc.test]) | `--filter`, `--list`, `-j`, `--json`, `--verbose` or `--compact` |
+| `drics doc TARGET...` (0.9.22) | writes API documentation of every `pub` item ([tool.doc]); a TARGET is an entry file, `std` or `std.NAME` | `--format html` or `md`, `-o DIR` |
+| `drics build FILE` | compiles to a native binary through C (RFC 0010, an early stage) | `-o`, `-O0` to `-O3`, `--release`, `--emit-c`; since 0.9.23 `-g` ([tool.build.debug]) |
+| `drics lsp` | a language server on standard input and output (RFC 0012, B.1) | `--stdio`; since 0.9.23 references and rename ([tool.lsp.rename]); since 0.9.25 completion ([tool.lsp.completion]) |
+| `drics effects` | lists the effect labels (six since 0.9.14, seven since 0.9.20) and what each means | |
+| `drics version`, `drics --version` | prints `drics VERSION`, such as `drics 0.9.23` | |
 
 [tool.options]
-`--allow`, `--code`, `--record`, `--fakes`, `--seed`, `--clock` (0.9.14), `--cases` and `--only` take a value as the next
-argument; `--allow` and `--code` also accept `--allow=VALUE` and `--code=VALUE`. `--allow` may be
+`--allow`, `--code`, `--record`, `--fakes`, `--seed`, `--clock` (0.9.14), `--cases`, `--only` and, since 0.9.25,
+`--edition` take a value as the next argument; `--allow` and `--code` also accept `--allow=VALUE` and `--code=VALUE`. `--allow` may be
 given several times, and the values add up ([tool.allow]); for the others, the last one counts.
 `--json`, `--dry-run`, `--check`, `--diff`, `--props`, since 0.8.1 `--props=extreme`, since 0.9.0
 `--likely` and since 0.9.1 `--verbose` and `--compact` are flags (`--props=` with any other value is
@@ -56,6 +68,36 @@ given several times, and the values add up ([tool.allow]); for the others, the l
 `--seed` also seeds `Random` ([tool.seed]); on `drics test` without `--props` it needs a test that
 uses `Random`, or it is a usage error ("--seed goes with --props, or with tests that use `Random`; no
 test of FILE does").
+
+<!-- ref: as=dice.drc -->
+```drics
+import std.random
+
+fn roll() -> Int uses Random {
+    random.int(1, 6)
+}
+
+fn main() uses Io, Random {
+    print(roll())
+}
+
+test "a roll is a die's face" uses Random {
+    let r = roll()
+    expect r >= 1 and r <= 6
+}
+```
+
+```console
+$ drics run dice.drc --allow=Io --allow Random --seed 42
+Random is seeded (--seed 42): not for secrets
+5
+$ drics run dice.drc --seed=4
+error: unknown option `--seed=4`
+...
+$ drics test dice.drc --cases 5
+error: --cases and --only go with --props
+...
+```
 
 [tool.usage-errors]
 These are usage errors: an unknown option such as `--frob`; an option with no value; an option that
@@ -193,6 +235,20 @@ otherwise E445, "it was recorded with --seed K, and this replay asks for --seed 
 --seed"); the draws themselves always come from the trace. With `--props`, the same `--seed` also
 seeds the generated cases ([tool.props.options]).
 
+```console
+$ drics run dice.drc --seed 42
+Random is seeded (--seed 42): not for secrets
+5
+$ drics test dice.drc --seed 42 --verbose
+Random is seeded (--seed 42): not for secrets
+test a roll is a die's face ... ok
+
+1 passed, 0 failed
+$ drics run dice.drc --seed x
+error: --seed needs a whole number, not `x`
+...
+```
+
 [tool.clock]
 Since 0.9.14, `--clock T` on `drics run` and `drics test`, where `T` is an RFC 3339 instant such as
 `2026-12-23T09:30:00Z` (read as `time.parse_rfc3339` reads it), starts a fake clock at `T`:
@@ -200,6 +256,38 @@ Since 0.9.14, `--clock T` on `drics run` and `drics test`, where `T` is an RFC 3
 `time.sleep` has added (0 at the start), and `time.sleep(d)` adds `d` (nothing for a negative `d`)
 and returns at once. Nothing else moves the clock, so a test of a timeout or an expiry is
 deterministic and instant. `drics replay` takes no `--clock`: its clock is the trace.
+
+<!-- ref: as=clock.drc test="--clock 2026-12-23T09:30:00Z" -->
+```drics
+import std.time
+
+fn stamp() -> Str uses Clock {
+    time.sleep(time.seconds(2))
+    time.format_rfc3339(time.now())
+}
+
+fn main() uses Io, Clock {
+    print(stamp())
+}
+
+test "the clock starts where told" uses Clock {
+    expect stamp() == "2026-12-23T09:30:02Z"
+}
+
+test "and again in each test" uses Clock {
+    expect stamp() == "2026-12-23T09:30:02Z"
+}
+```
+
+```console
+$ drics run clock.drc --clock 2026-12-23T09:30:00Z
+2026-12-23T09:30:02Z
+$ drics test clock.drc --clock yesterday
+error: --clock needs an RFC 3339 instant: `yesterday` is not an RFC 3339 timestamp: expected YYYY-MM-DDTHH:MM:SS, an optional fraction, then `Z` or an offset such as `+01:00`
+...
+```
+
+The sleep returns at once and moves the fake clock by two seconds.
 
 ## 12.4 `--allow`: sandboxed runs
 
@@ -209,7 +297,8 @@ sandbox that grants only the effects listed ([effects.sandbox]). The value is a 
 of grants; spaces around each grant are ignored, and empty items are skipped. A grant is an effect
 label (`Io`, `File`, `Clock`, `Env`, `Net`), which grants the whole effect, or a narrow grant
 `File:PATH`, `Env:KEY` or `Net:HOST`, or, since 0.9.12, `File.read:PATH` or `File.write:PATH`
-([effects.sandbox.access]). Grants add up, across commas and across several `--allow`
+([effects.sandbox.access]), or, since 0.9.19, `Net:HOST:PORT` ([effects.sandbox.net]), or, since
+0.9.20, `Proc:PROGRAM` ([effects.sandbox.proc]), or, since 0.9.21, `Net.listen:PORT` or `Net.listen:ADDR:PORT` ([effects.sandbox.listen]); `Proc` and `Random` are labels too. Grants add up, across commas and across several `--allow`
 options: `--allow Io --allow File:./a,File:./b` grants `Io` and two directories. A whole grant of an
 effect includes every narrow grant of it, in either order: `File:./a,File` grants all of `File`.
 
@@ -222,7 +311,12 @@ test, declares.
 A grant that cannot be read is E444, a usage error (exit status 2), reported before the file is
 checked: an unknown effect, compared with case (`io` is E444, with "did you mean `Io`?"); a narrow
 grant of an effect that cannot be narrowed (`Io:stdout`, with the fix "`Io` cannot be narrowed; only
-`File:path`, `File.read:path`, `File.write:path`, `Net:host` and `Env:key` can: write `Io`"); a narrow
+`File:path`, `File.read:path`, `File.write:path`, `Net:host`, `Net:host:port` (since 0.9.19),
+`Net.listen:port`, `Net.listen:addr:port` (since 0.9.21), `Env:key` and `Proc:program` (since 0.9.20)
+can: write `Io`"); since 0.9.20 a `Proc:` grant whose
+program is not found on `PATH`, is not an executable file, or is a relative path; since 0.9.21 a
+`Net.listen` grant without a scope, or whose scope is not `PORT` or `ADDR:PORT` (fix "write
+`Net.listen:PORT` for loopback, or `Net.listen:ADDR:PORT` for one address"); a narrow
 grant with nothing after the `:` (`File:`, with the fix "name a path after the `:`, as in
 `File:./data`"); and since 0.9.12 `File.read` or `File.write` without a path, or with nothing after
 its `:` (fix "name a path after `File.read:`, as in `File.read:./data`; to grant every path, write
@@ -609,6 +703,39 @@ also written there, as `HASH.smt2`, where HASH is 16 hexadecimal digits computed
 looking into an encoding problem. The directory is created if needed; a query that cannot be written
 is not an error. This is a debugging aid, not part of the output contract.
 
+<!-- ref: as=half.drc -->
+```drics
+fn half(n: Int) -> Int
+    requires n >= 0
+    ensures result <= n
+{
+    n / 2
+}
+```
+
+```console
+$ DRICS_PROVE_DUMP=dumps drics check half.drc --prove
+prove half ensures `result <= n` ... proved
+
+prove: 1 proved, 0 counterexample(s), 0 unknown, 0 unsupported; every contract is still checked at run time
+half.drc: ok
+```
+
+One of the two queries it wrote, `dumps/cdc671eaad334efc.smt2` (the other is the `ensures`):
+
+<!-- ref: matches=dumps/cdc671eaad334efc.smt2 -->
+```text
+(set-option :timeout 2000)
+(set-logic ALL)
+(define-fun drics_div ((a Int) (b Int)) Int (ite (>= a 0) (ite (> b 0) (div a b) (- (div a (- b)))) (ite (> b 0) (- (div (- a) b)) (div (- a) (- b)))))
+(define-fun drics_rem ((a Int) (b Int)) Int (- a (* b (drics_div a b))))
+(declare-const p_n Int)
+(define-fun result_ () Int (drics_div p_n 2))
+(assert (and (<= (- 9223372036854775808) p_n) (<= p_n 9223372036854775807)))
+(assert (>= p_n 0))
+(check-sat)
+```
+
 ## 12.11 `drics fmt`
 
 [tool.fmt]
@@ -688,8 +815,8 @@ Every command exits with one of three statuses, except a program that ends itsel
 |---|---|
 | 0 to 255 | since 0.9.10, `drics run` and `drics replay` of a program that called `exit(n)`: `n` |
 | 0 | success: no error (warnings allowed); for `run`, `main` finished and did not return `Err`; for `test`, every test and property passed (skips allowed); for `replay`, the run followed the trace to its end and the output matched; for `check --prove`, no E510 to E513 (unknown, unsupported and W512 allowed); for `fix --dry-run`, always; for `fix --check` and `fmt --check`, nothing to change |
-| 1 | the file has an error (including a hole, E031); a sandboxed run was rejected (E440, E442); the program stopped with a run-time error, including R015, R016 and R017; `main` returned `Err`; a test or property failed; `replay --diff` found different output; `check --prove` found a counterexample or an impossible `requires` (E510 to E513); `fix` left an error; `fix --check` or `fmt --check` found something to change; `fmt` met a file that does not parse |
-| 2 | a usage error ([tool.usage-errors], [tool.prove.options]), including E444, E445, an unreadable file, and `--only` naming no function with a contract under `--props`; `fix`, `fmt` or `--record` could not write a file; `fmt` refused its own output ([tool.fmt.safe]) |
+| 1 | the file has an error (including a hole, E031); a sandboxed run was rejected (E440, E442); the program stopped with a run-time error, including R015, R016 and R017; `main` returned `Err`; a test or property failed; `replay --diff` found different output; `check --prove` found a counterexample or an impossible `requires` (E510 to E513); `fix` left an error; `fix --check` or `fmt --check` found something to change; `fmt` met a file that does not parse; since 0.9.22 a doc test failed, or `drics doc` of a program that does not check |
+| 2 | a usage error ([tool.usage-errors], [tool.prove.options]), including E444, E445, an unreadable file, and `--only` naming no function with a contract under `--props`; `fix`, `fmt`, `--record`, `--coverage-out` or `drics doc` could not write a file; `fmt` refused its own output ([tool.fmt.safe]) |
 
 ## 12.13 Engines
 
@@ -729,3 +856,417 @@ vm: `main` lowered: 4 instructions, 3 registers
 vm: `f` lowered: 2 instructions, 2 registers
 42
 ```
+
+<!-- ref: as=list.drc -->
+```drics
+import std.json
+
+fn main() uses Io {
+    print(json.encode([1, 2, 3]))
+}
+```
+
+```console
+$ DRICS_JSON=reference drics run list.drc
+[1,2,3]
+$ drics run list.drc
+[1,2,3]
+```
+
+## 12.14 Choosing and running tests (0.9.22)
+
+[tool.test.select]
+`drics test FILE --filter TEXT` runs only the tests whose name, as `drics test` prints it (`NAME`, or
+`MODULE: NAME` for a test of another module), contains `TEXT`, compared exactly (case included).
+After the totals it prints `, N filtered out`: `1 passed, 0 failed, 3 filtered out`; without
+`--filter` the totals are as before. A filter that keeps no test runs none and exits with 0.
+`--props` still checks every contract. `drics test FILE --list` checks the file, then prints
+`test NAME` for each test that `--filter` keeps, in order, runs nothing and exits with 0; with
+`--json` it prints one object, `{"tests":[{"kind":"test","name":N,"file":F,"line":L},...]}`, where
+`line` is the line of `test`. `--list` with `--props` is a usage error ("--list cannot go with
+--props").
+
+```console
+$ drics test clock.drc --clock 2026-12-23T09:30:00Z --filter again
+1 passed, 0 failed, 1 filtered out
+$ drics test clock.drc --list
+test the clock starts where told
+test and again in each test
+$ drics test clock.drc --list --props
+error: --list cannot go with --props
+...
+```
+
+[tool.test.isolated]
+Since 0.9.22 every test runs on an interpreter of its own: the seed of `Random` (1 or `--seed`), the
+fake clock of `--clock`, the answers of `--fakes`, the handle numbers and the collected output
+start afresh for each test. Before 0.9.22, `--clock` went on from where the previous test's
+`time.sleep` left it; now each test starts at the given instant. A test's result does not depend on
+which other tests run, or in what order.
+
+```console
+$ drics test clock.drc --clock 2026-12-23T09:30:00Z --verbose
+test the clock starts where told ... ok
+test and again in each test ... ok
+
+2 passed, 0 failed
+```
+
+Both tests sleep two seconds and expect the same instant: each starts its own clock at the
+`--clock` instant.
+
+[tool.test.parallel]
+Since 0.9.22 the tests of a run are run on several threads at once: `-j N` (or `-jN`) threads, by
+default one for each CPU the process may use and at most one per test. `N` must be a whole number
+from 1 ("-j needs a whole number from 1, not `X`", a usage error); `-j 1` runs the tests one after
+another on one thread. The results are printed in the order the tests are written, each as soon as
+it and those before it are done, so the output (standard output, and the order of what goes to
+standard error) is the same for every `N`. Doc tests ([tool.doc.test]) run the same way. `drics
+mcp` runs its tests with `-j 1`.
+
+```console
+$ drics test clock.drc --clock 2026-12-23T09:30:00Z -j 1 --verbose
+test the clock starts where told ... ok
+test and again in each test ... ok
+
+2 passed, 0 failed
+$ drics test clock.drc -j 0
+error: -j needs a whole number from 1, not `0`
+...
+```
+
+[tool.test.coverage]
+`drics test FILE --coverage` also counts which statements ran, and prints a summary after the
+totals. The units are the **statements** of the bodies of the program's own functions and of the
+function literals inside them, at any depth, and each `match` arm whose body is not a block (an arm
+the parser adds, as for `if let` without `else`, is not one). The functions of `std` modules, the
+functions `derive.rs` writes, `test` blocks and contracts are not counted. A function is listed
+under the file that holds it, in source order, by its name as written, with the line of its
+declaration:
+
+```
+coverage (statements, run on the tree-walker): COVERED of TOTAL (P%)
+  FILE: COVERED of TOTAL (P%)
+    NAME (line L): COVERED of TOTAL (P%)[, not run: line L | lines L1, L2, ...]
+```
+
+`P` has one decimal; with no statements it is `100.0%`. Only the runs of `test` blocks count, not
+`--props`. Coverage is counted by the tree-walker ([tool.engine]): with `--coverage` every function
+runs on it, whatever `DRICS_ENGINE` says, so the counts are the same on every setting and for every
+`-j`. With `--json`, instead of the text, the last line of standard output is one object:
+`{"coverage":{"unit":"statement","engine":"tree","statements":T,"covered":C,"files":[{"file":F,
+"statements":T,"covered":C,"functions":[{"name":N,"line":L,"calls":K,"statements":T,"covered":C,
+"missed_lines":[...]}]}]}}`, where `calls` is how many times the function was called.
+
+<!-- ref: as=sign.drc -->
+```drics
+fn sign(n: Int) -> Int {
+    if n < 0 {
+        return -1
+    }
+    1
+}
+
+test "positive" {
+    expect sign(5) == 1
+}
+```
+
+```console
+$ drics test sign.drc --coverage
+1 passed, 0 failed
+
+coverage (statements, run on the tree-walker): 2 of 3 (66.7%)
+  sign.drc: 2 of 3 (66.7%)
+    sign (line 1): 2 of 3 (66.7%), not run: line 3
+```
+
+[tool.test.lcov]
+`--coverage-out FILE` (which implies `--coverage`) also writes the counts to `FILE` in the `lcov`
+tracefile format, and prints `wrote the lcov coverage of N file(s) to FILE` to standard error. For
+each file: `TN:`, `SF:FILE`, a `FN:LINE,NAME` for each function, then a `FNDA:CALLS,NAME` for each,
+`FNF` (functions) and `FNH` (functions called), a `DA:LINE,COUNT` for each line that has a
+statement, where `COUNT` is the most times a statement on that line ran, `LF` (lines) and `LH`
+(lines run), and `end_of_record`. If the file cannot be written, the command exits with 2.
+
+```console
+$ drics test sign.drc --coverage-out sign.info
+1 passed, 0 failed
+
+coverage (statements, run on the tree-walker): 2 of 3 (66.7%)
+  sign.drc: 2 of 3 (66.7%)
+    sign (line 1): 2 of 3 (66.7%), not run: line 3
+wrote the lcov coverage of 1 file(s) to sign.info
+```
+
+<!-- ref: matches=sign.info -->
+```text
+TN:
+SF:sign.drc
+FN:1,sign
+FNDA:1,sign
+FNF:1
+FNH:1
+DA:2,1
+DA:3,0
+DA:5,1
+LF:3
+LH:2
+end_of_record
+```
+
+## 12.15 `drics doc` and doc tests (0.9.22)
+
+[tool.doc.comments]
+A **doc comment** is a run of lines that start with `///` (after spaces), directly above the line
+where a top-level `fn`, `type` or `enum` starts, with no blank line between; a line that starts with
+`////` is a plain comment and ends it. `//!` lines from the first line of a file document the
+module. Each line's text is what follows `///` or `//!`, less one space. For the lexer, the checker,
+the engines and `drics fmt`, doc comments are ordinary comments ([lex.comment]). The text is
+Markdown: `drics doc` reads paragraphs, `- ` lists, `` `code` `` spans and fenced code blocks.
+
+<!-- ref: as=stats.drc -->
+```drics
+//! Small statistics.
+
+/// The mean of `xs`, rounded down.
+///
+/// ```drics
+/// expect stats.mean([1, 2, 3]) == 2
+/// ```
+pub fn mean(xs: List<Int>) -> Int
+    requires xs.len() > 0
+{
+    xs.fold(0, fn(a: Int, b: Int) -> Int { a + b }) / xs.len()
+}
+
+fn helper() -> Int {
+    0
+}
+```
+
+`//!` documents the module `stats` and `///` the function `mean`; `helper` has no doc comment and is
+not `pub`.
+
+[tool.doc]
+`drics doc TARGET... [--format html|md] [-o DIR]` documents each TARGET: an entry file (and, for a
+program of several modules, every module of the program, each with its module path as name; one
+file alone is named by its stem), `std` (every standard module) or `std.NAME`. An entry file must
+check: its diagnostics are printed, and with an error nothing is written, `error: FILE does not
+check, so it was not documented` is printed and the status is 1. It writes to `DIR` (default `doc`,
+created if needed) one page per module, `MODULE.html` (or `.md` with `--format md`), and
+`index.html` (`index.md`), a table of the modules with the first paragraph of each module's doc
+comment. It prints `drics doc: M module(s), I item(s): wrote F file(s) to DIR` to standard error.
+`--format` other than `html` or `md` is a usage error, and so is `--json`.
+
+```console
+$ drics doc stats.drc --format md -o api
+drics doc: 1 module(s), 1 item(s): wrote 2 file(s) to api
+```
+
+<!-- ref: matches=api/index.md -->
+```text
+# API documentation
+
+| Module | Summary |
+|---|---|
+| [`stats`](stats.md) | Small statistics. |
+```
+
+[tool.doc.page]
+A module's page has its doc comment, its file, a list of contents, and then, for each `pub` item
+in source order, its kind and name, its declaration, and its doc comment. A function's declaration
+is `pub fn NAME<T: B>(P: T, ...) -> R uses E, ...`, then each `requires` and each `ensures` on a
+line of its own; then `Effects: pure` or the declared effects, the number of contracts if any, and
+the line. A record shows its fields and an enum its variants. Items that are not `pub` are left
+out. The HTML is self-contained static HTML5: no scripts, a small inline style sheet, and all text
+escaped, so it reads the same without the style sheet. The output depends only on the source: no
+date and no version.
+
+Tested by `doc_writes_html_and_markdown_of_pub_items_with_effects_and_contracts` (tests/doc.rs).
+
+[tool.doc.test]
+`drics test TARGET --doc` runs the **doc tests** of TARGET's modules instead of its `test` blocks.
+Each fenced block whose info string starts with `drics` is one doc test, named `doc MODULE.ITEM`
+(`doc MODULE` in the module's own doc comment), with ` #K` added for the K-th block of a comment
+after the first. Its program imports the documented module (`import MODULE` is added unless a line
+of the block imports it): a block with a line that starts with `fn `, `pub `, `test `, `type ` or
+`enum ` is the whole file; any other block is the body of one test, after the block's `import`
+lines, and if the checker reports E003 for that test, it is checked again with `uses` for the
+effects E003 names. A block tagged `drics no-run` is only checked. A doc test passes when its
+program has no error and every test of it passes, run as [tool.test] runs tests (hermetic, `Random`
+seeded with 1, `Net` and `Proc` denied); otherwise it fails with its diagnostics. Its code keeps its
+lines in the documented file, and its diagnostics name that file; when the block starts too near
+the top of the file to make room above it, the file is shown as `FILE (doc test at line L)` with the
+doc test's own lines. The output is as for tests, with `doc NAME ... ok` and `doc NAME ... FAILED`
+lines and `N passed, M failed`; a target with no doc test prints `TARGET: no doc tests` to standard
+error and exits with 0. `--doc` takes only `--filter`, `--list` (each `doc NAME`, or with `--json`
+objects with `"kind":"doc"`), `-j`, `--json`, `--verbose` and `--compact`; any other option is a
+usage error ("`drics test --doc` does not take X").
+
+```console
+$ drics test stats.drc --doc --verbose
+doc stats.mean ... ok
+
+1 passed, 0 failed
+```
+
+## 12.16 Profiling, debug information and rename (0.9.23)
+
+[tool.profile]
+`drics run FILE --profile` runs the program as `drics run` does and, when the run ends (normally, by
+`exit(n)`, or with a run-time error, which is printed after it), prints a profile of the calls of the
+program's own functions to standard error: a line `profile: N function(s) called, T ms in all
+(...)`, a header line `calls  self ms  self %  total ms  function`, and a line for each function
+called, sorted by self time, the most first, then by name. **Calls** is the exact number of calls,
+the same on every run and on both engines ([tool.engine]); **self time** is the wall-clock time spent
+in the function's own body (built-in functions and function literals it runs included), **total
+time** the time from the start to the end of its outermost call, so a recursive function's time is
+not counted twice; **self %** is the self time against the whole run. Times vary from run to run and
+include the profiler's cost. `--profile-out FOLDED` (which implies `--profile`) also writes the
+**folded stacks**: one line `main;f;g N` for each call path that was on the stack, in sorted order,
+N being the self time in microseconds spent with that path on top; flame-graph tools read this
+format. A file that cannot be written is "error: cannot write the profile FILE: WHY", status 2.
+Only `drics run` takes these options ("`drics test` does not take --profile").
+
+<!-- ref: as=fib.drc -->
+```drics
+fn fib(n: Int) -> Int {
+    if n < 2 {
+        return n
+    }
+    fib(n - 1) + fib(n - 2)
+}
+
+fn main() uses Io {
+    print(fib(10))
+}
+```
+
+```console
+$ drics run fib.drc --profile
+55
+...
+       calls      self ms  self %     total ms  function
+...
+$ drics test fib.drc --profile
+error: `drics test` does not take --profile
+...
+```
+
+[tool.build.debug]
+`drics build FILE -g` puts a `#line N "FILE"` directive (C11 6.10.4) before every line of C made
+from an instruction, at the line of the expression it was made from, and before each function, at
+the function's line, and passes `-g` and `-fdebug-prefix-map=DIR=.` (DIR the working directory) to
+the C compiler, leaving out the linker's `-S`. The binary's DWARF line table then names the `.drc`
+files, by the paths the loader shows (the entry as written), and their lines, for gdb, lldb and
+perf. The same command in another directory with the same files gives the same bytes. With
+`--emit-c`, the `#line` directives are in the C written. Without `-g`, the C and the binary are as
+in 0.9.22. With or without `-g`, a native run-time error (an R-code) names its file, line and
+column, as on the VM.
+
+Tested by `native_build_with_g_maps_machine_code_to_drc_lines_reproducibly` (tests/tooling.rs).
+
+[tool.lsp.rename]
+The language server answers `textDocument/references`, `textDocument/prepareRename` and
+`textDocument/rename` for local variables, parameters, functions, types, enums, variants and record
+fields. It loads the program of the buffer, and the program of every other `.drc` file under the
+root (the folder of the nearest `drics.toml`, else the buffer's folder, at most 200 files, not in
+`target` or hidden folders), and keeps those that hold the definition; a word is a reference when
+the lookup of go to definition finds that definition from it. A rename returns one `WorkspaceEdit`;
+a shorthand field `R { a }` becomes `R { b: a }` or `R { a: b }`. It is refused with error -32803
+(RequestFailed) and a message for: a keyword, or a new name that is not one name; a change of the
+case of the first letter; a name taken by an item, an import, a built-in function or name of the
+module, or a field of the record; a variable of the same function, or a variable that would hide the
+renamed item where it is used; a built-in, a standard-library item, a module or an item outside the
+root; a use that could be a field of two records; a file that does not parse; and a renamed program
+with an error the program did not have. The same name gives an empty edit.
+
+Tested by `lsp_renames_locals_parameters_variants_and_shorthand_fields` and
+`lsp_refuses_renames_that_collide_shadow_or_touch_std_builtins_and_keywords` (tests/lsp.rs).
+
+## 12.17 Completion and editions (0.9.25)
+
+[tool.lsp.completion]
+The language server answers `textDocument/completion` (advertised as `completionProvider`, with the
+trigger character `.`) with a `CompletionList` whose `isIncomplete` is false. The items are the
+names that start with the word before the cursor (case ignored), each once, in the server's order,
+which each item's `sortText` (`0000`, `0001`, ...) keeps: the locals first. What is in scope and its
+type are the type checker's: a copy of the buffer gets the hole `?lsp_probe` in place of the
+cursor's line, and its E031 ([tool.hole.json]) gives the variables and parameters with their types
+and the effects allowed there. If that copy does not parse, the buffer is cut at the cursor's line
+and its open brackets closed; if that does not parse either, the locals come from the tokens of the
+declaration before the cursor (the parameters, `let` and `for` names, with a written type or the
+type of a literal), and the records and enums from the buffer's `type` and `enum` declarations
+alone. So a syntax error after the cursor does not stop completion. By where the cursor is:
+
+| After | The items |
+|---|---|
+| `m.`, for an imported module `m` | its `pub` functions, types, enums and variants; a function's `detail` is its signature with its `uses`, and its `documentation` (Markdown) its `///` comment |
+| `v.`, `v.f.`, `"text".` | the fields of the record type of the value, then the built-in methods of its type, each with its signature as `detail`, such as `Str.strip_prefix(Str) -> Option<Str>` |
+| `uses`, or `uses A, ` | the effect labels not named yet, with what each means |
+| `->`, `let x: `, or `:` outside a body | the program's records and enums, the imported modules, the built-in types |
+| anything else, in a body | the variables and parameters (kind 6, `detail` their type), the module's functions, types, enums and variants, the imported modules, the built-in functions, then the keywords of a statement |
+| anything else, outside a body | the module's items, then the keywords of a declaration |
+
+A function, or a built-in function, whose effects are not allowed at the cursor comes after the
+others, with `labelDetails.description` "needs `uses Net`". Inside a string or a comment the list
+is empty. Nothing runs and nothing is written.
+
+Tested by `lsp_advertises_completion_with_a_dot_trigger`,
+`lsp_completes_locals_first_then_items_builtins_and_keywords`,
+`lsp_completes_record_fields_and_the_methods_of_the_receivers_type`,
+`lsp_completes_the_pub_members_of_std_and_program_modules_with_docs`,
+`lsp_completes_with_a_syntax_error_after_the_cursor`,
+`lsp_completes_from_the_tokens_when_nothing_parses`,
+`lsp_completes_effect_labels_after_uses_and_types_after_a_colon` and
+`lsp_completion_lists_functions_whose_effects_are_not_allowed_last` (tests/lsp.rs).
+
+[tool.edition.manifest]
+*Pending Hardik's approval (docs/APPROVALS.md).* `[package]` in `drics.toml` may name the package's
+edition, `edition = "2026"` (COMPATIBILITY.md §4.3). Without it the package is on the first
+edition, 2026, as is a lone file. The editions are 2026. Another value is E612 "drics.toml: unknown
+edition `YEAR`; the editions are 2026", with the fix "write `edition = "2026"`", and a value that
+is not a string is E612 too. The edition changes nothing else yet: there is one.
+
+Tested by `drics_toml_takes_a_known_edition_and_names_the_editions_for_another` (tests/fix.rs).
+
+[tool.fix.edition]
+*Pending Hardik's approval (docs/APPROVALS.md).* `drics fix FILE --edition YEAR` migrates the
+program of FILE (every module of its package, not the standard library) from the package's edition
+to YEAR: it runs, in order, the migration of each edition after the package's up to YEAR, and
+writes each file that changed and, when YEAR is not the package's edition, `edition = "YEAR"` in
+`drics.toml` (replacing the value, or added after `[package]`). It takes `--dry-run` and `--check`
+as [tool.fix.dry-run] and [tool.fix.check] say (the headers are `--- FILE` and `+++ FILE (edition
+YEAR)`); with any other option it is a usage error ("`drics fix --edition` does not take --code").
+It prints, to standard error, `FILE: already on edition YEAR; nothing to migrate` when the package
+is on YEAR, `FILE: edition FROM to YEAR: nothing to change` when no migration changes anything, or
+one line `migrated K x ID` per migration that did and `FILE: now on edition YEAR (from FROM; N
+file(s) changed)`, and exits with 0. With `--check` and a change, it prints `FILE: the migration
+from edition FROM to YEAR would change N file(s)` and exits with 1. An unknown YEAR ("error: unknown
+edition `YEAR`; the editions are 2026"), a manifest on an unknown edition, and going back to an
+older edition are errors, with status 2. There is one edition, 2026, and no migration, so on every
+program `drics fix FILE --edition 2026` changes nothing:
+
+<!-- ref: as=edition.drc -->
+```drics
+fn twice(n: Int) -> Int {
+    n * 2
+}
+```
+
+```console
+$ drics fix edition.drc --edition 2026 --check
+edition.drc: already on edition 2026; nothing to migrate
+$ drics fix edition.drc --edition 2030
+error: unknown edition `2030`; the editions are 2026
+```
+
+The machinery is proved with a second edition, 2099, and its migration, that exist only in the unit
+tests of `src/fix.rs`. Tested by `fix_edition_2026_is_a_clean_no_op_on_a_lone_file_and_on_a_package`,
+`fix_edition_refuses_an_unknown_edition_and_the_flags_of_plain_fix` (tests/fix.rs),
+`edition_migrations_run_in_order_and_leave_strings_and_comments`,
+`edition_migrations_refuse_unknown_editions_and_going_back`,
+`fix_edition_rewrites_a_package_and_its_drics_toml_and_check_changes_nothing`,
+`fix_edition_on_a_lone_file_migrates_it_from_the_first_edition` and
+`with_edition_replaces_the_value_or_adds_the_key` (src/fix.rs).

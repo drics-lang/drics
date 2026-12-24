@@ -1,0 +1,111 @@
+{
+  "id": "079-flatten-tree",
+  "title": "Flatten a tree",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\nexport interface LeafAt {\n  value: number;\n  depth: number;\n}\n\nexport type Tree =\n  | { kind: \"Leaf\"; value: number }\n  | { kind: \"Node\"; children: Tree[] };\n\nA Node has any number of children. Return one LeafAt for every leaf of the tree, left to right (depth-first, children in order), giving its value and its depth: the root is at depth 0, and the children of a node at depth d are at depth d + 1 (so a tree that is a single Leaf gives one LeafAt with depth 0). A Node with no children contributes nothing. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function flatten(t: Tree): LeafAt[]"
+  ],
+  "functions": [
+    {
+      "name": "flatten",
+      "nparams": 1,
+      "params": [
+        "t"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 2 }, { kind: \"Leaf\", value: 3 }] }, { kind: \"Leaf\", value: 4 }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 1, depth: 1 }, { value: 2, depth: 2 }, { value: 3, depth: 2 }, { value: 4, depth: 1 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 2 }, { kind: \"Leaf\", value: 3 }] }, { kind: \"Leaf\", value: 4 }] })  // returns [{ value: 1, depth: 1 }, { value: 2, depth: 2 }, { value: 3, depth: 2 }, { value: 4, depth: 1 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Node\", children: [] }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }] }] }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 7, depth: 3 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Node\", children: [] }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }] }] }] })  // returns [{ value: 7, depth: 3 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Leaf\", value: -5 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: -5, depth: 0 }]"
+      },
+      "display": "flatten({ kind: \"Leaf\", value: -5 })  // returns [{ value: -5, depth: 0 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [] })  // returns []"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Node\", children: [] }, { kind: \"Node\", children: [] }, { kind: \"Leaf\", value: 0 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }] }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 0, depth: 1 }, { value: 0, depth: 2 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Node\", children: [] }, { kind: \"Node\", children: [] }, { kind: \"Leaf\", value: 0 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }] }] })  // returns [{ value: 0, depth: 1 }, { value: 0, depth: 2 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Node\", children: [] }] }, { kind: \"Leaf\", value: 1 }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 1, depth: 1 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Node\", children: [] }] }, { kind: \"Leaf\", value: 1 }] })  // returns [{ value: 1, depth: 1 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 59 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 57 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 55 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 53 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 51 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 49 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 47 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 45 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 43 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 41 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 39 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 37 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 35 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 33 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 31 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 29 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 27 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 25 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 23 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 21 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 19 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 17 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 15 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 13 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 11 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 9 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 5 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 3 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Leaf\", value: 0 }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 59, depth: 1 }, { value: 57, depth: 3 }, { value: 55, depth: 5 }, { value: 53, depth: 7 }, { value: 51, depth: 9 }, { value: 49, depth: 11 }, { value: 47, depth: 13 }, { value: 45, depth: 15 }, { value: 43, depth: 17 }, { value: 41, depth: 19 }, { value: 39, depth: 21 }, { value: 37, depth: 23 }, { value: 35, depth: 25 }, { value: 33, depth: 27 }, { value: 31, depth: 29 }, { value: 29, depth: 31 }, { value: 27, depth: 33 }, { value: 25, depth: 35 }, { value: 23, depth: 37 }, { value: 21, depth: 39 }, { value: 19, depth: 41 }, { value: 17, depth: 43 }, { value: 15, depth: 45 }, { value: 13, depth: 47 }, { value: 11, depth: 49 }, { value: 9, depth: 51 }, { value: 7, depth: 53 }, { value: 5, depth: 55 }, { value: 3, depth: 57 }, { value: 1, depth: 59 }, { value: 0, depth: 59 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Leaf\", value: 59 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 57 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 55 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 53 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 51 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 49 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 47 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 45 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 43 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 41 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 39 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 37 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 35 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 33 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 31 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 29 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 27 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 25 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 23 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 21 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 19 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 17 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 15 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 13 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 11 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 9 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 5 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 3 }, { kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Leaf\", value: 0 }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] }] })  // returns [{ value: 59, depth: 1 }, { value: 57, depth: 3 }, { value: 55, depth: 5 }, { value: 53, depth: 7 }, { value: 51, depth: 9 }, { value: 49, depth: 11 }, { value: 47, depth: 13 }, { value: 45, depth: 15 }, { value: 43, depth: 17 }, { value: 41, depth: 19 }, { value: 39, depth: 21 }, { value: 37, depth: 23 }, { value: 35, depth: 25 }, { value: 33, depth: 27 }, { value: 31, depth: 29 }, { value: 29, depth: 31 }, { value: 27, depth: 33 }, { value: 25, depth: 35 }, { value: 23, depth: 37 }, { value: 21, depth: 39 }, { value: 19, depth: 41 }, { value: 17, depth: 43 }, { value: 15, depth: 45 }, { value: 13, depth: 47 }, { value: 11, depth: 49 }, { value: 9, depth: 51 }, { value: 7, depth: 53 }, { value: 5, depth: 55 }, { value: 3, depth: 57 }, { value: 1, depth: 59 }, { value: 0, depth: 59 }]"
+    },
+    {
+      "call": "flatten",
+      "args": [
+        "{ kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -1 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 2 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -2 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 3 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -3 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 4 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -4 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 5 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -5 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 6 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -6 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -7 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 8 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -8 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 9 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -9 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 10 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -10 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 11 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -11 }] }] }] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[{ value: 0, depth: 2 }, { value: 0, depth: 3 }, { value: 1, depth: 2 }, { value: -1, depth: 3 }, { value: 2, depth: 2 }, { value: -2, depth: 3 }, { value: 3, depth: 2 }, { value: -3, depth: 3 }, { value: 4, depth: 2 }, { value: -4, depth: 3 }, { value: 5, depth: 2 }, { value: -5, depth: 3 }, { value: 6, depth: 2 }, { value: -6, depth: 3 }, { value: 7, depth: 2 }, { value: -7, depth: 3 }, { value: 8, depth: 2 }, { value: -8, depth: 3 }, { value: 9, depth: 2 }, { value: -9, depth: 3 }, { value: 10, depth: 2 }, { value: -10, depth: 3 }, { value: 11, depth: 2 }, { value: -11, depth: 3 }]"
+      },
+      "display": "flatten({ kind: \"Node\", children: [{ kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 0 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 1 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -1 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 2 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -2 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 3 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -3 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 4 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -4 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 5 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -5 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 6 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -6 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 7 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -7 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 8 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -8 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 9 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -9 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 10 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -10 }] }] }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: 11 }, { kind: \"Node\", children: [{ kind: \"Leaf\", value: -11 }] }] }] })  // returns [{ value: 0, depth: 2 }, { value: 0, depth: 3 }, { value: 1, depth: 2 }, { value: -1, depth: 3 }, { value: 2, depth: 2 }, { value: -2, depth: 3 }, { value: 3, depth: 2 }, { value: -3, depth: 3 }, { value: 4, depth: 2 }, { value: -4, depth: 3 }, { value: 5, depth: 2 }, { value: -5, depth: 3 }, { value: 6, depth: 2 }, { value: -6, depth: 3 }, { value: 7, depth: 2 }, { value: -7, depth: 3 }, { value: 8, depth: 2 }, { value: -8, depth: 3 }, { value: 9, depth: 2 }, { value: -9, depth: 3 }, { value: 10, depth: 2 }, { value: -10, depth: 3 }, { value: 11, depth: 2 }, { value: -11, depth: 3 }]"
+    }
+  ],
+  "spared": []
+}

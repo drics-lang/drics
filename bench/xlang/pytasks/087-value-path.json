@@ -1,0 +1,168 @@
+{
+  "id": "087-value-path",
+  "title": "Look up a path in a value tree",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Num:\n    n: int\n\n@dataclass\nclass Text:\n    s: str\n\n@dataclass\nclass Arr:\n    items: list[Value]\n\n@dataclass\nclass Obj:\n    entries: dict[str, Value]\n\nValue = Num | Text | Arr | Obj\n\nA Value is a number, a text, an array or an object. Follow path from v and return the value found or None. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is None. Segments are at most 18 characters long. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def value_at(v: Value, path: str) -> Value | None:"
+  ],
+  "functions": [
+    {
+      "name": "value_at",
+      "nparams": 2,
+      "params": [
+        "v",
+        "path"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'items.0.tags.1'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Text(s='b')"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'items.0.tags.1') == Text(s='b')"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'items.3'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'items.3') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr(items=[Num(n=4), Text(s='t')])",
+        "''"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Arr(items=[Num(n=4), Text(s='t')])"
+      },
+      "display": "value_at(Arr(items=[Num(n=4), Text(s='t')]), '') == Arr(items=[Num(n=4), Text(s='t')])"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'meta.0'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Text(s='zero')"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'meta.0') == Text(s='zero')"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'meta.'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(n=1)"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'meta.') == Num(n=1)"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'meta.x.y'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'meta.x.y') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'items.01'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'items.01') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'size.0'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'size.0') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})})",
+        "'items.999999999999999999'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Obj(entries={'name': Text(s='box'), 'size': Num(n=3), 'items': Arr(items=[Obj(entries={'id': Num(n=7), 'tags': Arr(items=[Text(s='a'), Text(s='b')])}), Num(n=-2), Arr(items=[])]), 'meta': Obj(entries={'': Num(n=1), '0': Text(s='zero'), 'x.y': Num(n=9)})}), 'items.999999999999999999') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr(items=[Num(n=1)])",
+        "'+0'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Arr(items=[Num(n=1)]), '+0') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr(items=[])",
+        "'0'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "None"
+      },
+      "display": "value_at(Arr(items=[]), '0') == None"
+    },
+    {
+      "call": "value_at",
+      "args": [
+        "Arr(items=[Arr(items=[Arr(items=[Text(s='deep')])])])",
+        "'0.0.0'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Text(s='deep')"
+      },
+      "display": "value_at(Arr(items=[Arr(items=[Arr(items=[Text(s='deep')])])]), '0.0.0') == Text(s='deep')"
+    }
+  ],
+  "spared": []
+}

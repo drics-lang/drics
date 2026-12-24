@@ -1,0 +1,44 @@
+enum Value {
+    Num(Int),
+    Text(Str),
+    Arr(List<Value>),
+    Obj(Map<Str, Value>),
+}
+
+fn index_of_segment(seg: Str) -> Option<Int> {
+    if seg.is_empty() {
+        return None
+    }
+    for c in seg {
+        if c < "0" or c > "9" {
+            return None
+        }
+    }
+    if seg.len() > 1 and seg[0] == "0" {
+        return None
+    }
+    seg.parse_int().ok()
+}
+
+fn step(v: Value, seg: Str) -> Option<Value> {
+    match v {
+        Obj(entries) => entries.get(seg),
+        Arr(items) => {
+            let i = index_of_segment(seg)?
+            items.get(i)
+        },
+        Num(_) => None,
+        Text(_) => None,
+    }
+}
+
+fn value_at(v: Value, path: Str) -> Option<Value> {
+    if path == "" {
+        return Some(v)
+    }
+    let mut cur = v
+    for seg in path.split(".") {
+        cur = step(cur, seg)?
+    }
+    Some(cur)
+}

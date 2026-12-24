@@ -1,0 +1,140 @@
+{
+  "id": "125-file-from-env",
+  "title": "Sum a file named by an environment variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Read the environment variable whose name is given; its value is the path of a text file (used exactly as given, relative paths relative to the current directory). Return the sum of the integers in that file. Lines are separated by \"\\n\"; each line has its surrounding spaces and tabs removed, lines that are then empty are skipped, and every other line must be an optional \"-\" followed by one or more ASCII digits (at most 12). Errors, in this order: the variable is not set: an error \"NAME is not set\"; its value is empty: an error \"NAME is empty\" (NAME is the variable's name); the file cannot be read: an error \"cannot read PATH\" (PATH is the variable's value); the first bad line gives an error \"line N: not a number\", where N is its 1-based line number. A file with no numbers gives 0. The function reads files and reads environment variables; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func sum_from_env(name string) (int, error)"
+  ],
+  "functions": [
+    {
+      "name": "sum_from_env",
+      "nparams": 1,
+      "params": [
+        "name"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_A\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "60"
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_A\") == 60"
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_UNSET\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"DRICSBENCH_D125_UNSET is not set\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_UNSET\")  // returns an error: \"DRICSBENCH_D125_UNSET is not set\""
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_BAD\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 3: not a number\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_BAD\")  // returns an error: \"line 3: not a number\""
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_EMPTY\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"DRICSBENCH_D125_EMPTY is empty\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_EMPTY\")  // returns an error: \"DRICSBENCH_D125_EMPTY is empty\""
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_MISSING\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"cannot read no-such-file.txt\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_MISSING\")  // returns an error: \"cannot read no-such-file.txt\""
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_BLANK\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_BLANK\") == 0"
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_NEG\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-10"
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_NEG\") == -10"
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_SPACES\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"cannot read  nums.txt\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_SPACES\")  // returns an error: \"cannot read  nums.txt\""
+    },
+    {
+      "call": "sum_from_env",
+      "args": [
+        "\"DRICSBENCH_D125_PLUS\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"line 1: not a number\""
+      },
+      "display": "sum_from_env(\"DRICSBENCH_D125_PLUS\")  // returns an error: \"line 1: not a number\""
+    }
+  ],
+  "files": {
+    "nums.txt": "10\n20\n30\n",
+    "bad.txt": "1\n\n2.5\nx\n",
+    "blank.txt": "\n  \n\n",
+    "neg.txt": "  -4 \n\t7\n-0010\n000\n-3",
+    "plus.txt": "+1\n"
+  },
+  "env": {
+    "DRICSBENCH_D125_A": "nums.txt",
+    "DRICSBENCH_D125_BAD": "bad.txt",
+    "DRICSBENCH_D125_EMPTY": "",
+    "DRICSBENCH_D125_MISSING": "no-such-file.txt",
+    "DRICSBENCH_D125_BLANK": "blank.txt",
+    "DRICSBENCH_D125_NEG": "neg.txt",
+    "DRICSBENCH_D125_SPACES": " nums.txt",
+    "DRICSBENCH_D125_PLUS": "plus.txt"
+  },
+  "spared": []
+}

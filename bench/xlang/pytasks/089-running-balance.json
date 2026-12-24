@@ -1,0 +1,156 @@
+{
+  "id": "089-running-balance",
+  "title": "Running balance",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Deposit:\n    amount: int\n\n@dataclass\nclass Withdraw:\n    amount: int\n\n@dataclass\nclass Fee:\n    pass\n\nTxn = Deposit | Withdraw | Fee\n\nApply the transactions to an account that starts with start cents (start is 0 or more) and return the balance after each transaction. Deposit(amount) adds amount. Withdraw(amount) subtracts amount, and a withdrawal of more than 1000 also costs a fee of 25 at the same time. Fee subtracts 25. Check each transaction in order, and stop at the first problem: a Deposit or Withdraw whose amount is 0 or less gives ValueError(\"bad amount at txn N\"); otherwise a transaction that would leave the balance below 0 gives ValueError(\"overdraft at txn N\"), where N is the 1-based position of the transaction. No transactions gives an empty list. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def running_balance(start: int, txns: list[Txn]) -> list[int]:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "running_balance",
+      "nparams": 2,
+      "params": [
+        "start",
+        "txns"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "running_balance",
+      "args": [
+        "100",
+        "[Deposit(amount=50), Withdraw(amount=30), Fee()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[150, 120, 95]"
+      },
+      "display": "running_balance(100, [Deposit(amount=50), Withdraw(amount=30), Fee()]) == [150, 120, 95]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "2000",
+        "[Withdraw(amount=1001), Withdraw(amount=1000)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'overdraft at txn 2'"
+      },
+      "display": "running_balance(2000, [Withdraw(amount=1001), Withdraw(amount=1000)])  # raises ValueError('overdraft at txn 2')"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "running_balance(0, []) == []"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[Withdraw(amount=1000), Withdraw(amount=25)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[25, 0]"
+      },
+      "display": "running_balance(1025, [Withdraw(amount=1000), Withdraw(amount=25)]) == [25, 0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1026",
+        "[Withdraw(amount=1001)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[0]"
+      },
+      "display": "running_balance(1026, [Withdraw(amount=1001)]) == [0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "1025",
+        "[Withdraw(amount=1001)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'overdraft at txn 1'"
+      },
+      "display": "running_balance(1025, [Withdraw(amount=1001)])  # raises ValueError('overdraft at txn 1')"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "10",
+        "[Fee()]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'overdraft at txn 1'"
+      },
+      "display": "running_balance(10, [Fee()])  # raises ValueError('overdraft at txn 1')"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "25",
+        "[Fee(), Deposit(amount=0)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad amount at txn 2'"
+      },
+      "display": "running_balance(25, [Fee(), Deposit(amount=0)])  # raises ValueError('bad amount at txn 2')"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "5",
+        "[Withdraw(amount=-3)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad amount at txn 1'"
+      },
+      "display": "running_balance(5, [Withdraw(amount=-3)])  # raises ValueError('bad amount at txn 1')"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[Deposit(amount=3000), Withdraw(amount=1500), Fee(), Fee(), Withdraw(amount=1400)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[3000, 1475, 1450, 1425, 0]"
+      },
+      "display": "running_balance(0, [Deposit(amount=3000), Withdraw(amount=1500), Fee(), Fee(), Withdraw(amount=1400)]) == [3000, 1475, 1450, 1425, 0]"
+    },
+    {
+      "call": "running_balance",
+      "args": [
+        "0",
+        "[Deposit(amount=2), Deposit(amount=3), Fee(), Deposit(amount=5), Deposit(amount=6), Fee(), Deposit(amount=8), Deposit(amount=9), Fee(), Deposit(amount=11), Deposit(amount=12), Fee(), Deposit(amount=14), Deposit(amount=15), Fee(), Deposit(amount=17), Deposit(amount=18), Fee(), Deposit(amount=20), Deposit(amount=21), Fee(), Deposit(amount=23), Deposit(amount=24), Fee(), Deposit(amount=26), Deposit(amount=27), Fee(), Deposit(amount=29), Deposit(amount=30)]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'overdraft at txn 3'"
+      },
+      "display": "running_balance(0, [Deposit(amount=2), Deposit(amount=3), Fee(), Deposit(amount=5), Deposit(amount=6), Fee(), Deposit(amount=8), Deposit(amount=9), Fee(), Deposit(amount=11), Deposit(amount=12), Fee(), Deposit(amount=14), Deposit(amount=15), Fee(), Deposit(amount=17), Deposit(amount=18), Fee(), Deposit(amount=20), Deposit(amount=21), Fee(), Deposit(amount=23), Deposit(amount=24), Fee(), Deposit(amount=26), Deposit(amount=27), Fee(), Deposit(amount=29), Deposit(amount=30)])  # raises ValueError('overdraft at txn 3')"
+    }
+  ],
+  "spared": []
+}

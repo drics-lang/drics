@@ -1,0 +1,336 @@
+{
+  "id": "138-date-arithmetic",
+  "title": "Calendar date arithmetic",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Date {\n    year: i64,\n    month: i64,\n    day: i64,\n}\n\nWrite five functions. Dates use the proleptic Gregorian calendar (a leap year is divisible by 4, except years divisible by 100 that are not divisible by 400) and range from 0001-01-01 to 9999-12-31.\n\nparse_date(s) reads \"YYYY-MM-DD\": exactly 10 characters, digits except `-` at positions 4 and 7, else Err(\"bad format: S\"); then a year of 0 gives Err(\"bad year: S\"), a month outside 1 to 12 Err(\"bad month: S\"), and a day outside the month Err(\"bad day: S\") (S is the text as given).\n\nadd_days(d, n) is the date n days later (n may be negative). add_months(d, n) moves n months (n may be negative) and, if the day does not exist in the new month, uses that month's last day (2024-01-31 plus 1 month is 2024-02-29). Both give Err(\"out of range\") if the result is outside the range. days_between(a, b) is the number of days from a to b (negative when b is earlier).\n\ndate_calc(expr) evaluates a date expression. It is split into words on spaces (runs of spaces count as one). The first word is a date; then any number of steps, each `+` or `-`, an amount (1 to 7 decimal digits) and a unit: day or days, week or weeks (7 days), month or months, year or years (12 months). Steps apply left to right, each to the result of the one before. Instead of a step, the last item may be `-` followed by a date, and then the result is \"N days\", N being the number of days from that date to the date computed so far (so \"2024-03-01 - 2024-02-01\" is \"29 days\"); otherwise the result is the final date written \"YYYY-MM-DD\" with leading zeros. After a `-`, a word made only of digits is an amount and any other word is read as a date. Errors, for the first problem met reading left to right: the errors of parse_date for a date word; Err(\"bad unit X\") for a unit word that is not a unit; Err(\"out of range\") for a step that leaves the range; Err(\"syntax error\") for anything else (an empty text, an operator that is not `+` or `-`, a missing amount or unit, an amount of more than 7 digits, a date after `+`, any word after a subtracted date, checked after that date is read). Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn date_calc(expr: &str) -> Result<String, String>",
+    "fn parse_date(s: &str) -> Result<Date, String>",
+    "fn add_days(d: &Date, n: i64) -> Result<Date, String>",
+    "fn add_months(d: &Date, n: i64) -> Result<Date, String>",
+    "fn days_between(a: &Date, b: &Date) -> i64"
+  ],
+  "functions": [
+    {
+      "name": "date_calc",
+      "nparams": 1,
+      "params": [
+        "expr"
+      ]
+    },
+    {
+      "name": "parse_date",
+      "nparams": 1,
+      "params": [
+        "s"
+      ]
+    },
+    {
+      "name": "add_days",
+      "nparams": 2,
+      "params": [
+        "d",
+        "n"
+      ]
+    },
+    {
+      "name": "add_months",
+      "nparams": 2,
+      "params": [
+        "d",
+        "n"
+      ]
+    },
+    {
+      "name": "days_between",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-31 + 1 month\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"2024-02-29\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-31 + 1 month\") == Ok(\"2024-02-29\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-03-01 - 2023-03-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"366 days\".to_string())"
+      },
+      "display": "date_calc(\"2024-03-01 - 2023-03-01\") == Ok(\"366 days\".to_string())"
+    },
+    {
+      "call": "add_months",
+      "args": [
+        "&Date { year: 2023, month: 1, day: 31 }",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Date { year: 2023, month: 2, day: 28 })"
+      },
+      "display": "add_months(&Date { year: 2023, month: 1, day: 31 }, 1) == Ok(Date { year: 2023, month: 2, day: 28 })"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2023-02-29 + 1 day\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day: 2023-02-29\".to_string())"
+      },
+      "display": "date_calc(\"2023-02-29 + 1 day\") == Err(\"bad day: 2023-02-29\".to_string())"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "\"2024-1-05\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad format: 2024-1-05\".to_string())"
+      },
+      "display": "parse_date(\"2024-1-05\") == Err(\"bad format: 2024-1-05\".to_string())"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "\"0000-01-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad year: 0000-01-01\".to_string())"
+      },
+      "display": "parse_date(\"0000-01-01\") == Err(\"bad year: 0000-01-01\".to_string())"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "\"2024-13-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad month: 2024-13-01\".to_string())"
+      },
+      "display": "parse_date(\"2024-13-01\") == Err(\"bad month: 2024-13-01\".to_string())"
+    },
+    {
+      "call": "parse_date",
+      "args": [
+        "\"1900-02-29\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day: 1900-02-29\".to_string())"
+      },
+      "display": "parse_date(\"1900-02-29\") == Err(\"bad day: 1900-02-29\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2000-02-29 + 1 year + 4 years\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"2005-02-28\".to_string())"
+      },
+      "display": "date_calc(\"2000-02-29 + 1 year + 4 years\") == Ok(\"2005-02-28\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-31 + 1 month + 1 month\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"2024-03-29\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-31 + 1 month + 1 month\") == Ok(\"2024-03-29\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-31 + 2 months - 1 week\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"2024-03-24\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-31 + 2 months - 1 week\") == Ok(\"2024-03-24\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"9999-12-31 + 1 day\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"out of range\".to_string())"
+      },
+      "display": "date_calc(\"9999-12-31 + 1 day\") == Err(\"out of range\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"9999-12-15 + 1 month\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"out of range\".to_string())"
+      },
+      "display": "date_calc(\"9999-12-15 + 1 month\") == Err(\"out of range\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 +\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"syntax error\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 +\") == Err(\"syntax error\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 + 1 fortnight\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad unit fortnight\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 + 1 fortnight\") == Err(\"bad unit fortnight\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 - 2024-01-02 + 1 day\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"syntax error\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 - 2024-01-02 + 1 day\") == Err(\"syntax error\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 - 2024-01-31\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"-30 days\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 - 2024-01-31\") == Ok(\"-30 days\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-02-30 + 1 fortnight\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad day: 2024-02-30\".to_string())"
+      },
+      "display": "date_calc(\"2024-02-30 + 1 fortnight\") == Err(\"bad day: 2024-02-30\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 + 1 fortnight - 2024-13-01\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad unit fortnight\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 + 1 fortnight - 2024-13-01\") == Err(\"bad unit fortnight\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"2024-01-01 - 2024-13-01 + 5 days\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad month: 2024-13-01\".to_string())"
+      },
+      "display": "date_calc(\"2024-01-01 - 2024-13-01 + 5 days\") == Err(\"bad month: 2024-13-01\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"0001-01-01 + 3652058 days\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"9999-12-31\".to_string())"
+      },
+      "display": "date_calc(\"0001-01-01 + 3652058 days\") == Ok(\"9999-12-31\".to_string())"
+    },
+    {
+      "call": "days_between",
+      "args": [
+        "&Date { year: 1, month: 1, day: 1 }",
+        "&Date { year: 9999, month: 12, day: 31 }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3652058"
+      },
+      "display": "days_between(&Date { year: 1, month: 1, day: 1 }, &Date { year: 9999, month: 12, day: 31 }) == 3652058"
+    },
+    {
+      "call": "add_days",
+      "args": [
+        "&Date { year: 2024, month: 2, day: 28 }",
+        "-366"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Date { year: 2023, month: 2, day: 27 })"
+      },
+      "display": "add_days(&Date { year: 2024, month: 2, day: 28 }, -366) == Ok(Date { year: 2023, month: 2, day: 27 })"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"1970-01-01 + 1000000 days - 1 month + 9999999 days\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"out of range\".to_string())"
+      },
+      "display": "date_calc(\"1970-01-01 + 1000000 days - 1 month + 9999999 days\") == Err(\"out of range\".to_string())"
+    },
+    {
+      "call": "date_calc",
+      "args": [
+        "\"1600-02-29 + 400 years - 146097 days\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"1600-02-29\".to_string())"
+      },
+      "display": "date_calc(\"1600-02-29 + 400 years - 146097 days\") == Ok(\"1600-02-29\".to_string())"
+    }
+  ],
+  "spared": []
+}

@@ -1,106 +1,79 @@
-# todo: a to-do list in Drics
+# todo: a to-do list served as a REST API
 
-A real program for gate G0 ([docs/gates/G0.md](../../docs/gates/G0.md)). It keeps tasks in a text
-file, validates the file on every load, and applies one command per run. Everything except `run`
-and `main` is pure; only those two `uses File` (and `main` also `Env, Io`).
-
-The prototype has no command-line arguments or stdin, so the command comes from the environment:
-
-| Variable | Meaning |
-|---|---|
-| `TODO_CMD` | `add`, `list`, `done`, `remove`, `edit`, `stats` or `clear-done` (default `list`) |
-| `TODO_ARG` | the command's argument |
-| `TODO_FILE` | the data file (default `todo.txt` in the current directory) |
-
-`TODO_ARG` by command:
-
-- `add`: a title with optional `+tag`, `!high|medium|low` and `@YYYY-MM-DD` words, in any order.
-- `edit`: an id, then any of: new title words, `+tag`, `-tag`, `!priority`, `@date`, `@none`.
-- `done`, `remove`: an id (`3` or `#3`).
-- `list`: filters `status:open|done`, `tag:NAME`, `priority:high|medium|low`, combined with AND.
-  The list is sorted by priority, then due date (none last), then id.
-
-## File format
-
-```
-# id|status|priority|due|tags|title
-1|open|high|2026-12-24|shop,home|buy milk \p eggs
-```
-
-Six `|`-separated fields. `due` is a real calendar date or `-`. Tags are comma-separated lowercase
-letters, digits, `-` and `_`. In the title `\\` is a backslash, `\p` is `|` and `\n` a line break.
-Blank lines and `#` lines are ignored. A bad line is reported with its line number and skipped,
-but kept on save (at the end of the file), and its id is never reused, so fixing it later loses
-nothing.
-
-## Example runs
-
-[sample.txt](sample.txt) has two bad lines on purpose.
+Since 0.9.21 this program is a real HTTP server (RFC 0011, 7.3): `std.http`'s `serve_state`, with
+`std.json` bodies, `std.url` paths and queries, and `std.time` to check dates. It replaced the
+command-line version of gate G0 ([docs/gates/G0.md](../../docs/gates/G0.md)), which kept tasks in
+a text file and read its command from `TODO_CMD`; that version is in the 0.9.20 release.
 
 ```sh
 cargo build --release
-cp programs/todo/sample.txt todo.txt
-TODO_CMD=list target/release/drics run programs/todo/todo.drc
+TODO_FILE=todos.json target/release/drics run programs/todo/todo.drc serve 127.0.0.1:8080
 ```
 ```
-warning: todo.txt line 7: unknown priority `urgent` (expected high, medium or low)
-warning: todo.txt line 8: bad date `2026-02-30`: day 30 is not 01-28
-#4   [ ] high   review pull request #42  due 2026-12-23  +work
-#1   [ ] high   buy milk | eggs  due 2026-12-24  +shop +home
-#2   [x] medium send the report  +work
-#5   [ ] medium call mum
-#3   [ ] low    fix the shelf  due 2027-01-15  +home
+todo: 0 to-do(s) from todos.json
+http.serve: listening on http://127.0.0.1:8080
 ```
 
-The other commands (the warnings are left out below):
+Without `serve`, it prints its usage and ends. The address must be loopback unless a
+`Net.listen:ADDR:PORT` grant names another (R711); `:0` lets the system choose a port, which the
+`listening on` line gives. To run it sandboxed: `--allow Io,Env,File:todos.json,Net.listen:8080`.
+
+## The API
+
+| Request | Response |
+|---|---|
+| `GET /todos` | `200` and the list, by priority (high, medium, low), then due date (none last), then id. Filters, combined with AND: `?done=true\|false`, `?tag=NAME`, `?priority=high\|medium\|low`; another is `400` |
+| `POST /todos` with `{"title", "priority"?, "due"?, "tags"?}` | `201`, the to-do, and `location: /todos/ID`. Priority defaults to medium |
+| `GET /todos/ID` | `200` and the to-do, or `404` |
+| `PATCH /todos/ID` with any of `{"title", "done", "priority", "due", "tags"}` | `200` and the to-do; `"due": ""` clears the due date |
+| `DELETE /todos/ID` | `204`, or `404` |
+| `DELETE /todos?done=true` | `200` and `{"removed": N}` |
+| `GET /stats` | `{"total", "open", "done"}` |
+| `GET /health` | `ok` |
+
+A to-do is `{"id", "title", "done", "priority", "due", "tags"}`. A title is 1 to 200 characters
+with no control characters (trimmed); a due date is a real calendar day, `YYYY-MM-DD`; a tag is
+lowercase letters, digits, `-` and `_`, at most 30 of them, and a to-do has at most 10 (repeats
+are dropped). Ids are never reused. Errors are `{"error": "..."}` with `400`, `404`, `405` (with
+an `allow` header) or `415` (a body without `content-type: application/json`).
 
 ```
-$ TODO_CMD=list TODO_ARG="tag:home status:open" target/release/drics run programs/todo/todo.drc
-#1   [ ] high   buy milk | eggs  due 2026-12-24  +shop +home
-#3   [ ] low    fix the shelf  due 2027-01-15  +home
+$ curl -s -X POST localhost:8080/todos -H 'content-type: application/json' \
+    -d '{"title": "buy milk", "priority": "high", "due": "2026-12-24", "tags": ["shop"]}'
+{"id":1,"title":"buy milk","done":false,"priority":"high","due":"2026-12-24","tags":["shop"]}
 
-$ TODO_CMD=add TODO_ARG="water the plants +home !low @2026-12-28" target/release/drics run programs/todo/todo.drc
-added #8: water the plants
+$ curl -s -X PATCH localhost:8080/todos/1 -H 'content-type: application/json' -d '{"done": true}'
+{"id":1,"title":"buy milk","done":true,"priority":"high","due":"2026-12-24","tags":["shop"]}
 
-$ TODO_CMD=done TODO_ARG=4 target/release/drics run programs/todo/todo.drc
-done #4: review pull request #42
-
-$ TODO_CMD=edit TODO_ARG="3 fix the kitchen shelf !high -home +diy @none" target/release/drics run programs/todo/todo.drc
-edited #3   [ ] high   fix the kitchen shelf  +diy
-
-$ TODO_CMD=stats target/release/drics run programs/todo/todo.drc
-6 task(s): 4 open, 2 done
-  open high   2
-  open medium 1
-  open low    1
-  +diy        1
-  +home       2
-  +shop       1
-  +work       2
-  next due: #1 buy milk | eggs on 2026-12-24
-
-$ TODO_CMD=clear-done target/release/drics run programs/todo/todo.drc
-cleared 2 done task(s)
-
-$ TODO_CMD=done TODO_ARG=99 target/release/drics run programs/todo/todo.drc
-error: there is no task #99
-
-$ TODO_CMD=add TODO_ARG="x @2026-13-01" target/release/drics run programs/todo/todo.drc
-error: bad date `2026-13-01`: month 13 is not 01-12
+$ curl -s -X POST localhost:8080/todos -H 'content-type: application/json' -d '{"title": "x", "due": "2026-02-30"}'
+{"error":"bad date `2026-02-30`: there is no such day"}
 ```
 
-The new task is `#8`, not `#6`: the bad lines use ids 6 and 7, so those ids stay reserved.
+The server's own limits apply before the program sees a request (`http.limits()`: a 64 KiB head,
+30 s to send a request, 128 connections, ...), and a request that could smuggle another is
+refused with 400.
 
-Errors are printed as `error: ...` lines on stdout, and the exit code is always 0, because the
-prototype has no stderr and no way to set an exit code.
+## How it is built
+
+`handle(store, request) -> (store, response)` is the whole API, and it is pure. `serve` hands the
+server a wrapper, `persist`, that calls it and writes `TODO_FILE` when the store changed: the one
+effect it adds is `File`, and the server's `uses e` carries it, so the effect checker sees
+exactly what the handler does. The file is the store as JSON (`json.pretty`), read when the
+server starts; a file that is not a store stops the start with an error.
 
 ## Tests
 
 ```sh
-target/release/drics check programs/todo/todo.drc
-target/release/drics test  programs/todo/todo.drc
+target/release/drics test programs/todo/todo.drc
+target/release/drics test --props programs/todo/todo.drc
 ```
 
-17 tests cover line parsing and every error message, calendar dates, escaping and file round
-trips, every command on in-memory data, the command errors, the id invariants across a sequence of
-commands, and one test of the outer layer against a real file (`/tmp/drics-todo-test.txt`).
+Seventeen tests run with no socket. Six call `handle` directly: posting, ordering and filters,
+reading, patching and deleting by id, every 400 with its message, clearing done to-dos, stats,
+health, 405 and 404, and the file format's round trip; eleven more check the validators, ids,
+filters, patches, defaults, stats and content types one by one. `--props` checks nine contracts with random
+input, among them `handle`'s: for any valid store and any request (random method, target,
+headers and body), it does not crash, keeps the ids valid and answers with a status from 200
+to 599. The end-to-end test over loopback, on both engines, is
+`the_todo_program_serves_its_api_over_loopback` in [tests/serve.rs](../../tests/serve.rs): it
+starts the server on `127.0.0.1:0`, drives the API with real requests, and checks the file.

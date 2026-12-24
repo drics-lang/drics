@@ -1,0 +1,117 @@
+{
+  "id": "077-invoice-total",
+  "title": "Invoice total with discounts",
+  "difficulty": "medium",
+  "description": "Declare this type exactly:\n\ntype Line {\n    sku: Str\n    qty: Int\n    unit_cents: Int\n}\n\nCompute the total of an invoice in cents.\n\nFirst check every line, in order, and report the first problem: a qty below 1 gives Err(\"line N: bad quantity\") and otherwise a unit_cents below 0 gives Err(\"line N: bad price\"), where N is the 1-based line number.\n\nThe total of a line is qty * unit_cents; a line with qty of 10 or more gets 10% off, so its total is qty * unit_cents * 9 / 10 rounded down. The subtotal is the sum of the line totals.\n\nThen apply the coupon: \"\" (no coupon) leaves the subtotal unchanged; \"SAVE5\" takes 500 off, but only if the subtotal is at least 5000; \"HALF\" makes the total the subtotal divided by 2, rounded down. Any other coupon gives Err(\"unknown coupon CODE\"), where CODE is the coupon as given (coupons are case-sensitive); the coupon is checked only after all lines are valid. No lines gives a subtotal of 0. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "invoice_total",
+    "params": [
+      {
+        "name": "lines",
+        "type": "List<Line>"
+      },
+      {
+        "name": "coupon",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Line {\n    sku: Str\n    qty: Int\n    unit_cents: Int\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "[Line { sku: \"pen\", qty: 2, unit_cents: 150 }, Line { sku: \"pad\", qty: 1, unit_cents: 399 }]",
+        "\"\""
+      ],
+      "expected": "Ok(699)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"pen\", qty: 10, unit_cents: 155 }, Line { sku: \"ink\", qty: 4, unit_cents: 1000 }]",
+        "\"SAVE5\""
+      ],
+      "expected": "Ok(4895)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"pen\", qty: 1, unit_cents: 100 }, Line { sku: \"pad\", qty: 0, unit_cents: 50 }, Line { sku: \"cup\", qty: 1, unit_cents: -1 }]",
+        "\"\""
+      ],
+      "expected": "Err(\"line 2: bad quantity\")"
+    },
+    {
+      "args": [
+        "[Line { sku: \"a\", qty: 1, unit_cents: -5 }, Line { sku: \"b\", qty: -1, unit_cents: 5 }]",
+        "\"BOGUS\""
+      ],
+      "expected": "Err(\"line 1: bad price\")"
+    },
+    {
+      "args": [
+        "[Line { sku: \"a\", qty: 1, unit_cents: 5 }]",
+        "\"save5\""
+      ],
+      "expected": "Err(\"unknown coupon save5\")"
+    },
+    {
+      "args": [
+        "[]",
+        "\"\""
+      ],
+      "expected": "Ok(0)"
+    },
+    {
+      "args": [
+        "[]",
+        "\"SAVE5\""
+      ],
+      "expected": "Ok(0)"
+    },
+    {
+      "args": [
+        "[]",
+        "\"HALF\""
+      ],
+      "expected": "Ok(0)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"a\", qty: 9, unit_cents: 555 }, Line { sku: \"b\", qty: 10, unit_cents: 555 }, Line { sku: \"c\", qty: 11, unit_cents: 7 }]",
+        "\"HALF\""
+      ],
+      "expected": "Ok(5029)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"a\", qty: 1, unit_cents: 5000 }]",
+        "\"SAVE5\""
+      ],
+      "expected": "Ok(4500)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"a\", qty: 1, unit_cents: 4999 }]",
+        "\"SAVE5\""
+      ],
+      "expected": "Ok(4999)"
+    },
+    {
+      "args": [
+        "[Line { sku: \"free\", qty: 3, unit_cents: 0 }, Line { sku: \"x\", qty: 1, unit_cents: -1 }]",
+        "\"HALF\""
+      ],
+      "expected": "Err(\"line 2: bad price\")"
+    }
+  ],
+  "tags": [
+    "records",
+    "result",
+    "validation"
+  ]
+}

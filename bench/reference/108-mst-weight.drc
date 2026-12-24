@@ -1,0 +1,26 @@
+type Edge { u: Int, v: Int, w: Int }
+
+fn root(parent: List<Int>, x: Int) -> Int {
+    let mut r = x
+    while parent[r] != r { r = parent[r] }
+    r
+}
+
+fn mst_weight(n: Int, edges: List<Edge>) -> Option<Int> {
+    let mut parent = range(0, n)
+    let mut total = 0
+    let mut joined = 0
+    for e in edges.sort_by(fn(e: Edge) -> Int { e.w }) {
+        let a = root(parent, e.u)
+        let b = root(parent, e.v)
+        if a != b {
+            parent[a] = b
+            total += e.w
+            joined += 1
+        }
+        parent[e.u] = b
+        parent[e.v] = b
+    }
+    if n > 0 and joined != n - 1 { return None }
+    Some(total)
+}

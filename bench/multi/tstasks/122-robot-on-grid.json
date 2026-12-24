@@ -1,0 +1,180 @@
+{
+  "id": "122-robot-on-grid",
+  "title": "A robot on a grid with obstacles",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\nexport interface Pos {\n  x: number;\n  y: number;\n}\n\nexport interface RobotEnd {\n  x: number;\n  y: number;\n  heading: Heading;\n  blocked: number;\n}\n\nexport type Heading = \"North\" | \"East\" | \"South\" | \"West\";\n\nA robot moves on a grid of width columns (x from 0 to width - 1) and height rows (y from 0 to height - 1). It starts at x = 0, y = 0 facing North; North is toward larger y and East toward larger x. Each character of commands is one command: \"L\" turns left 90 degrees, \"R\" turns right 90 degrees, \"F\" moves one cell forward and \"B\" one cell backward (opposite to the way it faces, without turning). A move to a cell outside the grid or on an obstacle does not happen: the robot stays where it is and blocked increases by 1. Any other character gives Error(\"bad command C at N\"), where C is the character and N its 0-based index; the commands are not run at all then, even the ones before it. Return the final position, heading and blocked count. Obstacles never include (0, 0); width and height are at least 1. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function run_robot(width: number, height: number, obstacles: Pos[], commands: string): RobotEnd"
+  ],
+  "functions": [
+    {
+      "name": "run_robot",
+      "nparams": 4,
+      "params": [
+        "width",
+        "height",
+        "obstacles",
+        "commands"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FFRF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 1, y: 2, heading: \"East\", blocked: 0 }"
+      },
+      "display": "run_robot(3, 3, [], \"FFRF\")  // returns { x: 1, y: 2, heading: \"East\", blocked: 0 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "[{ x: 0, y: 1 }]",
+        "\"FRFLF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 1, y: 1, heading: \"North\", blocked: 1 }"
+      },
+      "display": "run_robot(3, 3, [{ x: 0, y: 1 }], \"FRFLF\")  // returns { x: 1, y: 1, heading: \"North\", blocked: 1 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "[]",
+        "\"FFxF\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad command x at 2\""
+      },
+      "display": "run_robot(5, 5, [], \"FFxF\")  // throws Error(\"bad command x at 2\")"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "1",
+        "1",
+        "[]",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 0, y: 0, heading: \"North\", blocked: 0 }"
+      },
+      "display": "run_robot(1, 1, [], \"\")  // returns { x: 0, y: 0, heading: \"North\", blocked: 0 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "1",
+        "1",
+        "[]",
+        "\"FBLFRRB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 0, y: 0, heading: \"East\", blocked: 4 }"
+      },
+      "display": "run_robot(1, 1, [], \"FBLFRRB\")  // returns { x: 0, y: 0, heading: \"East\", blocked: 4 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "4",
+        "2",
+        "[]",
+        "\"LLLLFFFFFFRB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 0, y: 1, heading: \"East\", blocked: 6 }"
+      },
+      "display": "run_robot(4, 2, [], \"LLLLFFFFFFRB\")  // returns { x: 0, y: 1, heading: \"East\", blocked: 6 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "[{ x: 2, y: 2 }, { x: 1, y: 3 }]",
+        "\"FFRFFLFLB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 1, y: 2, heading: \"West\", blocked: 3 }"
+      },
+      "display": "run_robot(5, 5, [{ x: 2, y: 2 }, { x: 1, y: 3 }], \"FFRFFLFLB\")  // returns { x: 1, y: 2, heading: \"West\", blocked: 3 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "5",
+        "5",
+        "[]",
+        "\"RRFF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 0, y: 0, heading: \"South\", blocked: 2 }"
+      },
+      "display": "run_robot(5, 5, [], \"RRFF\")  // returns { x: 0, y: 0, heading: \"South\", blocked: 2 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FfF\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad command f at 1\""
+      },
+      "display": "run_robot(3, 3, [], \"FfF\")  // throws Error(\"bad command f at 1\")"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "3",
+        "3",
+        "[]",
+        "\"FFFRFFFRFFFRFFF\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 0, y: 0, heading: \"West\", blocked: 4 }"
+      },
+      "display": "run_robot(3, 3, [], \"FFFRFFFRFFFRFFF\")  // returns { x: 0, y: 0, heading: \"West\", blocked: 4 }"
+    },
+    {
+      "call": "run_robot",
+      "args": [
+        "10",
+        "10",
+        "[{ x: 0, y: 1 }, { x: 3, y: 8 }, { x: 6, y: 6 }, { x: 9, y: 4 }, { x: 2, y: 2 }, { x: 5, y: 9 }, { x: 8, y: 7 }, { x: 1, y: 5 }, { x: 4, y: 3 }, { x: 7, y: 1 }, { x: 0, y: 8 }, { x: 3, y: 6 }, { x: 6, y: 4 }, { x: 9, y: 2 }, { x: 2, y: 9 }, { x: 5, y: 7 }, { x: 8, y: 5 }, { x: 1, y: 3 }, { x: 4, y: 1 }, { x: 7, y: 8 }, { x: 0, y: 6 }, { x: 3, y: 4 }, { x: 6, y: 2 }, { x: 9, y: 9 }, { x: 2, y: 7 }]",
+        "\"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ x: 1, y: 2, heading: \"West\", blocked: 40 }"
+      },
+      "display": "run_robot(10, 10, [{ x: 0, y: 1 }, { x: 3, y: 8 }, { x: 6, y: 6 }, { x: 9, y: 4 }, { x: 2, y: 2 }, { x: 5, y: 9 }, { x: 8, y: 7 }, { x: 1, y: 5 }, { x: 4, y: 3 }, { x: 7, y: 1 }, { x: 0, y: 8 }, { x: 3, y: 6 }, { x: 6, y: 4 }, { x: 9, y: 2 }, { x: 2, y: 9 }, { x: 5, y: 7 }, { x: 8, y: 5 }, { x: 1, y: 3 }, { x: 4, y: 1 }, { x: 7, y: 8 }, { x: 0, y: 6 }, { x: 3, y: 4 }, { x: 6, y: 2 }, { x: 9, y: 9 }, { x: 2, y: 7 }], \"FRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLBFRFFLFFFRBRFLLFFFFRRFLFBBFRFFFLFRFFFFFLB\")  // returns { x: 1, y: 2, heading: \"West\", blocked: 40 }"
+    }
+  ],
+  "spared": []
+}

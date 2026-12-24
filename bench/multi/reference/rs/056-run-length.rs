@@ -1,0 +1,15 @@
+fn run_length(text: &str) -> String {
+    let cs: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < cs.len() {
+        let mut j = i;
+        while j < cs.len() && cs[j] == cs[i] {
+            j += 1;
+        }
+        out.push(cs[i]);
+        out.push_str(&(j - i).to_string());
+        i = j;
+    }
+    out
+}

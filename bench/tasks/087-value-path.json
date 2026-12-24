@@ -1,0 +1,118 @@
+{
+  "id": "087-value-path",
+  "title": "Look up a path in a value tree",
+  "difficulty": "hard",
+  "description": "Declare this type exactly:\n\nenum Value {\n    Num(Int),\n    Text(Str),\n    Arr(List<Value>),\n    Obj(Map<Str, Value>),\n}\n\nA Value is a number, a text, an array or an object. Follow path from v and return Some(the value found) or None. The empty path gives v itself. Otherwise path is split on \".\" into segments (so \"a..b\" has an empty middle segment), and each segment steps into the current value: in an Obj it selects the entry whose key equals the segment exactly (any key, including \"\" and digits); in an Arr it selects an element by 0-based index, where the segment must be \"0\" or a run of ASCII digits not starting with 0, less than the array's length (anything else, such as \"-1\", \"01\" or \"+1\", finds nothing); a Num or a Text has nothing inside. If any step finds nothing, the result is None. Segments are at most 18 characters long. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "value_at",
+    "params": [
+      {
+        "name": "v",
+        "type": "Value"
+      },
+      {
+        "name": "path",
+        "type": "Str"
+      }
+    ],
+    "returns": "Option<Value>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Value {\n    Num(Int),\n    Text(Str),\n    Arr(List<Value>),\n    Obj(Map<Str, Value>),\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"items.0.tags.1\""
+      ],
+      "expected": "Some(Text(\"b\"))"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"items.3\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Arr([Num(4), Text(\"t\")])",
+        "\"\""
+      ],
+      "expected": "Some(Arr([Num(4), Text(\"t\")]))"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"meta.0\""
+      ],
+      "expected": "Some(Text(\"zero\"))"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"meta.\""
+      ],
+      "expected": "Some(Num(1))"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"meta.x.y\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"items.01\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"size.0\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Obj({ let mut m: Map<Str, Value> = Map(); m[\"name\"] = Text(\"box\"); m[\"size\"] = Num(3); m[\"items\"] = Arr([Obj({ let mut m: Map<Str, Value> = Map(); m[\"id\"] = Num(7); m[\"tags\"] = Arr([Text(\"a\"), Text(\"b\")]); m }), Num(-2), Arr([])]); m[\"meta\"] = Obj({ let mut m: Map<Str, Value> = Map(); m[\"\"] = Num(1); m[\"0\"] = Text(\"zero\"); m[\"x.y\"] = Num(9); m }); m })",
+        "\"items.999999999999999999\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Arr([Num(1)])",
+        "\"+0\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Arr([])",
+        "\"0\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "Arr([Arr([Arr([Text(\"deep\")])])])",
+        "\"0.0.0\""
+      ],
+      "expected": "Some(Text(\"deep\"))"
+    }
+  ],
+  "tags": [
+    "recursive-enum",
+    "option",
+    "maps",
+    "parsing"
+  ]
+}

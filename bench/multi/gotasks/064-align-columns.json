@@ -1,0 +1,145 @@
+{
+  "id": "064-align-columns",
+  "title": "Align a table",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Lay out a table of text cells as aligned lines. The table has as many columns as its longest row; a shorter row is treated as having empty cells at its end. A column's width is the length of its longest cell. aligns gives one letter per column, from the first: `l` pads a cell on the right to the column's width, `r` pads it on the left, `c` centres it (when the padding is odd, the extra space goes on the right). Columns beyond the end of aligns are `l`. Each line is the padded cells joined by two spaces, with trailing spaces then removed. Return one line per row; no rows give the empty list. Cells are ASCII and contain no newlines. If aligns contains a character other than l, r or c, return an error \"bad alignment X\" where X is the first such character (even if aligns is longer than the number of columns). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "signatures": [
+    "func align_columns(rows [][]string, aligns string) ([]string, error)"
+  ],
+  "functions": [
+    {
+      "name": "align_columns",
+      "nparams": 2,
+      "params": [
+        "rows",
+        "aligns"
+      ],
+      "returns_error": true
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"name\", \"qty\"}, []string{\"apple\", \"3\"}, []string{\"kiwi\", \"12\"}}",
+        "\"lr\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"name   qty\", \"apple    3\", \"kiwi    12\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"name\", \"qty\"}, []string{\"apple\", \"3\"}, []string{\"kiwi\", \"12\"}}, \"lr\") == []string{\"name   qty\", \"apple    3\", \"kiwi    12\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"a\", \"bbb\", \"c\"}, []string{\"dddd\"}}",
+        "\"rc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"   a  bbb  c\", \"dddd\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"a\", \"bbb\", \"c\"}, []string{\"dddd\"}}, \"rc\") == []string{\"   a  bbb  c\", \"dddd\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"x\"}}",
+        "\"lx\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad alignment x\""
+      },
+      "display": "align_columns([][]string{[]string{\"x\"}}, \"lx\")  // returns an error: \"bad alignment x\""
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{}",
+        "\"l\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{}"
+      },
+      "display": "align_columns([][]string{}, \"l\") == []string{}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{}}",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"\"}"
+      },
+      "display": "align_columns([][]string{[]string{}}, \"\") == []string{\"\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"ab\", \"c\"}, []string{\"\", \"defg\"}}",
+        "\"cc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"ab   c\", \"    defg\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"ab\", \"c\"}, []string{\"\", \"defg\"}}, \"cc\") == []string{\"ab   c\", \"    defg\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"a\", \"b\"}, []string{\"ccc\", \"dd\"}}",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"a    b\", \"ccc  dd\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"a\", \"b\"}, []string{\"ccc\", \"dd\"}}, \"\") == []string{\"a    b\", \"ccc  dd\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"1\", \"22\", \"333\"}, []string{\"4444\", \"5\", \"\"}}",
+        "\"rrr\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"   1  22  333\", \"4444   5\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"1\", \"22\", \"333\"}, []string{\"4444\", \"5\", \"\"}}, \"rrr\") == []string{\"   1  22  333\", \"4444   5\"}"
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"ok\"}}",
+        "\"lrlq\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad alignment q\""
+      },
+      "display": "align_columns([][]string{[]string{\"ok\"}}, \"lrlq\")  // returns an error: \"bad alignment q\""
+    },
+    {
+      "call": "align_columns",
+      "args": [
+        "[][]string{[]string{\"\", \"\"}, []string{\"\", \"\"}}",
+        "\"rl\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]string{\"\", \"\"}"
+      },
+      "display": "align_columns([][]string{[]string{\"\", \"\"}, []string{\"\", \"\"}}, \"rl\") == []string{\"\", \"\"}"
+    }
+  ],
+  "spared": []
+}

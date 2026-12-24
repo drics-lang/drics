@@ -1,0 +1,28 @@
+fn digits_only(s: Str) -> Bool {
+    s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn parse_time12(text: Str) -> Option<Int> {
+    let (head, rest) = text.split_once(":")?
+    if head.len() < 1 or head.len() > 2 or not digits_only(head) {
+        return None
+    }
+    let hour = head.parse_int().ok()?
+    if hour < 1 or hour > 12 {
+        return None
+    }
+    if rest.len() != 5 or rest.slice(2, 3) != " " {
+        return None
+    }
+    let mm = rest.slice(0, 2)
+    let suffix = rest.slice_from(3).upper()
+    if not digits_only(mm) {
+        return None
+    }
+    let minutes = mm.parse_int().ok()?
+    if minutes > 59 {
+        return None
+    }
+    let base = if suffix == "AM" { 0 } else if suffix == "PM" { 12 } else { return None }
+    Some(((hour % 12) + base) * 60 + minutes)
+}

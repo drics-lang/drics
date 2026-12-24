@@ -1,0 +1,133 @@
+{
+  "id": "113-token-expired",
+  "title": "Find expired tokens",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Each token is written \"name:expiry\", where expiry is a time in milliseconds since the Unix epoch (1970-01-01 UTC), written as one or more ASCII digits. Read the current time from the clock once and return the names of the tokens that have expired, in their input order: a token has expired when its expiry is less than or equal to the current time. The text is split at its first \":\"; a token with no \":\", an empty name, or an expiry that is not one or more ASCII digits (at most 13) gives Err(\"bad token N\"), where N is the 0-based index of the first such token. The empty list gives the empty list. The function reads the clock; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn expired_tokens(tokens: &[String]) -> Result<Vec<String>, String>"
+  ],
+  "functions": [
+    {
+      "name": "expired_tokens",
+      "nparams": 1,
+      "params": [
+        "tokens"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"alice:0\".to_string(), \"bob:4000000000000\".to_string(), \"carol:1\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"alice\".to_string(), \"carol\".to_string()])"
+      },
+      "display": "expired_tokens(&[\"alice:0\".to_string(), \"bob:4000000000000\".to_string(), \"carol:1\".to_string()]) == Ok(vec![\"alice\".to_string(), \"carol\".to_string()])"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"x:4000000000000\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<String>::new())"
+      },
+      "display": "expired_tokens(&[\"x:4000000000000\".to_string()]) == Ok(Vec::<String>::new())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"ok:5\".to_string(), \"broken\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 1\".to_string())"
+      },
+      "display": "expired_tokens(&[\"ok:5\".to_string(), \"broken\".to_string()]) == Err(\"bad token 1\".to_string())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<String>::new())"
+      },
+      "display": "expired_tokens(&[]) == Ok(Vec::<String>::new())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\":5\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 0\".to_string())"
+      },
+      "display": "expired_tokens(&[\":5\".to_string()]) == Err(\"bad token 0\".to_string())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"a:12x\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 0\".to_string())"
+      },
+      "display": "expired_tokens(&[\"a:12x\".to_string()]) == Err(\"bad token 0\".to_string())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"a:\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 0\".to_string())"
+      },
+      "display": "expired_tokens(&[\"a:\".to_string()]) == Err(\"bad token 0\".to_string())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"a:b:1\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 0\".to_string())"
+      },
+      "display": "expired_tokens(&[\"a:b:1\".to_string()]) == Err(\"bad token 0\".to_string())"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"late:9999999999999\".to_string(), \"early:0000\".to_string(), \"z:86400000\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"early\".to_string(), \"z\".to_string()])"
+      },
+      "display": "expired_tokens(&[\"late:9999999999999\".to_string(), \"early:0000\".to_string(), \"z:86400000\".to_string()]) == Ok(vec![\"early\".to_string(), \"z\".to_string()])"
+    },
+    {
+      "call": "expired_tokens",
+      "args": [
+        "&[\"a:1\".to_string(), \"b:-1\".to_string(), \"c\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad token 1\".to_string())"
+      },
+      "display": "expired_tokens(&[\"a:1\".to_string(), \"b:-1\".to_string(), \"c\".to_string()]) == Err(\"bad token 1\".to_string())"
+    }
+  ],
+  "spared": []
+}

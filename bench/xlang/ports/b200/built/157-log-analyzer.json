@@ -1,0 +1,662 @@
+{
+ "py": {
+  "sigs": [
+   "def analyze_logs(index_path: str) -> list[str]  # raises ValueError on error",
+   "def parse_log_line(line: str) -> LogEntry  # raises ValueError on error"
+  ],
+  "description": "Declare these types exactly:\n\n@dataclass\nclass LogEntry:\n    time: int\n    level: Lvl\n    source: str\n    message: str\n\nclass Lvl(Enum):\n    DEBUG = auto()\n    INFO = auto()\n    WARNING = auto()\n    CRITICAL = auto()\n\nWrite two functions.\n\nparse_log_line(line) parses one log line of the form `TIME LEVEL SOURCE: MESSAGE`, for example \"1042 WARNING db: slow query\". Check these rules in this order and return the first error: 1. the line must contain a space; TIME is the text before the first space. No space gives ValueError(\"missing level\"). 2. TIME must be 1 to 9 ASCII digits (leading zeros allowed, so \"007\" is 7), else ValueError(\"bad time\"). 3. The text after the first space must contain another space; LEVEL is the text up to that space. No space gives ValueError(\"missing source\"). 4. LEVEL must be exactly DEBUG, INFO, WARNING or CRITICAL (the variants Debug, Info, Warning, Critical), else ValueError(\"bad level LEVEL\") with LEVEL as found (it may be empty). 5. The text after LEVEL's space must contain \": \" (a colon and a space); SOURCE is the text before the first \": \". No \": \" gives ValueError(\"missing message\"). 6. SOURCE must be one or more characters, each a lowercase ASCII letter, an ASCII digit or `-`, else ValueError(\"bad source\"). MESSAGE is everything after the first \": \" after the level, kept exactly (it may be empty and may contain \": \" again). Nothing is trimmed: the line is parsed exactly as given.\n\nanalyze_logs(index_path) reads the index file at index_path. Split it into lines on \"\\n\"; trim spaces and tabs from both ends of each line; skip lines that are then empty; every other line is the NAME of a log file. A NAME listed again after its first appearance is skipped. The log file's path is index_path up to and including its last `/`, followed by NAME. Read the log files in index order and parse every line of each one, split on \"\\n\", skipping lines that are empty or contain only spaces; every other line goes through parse_log_line exactly as it is.\n\nThe result has one line per distinct SOURCE, in code-point order of SOURCE: \"SOURCE entries=N warning=W critical=C first=T1 last=T2\", where N is the number of entries from that source, W and C the number of them with level WARNING and CRITICAL, and T1 and T2 the smallest and largest TIME among them. A last line follows: \"TOTAL entries=N files=F\", with the number of entries and the number of distinct log files read. An index with no names gives just [\"TOTAL entries=0 files=0\"].\n\nErrors, the first one met in reading order: the index cannot be read: ValueError(\"cannot read INDEX_PATH\") (the path as given); a log file cannot be read: ValueError(\"cannot read NAME\"); a line that does not parse: ValueError(\"NAME:N: MESSAGE\"), where N is the line's 1-based number in its file (skipped lines count) and MESSAGE is parse_log_line's error, for example \"bad.log:3: bad source\". The hidden tests include two logs of about 1,600 lines each. `analyze_logs` reads files; it must not do any other I/O or change global state. `parse_log_line` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/index.txt'"
+   ],
+   "2": [
+    "'0042 WARNING db-1: lock: held'"
+   ],
+   "3": [
+    "'$DIR/bad-index.txt'"
+   ],
+   "4": [
+    "'$DIR/missing-index.txt'"
+   ],
+   "5": [
+    "'$DIR/nothere.txt'"
+   ],
+   "6": [
+    "'$DIR/empty.txt'"
+   ],
+   "7": [
+    "'$DIR/blank-index.txt'"
+   ],
+   "8": [
+    "'$DIR/big-index.txt'"
+   ],
+   "9": [
+    "'12 INFO web: '"
+   ],
+   "10": [
+    "'12'"
+   ],
+   "11": [
+    "'12x INFO a: b'"
+   ],
+   "12": [
+    "' INFO a: b'"
+   ],
+   "13": [
+    "'1234567890 INFO a: b'"
+   ],
+   "14": [
+    "'5 INFO'"
+   ],
+   "15": [
+    "'5 NOTICE a: b'"
+   ],
+   "16": [
+    "'5  INFO a: b'"
+   ],
+   "17": [
+    "'5 DEBUG a:b'"
+   ],
+   "18": [
+    "'5 DEBUG : b'"
+   ],
+   "19": [
+    "'5 CRITICAL a_b: c'"
+   ],
+   "20": [
+    "'5 CRITICAL x9-z:  two  spaces '"
+   ],
+   "21": [
+    "'5 info a: b'"
+   ],
+   "22": [
+    "'999999999 DEBUG z: '"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['cache entries=1 warning=0 critical=0 first=15 last=15', 'db entries=3 warning=1 critical=0 first=7 last=30', 'web entries=3 warning=1 critical=1 first=10 last=20', 'TOTAL entries=7 files=2']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "LogEntry(time=42, level=Lvl.WARNING, source='db-1', message='lock: held')"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad.log:3: bad source'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'cannot read nope.log'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/nothere.txt'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "['TOTAL entries=0 files=0']"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "['TOTAL entries=0 files=0']"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "['api entries=534 warning=107 critical=106 first=0 last=62826', 'auth-2 entries=533 warning=106 critical=107 first=111 last=62715', 'cache entries=533 warning=107 critical=107 first=148 last=62752', 'db entries=533 warning=107 critical=106 first=185 last=62789', 'queue entries=534 warning=107 critical=107 first=37 last=62863', 'web entries=533 warning=106 critical=107 first=74 last=62678', 'TOTAL entries=3200 files=2']"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "LogEntry(time=12, level=Lvl.INFO, source='web', message='')"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'missing level'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'bad time'"
+   },
+   "12": {
+    "kind": "raises",
+    "message": "'bad time'"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "'bad time'"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'missing source'"
+   },
+   "15": {
+    "kind": "raises",
+    "message": "'bad level NOTICE'"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "'bad level '"
+   },
+   "17": {
+    "kind": "raises",
+    "message": "'missing message'"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "'bad source'"
+   },
+   "19": {
+    "kind": "raises",
+    "message": "'bad source'"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "LogEntry(time=5, level=Lvl.CRITICAL, source='x9-z', message=' two  spaces ')"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "'bad level info'"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "LogEntry(time=999999999, level=Lvl.DEBUG, source='z', message='')"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn analyze_logs(index_path: &str) -> Result<Vec<String>, String>",
+   "fn parse_log_line(line: &str) -> Result<LogEntry, String>"
+  ],
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct LogEntry {\n    time: i64,\n    level: Lvl,\n    source: String,\n    message: String,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Lvl {\n    Debug,\n    Info,\n    Warning,\n    Critical,\n}\n\nWrite two functions.\n\nparse_log_line(line) parses one log line of the form `TIME LEVEL SOURCE: MESSAGE`, for example \"1042 WARNING db: slow query\". Check these rules in this order and return the first error: 1. the line must contain a space; TIME is the text before the first space. No space gives Err(\"missing level\"). 2. TIME must be 1 to 9 ASCII digits (leading zeros allowed, so \"007\" is 7), else Err(\"bad time\"). 3. The text after the first space must contain another space; LEVEL is the text up to that space. No space gives Err(\"missing source\"). 4. LEVEL must be exactly DEBUG, INFO, WARNING or CRITICAL (the variants Debug, Info, Warning, Critical), else Err(\"bad level LEVEL\") with LEVEL as found (it may be empty). 5. The text after LEVEL's space must contain \": \" (a colon and a space); SOURCE is the text before the first \": \". No \": \" gives Err(\"missing message\"). 6. SOURCE must be one or more characters, each a lowercase ASCII letter, an ASCII digit or `-`, else Err(\"bad source\"). MESSAGE is everything after the first \": \" after the level, kept exactly (it may be empty and may contain \": \" again). Nothing is trimmed: the line is parsed exactly as given.\n\nanalyze_logs(index_path) reads the index file at index_path. Split it into lines on \"\\n\"; trim spaces and tabs from both ends of each line; skip lines that are then empty; every other line is the NAME of a log file. A NAME listed again after its first appearance is skipped. The log file's path is index_path up to and including its last `/`, followed by NAME. Read the log files in index order and parse every line of each one, split on \"\\n\", skipping lines that are empty or contain only spaces; every other line goes through parse_log_line exactly as it is.\n\nThe result has one line per distinct SOURCE, in code-point order of SOURCE: \"SOURCE entries=N warning=W critical=C first=T1 last=T2\", where N is the number of entries from that source, W and C the number of them with level WARNING and CRITICAL, and T1 and T2 the smallest and largest TIME among them. A last line follows: \"TOTAL entries=N files=F\", with the number of entries and the number of distinct log files read. An index with no names gives just [\"TOTAL entries=0 files=0\"].\n\nErrors, the first one met in reading order: the index cannot be read: Err(\"cannot read INDEX_PATH\") (the path as given); a log file cannot be read: Err(\"cannot read NAME\"); a line that does not parse: Err(\"NAME:N: MESSAGE\"), where N is the line's 1-based number in its file (skipped lines count) and MESSAGE is parse_log_line's error, for example \"bad.log:3: bad source\". The hidden tests include two logs of about 1,600 lines each. `analyze_logs` reads files; it must not do any other I/O or change global state. `parse_log_line` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/index.txt\""
+   ],
+   "2": [
+    "\"0042 WARNING db-1: lock: held\""
+   ],
+   "3": [
+    "\"$DIR/bad-index.txt\""
+   ],
+   "4": [
+    "\"$DIR/missing-index.txt\""
+   ],
+   "5": [
+    "\"$DIR/nothere.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\""
+   ],
+   "7": [
+    "\"$DIR/blank-index.txt\""
+   ],
+   "8": [
+    "\"$DIR/big-index.txt\""
+   ],
+   "9": [
+    "\"12 INFO web: \""
+   ],
+   "10": [
+    "\"12\""
+   ],
+   "11": [
+    "\"12x INFO a: b\""
+   ],
+   "12": [
+    "\" INFO a: b\""
+   ],
+   "13": [
+    "\"1234567890 INFO a: b\""
+   ],
+   "14": [
+    "\"5 INFO\""
+   ],
+   "15": [
+    "\"5 NOTICE a: b\""
+   ],
+   "16": [
+    "\"5  INFO a: b\""
+   ],
+   "17": [
+    "\"5 DEBUG a:b\""
+   ],
+   "18": [
+    "\"5 DEBUG : b\""
+   ],
+   "19": [
+    "\"5 CRITICAL a_b: c\""
+   ],
+   "20": [
+    "\"5 CRITICAL x9-z:  two  spaces \""
+   ],
+   "21": [
+    "\"5 info a: b\""
+   ],
+   "22": [
+    "\"999999999 DEBUG z: \""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"cache entries=1 warning=0 critical=0 first=15 last=15\".to_string(), \"db entries=3 warning=1 critical=0 first=7 last=30\".to_string(), \"web entries=3 warning=1 critical=1 first=10 last=20\".to_string(), \"TOTAL entries=7 files=2\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(LogEntry { time: 42, level: Lvl::Warning, source: \"db-1\".to_string(), message: \"lock: held\".to_string() })"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad.log:3: bad source\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"cannot read nope.log\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/nothere.txt\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(vec![\"TOTAL entries=0 files=0\".to_string()])"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(vec![\"TOTAL entries=0 files=0\".to_string()])"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(vec![\"api entries=534 warning=107 critical=106 first=0 last=62826\".to_string(), \"auth-2 entries=533 warning=106 critical=107 first=111 last=62715\".to_string(), \"cache entries=533 warning=107 critical=107 first=148 last=62752\".to_string(), \"db entries=533 warning=107 critical=106 first=185 last=62789\".to_string(), \"queue entries=534 warning=107 critical=107 first=37 last=62863\".to_string(), \"web entries=533 warning=106 critical=107 first=74 last=62678\".to_string(), \"TOTAL entries=3200 files=2\".to_string()])"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(LogEntry { time: 12, level: Lvl::Info, source: \"web\".to_string(), message: \"\".to_string() })"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"missing level\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"bad time\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Err(\"bad time\".to_string())"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Err(\"bad time\".to_string())"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"missing source\".to_string())"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Err(\"bad level NOTICE\".to_string())"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Err(\"bad level \".to_string())"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Err(\"missing message\".to_string())"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Err(\"bad source\".to_string())"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Err(\"bad source\".to_string())"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Ok(LogEntry { time: 5, level: Lvl::Critical, source: \"x9-z\".to_string(), message: \" two  spaces \".to_string() })"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "Err(\"bad level info\".to_string())"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Ok(LogEntry { time: 999999999, level: Lvl::Debug, source: \"z\".to_string(), message: \"\".to_string() })"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function analyze_logs(index_path: string): string[]",
+   "export function parse_log_line(line: string): LogEntry"
+  ],
+  "description": "Declare these types exactly:\n\nexport interface LogEntry {\n  time: number;\n  level: Lvl;\n  source: string;\n  message: string;\n}\n\nexport type Lvl = \"Debug\" | \"Info\" | \"Warning\" | \"Critical\";\n\nWrite two functions.\n\nparse_log_line(line) parses one log line of the form `TIME LEVEL SOURCE: MESSAGE`, for example \"1042 WARNING db: slow query\". Check these rules in this order and return the first error: 1. the line must contain a space; TIME is the text before the first space. No space gives Error(\"missing level\"). 2. TIME must be 1 to 9 ASCII digits (leading zeros allowed, so \"007\" is 7), else Error(\"bad time\"). 3. The text after the first space must contain another space; LEVEL is the text up to that space. No space gives Error(\"missing source\"). 4. LEVEL must be exactly DEBUG, INFO, WARNING or CRITICAL (the variants Debug, Info, Warning, Critical), else Error(\"bad level LEVEL\") with LEVEL as found (it may be empty). 5. The text after LEVEL's space must contain \": \" (a colon and a space); SOURCE is the text before the first \": \". No \": \" gives Error(\"missing message\"). 6. SOURCE must be one or more characters, each a lowercase ASCII letter, an ASCII digit or `-`, else Error(\"bad source\"). MESSAGE is everything after the first \": \" after the level, kept exactly (it may be empty and may contain \": \" again). Nothing is trimmed: the line is parsed exactly as given.\n\nanalyze_logs(index_path) reads the index file at index_path. Split it into lines on \"\\n\"; trim spaces and tabs from both ends of each line; skip lines that are then empty; every other line is the NAME of a log file. A NAME listed again after its first appearance is skipped. The log file's path is index_path up to and including its last `/`, followed by NAME. Read the log files in index order and parse every line of each one, split on \"\\n\", skipping lines that are empty or contain only spaces; every other line goes through parse_log_line exactly as it is.\n\nThe result has one line per distinct SOURCE, in code-point order of SOURCE: \"SOURCE entries=N warning=W critical=C first=T1 last=T2\", where N is the number of entries from that source, W and C the number of them with level WARNING and CRITICAL, and T1 and T2 the smallest and largest TIME among them. A last line follows: \"TOTAL entries=N files=F\", with the number of entries and the number of distinct log files read. An index with no names gives just [\"TOTAL entries=0 files=0\"].\n\nErrors, the first one met in reading order: the index cannot be read: Error(\"cannot read INDEX_PATH\") (the path as given); a log file cannot be read: Error(\"cannot read NAME\"); a line that does not parse: Error(\"NAME:N: MESSAGE\"), where N is the line's 1-based number in its file (skipped lines count) and MESSAGE is parse_log_line's error, for example \"bad.log:3: bad source\". The hidden tests include two logs of about 1,600 lines each. `analyze_logs` reads files; it must not do any other I/O or change global state. `parse_log_line` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/index.txt\""
+   ],
+   "2": [
+    "\"0042 WARNING db-1: lock: held\""
+   ],
+   "3": [
+    "\"$DIR/bad-index.txt\""
+   ],
+   "4": [
+    "\"$DIR/missing-index.txt\""
+   ],
+   "5": [
+    "\"$DIR/nothere.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\""
+   ],
+   "7": [
+    "\"$DIR/blank-index.txt\""
+   ],
+   "8": [
+    "\"$DIR/big-index.txt\""
+   ],
+   "9": [
+    "\"12 INFO web: \""
+   ],
+   "10": [
+    "\"12\""
+   ],
+   "11": [
+    "\"12x INFO a: b\""
+   ],
+   "12": [
+    "\" INFO a: b\""
+   ],
+   "13": [
+    "\"1234567890 INFO a: b\""
+   ],
+   "14": [
+    "\"5 INFO\""
+   ],
+   "15": [
+    "\"5 NOTICE a: b\""
+   ],
+   "16": [
+    "\"5  INFO a: b\""
+   ],
+   "17": [
+    "\"5 DEBUG a:b\""
+   ],
+   "18": [
+    "\"5 DEBUG : b\""
+   ],
+   "19": [
+    "\"5 CRITICAL a_b: c\""
+   ],
+   "20": [
+    "\"5 CRITICAL x9-z:  two  spaces \""
+   ],
+   "21": [
+    "\"5 info a: b\""
+   ],
+   "22": [
+    "\"999999999 DEBUG z: \""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"cache entries=1 warning=0 critical=0 first=15 last=15\", \"db entries=3 warning=1 critical=0 first=7 last=30\", \"web entries=3 warning=1 critical=1 first=10 last=20\", \"TOTAL entries=7 files=2\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ time: 42, level: \"Warning\", source: \"db-1\", message: \"lock: held\" }"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad.log:3: bad source\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"cannot read nope.log\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nothere.txt\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[\"TOTAL entries=0 files=0\"]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[\"TOTAL entries=0 files=0\"]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[\"api entries=534 warning=107 critical=106 first=0 last=62826\", \"auth-2 entries=533 warning=106 critical=107 first=111 last=62715\", \"cache entries=533 warning=107 critical=107 first=148 last=62752\", \"db entries=533 warning=107 critical=106 first=185 last=62789\", \"queue entries=534 warning=107 critical=107 first=37 last=62863\", \"web entries=533 warning=106 critical=107 first=74 last=62678\", \"TOTAL entries=3200 files=2\"]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "{ time: 12, level: \"Info\", source: \"web\", message: \"\" }"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"missing level\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"missing source\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad level NOTICE\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"bad level \""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"missing message\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad source\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad source\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "{ time: 5, level: \"Critical\", source: \"x9-z\", message: \" two  spaces \" }"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"bad level info\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "{ time: 999999999, level: \"Debug\", source: \"z\", message: \"\" }"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func analyze_logs(index_path string) ([]string, error)",
+   "func parse_log_line(line string) (LogEntry, error)"
+  ],
+  "description": "Declare these types exactly:\n\ntype LogEntry struct {\n\ttime int\n\tlevel Lvl\n\tsource string\n\tmessage string\n}\n\ntype Lvl int\n\nconst (\n\tDebug Lvl = iota\n\tInfo\n\tWarning\n\tCritical\n)\n\nWrite two functions.\n\nparse_log_line(line) parses one log line of the form `TIME LEVEL SOURCE: MESSAGE`, for example \"1042 WARNING db: slow query\". Check these rules in this order and return the first error: 1. the line must contain a space; TIME is the text before the first space. No space gives an error \"missing level\". 2. TIME must be 1 to 9 ASCII digits (leading zeros allowed, so \"007\" is 7), else an error \"bad time\". 3. The text after the first space must contain another space; LEVEL is the text up to that space. No space gives an error \"missing source\". 4. LEVEL must be exactly DEBUG, INFO, WARNING or CRITICAL (the variants Debug, Info, Warning, Critical), else an error \"bad level LEVEL\" with LEVEL as found (it may be empty). 5. The text after LEVEL's space must contain \": \" (a colon and a space); SOURCE is the text before the first \": \". No \": \" gives an error \"missing message\". 6. SOURCE must be one or more characters, each a lowercase ASCII letter, an ASCII digit or `-`, else an error \"bad source\". MESSAGE is everything after the first \": \" after the level, kept exactly (it may be empty and may contain \": \" again). Nothing is trimmed: the line is parsed exactly as given.\n\nanalyze_logs(index_path) reads the index file at index_path. Split it into lines on \"\\n\"; trim spaces and tabs from both ends of each line; skip lines that are then empty; every other line is the NAME of a log file. A NAME listed again after its first appearance is skipped. The log file's path is index_path up to and including its last `/`, followed by NAME. Read the log files in index order and parse every line of each one, split on \"\\n\", skipping lines that are empty or contain only spaces; every other line goes through parse_log_line exactly as it is.\n\nThe result has one line per distinct SOURCE, in code-point order of SOURCE: \"SOURCE entries=N warning=W critical=C first=T1 last=T2\", where N is the number of entries from that source, W and C the number of them with level WARNING and CRITICAL, and T1 and T2 the smallest and largest TIME among them. A last line follows: \"TOTAL entries=N files=F\", with the number of entries and the number of distinct log files read. An index with no names gives just [\"TOTAL entries=0 files=0\"].\n\nErrors, the first one met in reading order: the index cannot be read: an error \"cannot read INDEX_PATH\" (the path as given); a log file cannot be read: an error \"cannot read NAME\"; a line that does not parse: an error \"NAME:N: MESSAGE\", where N is the line's 1-based number in its file (skipped lines count) and MESSAGE is parse_log_line's error, for example \"bad.log:3: bad source\". The hidden tests include two logs of about 1,600 lines each. `analyze_logs` reads files; it must not do any other I/O or change global state. `parse_log_line` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/index.txt\""
+   ],
+   "2": [
+    "\"0042 WARNING db-1: lock: held\""
+   ],
+   "3": [
+    "\"$DIR/bad-index.txt\""
+   ],
+   "4": [
+    "\"$DIR/missing-index.txt\""
+   ],
+   "5": [
+    "\"$DIR/nothere.txt\""
+   ],
+   "6": [
+    "\"$DIR/empty.txt\""
+   ],
+   "7": [
+    "\"$DIR/blank-index.txt\""
+   ],
+   "8": [
+    "\"$DIR/big-index.txt\""
+   ],
+   "9": [
+    "\"12 INFO web: \""
+   ],
+   "10": [
+    "\"12\""
+   ],
+   "11": [
+    "\"12x INFO a: b\""
+   ],
+   "12": [
+    "\" INFO a: b\""
+   ],
+   "13": [
+    "\"1234567890 INFO a: b\""
+   ],
+   "14": [
+    "\"5 INFO\""
+   ],
+   "15": [
+    "\"5 NOTICE a: b\""
+   ],
+   "16": [
+    "\"5  INFO a: b\""
+   ],
+   "17": [
+    "\"5 DEBUG a:b\""
+   ],
+   "18": [
+    "\"5 DEBUG : b\""
+   ],
+   "19": [
+    "\"5 CRITICAL a_b: c\""
+   ],
+   "20": [
+    "\"5 CRITICAL x9-z:  two  spaces \""
+   ],
+   "21": [
+    "\"5 info a: b\""
+   ],
+   "22": [
+    "\"999999999 DEBUG z: \""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"cache entries=1 warning=0 critical=0 first=15 last=15\", \"db entries=3 warning=1 critical=0 first=7 last=30\", \"web entries=3 warning=1 critical=1 first=10 last=20\", \"TOTAL entries=7 files=2\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "LogEntry{time: 42, level: Warning, source: \"db-1\", message: \"lock: held\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad.log:3: bad source\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"cannot read nope.log\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nothere.txt\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[]string{\"TOTAL entries=0 files=0\"}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]string{\"TOTAL entries=0 files=0\"}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]string{\"api entries=534 warning=107 critical=106 first=0 last=62826\", \"auth-2 entries=533 warning=106 critical=107 first=111 last=62715\", \"cache entries=533 warning=107 critical=107 first=148 last=62752\", \"db entries=533 warning=107 critical=106 first=185 last=62789\", \"queue entries=534 warning=107 critical=107 first=37 last=62863\", \"web entries=533 warning=106 critical=107 first=74 last=62678\", \"TOTAL entries=3200 files=2\"}"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "LogEntry{time: 12, level: Info, source: \"web\", message: \"\"}"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"missing level\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "12": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"bad time\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"missing source\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad level NOTICE\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"bad level \""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"missing message\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"bad source\""
+   },
+   "19": {
+    "kind": "raises",
+    "message": "\"bad source\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "LogEntry{time: 5, level: Critical, source: \"x9-z\", message: \" two  spaces \"}"
+   },
+   "21": {
+    "kind": "raises",
+    "message": "\"bad level info\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "LogEntry{time: 999999999, level: Debug, source: \"z\", message: \"\"}"
+   }
+  }
+ }
+}

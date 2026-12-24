@@ -1,0 +1,155 @@
+{
+  "id": "063-parse-ipv4",
+  "title": "Parse an IPv4 address",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Parse a dotted IPv4 address such as \"192.168.0.1\" and return it as one number: a * 16777216 + b * 65536 + c * 256 + d for the parts a.b.c.d. Errors: if the text does not split on \".\" into exactly 4 parts, Err(\"expected 4 parts\"). Otherwise check the parts from first to last, numbered 1 to 4, and report the first bad one; for a part, check in this order: an empty part gives Err(\"empty part N\"); a character other than an ASCII digit gives Err(\"bad character in part N\"); more than one digit with a leading 0 gives Err(\"leading zero in part N\"); more than 3 digits or a value above 255 gives Err(\"part N out of range\"). The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "signatures": [
+    "fn parse_ipv4(text: &str) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "parse_ipv4",
+      "nparams": 1,
+      "params": [
+        "text"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"192.168.0.1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(3232235521)"
+      },
+      "display": "parse_ipv4(\"192.168.0.1\") == Ok(3232235521)"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"10.0.0\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"expected 4 parts\".to_string())"
+      },
+      "display": "parse_ipv4(\"10.0.0\") == Err(\"expected 4 parts\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1.2.03.4\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"leading zero in part 3\".to_string())"
+      },
+      "display": "parse_ipv4(\"1.2.03.4\") == Err(\"leading zero in part 3\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"255.255.255.255\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(4294967295)"
+      },
+      "display": "parse_ipv4(\"255.255.255.255\") == Ok(4294967295)"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"256.1.1.1\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"part 1 out of range\".to_string())"
+      },
+      "display": "parse_ipv4(\"256.1.1.1\") == Err(\"part 1 out of range\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1..2.3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"empty part 2\".to_string())"
+      },
+      "display": "parse_ipv4(\"1..2.3\") == Err(\"empty part 2\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1.2.3.x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character in part 4\".to_string())"
+      },
+      "display": "parse_ipv4(\"1.2.3.x\") == Err(\"bad character in part 4\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"expected 4 parts\".to_string())"
+      },
+      "display": "parse_ipv4(\"\") == Err(\"expected 4 parts\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1.2.3.4.5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"expected 4 parts\".to_string())"
+      },
+      "display": "parse_ipv4(\"1.2.3.4.5\") == Err(\"expected 4 parts\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1.2.3.99999999999999999999\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"part 4 out of range\".to_string())"
+      },
+      "display": "parse_ipv4(\"1.2.3.99999999999999999999\") == Err(\"part 4 out of range\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\" 1.2.3.4\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad character in part 1\".to_string())"
+      },
+      "display": "parse_ipv4(\" 1.2.3.4\") == Err(\"bad character in part 1\".to_string())"
+    },
+    {
+      "call": "parse_ipv4",
+      "args": [
+        "\"1.0300.-1.4\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"leading zero in part 2\".to_string())"
+      },
+      "display": "parse_ipv4(\"1.0300.-1.4\") == Err(\"leading zero in part 2\".to_string())"
+    }
+  ],
+  "spared": []
+}

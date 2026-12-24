@@ -5,7 +5,7 @@ Usage:
     DRICS=bench/multi2/bin/drics-0.9.1 python3 -I bench/multi2/run_multi2.py LANG MODEL \
         [--tasks 001,002] [--jobs 4] [--out DIR] [--guide PATH]
 
-LANG is `drics`, `python`, `rust` or `ts`. MODEL is passed to `claude --model` (haiku, sonnet, opus).
+LANG is `drics`, `python`, `rust`, `ts` or `go` (Go added with the 200-task extension). MODEL is passed to `claude --model` (haiku, sonnet, opus).
 The default output folder is target/multi2/results/LANG/MODEL/; the default guide is
 bench/multi2/drics-for-models-0.9.1.md (the frozen copy).
 
@@ -40,6 +40,13 @@ rg = rm.rg  # bench/guide/run_guide.py, as imported (and extended for Rust/TS) b
 
 GUIDE_BLOCK = "Its guide is below. Use only features it describes.\n\n<drics-guide>\n{readme}\n</drics-guide>"
 SYS_NOTE = "Its guide is in the system prompt. Use only features it describes."
+# Go, added with the 200-task extension (bench/multi/grade_go.py), as bench/stdlib added it to its
+# tier: Run 8's Rust/TS instruction with "Go" in it, and `go build`'s output as the retry feedback.
+rg.SYSTEM["go"] = ("You are an expert programmer. You are writing code in Go. "
+                   "Answer with the code only, in one fenced code block.")
+rg.EXT["go"], rg.FENCE["go"] = ".go", "go"
+rm.GRADER["go"] = __import__("grade_go")
+rm.WHAT["go"] = "Building the file with `go build`, and the task's signature rules, report these problems:"
 BASE_SYSTEM = dict(rg.SYSTEM)  # Run 8's system prompts, before the guide is appended
 for _name in ("PROMPT_TEMPLATE", "PROMPT_TEMPLATE_TIER2"):
     _t = getattr(rg.run, _name)
@@ -94,7 +101,7 @@ def print_prompts(task_id, guide):
     import io
     text = open(guide, encoding="utf-8").read().strip()
     # run.build_prompt reads REPO/README.md for {readme}; with the guide block replaced, it is unused.
-    for lang in ("drics", "python", "rust", "ts"):
+    for lang in ("drics", "python", "rust", "ts", "go"):
         L = Lang(lang, os.environ.get("DRICS"))
         t = L.task(_task_file(task_id)[:-5])
         system = drics_system(text) if lang == "drics" else BASE_SYSTEM[lang]
@@ -113,7 +120,7 @@ def main(argv):
     if len(args) == 2 and args[0] == "--print-prompts":
         print_prompts(args[1], DEFAULT_GUIDE)
         return 0
-    if len(args) < 2 or args[0] not in ("drics", "python", "rust", "ts"):
+    if len(args) < 2 or args[0] not in ("drics", "python", "rust", "ts", "go"):
         print(__doc__)
         return 2
     lang, model = args[0], args[1]

@@ -1,963 +1,721 @@
-// todo.drc: a to-do list kept in a text file.
+// todo.drc: a to-do list served as a REST API (release 0.9.21; the command-line version of
+// gate G0 is in the 0.9.20 release).
 //
-// The prototype has no command-line arguments or stdin, so the command comes from the environment:
-//   TODO_CMD   add | list | done | remove | edit | stats | clear-done   (default: list)
-//   TODO_ARG   the command's argument (see README.md)
-//   TODO_FILE  the data file (default: todo.txt)
+//     drics run programs/todo/todo.drc serve [ADDR]     ADDR defaults to 127.0.0.1:8080
 //
-// Everything except `main` and `run` is pure. Only the outer layer touches File, Env and Io.
+// The to-dos are kept in TODO_FILE (default `todos.json`), read when the server starts and
+// written after every change. The API, all JSON:
 //
-// File format: one task per line, six fields separated by `|`:
-//   id|status|priority|due|tags|title
-//   3|open|high|2026-12-31|shop,home|buy milk \p eggs
-// status is open or done, priority is high, medium or low, due is YYYY-MM-DD or `-`, tags are
-// comma-separated (lowercase letters, digits, `-`, `_`). In the title, `\\` is a backslash, `\p` is
-// a `|` and `\n` is a line break. Blank lines and lines that start with `#` are ignored.
+//     GET    /todos               the list, by priority, then due date (none last), then id;
+//                                 filters: ?done=true|false  ?tag=NAME  ?priority=high|medium|low
+//     POST   /todos               {"title", "priority"?, "due"?, "tags"?}: 201 and the to-do
+//     GET    /todos/ID            the to-do, or 404
+//     PATCH  /todos/ID            {"title"?, "done"?, "priority"?, "due"?, "tags"?}: the to-do;
+//                                 "due": "" clears the due date
+//     DELETE /todos/ID            204, or 404
+//     DELETE /todos?done=true     removes the done ones: {"removed": N}
+//     GET    /stats               {"total", "open", "done"}
+//     GET    /health              "ok"
+//
+// Errors are {"error": "..."} with 400 (a bad body or field), 404, 405 (with `allow`) or 415 (a
+// body that is not `application/json`).
+//
+// Everything but `main`, `serve` and the file functions is pure: `handle` is a plain function
+// from a store and a request to a new store and a response. The tests call it directly, with no
+// socket, and `drics test --props` throws random requests at it. Only `persist`, the wrapper
+// that `serve` hands to the server, adds `File`, and the effect checker sees that it does.
+
+import std.http
+import std.json
+import std.time
+import std.url
 
 // ---------------------------------------------------------------- data
 
-enum Status { Open, Done }
-
-enum Priority { High, Medium, Low }
-
-type Task {
+type Todo {
     id: Int
-    status: Status
-    priority: Priority
-    due: Option<Str> // a valid YYYY-MM-DD date
-    tags: List<Str>
     title: Str
+    done: Bool
+    priority: Str    // high, medium or low
+    due: Option<Str> // a real date, YYYY-MM-DD
+    tags: List<Str>
 }
 
-// What `add` and `edit` were asked to set. `due` is Some(None) to clear the due date.
-type Change {
+type Store {
+    todos: List<Todo>
+    next_id: Int
+}
+
+// The body of POST /todos.
+type NewTodo {
+    title: Str
+    priority: Option<Str>
+    due: Option<Str>
+    tags: Option<List<Str>>
+}
+
+// The body of PATCH /todos/ID: a field that is missing stays as it is.
+type Patch {
     title: Option<Str>
-    priority: Option<Priority>
-    due: Option<Option<Str>>
-    add_tags: List<Str>
-    drop_tags: List<Str>
+    done: Option<Bool>
+    priority: Option<Str>
+    due: Option<Str>
+    tags: Option<List<Str>>
 }
 
-type Filter {
-    status: Option<Status>
-    tag: Option<Str>
-    priority: Option<Priority>
+type Problem {
+    error: Str
 }
 
-enum Command {
-    Add(Change),
-    ListTasks(Filter),
-    Complete(Int),
-    Remove(Int),
-    Edit(Int, Change),
-    Stats,
-    ClearDone,
+type Removed {
+    removed: Int
 }
 
-// The result of a command: the new task list, the lines to show, and whether to save.
-type Outcome {
-    tasks: List<Task>
-    report: List<Str>
-    changed: Bool
+type Stats {
+    total: Int
+    open: Int
+    done: Int
 }
 
-// A loaded file: the good tasks, one message per bad line, and the bad lines themselves,
-// kept so that saving never throws away text the user has not fixed yet.
-type Loaded {
-    tasks: List<Task>
-    problems: List<Str>
-    bad_lines: List<Str>
-    reserved: List<Int> // ids that bad lines seem to use, so new tasks never take them
+fn empty() -> Store {
+    Store { todos: [], next_id: 1 }
 }
 
-// ---------------------------------------------------------------- invariants
-
-fn ids_unique(tasks: List<Task>) -> Bool {
+// What every store keeps true: ids are positive, unique and below the next one.
+fn valid(s: Store) -> Bool {
     let mut seen: Map<Int, Bool> = Map()
-    for t in tasks {
-        if seen.contains(t.id) {
+    for t in s.todos {
+        if t.id < 1 or t.id >= s.next_id or seen.contains(t.id) {
             return false
         }
         seen[t.id] = true
     }
-    true
+    s.next_id >= 1
 }
 
-fn ids_positive(tasks: List<Task>) -> Bool {
-    tasks.all(fn(t: Task) -> Bool { t.id > 0 })
-}
+// ---------------------------------------------------------------- validation
 
-fn has_id(tasks: List<Task>, id: Int) -> Bool {
-    tasks.any(fn(t: Task) -> Bool { t.id == id })
-}
-
-// ---------------------------------------------------------------- enums as text
-
-fn status_text(s: Status) -> Str {
-    match s { Open => "open", Done => "done" }
-}
-
-fn parse_status(text: Str) -> Result<Status, Str> {
-    match text.lower() {
-        "open" => Ok(Open),
-        "done" => Ok(Done),
-        other => Err("unknown status `${other}` (expected open or done)"),
+fn check_title(t: Str) -> Result<Str, Str> {
+    let s = t.trim()
+    if s.is_empty() {
+        return Err("the title is empty")
     }
+    if s.len() > 200 {
+        return Err("the title is longer than 200 characters")
+    }
+    if s.chars().any(fn(c: Str) -> Bool { c.code() < 32 }) {
+        return Err("the title has a control character")
+    }
+    Ok(s)
 }
 
-fn priority_text(p: Priority) -> Str {
-    match p { High => "high", Medium => "medium", Low => "low" }
+fn check_priority(p: Str) -> Result<Str, Str> {
+    if p == "high" or p == "medium" or p == "low" {
+        return Ok(p)
+    }
+    Err("unknown priority `${p}` (expected high, medium or low)")
 }
 
-fn priority_rank(p: Priority) -> Int
-    ensures result >= 0 and result <= 2
+fn digits(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c: Str) -> Bool { c.is_digit() })
+}
+
+// A real calendar date in the form YYYY-MM-DD.
+fn check_date(s: Str) -> Result<Str, Str>
+    ensures match result { Ok(d) => d == s, Err(_) => true }
 {
-    match p { High => 0, Medium => 1, Low => 2 }
-}
-
-fn parse_priority(text: Str) -> Result<Priority, Str> {
-    match text.lower() {
-        "high" => Ok(High),
-        "h" => Ok(High),
-        "medium" => Ok(Medium),
-        "med" => Ok(Medium),
-        "m" => Ok(Medium),
-        "low" => Ok(Low),
-        "l" => Ok(Low),
-        other => Err("unknown priority `${other}` (expected high, medium or low)"),
-    }
-}
-
-// ---------------------------------------------------------------- dates and tags
-
-fn is_leap(y: Int) -> Bool {
-    (y % 4 == 0 and y % 100 != 0) or y % 400 == 0
-}
-
-fn days_in_month(y: Int, m: Int) -> Int
-    requires m >= 1 and m <= 12
-    ensures result >= 28 and result <= 31
-{
-    match m {
-        2 => if is_leap(y) { 29 } else { 28 },
-        4 => 30,
-        6 => 30,
-        9 => 30,
-        11 => 30,
-        _ => 31,
-    }
-}
-
-// Checks a YYYY-MM-DD date and gives it back unchanged.
-fn parse_date(text: Str) -> Result<Str, Str>
-    ensures match result { Ok(d) => d == text, Err(_) => true }
-{
-    let bad = "bad date `${text}`"
-    let parts = text.split("-")
-    if parts.len() != 3 or parts[0].len() != 4 or parts[1].len() != 2 or parts[2].len() != 2 {
-        return Err("${bad}: expected YYYY-MM-DD")
-    }
-    if not parts.all(fn(p: Str) -> Bool { p.is_digit() }) {
-        return Err("${bad}: expected digits")
+    let parts = s.split("-")
+    let well_formed = parts.len() == 3
+        and parts[0].len() == 4
+        and parts[1].len() == 2
+        and parts[2].len() == 2
+        and parts.all(digits)
+    if not well_formed {
+        return Err("bad date `${s}` (expected YYYY-MM-DD)")
     }
     let y = parts[0].parse_int()?
     let m = parts[1].parse_int()?
     let d = parts[2].parse_int()?
-    if m < 1 or m > 12 {
-        return Err("${bad}: month ${m} is not 01-12")
+    match time.date(y, m, d) {
+        Ok(_) => Ok(s),
+        Err(_) => Err("bad date `${s}`: there is no such day"),
     }
-    let last = days_in_month(y, m)
-    if d < 1 or d > last {
-        return Err("${bad}: day ${d} is not 01-${last}")
-    }
-    Ok(text)
 }
 
-fn valid_tag(t: Str) -> Bool {
-    not t.is_empty() and t.chars().all(fn(c: Str) -> Bool {
-        (c.is_alpha() and c.lower() == c) or c.is_digit() or c == "-" or c == "_"
+fn check_tag(t: Str) -> Result<Str, Str> {
+    let ok = not t.is_empty() and t.len() <= 30 and t.chars().all(fn(c: Str) -> Bool {
+        (c >= "a" and c <= "z") or c.is_digit() or c == "-" or c == "_"
     })
-}
-
-// ---------------------------------------------------------------- escaping
-
-fn escape(s: Str) -> Str
-    ensures not result.contains("|") and not result.contains("\n")
-{
-    let mut out = ""
-    for c in s.chars() {
-        let piece = match c {
-            "\\" => "\\\\",
-            "|" => "\\p",
-            "\n" => "\\n",
-            other => other,
-        }
-        out = out + piece
+    if ok {
+        Ok(t)
+    } else {
+        Err("bad tag `${t}` (lowercase letters, digits, `-` and `_`, at most 30)")
     }
-    out
 }
 
-fn unescape(s: Str) -> Result<Str, Str> {
-    let cs = s.chars()
-    let mut out = ""
-    let mut i = 0
-    while i < cs.len() {
-        let c = cs[i]
-        if c != "\\" {
-            out = out + c
-            i = i + 1
-            continue
+fn check_tags(ts: List<Str>) -> Result<List<Str>, Str>
+    ensures match result {
+        Ok(out) => out.len() <= ts.len(),
+        Err(_) => true,
+    }
+{
+    if ts.len() > 10 {
+        return Err("more than 10 tags")
+    }
+    let mut out = []
+    for t in ts {
+        let tag = check_tag(t)?
+        if not out.contains(tag) {
+            out.push(tag)
         }
-        if i + 1 >= cs.len() {
-            return Err("the title ends with a lone `\\`")
-        }
-        let piece = match cs[i + 1] {
-            "\\" => "\\",
-            "p" => "|",
-            "n" => "\n",
-            other => return Err("unknown escape `\\${other}` in the title (use \\\\, \\p or \\n)"),
-        }
-        out = out + piece
-        i = i + 2
     }
     Ok(out)
 }
 
-// ---------------------------------------------------------------- the file format
-
-fn parse_line(line: Str) -> Result<Task, Str>
-    ensures match result { Ok(t) => t.id > 0, Err(_) => true }
-{
-    let f = line.split("|")
-    if f.len() != 6 {
-        return Err("expected 6 fields separated by `|`, found ${f.len()}")
-    }
-    let id = match f[0].parse_int() {
-        Ok(n) => n,
-        Err(_) => return Err("id `${f[0]}` is not a number"),
-    }
-    if id <= 0 {
-        return Err("id ${id} must be positive")
-    }
-    let status = parse_status(f[1].trim())?
-    let priority = parse_priority(f[2].trim())?
-    let due_text = f[3].trim()
-    let due = if due_text == "-" { None } else { Some(parse_date(due_text)?) }
-    let tags = if f[4].trim().is_empty() { [] } else { f[4].trim().split(",") }
-    for tag in tags {
-        if not valid_tag(tag) {
-            return Err("bad tag `${tag}`: use lowercase letters, digits, - and _")
-        }
-    }
-    let title = unescape(f[5])?
-    if title.trim().is_empty() {
-        return Err("the title is empty")
-    }
-    Ok(Task { id: id, status: status, priority: priority, due: due, tags: tags, title: title })
-}
-
-// The id at the start of a line that failed to parse, if it has one.
-fn leading_id(line: Str) -> Option<Int> {
-    match line.split("|")[0].parse_int() {
-        Ok(n) => if n > 0 { Some(n) } else { None },
-        Err(_) => None,
-    }
-}
-
-fn parse_file(text: Str) -> Loaded
-    ensures ids_unique(result.tasks) and ids_positive(result.tasks)
-    ensures result.problems.len() == result.bad_lines.len()
-{
-    let mut tasks = []
-    let mut problems = []
-    let mut bad_lines = []
-    let mut reserved = []
-    let mut first_line: Map<Int, Int> = Map() // id -> the line it was first seen on
-    let lines = text.lines()
-    for i in range(0, lines.len()) {
-        let line = lines[i]
-        let n = i + 1
-        if line.trim().is_empty() or line.trim().starts_with("#") {
-            continue
-        }
-        match parse_line(line) {
-            Ok(t) => match first_line.get(t.id) {
-                Some(first) => {
-                    problems.push("line ${n}: id ${t.id} is already used on line ${first}")
-                    bad_lines.push(line)
-                    reserved.push(t.id)
-                },
-                None => {
-                    first_line[t.id] = n
-                    tasks.push(t)
-                },
-            },
-            Err(why) => {
-                problems.push("line ${n}: ${why}")
-                bad_lines.push(line)
-                match leading_id(line) {
-                    Some(id) => reserved.push(id),
-                    None => {},
-                }
-            },
-        }
-    }
-    Loaded { tasks: tasks, problems: problems, bad_lines: bad_lines, reserved: reserved }
-}
-
-fn task_line(t: Task) -> Str
-    requires t.id > 0
-{
-    let due = t.due.unwrap_or("-")
-    let tags = t.tags.join(",") // a string literal cannot go inside ${...}
-    "${t.id}|${status_text(t.status)}|${priority_text(t.priority)}|${due}|${tags}|${escape(t.title)}"
-}
-
-fn serialize(tasks: List<Task>, bad_lines: List<Str>) -> Str
-    requires ids_unique(tasks) and ids_positive(tasks)
-{
-    let mut out = "# id|status|priority|due|tags|title\n"
-    for t in tasks {
-        out = out + task_line(t) + "\n"
-    }
-    if not bad_lines.is_empty() {
-        out = out + "# lines below could not be read; fix them and they will load again\n"
-        for line in bad_lines {
-            out = out + line + "\n"
-        }
-    }
-    out
-}
-
-// ---------------------------------------------------------------- parsing commands
-
-fn empty_change() -> Change {
-    Change { title: None, priority: None, due: None, add_tags: [], drop_tags: [] }
-}
-
-fn tag_from(word: Str) -> Result<Str, Str> {
-    let tag = word.slice(1, word.len()).lower()
-    if not valid_tag(tag) {
-        return Err("bad tag `${tag}`: use letters, digits, - and _")
-    }
-    Ok(tag)
-}
-
-// Words like `+tag`, `-tag`, `!high` and `@2026-12-31` (or `@none`) set fields; the rest is the title.
-fn parse_change(words: List<Str>) -> Result<Change, Str> {
-    let mut c = empty_change()
-    let mut title_words = []
-    for w in words {
-        if w.len() > 1 and w.starts_with("+") {
-            c.add_tags.push(tag_from(w)?)
-        } else if w.len() > 1 and w.starts_with("-") {
-            c.drop_tags.push(tag_from(w)?)
-        } else if w.len() > 1 and w.starts_with("!") {
-            c.priority = Some(parse_priority(w.slice(1, w.len()))?)
-        } else if w.len() > 1 and w.starts_with("@") {
-            let d = w.slice(1, w.len())
-            c.due = if d == "none" { Some(None) } else { Some(Some(parse_date(d)?)) }
-        } else {
-            title_words.push(w)
-        }
-    }
-    if not title_words.is_empty() {
-        c.title = Some(title_words.join(" "))
-    }
-    Ok(c)
-}
-
-fn parse_id(words: List<Str>) -> Result<Int, Str>
-    ensures match result { Ok(n) => n > 0, Err(_) => true }
-{
-    let first = match words.first() {
-        Some(w) => if w.starts_with("#") { w.slice(1, w.len()) } else { w },
-        None => return Err("this command needs a task id, as in TODO_ARG=3"),
-    }
-    let id = match first.parse_int() {
-        Ok(n) => n,
-        Err(_) => return Err("`${first}` is not a task id"),
-    }
-    if id <= 0 {
-        return Err("task ids are positive, but got ${id}")
-    }
-    Ok(id)
-}
-
-fn parse_filter(words: List<Str>) -> Result<Filter, Str> {
-    let mut f = Filter { status: None, tag: None, priority: None }
-    for w in words {
-        let colon = match w.index_of(":") {
-            Some(i) => i,
-            None => return Err("bad filter `${w}`: use status:open, tag:shop or priority:high"),
-        }
-        let key = w.slice(0, colon).lower()
-        let value = w.slice(colon + 1, w.len())
-        match key {
-            "status" => f.status = Some(parse_status(value)?),
-            "tag" => f.tag = Some(value.lower()),
-            "priority" => f.priority = Some(parse_priority(value)?),
-            other => return Err("unknown filter `${other}` (expected status, tag or priority)"),
-        }
-    }
-    Ok(f)
-}
-
-fn parse_command(name: Str, arg: Str) -> Result<Command, Str> {
-    let words = arg.words()
-    match name.trim().lower() {
-        "add" => {
-            let c = parse_change(words)?
-            if c.title.is_none() {
-                return Err(
-                    "`add` needs a title, as in TODO_ARG=\"buy milk +shop !high @2026-12-31\"",
-                )
-            }
-            if not c.drop_tags.is_empty() {
-                return Err("`-tag` removes a tag, which makes no sense for a new task")
-            }
-            Ok(Add(c))
-        },
-        "list" => Ok(ListTasks(parse_filter(words)?)),
-        "done" => Ok(Complete(parse_id(words)?)),
-        "remove" => Ok(Remove(parse_id(words)?)),
-        "edit" => {
-            let id = parse_id(words)?
-            let c = parse_change(words.slice(1, words.len()))?
-            if c == empty_change() {
-                return Err(
-                    "`edit` needs something to change, as in TODO_ARG=\"${id} new title !low\"",
-                )
-            }
-            Ok(Edit(id, c))
-        },
-        "stats" => Ok(Stats),
-        "clear-done" => Ok(ClearDone),
-        other => Err(
-            "unknown command `${other}` (expected add, list, done, remove, edit, stats or clear-done)",
-        ),
-    }
-}
-
-// ---------------------------------------------------------------- listing
-
-fn matches(f: Filter, t: Task) -> Bool {
-    let checks: List<Fn(Task) -> Bool> = [
-        fn(x: Task) -> Bool { f.status.is_none() or f.status == Some(x.status) },
-        fn(x: Task) -> Bool { f.priority.is_none() or f.priority == Some(x.priority) },
-        fn(x: Task) -> Bool { f.tag.is_none() or x.tags.contains(f.tag.unwrap_or("")) },
-    ]
-    checks.all(fn(check: Fn(Task) -> Bool) -> Bool { check(t) })
-}
-
-fn due_key(t: Task) -> Str {
-    t.due.unwrap_or("9999-99-99")
-} // no due date sorts last
-
-fn priority_key(t: Task) -> Int {
-    priority_rank(t.priority)
-}
-
-// By priority, then due date, then id. `sort_by` is stable and takes one key, so sort by the
-// least important key first.
-fn sorted(tasks: List<Task>) -> List<Task>
-    ensures result.len() == tasks.len()
-{
-    tasks.sort_by(fn(t: Task) -> Int { t.id }).sort_by(due_key).sort_by(priority_key)
-}
-
-fn pad(s: Str, width: Int) -> Str {
-    if s.len() >= width { s } else { s + " ".repeat(width - s.len()) }
-}
-
-fn format_task(t: Task) -> Str {
-    let mark = match t.status { Open => "[ ]", Done => "[x]" }
-    let due = match t.due { Some(d) => "  due ${d}", None => "" }
-    let tags = t.tags.map(fn(x: Str) -> Str { "+" + x }).join(" ")
-    let tag_part = if tags.is_empty() { "" } else { "  " + tags }
-    let title = t.title.replace("\n", " / ")
-    let id = pad("#" + t.id.to_str(), 4)
-    "${id} ${mark} ${pad(priority_text(t.priority), 6)} ${title}${due}${tag_part}"
-}
-
-fn list_report(tasks: List<Task>, f: Filter) -> List<Str> {
-    let shown = sorted(tasks.filter(fn(t: Task) -> Bool { matches(f, t) }))
-    if shown.is_empty() {
-        return ["no tasks match"]
-    }
-    shown.map(format_task)
-}
-
-// ---------------------------------------------------------------- the other commands
-
-fn next_id(tasks: List<Task>, reserved: List<Int>) -> Int
-    ensures result > 0 and not has_id(tasks, result) and not reserved.contains(result)
-{
-    let top = tasks.fold(0, fn(top: Int, t: Task) -> Int { max(top, t.id) })
-    max(top, reserved.fold(0, fn(a: Int, b: Int) -> Int { max(a, b) })) + 1
-}
-
-fn position(tasks: List<Task>, id: Int) -> Result<Int, Str>
-    ensures match result { Ok(i) => tasks[i].id == id, Err(_) => true }
-{
-    for i in range(0, tasks.len()) {
-        if tasks[i].id == id {
-            return Ok(i)
-        }
-    }
-    Err("there is no task #${id}")
-}
-
-fn apply_change(t: Task, c: Change) -> Task
-    ensures result.id == t.id
-{
-    let mut u = t
-    u.title = c.title.unwrap_or(u.title)
-    u.priority = c.priority.unwrap_or(u.priority)
-    u.due = c.due.unwrap_or(u.due)
-    for tag in c.add_tags {
-        if not u.tags.contains(tag) {
-            u.tags.push(tag)
-        }
-    }
-    u.tags = u.tags.filter(fn(x: Str) -> Bool { not c.drop_tags.contains(x) })
-    u
-}
-
-fn changed(tasks: List<Task>, msg: Str) -> Result<Outcome, Str> {
-    Ok(Outcome { tasks: tasks, report: [msg], changed: true })
-}
-
-fn add_task(tasks: List<Task>, reserved: List<Int>, c: Change) -> Result<Outcome, Str>
-    requires c.title.is_some()
-{
-    let blank = Task {
-        id: next_id(tasks, reserved),
-        status: Open,
-        priority: Medium,
-        due: None,
-        tags: [],
-        title: "",
-    }
-    let t = apply_change(blank, c)
-    changed(tasks + [t], "added #${t.id}: ${t.title}")
-}
-
-fn complete(tasks: List<Task>, id: Int) -> Result<Outcome, Str> {
-    let i = position(tasks, id)?
-    if tasks[i].status == Done {
-        return Err("task #${id} is already done")
-    }
-    let mut out = tasks
-    out[i].status = Done
-    changed(out, "done #${id}: ${out[i].title}")
-}
-
-fn remove_task(tasks: List<Task>, id: Int) -> Result<Outcome, Str> {
-    let i = position(tasks, id)?
-    let mut out = tasks
-    let gone = out.remove(i)
-    changed(out, "removed #${id}: ${gone.title}")
-}
-
-fn edit_task(tasks: List<Task>, id: Int, c: Change) -> Result<Outcome, Str> {
-    let i = position(tasks, id)?
-    let mut out = tasks
-    out[i] = apply_change(out[i], c)
-    changed(out, "edited ${format_task(out[i])}")
-}
-
-fn clear_done(tasks: List<Task>) -> Result<Outcome, Str> {
-    let kept = tasks.filter(fn(t: Task) -> Bool { t.status == Open })
-    let n = tasks.len() - kept.len()
-    if n == 0 {
-        return Ok(Outcome { tasks: tasks, report: ["no done tasks to clear"], changed: false })
-    }
-    changed(kept, "cleared ${n} done task(s)")
-}
-
-fn count_by(tasks: List<Task>, key: Fn(Task) -> Str) -> Map<Str, Int> {
-    let mut counts: Map<Str, Int> = Map()
-    for t in tasks {
-        let k = key(t)
-        counts[k] = counts.get(k).unwrap_or(0) + 1
-    }
-    counts
-}
-
-fn stats_report(tasks: List<Task>) -> List<Str> {
-    let open = tasks.filter(fn(t: Task) -> Bool { t.status == Open })
-    let mut out = ["${tasks.len()} task(s): ${open.len()} open, ${tasks.len() - open.len()} done"]
-    let by_priority = count_by(open, fn(t: Task) -> Str { priority_text(t.priority) })
-    for p in [High, Medium, Low] {
-        let name = priority_text(p)
-        out.push("  open ${pad(name, 6)} ${by_priority.get(name).unwrap_or(0)}")
-    }
-    let mut tag_counts: Map<Str, Int> = Map()
-    for t in tasks {
-        for tag in t.tags {
-            tag_counts[tag] = tag_counts.get(tag).unwrap_or(0) + 1
-        }
-    }
-    if tag_counts.is_empty() {
-        out.push("  no tags")
-    }
-    for tag in tag_counts {
-        out.push("  +${pad(tag, 10)} ${tag_counts[tag]}")
-    }
-    let dated = sorted(open.filter(fn(t: Task) -> Bool { t.due.is_some() })).sort_by(due_key)
-    match dated.first() {
-        Some(t) => out.push("  next due: #${t.id} ${t.title} on ${due_key(t)}"),
-        None => out.push("  nothing open has a due date"),
-    }
-    out
-}
-
-fn apply(cmd: Command, tasks: List<Task>, reserved: List<Int>) -> Result<Outcome, Str>
-    requires ids_unique(tasks) and ids_positive(tasks)
-    requires match cmd { Add(c) => c.title.is_some(), _ => true } // as `parse_command` makes it
+// A new to-do from a request body, with the next id.
+fn make_todo(id: Int, n: NewTodo) -> Result<Todo, Str>
+    requires id > 0
     ensures match result {
-        Ok(o) => ids_unique(o.tasks) and ids_positive(o.tasks),
+        Ok(t) => t.id == id and not t.done,
         Err(_) => true,
     }
 {
-    match cmd {
-        Add(c) => add_task(tasks, reserved, c),
-        ListTasks(f) => Ok(Outcome { tasks: tasks, report: list_report(tasks, f), changed: false }),
-        Complete(id) => complete(tasks, id),
-        Remove(id) => remove_task(tasks, id),
-        Edit(id, c) => edit_task(tasks, id, c),
-        Stats => Ok(Outcome { tasks: tasks, report: stats_report(tasks), changed: false }),
-        ClearDone => clear_done(tasks),
+    let due = match n.due {
+        Some(d) => Some(check_date(d)?),
+        None => None,
     }
+    Ok(Todo {
+        id: id,
+        title: check_title(n.title)?,
+        done: false,
+        priority: check_priority(n.priority.unwrap_or("medium"))?,
+        due: due,
+        tags: check_tags(n.tags.unwrap_or([]))?,
+    })
+}
+
+fn apply_patch(t: Todo, p: Patch) -> Result<Todo, Str>
+    ensures match result { Ok(x) => x.id == t.id, Err(_) => true }
+{
+    let mut out = t
+    match p.title {
+        Some(s) => { out.title = check_title(s)? },
+        None => {},
+    }
+    match p.done { Some(b) => { out.done = b }, None => {} }
+    match p.priority {
+        Some(s) => { out.priority = check_priority(s)? },
+        None => {},
+    }
+    match p.due {
+        Some(d) => { out.due = if d.is_empty() { None } else { Some(check_date(d)?) } },
+        None => {},
+    }
+    match p.tags {
+        Some(ts) => { out.tags = check_tags(ts)? },
+        None => {},
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------- queries
+
+fn rank(p: Str) -> Int
+    ensures result >= 0 and result <= 2
+{
+    if p == "high" { 0 } else if p == "medium" { 1 } else { 2 }
+}
+
+// High before medium before low, then by due date with none last, then by id.
+fn ordered(todos: List<Todo>) -> List<Todo>
+    ensures result.len() == todos.len()
+{
+    todos.sort_by(fn(t: Todo) -> (Int, Int, Str, Int) {
+        match t.due {
+            Some(d) => (rank(t.priority), 0, d, t.id),
+            None => (rank(t.priority), 1, "", t.id),
+        }
+    })
+}
+
+fn keep(t: Todo, query: List<(Str, Str)>) -> Bool {
+    query.all(fn(q: (Str, Str)) -> Bool {
+        if q.0 == "done" {
+            (q.1 == "true") == t.done
+        } else if q.0 == "tag" {
+            t.tags.contains(q.1)
+        } else if q.0 == "priority" {
+            t.priority == q.1
+        } else {
+            true
+        }
+    })
+}
+
+// The filters of a query that are not ones `GET /todos` knows, or values it does not take.
+fn bad_filter(query: List<(Str, Str)>) -> Option<Str> {
+    for q in query {
+        if q.0 == "done" and q.1 != "true" and q.1 != "false" {
+            return Some("`done` is true or false, not `${q.1}`")
+        }
+        if q.0 == "priority" and check_priority(q.1).is_err() {
+            return Some("unknown priority `${q.1}`")
+        }
+        if q.0 != "done" and q.0 != "tag" and q.0 != "priority" {
+            return Some("unknown filter `${q.0}` (done, tag and priority are)")
+        }
+    }
+    None
+}
+
+fn find(todos: List<Todo>, id: Int) -> Option<Todo> {
+    todos.find(fn(t: Todo) -> Bool { t.id == id })
+}
+
+fn stats(todos: List<Todo>) -> Stats
+    ensures result.open + result.done == result.total
+{
+    let done = todos.count(fn(t: Todo) -> Bool { t.done })
+    Stats { total: todos.len(), open: todos.len() - done, done: done }
+}
+
+// ---------------------------------------------------------------- the handler
+
+fn problem(status: Int, why: Str) -> http.Response {
+    http.respond_json(status, Problem { error: why })
+}
+
+fn not_allowed(allow: Str) -> http.Response {
+    let mut r = problem(405, "method not allowed")
+    r.headers.push(("allow", allow))
+    r
+}
+
+// A JSON body, or the response that refuses it.
+fn json_body<T: Data>(req: http.Request) -> Result<T, http.Response> {
+    let ct = http.header(req.headers, "content-type").unwrap_or("").lower()
+    if not ct.starts_with("application/json") {
+        return Err(problem(415, "the body must be JSON, with `content-type: application/json`"))
+    }
+    match http.json(req.body) {
+        Ok(v) => Ok(v),
+        Err(why) => Err(problem(400, "bad JSON: ${why}")),
+    }
+}
+
+// The id of `/todos/ID`, if the path is one.
+fn todo_id(parts: List<Str>) -> Option<Int>
+    ensures match result { Some(n) => n >= 0, None => true }
+{
+    if parts.len() != 2 or parts[0] != "todos" or not digits(parts[1]) or parts[1].len() > 12 {
+        return None
+    }
+    parts[1].parse_int().ok()
+}
+
+fn collection(s: Store, req: http.Request) -> (Store, http.Response) {
+    let query = url.query(req.url)
+    if req.method == "GET" {
+        return match bad_filter(query) {
+            Some(why) => (s, problem(400, why)),
+            None => (
+                s,
+                http.respond_json(
+                    200,
+                    ordered(s.todos.filter(fn(t: Todo) -> Bool { keep(t, query) })),
+                ),
+            ),
+        }
+    }
+    if req.method == "POST" {
+        let n: NewTodo = match json_body(req) {
+            Ok(v) => v,
+            Err(resp) => return (s, resp),
+        }
+        return match make_todo(s.next_id, n) {
+            Ok(t) => {
+                let mut todos = s.todos
+                todos.push(t)
+                let mut r = http.respond_json(201, t)
+                r.headers.push(("location", "/todos/${t.id}"))
+                (Store { todos: todos, next_id: s.next_id + 1 }, r)
+            },
+            Err(why) => (s, problem(400, why)),
+        }
+    }
+    if req.method == "DELETE" {
+        if query != [("done", "true")] {
+            return (s, problem(400, "only `DELETE /todos?done=true` removes several"))
+        }
+        let left = s.todos.filter(fn(t: Todo) -> Bool { not t.done })
+        let removed = s.todos.len() - left.len()
+        return (
+            Store { todos: left, next_id: s.next_id },
+            http.respond_json(200, Removed { removed: removed }),
+        )
+    }
+    (s, not_allowed("GET, POST, DELETE"))
+}
+
+fn one(s: Store, id: Int, req: http.Request) -> (Store, http.Response) {
+    let t = match find(s.todos, id) {
+        Some(t) => t,
+        None => return (s, problem(404, "there is no to-do ${id}")),
+    }
+    if req.method == "GET" {
+        return (s, http.respond_json(200, t))
+    }
+    if req.method == "PATCH" {
+        let p: Patch = match json_body(req) {
+            Ok(v) => v,
+            Err(resp) => return (s, resp),
+        }
+        return match apply_patch(t, p) {
+            Ok(changed) => {
+                let todos = s.todos.map(
+                    fn(x: Todo) -> Todo { if x.id == id { changed } else { x } },
+                )
+                (Store { todos: todos, next_id: s.next_id }, http.respond_json(200, changed))
+            },
+            Err(why) => (s, problem(400, why)),
+        }
+    }
+    if req.method == "DELETE" {
+        let todos = s.todos.filter(fn(x: Todo) -> Bool { x.id != id })
+        return (
+            Store { todos: todos, next_id: s.next_id },
+            http.Response { status: 204, headers: [], body: Bytes.from_list([]) },
+        )
+    }
+    (s, not_allowed("GET, PATCH, DELETE"))
+}
+
+// The whole API: a pure function of the store and the request. `--props` throws random
+// requests at it: none may crash it, break the store or get a status outside 200 to 599.
+fn handle(s: Store, req: http.Request) -> (Store, http.Response)
+    requires valid(s)
+    ensures valid(result.0) and result.1.status >= 200 and result.1.status <= 599
+{
+    let parts = url.path(req.url).split("/").filter(fn(p: Str) -> Bool { not p.is_empty() })
+    if parts == ["todos"] {
+        return collection(s, req)
+    }
+    match todo_id(parts) {
+        Some(id) => return one(s, id, req),
+        None => {},
+    }
+    if parts == ["stats"] {
+        return if req.method == "GET" {
+            (s, http.respond_json(200, stats(s.todos)))
+        } else {
+            (s, not_allowed("GET"))
+        }
+    }
+    if parts == ["health"] {
+        return if req.method == "GET" {
+            (s, http.respond(200, "ok"))
+        } else {
+            (s, not_allowed("GET"))
+        }
+    }
+    (s, problem(404, "no such resource: ${url.path(req.url)}"))
 }
 
 // ---------------------------------------------------------------- the outer layer
 
-// Returns the lines to print. Errors become `error: ...` lines after any warnings, because the
-// prototype has no stderr and no exit code.
-fn run(name: Str, arg: Str, path: Str) -> List<Str> uses File {
-    let cmd = match parse_command(name, arg) {
-        Ok(c) => c,
-        Err(why) => return ["error: ${why}"],
-    }
-    let mut out = []
-    let text = match read_file(path) {
-        Ok(t) => t,
-        Err(why) => {
-            out.push("note: cannot read ${path} (${why}); starting with no tasks")
-            ""
+fn load(path: Str) -> Result<Store, Str> uses File {
+    match read_file(path) {
+        Ok(text) => match json.decode(text) {
+            Ok(s) => Ok(s),
+            Err(why) => Err("${path} is not a to-do file: ${why}"),
         },
+        Err(_) => Ok(empty()),
     }
-    let loaded = parse_file(text)
-    for p in loaded.problems {
-        out.push("warning: ${path} ${p}")
-    }
-    let o = match apply(cmd, loaded.tasks, loaded.reserved) {
-        Ok(o) => o,
-        Err(why) => return out + ["error: ${why}"],
-    }
-    if o.changed {
-        match write_file(path, serialize(o.tasks, loaded.bad_lines)) {
-            Ok(_) => {},
-            Err(why) => return out + ["error: cannot save ${path}: ${why}"],
-        }
-    }
-    out + o.report
 }
 
-fn main() uses Io, File, Env {
-    let name = env_var("TODO_CMD").unwrap_or("list")
-    let arg = env_var("TODO_ARG").unwrap_or("")
-    let path = env_var("TODO_FILE").unwrap_or("todo.txt")
-    for line in run(name, arg, path) {
-        print(line)
+fn serve(addr: Str, path: Str) -> Result<Unit, Str> uses Io, File, Net {
+    let store = load(path)?
+    eprint("todo: ${store.todos.len()} to-do(s) from ${path}")
+    // The handler with the one effect it adds: the store is written after every change.
+    let persist = fn(s: Store, req: http.Request) -> (Store, http.Response) uses File {
+        let (next, resp) = handle(s, req)
+        if next != s {
+            match write_file(path, json.pretty(next)) {
+                Ok(_) => {},
+                Err(why) => return (s, problem(500, "cannot save: ${why}")),
+            }
+        }
+        (next, resp)
     }
+    http.serve_state(addr, store, persist)
+}
+
+fn main() -> Result<Unit, Str> uses Io, File, Env, Net {
+    let a = args()
+    if a.len() == 0 or a[0] != "serve" {
+        print(
+            "usage: drics run programs/todo/todo.drc serve [ADDR]   (TODO_FILE: the data file, todos.json by default)",
+        )
+        return Ok(())
+    }
+    let addr = if a.len() > 1 { a[1] } else { "127.0.0.1:8080" }
+    serve(addr, env_var("TODO_FILE").unwrap_or("todos.json"))
 }
 
 // ---------------------------------------------------------------- tests
 
-fn task(id: Int, p: Priority, due: Option<Str>, tags: List<Str>, title: Str) -> Task {
-    Task { id: id, status: Open, priority: p, due: due, tags: tags, title: title }
+fn req(method: Str, target: Str, body: Str) -> http.Request {
+    let mut r = http.request(method, target)
+    r.body = body.bytes()
+    if not body.is_empty() {
+        r.headers.push(("content-type", "application/json"))
+    }
+    r
 }
 
-fn fixture() -> List<Task> {
-    let mut done = task(2, Medium, None, ["work"], "send the report")
-    done.status = Done
-    [
-        task(1, High, Some("2026-12-24"), ["shop", "home"], "buy milk | eggs"),
-        done,
-        task(3, Low, Some("2027-01-15"), ["home"], "fix the shelf"),
-        task(4, High, Some("2026-12-23"), ["work"], "review"),
-        task(5, Medium, None, [], "call mum"),
+// Runs requests in order from an empty store: the last store and every response.
+fn session(reqs: List<http.Request>) -> (Store, List<http.Response>) {
+    let mut s = empty()
+    let mut out = []
+    for r in reqs {
+        let (next, resp) = handle(s, r)
+        s = next
+        out.push(resp)
+    }
+    (s, out)
+}
+
+fn text(r: http.Response) -> Str {
+    r.body.utf8().unwrap_or("<not text>")
+}
+
+fn statuses(rs: List<http.Response>) -> List<Int> {
+    rs.map(fn(r: http.Response) -> Int { r.status })
+}
+
+fn seeded() -> Store {
+    let (s, _) = session(
+        [
+            req(
+                "POST",
+                "/todos",
+                "{\"title\": \"buy milk\", \"priority\": \"high\", \"due\": \"2026-12-24\", \"tags\": [\"shop\", \"home\"]}",
+            ),
+            req("POST", "/todos", "{\"title\": \"send the report\", \"tags\": [\"work\"]}"),
+            req(
+                "POST",
+                "/todos",
+                "{\"title\": \"fix the shelf\", \"priority\": \"low\", \"due\": \"2027-01-15\"}",
+            ),
+            req(
+                "POST",
+                "/todos",
+                "{\"title\": \"review\", \"priority\": \"high\", \"due\": \"2026-12-23\"}",
+            ),
+        ],
+    )
+    s
+}
+
+test "posting a to-do gives 201, its location and the next id" {
+    let (s, rs) = session(
+        [
+            req("POST", "/todos", "{\"title\": \"  buy milk  \", \"tags\": [\"shop\", \"shop\"]}"),
+            req("POST", "/todos", "{\"title\": \"call mum\", \"priority\": \"low\"}"),
+        ],
+    )
+    expect statuses(rs) == [201, 201]
+    expect text(rs[0])
+        == "{\"id\":1,\"title\":\"buy milk\",\"done\":false,\"priority\":\"medium\",\"due\":null,\"tags\":[\"shop\"]}"
+    expect http.header(rs[1].headers, "Location") == Some("/todos/2")
+    expect s.next_id == 3
+}
+
+test "the list is ordered by priority, due date and id, and filters" {
+    let s = seeded()
+    let (_, all) = handle(s, req("GET", "/todos", ""))
+    let got: Result<List<Todo>, Str> = http.json(all.body)
+    let ids = match got {
+        Ok(ts) => ts.map(fn(t: Todo) -> Int { t.id }),
+        Err(_) => [],
+    }
+    expect ids == [4, 1, 2, 3]
+    let (_, home) = handle(s, req("GET", "/todos?tag=home&priority=high", ""))
+    let got: Result<List<Todo>, Str> = http.json(home.body)
+    expect got.map_err(fn(e: Str) -> Str { e }).unwrap_or([]).len() == 1
+    let (_, bad) = handle(s, req("GET", "/todos?done=maybe", ""))
+    expect bad.status == 400
+    expect text(bad) == "{\"error\":\"`done` is true or false, not `maybe`\"}"
+}
+
+test "a to-do is read, patched and deleted by its id" {
+    let s = seeded()
+    let (_, got) = handle(s, req("GET", "/todos/2", ""))
+    expect got.status == 200
+    let (s2, patched) = handle(
+        s,
+        req("PATCH", "/todos/2", "{\"done\": true, \"due\": \"2026-12-31\"}"),
+    )
+    expect patched.status == 200
+    expect text(patched)
+        == "{\"id\":2,\"title\":\"send the report\",\"done\":true,\"priority\":\"medium\",\"due\":\"2026-12-31\",\"tags\":[\"work\"]}"
+    let (s3, cleared) = handle(s2, req("PATCH", "/todos/2", "{\"due\": \"\"}"))
+    expect text(cleared).contains("\"due\":null")
+    let (s4, gone) = handle(s3, req("DELETE", "/todos/2", ""))
+    expect gone.status == 204
+    expect gone.body.len() == 0
+    expect s4.todos.len() == 3
+    let (_, missing) = handle(s4, req("GET", "/todos/2", ""))
+    expect missing.status == 404
+    expect text(missing) == "{\"error\":\"there is no to-do 2\"}"
+}
+
+test "every bad body or field is a 400 that says why" {
+    let s = seeded()
+    let cases = [
+        ("{\"title\": \"\"}", "the title is empty"),
+        (
+            "{\"title\": \"x\", \"priority\": \"urgent\"}",
+            "unknown priority `urgent` (expected high, medium or low)",
+        ),
+        (
+            "{\"title\": \"x\", \"due\": \"2026-02-30\"}",
+            "bad date `2026-02-30`: there is no such day",
+        ),
+        ("{\"title\": \"x\", \"due\": \"tomorrow\"}", "bad date `tomorrow` (expected YYYY-MM-DD)"),
+        (
+            "{\"title\": \"x\", \"tags\": [\"Home\"]}",
+            "bad tag `Home` (lowercase letters, digits, `-` and `_`, at most 30)",
+        ),
     ]
-}
-
-// No generics and no `?` in tests, so these helpers unpack results for one type each.
-fn exec(name: Str, arg: Str, tasks: List<Task>) -> Result<Outcome, Str> {
-    let cmd = parse_command(name, arg)?
-    apply(cmd, tasks, [])
-}
-
-fn tasks_after(name: Str, arg: Str, tasks: List<Task>) -> List<Task> {
-    match exec(name, arg, tasks) {
-        Ok(o) => o.tasks,
-        Err(why) => [task(999, Low, None, [], "unexpected error: ${why}")],
+    for c in cases {
+        let (after, r) = handle(s, req("POST", "/todos", c.0))
+        expect r.status == 400
+        expect text(r) == json.encode(Problem { error: c.1 })
+        expect after == s
     }
+    let (_, r) = handle(s, req("POST", "/todos", "{\"title\": 3}"))
+    expect r.status == 400
+    expect text(r).starts_with("{\"error\":\"bad JSON: ")
+    let mut plain = req("POST", "/todos", "")
+    plain.body = "{\"title\": \"x\"}".bytes()
+    let (_, r) = handle(s, plain)
+    expect r.status == 415
 }
 
-fn report_of(name: Str, arg: Str, tasks: List<Task>) -> List<Str> {
-    match exec(name, arg, tasks) {
-        Ok(o) => o.report,
-        Err(why) => ["unexpected error: ${why}"],
-    }
+test "clearing done to-dos, stats, health, and the wrong method or path" {
+    let (s, _) = handle(seeded(), req("PATCH", "/todos/1", "{\"done\": true}"))
+    let (_, st) = handle(s, req("GET", "/stats", ""))
+    expect text(st) == "{\"total\":4,\"open\":3,\"done\":1}"
+    let (s2, removed) = handle(s, req("DELETE", "/todos?done=true", ""))
+    expect text(removed) == "{\"removed\":1}"
+    expect s2.todos.len() == 3
+    // Ids are never reused.
+    let (s3, _) = handle(s2, req("POST", "/todos", "{\"title\": \"new\"}"))
+    expect find(s3.todos, 5).is_some()
+    let (_, h) = handle(s, req("GET", "/health", ""))
+    expect text(h) == "ok"
+    let (_, put) = handle(s, req("PUT", "/todos/1", ""))
+    expect put.status == 405
+    expect http.header(put.headers, "allow") == Some("GET, PATCH, DELETE")
+    let (_, nope) = handle(s, req("GET", "/todos/1/x", ""))
+    expect nope.status == 404
+    let (_, huge) = handle(s, req("GET", "/todos/99999999999999999999", ""))
+    expect huge.status == 404
 }
 
-fn error_of(name: Str, arg: Str, tasks: List<Task>) -> Str {
-    match exec(name, arg, tasks) {
-        Ok(_) => "no error",
-        Err(why) => why,
-    }
+test "a store survives the file format" {
+    let s = seeded()
+    let back: Result<Store, Str> = json.decode(json.pretty(s))
+    expect back == Ok(s)
 }
 
-fn ids(tasks: List<Task>) -> List<Int> {
-    tasks.map(fn(t: Task) -> Int { t.id })
+test "a title is trimmed, and must be short and printable" {
+    expect check_title("  milk ") == Ok("milk")
+    expect check_title("   ") == Err("the title is empty")
+    expect check_title("a".repeat(201)) == Err("the title is longer than 200 characters")
+    expect check_title("a\tb") == Err("the title has a control character")
 }
 
-test "a line parses into a task" {
-    let t = task(7, High, Some("2026-12-31"), ["shop", "x-1"], "buy | milk")
-    expect parse_line("7|open|high|2026-12-31|shop,x-1|buy \\p milk") == Ok(t)
-    expect parse_line("8|done|low|-||plain") == Ok(Task {
-        id: 8,
-        status: Done,
-        priority: Low,
+test "a date must be a real day" {
+    expect check_date("2028-02-29") == Ok("2028-02-29")
+    expect check_date("2027-02-29") == Err("bad date `2027-02-29`: there is no such day")
+    expect check_date("2026-1-01") == Err("bad date `2026-1-01` (expected YYYY-MM-DD)")
+    expect check_date("+026-01-01").is_err()
+}
+
+test "tags are checked and kept once each" {
+    expect check_tags(["a", "b", "a"]) == Ok(["a", "b"])
+    expect check_tags(range(0, 11).map(fn(i: Int) -> Str { "t${i}" })) == Err("more than 10 tags")
+    expect check_tag("a-b_1") == Ok("a-b_1")
+    expect check_tag("").is_err() and check_tag("a b").is_err()
+}
+
+test "priorities rank high, medium, low" {
+    expect rank("high") < rank("medium") and rank("medium") < rank("low")
+    expect check_priority("low") == Ok("low")
+    expect check_priority("High").is_err()
+}
+
+test "an id is a short run of digits under /todos" {
+    expect todo_id(["todos", "7"]) == Some(7)
+    expect todo_id(["todos", "-7"]) == None
+    expect todo_id(["items", "7"]) == None
+    expect todo_id(["todos", "1234567890123"]) == None
+}
+
+test "a filter that is not known is named" {
+    expect bad_filter([("tag", "x"), ("done", "false")]) == None
+    expect bad_filter([("sort", "id")])
+        == Some("unknown filter `sort` (done, tag and priority are)")
+    expect bad_filter([("priority", "urgent")]) == Some("unknown priority `urgent`")
+}
+
+test "a patch with no fields changes nothing, and a bad field changes nothing" {
+    let t = find(seeded().todos, 1).unwrap_or(Todo {
+        id: 0,
+        title: "",
+        done: false,
+        priority: "low",
         due: None,
         tags: [],
-        title: "plain",
     })
+    let none = Patch { title: None, done: None, priority: None, due: None, tags: None }
+    expect apply_patch(t, none) == Ok(t)
+    let mut bad = none
+    bad.priority = Some("soon")
+    expect apply_patch(t, bad).is_err()
 }
 
-test "bad lines say what is wrong" {
-    expect parse_line("1|open|high|-|x") == Err("expected 6 fields separated by `|`, found 5")
-    expect parse_line("x|open|high|-||t") == Err("id `x` is not a number")
-    expect parse_line("0|open|high|-||t") == Err("id 0 must be positive")
-    expect parse_line("1|later|high|-||t") == Err("unknown status `later` (expected open or done)")
-    expect parse_line("1|open|top|-||t")
-        == Err("unknown priority `top` (expected high, medium or low)")
-    expect parse_line("1|open|high|2026-2-01||t")
-        == Err("bad date `2026-2-01`: expected YYYY-MM-DD")
-    expect parse_line("1|open|high|-|Shop|t")
-        == Err("bad tag `Shop`: use lowercase letters, digits, - and _")
-    expect parse_line("1|open|high|-|| ") == Err("the title is empty")
-    expect parse_line("1|open|high|-||a\\qb")
-        == Err("unknown escape `\\q` in the title (use \\\\, \\p or \\n)")
-    expect parse_line("1|open|high|-||ab\\") == Err("the title ends with a lone `\\`")
-}
-
-test "dates are checked against the calendar" {
-    expect parse_date("2028-02-29") == Ok("2028-02-29")
-    expect parse_date("2000-02-29").is_ok()
-    expect parse_date("1900-02-29") == Err("bad date `1900-02-29`: day 29 is not 01-28")
-    expect parse_date("2026-04-31") == Err("bad date `2026-04-31`: day 31 is not 01-30")
-    expect parse_date("2026-00-10") == Err("bad date `2026-00-10`: month 0 is not 01-12")
-    expect parse_date("2026-ab-10") == Err("bad date `2026-ab-10`: expected digits")
-}
-
-test "escaping round-trips awkward titles" {
-    for s in ["plain", "a|b", "back\\slash", "two\nlines", "\\p is not a pipe", "|||", "\\"] {
-        expect unescape(escape(s)) == Ok(s)
-    }
-    expect escape("a|b\\c") == "a\\pb\\\\c"
-}
-
-test "a file round-trips through serialize and parse" {
-    let ts = fixture()
-    let loaded = parse_file(serialize(ts, []))
-    expect loaded.tasks == ts
-    expect loaded.problems == []
-    let again = serialize(loaded.tasks, [])
-    expect again == serialize(ts, [])
-}
-
-test "loading reports bad lines with line numbers and keeps going" {
-    let text = "# header\n1|open|high|-||one\n\nbroken line\n1|open|low|-||dup\n2|open|low|-||two\n9|open|x|-||bad\n"
-    let loaded = parse_file(text)
-    expect ids(loaded.tasks) == [1, 2]
-    expect loaded.problems == [
-        "line 4: expected 6 fields separated by `|`, found 1",
-        "line 5: id 1 is already used on line 2",
-        "line 7: unknown priority `x` (expected high, medium or low)",
-    ]
-    expect loaded.bad_lines == ["broken line", "1|open|low|-||dup", "9|open|x|-||bad"]
-    expect loaded.reserved == [1, 9]
-    // Saving keeps the bad lines, so nothing the user typed is lost.
-    let saved = serialize(loaded.tasks, loaded.bad_lines)
-    expect saved.contains("broken line\n")
-    expect parse_file(saved).problems.len() == 3
-}
-
-test "add gives the next free id and reads +tags, !priority and @due" {
-    let out = tasks_after("add", "water plants +home !low @2026-12-28", fixture())
-    expect out.len() == 6
-    expect out[5] == task(6, Low, Some("2026-12-28"), ["home"], "water plants")
-    expect tasks_after("add", "first", [])[0] == task(1, Medium, None, [], "first")
-    expect report_of("add", "x", []) == ["added #1: x"]
-}
-
-test "add never reuses an id held by a bad line" {
-    match exec("add", "new", fixture()) {
-        Ok(o) => { expect o.tasks[5].id == 6 },
-        Err(_) => { expect false },
-    }
-    let cmd = Add(Change {
-        title: Some("new"),
-        priority: None,
+test "a new to-do takes the defaults" {
+    let n = NewTodo { title: "x", priority: None, due: None, tags: None }
+    expect make_todo(9, n) == Ok(Todo {
+        id: 9,
+        title: "x",
+        done: false,
+        priority: "medium",
         due: None,
-        add_tags: [],
-        drop_tags: [],
+        tags: [],
     })
-    match apply(cmd, fixture(), [9, 7]) {
-        Ok(o) => { expect o.tasks[5].id == 10 },
-        Err(_) => { expect false },
-    }
 }
 
-test "list sorts by priority, then due date, then id" {
-    expect report_of("list", "", fixture()) == [
-        "#4   [ ] high   review  due 2026-12-23  +work",
-        "#1   [ ] high   buy milk | eggs  due 2026-12-24  +shop +home",
-        "#2   [x] medium send the report  +work",
-        "#5   [ ] medium call mum",
-        "#3   [ ] low    fix the shelf  due 2027-01-15  +home",
-    ]
-    expect report_of("list", "", []) == ["no tasks match"]
+test "stats add up, also when there are none" {
+    expect stats([]) == Stats { total: 0, open: 0, done: 0 }
+    expect stats(seeded().todos).total == 4
 }
 
-test "list filters by status, tag and priority together" {
-    let ts = fixture()
-    let firsts = fn(lines: List<Str>) -> List<Str> {
-        lines.map(fn(l: Str) -> Str { l.slice(0, 2) })
-    }
-    expect firsts(report_of("list", "tag:home", ts)) == ["#1", "#3"]
-    expect firsts(report_of("list", "status:done", ts)) == ["#2"]
-    expect firsts(report_of("list", "priority:high tag:work", ts)) == ["#4"]
-    expect firsts(report_of("list", "status:open priority:m", ts)) == ["#5"]
-    expect report_of("list", "tag:nothing", ts) == ["no tasks match"]
+test "a body without JSON's content type is 415, and bad JSON is 400" {
+    let mut r = req("POST", "/todos", "{}")
+    r.headers = [("content-type", "text/plain")]
+    let plain: Result<NewTodo, http.Response> = json_body(r)
+    expect plain.map_err(fn(x: http.Response) -> Int { x.status }) == Err(415)
+    let broken = req("POST", "/todos", "{")
+    let got: Result<NewTodo, http.Response> = json_body(broken)
+    expect got.map_err(fn(x: http.Response) -> Int { x.status }) == Err(400)
 }
 
-test "done, remove and edit change only their task" {
-    let ts = fixture()
-    let after_done = tasks_after("done", "#3", ts)
-    expect after_done[2].status == Done
-    expect after_done.slice(0, 2) == ts.slice(0, 2)
-    expect ids(tasks_after("remove", "2", ts)) == [1, 3, 4, 5]
-    let edited = tasks_after("edit", "3 fix the kitchen shelf !high -home +diy @none", ts)
-    expect edited[2] == task(3, High, None, ["diy"], "fix the kitchen shelf")
-    let retag = tasks_after("edit", "1 +home +new", ts)
-    expect retag[1 - 1].tags == ["shop", "home", "new"]
-    expect retag[0].title == "buy milk | eggs"
-}
-
-test "clear-done drops finished tasks and says when there are none" {
-    let ts = fixture()
-    expect ids(tasks_after("clear-done", "", ts)) == [1, 3, 4, 5]
-    expect report_of("clear-done", "", ts) == ["cleared 1 done task(s)"]
-    match exec("clear-done", "", tasks_after("clear-done", "", ts)) {
-        Ok(o) => {
-            expect not o.changed
-            expect o.report == ["no done tasks to clear"]
-        },
-        Err(_) => { expect false },
-    }
-}
-
-test "stats counts by priority and tag" {
-    expect report_of("stats", "", fixture()) == [
-        "5 task(s): 4 open, 1 done",
-        "  open high   2",
-        "  open medium 1",
-        "  open low    1",
-        "  +home       2",
-        "  +shop       1",
-        "  +work       2",
-        "  next due: #4 review on 2026-12-23",
-    ]
-    expect report_of("stats", "", []) == [
-        "0 task(s): 0 open, 0 done",
-        "  open high   0",
-        "  open medium 0",
-        "  open low    0",
-        "  no tags",
-        "  nothing open has a due date",
-    ]
-}
-
-test "read-only commands do not ask to save" {
-    for name in ["list", "stats"] {
-        match exec(name, "", fixture()) {
-            Ok(o) => { expect not o.changed },
-            Err(_) => { expect false },
-        }
-    }
-}
-
-test "command errors are clear" {
-    let ts = fixture()
-    expect error_of("frob", "", ts)
-        == "unknown command `frob` (expected add, list, done, remove, edit, stats or clear-done)"
-    expect error_of("add", "", ts)
-        == "`add` needs a title, as in TODO_ARG=\"buy milk +shop !high @2026-12-31\""
-    expect error_of("add", "x -home", ts)
-        == "`-tag` removes a tag, which makes no sense for a new task"
-    expect error_of("add", "x @2026-13-01", ts) == "bad date `2026-13-01`: month 13 is not 01-12"
-    expect error_of("add", "x !urgent", ts)
-        == "unknown priority `urgent` (expected high, medium or low)"
-    expect error_of("add", "x +Bad!", ts) == "bad tag `bad!`: use letters, digits, - and _"
-    expect error_of("done", "", ts) == "this command needs a task id, as in TODO_ARG=3"
-    expect error_of("done", "abc", ts) == "`abc` is not a task id"
-    expect error_of("done", "-2", ts) == "task ids are positive, but got -2"
-    expect error_of("done", "99", ts) == "there is no task #99"
-    expect error_of("done", "2", ts) == "task #2 is already done"
-    expect error_of("remove", "42", ts) == "there is no task #42"
-    expect error_of("edit", "3", ts)
-        == "`edit` needs something to change, as in TODO_ARG=\"3 new title !low\""
-    expect error_of("list", "colour:red", ts)
-        == "unknown filter `colour` (expected status, tag or priority)"
-    expect error_of("list", "home", ts)
-        == "bad filter `home`: use status:open, tag:shop or priority:high"
-    expect error_of("list", "status:soon", ts) == "unknown status `soon` (expected open or done)"
-}
-
-test "ids stay unique and positive through every command" {
-    let mut ts = fixture()
-    for step in [
-        ["add", "a"],
-        ["add", "b"],
-        ["remove", "6"],
-        ["add", "c"],
-        ["done", "1"],
-        ["clear-done", ""],
-    ] {
-        ts = tasks_after(step[0], step[1], ts)
-        expect ids_unique(ts) and ids_positive(ts)
-    }
-    expect ids(ts) == [3, 4, 5, 7, 8]
-}
-
-test "the outer layer saves, reloads and keeps bad lines" uses File {
-    let path = "/tmp/drics-todo-test.txt"
-    expect write_file(path, "1|open|high|-||keep me\nnot a task\n").is_ok()
-    expect run("add", "second +x", path) == [
-        "warning: ${path} line 2: expected 6 fields separated by `|`, found 1",
-        "added #2: second",
-    ]
-    expect run("done", "1", path).last() == Some("done #1: keep me")
-    expect read_file(path)
-        == Ok(
-            "# id|status|priority|due|tags|title\n1|done|high|-||keep me\n2|open|medium|-|x|second\n# lines below could not be read; fix them and they will load again\nnot a task\n",
-        )
-    expect run("done", "7", path).last() == Some("error: there is no task #7")
-    expect run("nope", "", path) == [
-        "error: unknown command `nope` (expected add, list, done, remove, edit, stats or clear-done)",
-    ]
+test "an empty store is valid, and a handled request keeps it valid" {
+    expect valid(empty())
+    let (s, _) = handle(empty(), req("POST", "/todos", "{\"title\": \"a\"}"))
+    expect valid(s) and s.todos.len() == 1
 }

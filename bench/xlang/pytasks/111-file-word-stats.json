@@ -1,0 +1,120 @@
+{
+  "id": "111-file-word-stats",
+  "title": "Line, word and character counts of a file",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass TextStats:\n    lines: int\n    words: int\n    chars: int\n\nRead the text file at path and count its lines, words and characters. Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, and an empty file has no lines (so \"a\\nb\" and \"a\\nb\\n\" both have 2 lines, and \"\\n\" has 1). A word is a maximal run of characters that are not a space, a tab, \"\\n\" or \"\\r\". chars is the number of characters (Unicode code points) in the whole file, newlines included. If the file cannot be read, raise ValueError(\"cannot read PATH\"), where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def file_stats(path: str) -> TextStats:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "file_stats",
+      "nparams": 1,
+      "params": [
+        "path"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/poem.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=3, words=9, chars=46)"
+      },
+      "display": "file_stats('$DIR/poem.txt') == TextStats(lines=3, words=9, chars=46)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/empty.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=0, words=0, chars=0)"
+      },
+      "display": "file_stats('$DIR/empty.txt') == TextStats(lines=0, words=0, chars=0)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/nope.txt'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot read $DIR/nope.txt'"
+      },
+      "display": "file_stats('$DIR/nope.txt')  # raises ValueError('cannot read $DIR/nope.txt')"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/nl.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=1, words=0, chars=1)"
+      },
+      "display": "file_stats('$DIR/nl.txt') == TextStats(lines=1, words=0, chars=1)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/noend.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=2, words=3, chars=13)"
+      },
+      "display": "file_stats('$DIR/noend.txt') == TextStats(lines=2, words=3, chars=13)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/spaces.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=3, words=1, chars=15)"
+      },
+      "display": "file_stats('$DIR/spaces.txt') == TextStats(lines=3, words=1, chars=15)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/accents.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=2, words=3, chars=16)"
+      },
+      "display": "file_stats('$DIR/accents.txt') == TextStats(lines=2, words=3, chars=16)"
+    },
+    {
+      "call": "file_stats",
+      "args": [
+        "'$DIR/blank_lines.txt'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "TextStats(lines=5, words=2, chars=7)"
+      },
+      "display": "file_stats('$DIR/blank_lines.txt') == TextStats(lines=5, words=2, chars=7)"
+    }
+  ],
+  "files": {
+    "poem.txt": "The quick brown fox\njumps over\n  the lazy dog\n",
+    "empty.txt": "",
+    "nl.txt": "\n",
+    "noend.txt": "one two\nthree",
+    "spaces.txt": "  \t  \n\t\r\n   x  ",
+    "accents.txt": "café naïve\nüber\n",
+    "blank_lines.txt": "a\n\n\nb\n\n"
+  },
+  "spared": []
+}

@@ -1,0 +1,92 @@
+{
+ "id": "004-git-summary",
+ "cases": [
+  {
+   "name": "whole log",
+   "args": [
+    "git.log"
+   ],
+   "expect": {
+    "stdout": "commits: 5\nauthors: 3\nAda Lovelace <ada@example.com>: 2 commits, +36 -6\nGrace Hopper <grace@example.com>: 2 commits, +3 -1\nAda Lovelace <ada.l@example.com>: 1 commits, +5 -0\ntop files: src/parser.rs (3), README.md (2), assets/logo.png (1)\nrange: 2026-11-02 .. 2026-11-20\n"
+   },
+   "files": {
+    "git.log": "commit 1111111111111111111111111111111111111111 (HEAD -> main)\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-20T09:00:00+01:00\n\n    Fix parser bug\n\n    commit 9999999999999999999999999999999999999999 is mentioned here\n    1\t1\tnot/a/file.txt\n\n10\t2\tsrc/parser.rs\n1\t1\tREADME.md\n\ncommit 2222222222222222222222222222222222222222\nMerge: 1111111 3333333\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-19T23:30:00-05:00\n\n    Merge branch 'feature'\n\ncommit 3333333333333333333333333333333333333333\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-10T00:30:00+02:00\n\n    Add lexer\n\n20\t0\tsrc/lexer.rs\n5\t3\tsrc/parser.rs\n-\t-\tassets/logo.png\n\ncommit 4444444444444444444444444444444444444444\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-05T12:00:00Z\n\n    Docs\n\n3\t1\tREADME.md\n\ncommit 5555555555555555555555555555555555555555\nAuthor: Ada Lovelace <ada.l@example.com>\nDate:   2026-11-02T08:15:00+00:00\n\n    Start\n\n5\t0\tsrc/parser.rs\n"
+   }
+  },
+  {
+   "name": "since, in UTC",
+   "args": [
+    "git.log",
+    "--since",
+    "2026-11-10"
+   ],
+   "expect": {
+    "stdout": "commits: 2\nauthors: 2\nAda Lovelace <ada@example.com>: 1 commits, +11 -3\nGrace Hopper <grace@example.com>: 1 commits, +0 -0\ntop files: README.md (1), src/parser.rs (1)\nrange: 2026-11-20 .. 2026-11-20\n"
+   },
+   "files": {
+    "git.log": "commit 1111111111111111111111111111111111111111 (HEAD -> main)\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-20T09:00:00+01:00\n\n    Fix parser bug\n\n    commit 9999999999999999999999999999999999999999 is mentioned here\n    1\t1\tnot/a/file.txt\n\n10\t2\tsrc/parser.rs\n1\t1\tREADME.md\n\ncommit 2222222222222222222222222222222222222222\nMerge: 1111111 3333333\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-19T23:30:00-05:00\n\n    Merge branch 'feature'\n\ncommit 3333333333333333333333333333333333333333\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-10T00:30:00+02:00\n\n    Add lexer\n\n20\t0\tsrc/lexer.rs\n5\t3\tsrc/parser.rs\n-\t-\tassets/logo.png\n\ncommit 4444444444444444444444444444444444444444\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-05T12:00:00Z\n\n    Docs\n\n3\t1\tREADME.md\n\ncommit 5555555555555555555555555555555555555555\nAuthor: Ada Lovelace <ada.l@example.com>\nDate:   2026-11-02T08:15:00+00:00\n\n    Start\n\n5\t0\tsrc/parser.rs\n"
+   }
+  },
+  {
+   "name": "since, nothing left",
+   "args": [
+    "git.log",
+    "--since",
+    "2026-12-01"
+   ],
+   "expect": {
+    "stdout": "commits: 0\n"
+   },
+   "files": {
+    "git.log": "commit 1111111111111111111111111111111111111111 (HEAD -> main)\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-20T09:00:00+01:00\n\n    Fix parser bug\n\n    commit 9999999999999999999999999999999999999999 is mentioned here\n    1\t1\tnot/a/file.txt\n\n10\t2\tsrc/parser.rs\n1\t1\tREADME.md\n\ncommit 2222222222222222222222222222222222222222\nMerge: 1111111 3333333\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-19T23:30:00-05:00\n\n    Merge branch 'feature'\n\ncommit 3333333333333333333333333333333333333333\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-10T00:30:00+02:00\n\n    Add lexer\n\n20\t0\tsrc/lexer.rs\n5\t3\tsrc/parser.rs\n-\t-\tassets/logo.png\n\ncommit 4444444444444444444444444444444444444444\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-05T12:00:00Z\n\n    Docs\n\n3\t1\tREADME.md\n\ncommit 5555555555555555555555555555555555555555\nAuthor: Ada Lovelace <ada.l@example.com>\nDate:   2026-11-02T08:15:00+00:00\n\n    Start\n\n5\t0\tsrc/parser.rs\n"
+   }
+  },
+  {
+   "name": "bad since",
+   "args": [
+    "git.log",
+    "--since",
+    "2026-13-01"
+   ],
+   "expect": {
+    "exit": 1
+   },
+   "files": {
+    "git.log": "commit 1111111111111111111111111111111111111111 (HEAD -> main)\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-20T09:00:00+01:00\n\n    Fix parser bug\n\n    commit 9999999999999999999999999999999999999999 is mentioned here\n    1\t1\tnot/a/file.txt\n\n10\t2\tsrc/parser.rs\n1\t1\tREADME.md\n\ncommit 2222222222222222222222222222222222222222\nMerge: 1111111 3333333\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-19T23:30:00-05:00\n\n    Merge branch 'feature'\n\ncommit 3333333333333333333333333333333333333333\nAuthor: Ada Lovelace <ada@example.com>\nDate:   2026-11-10T00:30:00+02:00\n\n    Add lexer\n\n20\t0\tsrc/lexer.rs\n5\t3\tsrc/parser.rs\n-\t-\tassets/logo.png\n\ncommit 4444444444444444444444444444444444444444\nAuthor: Grace Hopper <grace@example.com>\nDate:   2026-11-05T12:00:00Z\n\n    Docs\n\n3\t1\tREADME.md\n\ncommit 5555555555555555555555555555555555555555\nAuthor: Ada Lovelace <ada.l@example.com>\nDate:   2026-11-02T08:15:00+00:00\n\n    Start\n\n5\t0\tsrc/parser.rs\n"
+   }
+  },
+  {
+   "name": "missing log",
+   "args": [
+    "none.log"
+   ],
+   "expect": {
+    "exit": 1
+   }
+  },
+  {
+   "name": "merge only",
+   "args": [
+    "m.log"
+   ],
+   "expect": {
+    "stdout": "commits: 1\nauthors: 1\nLinus <l@k.org>: 1 commits, +0 -0\nrange: 2026-07-02 .. 2026-07-02\n"
+   },
+   "files": {
+    "m.log": "commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nMerge: 1 2\nAuthor: Linus <l@k.org>\nDate:   2026-07-01T23:59:59-07:00\n\n    Merge\n"
+   }
+  },
+  {
+   "name": "paths with spaces and braces",
+   "args": [
+    "r.log"
+   ],
+   "expect": {
+    "stdout": "commits: 2\nauthors: 2\nAmy <a@x.io>: 1 commits, +3 -2\nZed <z@x.io>: 1 commits, +2 -0\ntop files: docs/my file.md (2), a.txt (1), b.txt (1)\nrange: 2025-12-31 .. 2025-12-31\n"
+   },
+   "files": {
+    "r.log": "commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nAuthor: Zed <z@x.io>\nDate:   2026-01-01T00:00:00+05:30\n\n    Rename\n\n0\t0\tdocs/{old => new}.md\n2\t0\tdocs/my file.md\n\ncommit cccccccccccccccccccccccccccccccccccccccc\nAuthor: Amy <a@x.io>\nDate:   2025-12-31T18:00:00Z\n\n    Two\n\n1\t0\tdocs/my file.md\n1\t1\tb.txt\n1\t1\ta.txt\n"
+   }
+  }
+ ]
+}

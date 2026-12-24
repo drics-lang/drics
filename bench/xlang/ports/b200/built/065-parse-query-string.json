@@ -1,0 +1,378 @@
+{
+ "py": {
+  "sigs": [
+   "def parse_query(text: str) -> dict[str, str]  # raises ValueError on error"
+  ],
+  "description": "Parse a URL query string such as \"a=1&b=hello+world\" into a map from key to value. Split the text on \"&\" and skip empty pieces. In each piece, the key is the text before the first \"=\" and the value the text after it; a piece with no \"=\" has the empty value. Then decode the key and the value: \"+\" becomes a space, and \"%\" followed by two hex digits (0-9, a-f, A-F) becomes the character with that code. A later piece with the same decoded key replaces the earlier value. The text is ASCII. Errors: the pieces are handled from left to right and the first bad piece is reported. In a piece, the leftmost \"%\" (in its key or value) that is not followed by two hex digits, or whose code is below 32 or above 126, gives ValueError(\"bad escape at N\"), where N is the 0-based index of that \"%\" in text; otherwise, a decoded key that is empty gives ValueError(\"empty key\"). The empty text gives the empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'a=1&b=hello+world'"
+   ],
+   "2": [
+    "'q=%41%62c&flag&q=2'"
+   ],
+   "3": [
+    "'x=%4G'"
+   ],
+   "4": [
+    "''"
+   ],
+   "5": [
+    "'&&a=&&'"
+   ],
+   "6": [
+    "'=5'"
+   ],
+   "7": [
+    "'%20key%2b=%7e'"
+   ],
+   "8": [
+    "'a=%7F'"
+   ],
+   "9": [
+    "'a=%'"
+   ],
+   "10": [
+    "'=x&b=%zz'"
+   ],
+   "11": [
+    "'b=%zz&=x'"
+   ],
+   "12": [
+    "'100%25=sure'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{'a': '1', 'b': 'hello world'}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{'q': '2', 'flag': ''}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'bad escape at 2'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "{}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "{'a': ''}"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'empty key'"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "{' key+': '~'}"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad escape at 2'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad escape at 2'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'empty key'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'bad escape at 2'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "{'100%': 'sure'}"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn parse_query(text: &str) -> Result<HashMap<String, String>, String>"
+  ],
+  "description": "Parse a URL query string such as \"a=1&b=hello+world\" into a map from key to value. Split the text on \"&\" and skip empty pieces. In each piece, the key is the text before the first \"=\" and the value the text after it; a piece with no \"=\" has the empty value. Then decode the key and the value: \"+\" becomes a space, and \"%\" followed by two hex digits (0-9, a-f, A-F) becomes the character with that code. A later piece with the same decoded key replaces the earlier value. The text is ASCII. Errors: the pieces are handled from left to right and the first bad piece is reported. In a piece, the leftmost \"%\" (in its key or value) that is not followed by two hex digits, or whose code is below 32 or above 126, gives Err(\"bad escape at N\"), where N is the 0-based index of that \"%\" in text; otherwise, a decoded key that is empty gives Err(\"empty key\"). The empty text gives the empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"a=1&b=hello+world\""
+   ],
+   "2": [
+    "\"q=%41%62c&flag&q=2\""
+   ],
+   "3": [
+    "\"x=%4G\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"&&a=&&\""
+   ],
+   "6": [
+    "\"=5\""
+   ],
+   "7": [
+    "\"%20key%2b=%7e\""
+   ],
+   "8": [
+    "\"a=%7F\""
+   ],
+   "9": [
+    "\"a=%\""
+   ],
+   "10": [
+    "\"=x&b=%zz\""
+   ],
+   "11": [
+    "\"b=%zz&=x\""
+   ],
+   "12": [
+    "\"100%25=sure\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"a\".to_string(), \"1\".to_string()), (\"b\".to_string(), \"hello world\".to_string())]))"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"q\".to_string(), \"2\".to_string()), (\"flag\".to_string(), \"\".to_string())]))"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"bad escape at 2\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::<String, String>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"a\".to_string(), \"\".to_string())]))"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"empty key\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\" key+\".to_string(), \"~\".to_string())]))"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad escape at 2\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad escape at 2\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"empty key\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"bad escape at 2\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(std::collections::HashMap::from([(\"100%\".to_string(), \"sure\".to_string())]))"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function parse_query(text: string): Map<string, string>"
+  ],
+  "description": "Parse a URL query string such as \"a=1&b=hello+world\" into a map from key to value. Split the text on \"&\" and skip empty pieces. In each piece, the key is the text before the first \"=\" and the value the text after it; a piece with no \"=\" has the empty value. Then decode the key and the value: \"+\" becomes a space, and \"%\" followed by two hex digits (0-9, a-f, A-F) becomes the character with that code. A later piece with the same decoded key replaces the earlier value. The text is ASCII. Errors: the pieces are handled from left to right and the first bad piece is reported. In a piece, the leftmost \"%\" (in its key or value) that is not followed by two hex digits, or whose code is below 32 or above 126, gives Error(\"bad escape at N\"), where N is the 0-based index of that \"%\" in text; otherwise, a decoded key that is empty gives Error(\"empty key\"). The empty text gives the empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"a=1&b=hello+world\""
+   ],
+   "2": [
+    "\"q=%41%62c&flag&q=2\""
+   ],
+   "3": [
+    "\"x=%4G\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"&&a=&&\""
+   ],
+   "6": [
+    "\"=5\""
+   ],
+   "7": [
+    "\"%20key%2b=%7e\""
+   ],
+   "8": [
+    "\"a=%7F\""
+   ],
+   "9": [
+    "\"a=%\""
+   ],
+   "10": [
+    "\"=x&b=%zz\""
+   ],
+   "11": [
+    "\"b=%zz&=x\""
+   ],
+   "12": [
+    "\"100%25=sure\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "new Map([[\"a\", \"1\"], [\"b\", \"hello world\"]])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "new Map([[\"q\", \"2\"], [\"flag\", \"\"]])"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "new Map()"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "new Map([[\"a\", \"\"]])"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty key\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "new Map([[\" key+\", \"~\"]])"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"empty key\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "new Map([[\"100%\", \"sure\"]])"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func parse_query(text string) (map[string]string, error)"
+  ],
+  "description": "Parse a URL query string such as \"a=1&b=hello+world\" into a map from key to value. Split the text on \"&\" and skip empty pieces. In each piece, the key is the text before the first \"=\" and the value the text after it; a piece with no \"=\" has the empty value. Then decode the key and the value: \"+\" becomes a space, and \"%\" followed by two hex digits (0-9, a-f, A-F) becomes the character with that code. A later piece with the same decoded key replaces the earlier value. The text is ASCII. Errors: the pieces are handled from left to right and the first bad piece is reported. In a piece, the leftmost \"%\" (in its key or value) that is not followed by two hex digits, or whose code is below 32 or above 126, gives an error \"bad escape at N\", where N is the 0-based index of that \"%\" in text; otherwise, a decoded key that is empty gives an error \"empty key\". The empty text gives the empty map. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"a=1&b=hello+world\""
+   ],
+   "2": [
+    "\"q=%41%62c&flag&q=2\""
+   ],
+   "3": [
+    "\"x=%4G\""
+   ],
+   "4": [
+    "\"\""
+   ],
+   "5": [
+    "\"&&a=&&\""
+   ],
+   "6": [
+    "\"=5\""
+   ],
+   "7": [
+    "\"%20key%2b=%7e\""
+   ],
+   "8": [
+    "\"a=%7F\""
+   ],
+   "9": [
+    "\"a=%\""
+   ],
+   "10": [
+    "\"=x&b=%zz\""
+   ],
+   "11": [
+    "\"b=%zz&=x\""
+   ],
+   "12": [
+    "\"100%25=sure\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "map[string]string{\"a\": \"1\", \"b\": \"hello world\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "map[string]string{\"q\": \"2\", \"flag\": \"\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "map[string]string{}"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "map[string]string{\"a\": \"\"}"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"empty key\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "map[string]string{\" key+\": \"~\"}"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"empty key\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"bad escape at 2\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "map[string]string{\"100%\": \"sure\"}"
+   }
+  }
+ }
+}

@@ -44,9 +44,10 @@ Contents:
 | F-12 | B | Theorems 5 and 6 are underspecified, and Theorem 5 is probably false with a dynamic `with` | **Deferred to before G3** (decision 6); Section 4 lists what must be defined first |
 | F-13 | C | Smaller points: tuples and projection, well-formedness, `Div`, pure primitives, notation | Amendment B, B1 and B9 (pending review) |
 | F-14 | B | Theorem 6: "every exported function's effects" must count every effect in the exports' types, not only their top-level `uses` | **Pending Hardik's review** (Amendment C, C1). Theorem 6 **proved** under C1 (`theorem6_sandboxing`); the narrow reading is false (`narrow_reading_false`). The prototype's E610 already behaves like C1 |
-| F-15 | **A** | Theorem 5 is false with the dynamic `with` of B3 | **Pending Hardik's review** (Amendment C, C2). Lean-checked counterexample (`t5_all_runs_silent`); Theorem 5 is **not proved** under any option. The prototype has no `with`, so it already behaves like C2(a) |
+| F-15 | **A** | Theorem 5 is false with the dynamic `with` of B3 | **Decided: C2(a)** (Hardik, December 23, 2026: Theorem 5 excludes `with`). Lean-checked counterexample (`t5_all_runs_silent`). Theorem 5 **proved without `with`**: F-18 |
 | F-16 | B (security) | Audit of every primitive (Theorem 6, Section 4): three intrinsics read more than their label says | **Pending Hardik's review.** No primitive escapes the effect system; three labels are imprecise (M1–M3), one integrity issue (N1). `src/` changes need issues. 0.9.15 (pending approval, docs/APPROVALS.md): N1 fixed (E034, intrinsic calls bind to the built-in), M1 and M2 fixed; M3 and the native `env_vars` filter left as they are |
 | F-17 | **A** (prototype) | The checker differential test (executable checker `Drics/Check`, driver `bench/timers/differential/`) finds that `drics check` 0.9.14 (1) makes record and enum type arguments covariant, which lets a pure function perform an effect; (2) decides `Eq`/`Ord` of a recursive generic record by its name, so `==` at an `Eq` type reaches functions (R006); (3) does not check a function literal's written return type for the latent effects of the function it returns | **Pending Hardik's review.** Found by the first runs; `src/` changes need issues |
+| F-18 | B | Theorem 5 needs a target calculus, `Cap ℓ` and `⟦·⟧`, which CORE_CALCULUS.md does not define (Section 4, deferral note item (1)) | **Pending Hardik's review of the definitions.** The model defines them (`Drics/Cap/`) and **proves Theorem 5 under C2(a)** (`theorem5_capability_elaboration`, `theorem5_same_traces`). Proposed text for CORE_CALCULUS.md in F-18 |
 
 ---
 
@@ -636,6 +637,8 @@ only `uses`, which is the narrow reading; that is a display issue, not a soundne
 
 **Status: pending Hardik's review (proposed Amendment C, C2).** The counterexample is Lean-checked
 (`Drics/Theorem5.lean`). Theorem 5 is **not proved** under any of the options below.
+**Update (December 24, 2026):** Hardik chose (a) (docs/APPROVALS.md, December 23). Theorem 5 is
+now proved for programs without `with`; see F-18.
 
 **Passage.** Theorem 5: "The translation `⟦·⟧` that turns each `uses ℓ` into an extra parameter of
 type `Cap ℓ` produces a well-typed program in a calculus with **no ambient authority**, where `op_ℓ`
@@ -811,3 +814,124 @@ known deep-nesting ICE of clock (a) (bench/timers/RUNNING.md, repro/ice/ice-12-*
 The driver groups the serious ones as `UNSOUND_RUST_RECORD_COVARIANCE`, `UNSOUND_RUST_BOUND` and
 `KNOWN_RUST_LITERAL_RETURN_EFFECTS_UNCHECKED`, so the 30-day count cannot start clean until they
 are fixed or Hardik accepts them.
+
+**0.9.18: the classifier, not the compiler.** Run run-20261223-213706 (0.9.17) grouped 26 programs as
+`UNSOUND_RUST_RECORD_COVARIANCE` and 5 as `UNEXPECTED_LEAN_REJECTS_RUST_ACCEPTS`; none was a Rust bug.
+8 were the translation: `ty_json` gives every written arrow `Panic`, a function literal's core type
+had none, and record arguments are invariant; a literal's core body is now
+`if true { body } else { abort }`, so it carries `Panic` as a written type does. The other 23 were
+limits of the unverified elaborator (Elab.lean), which inferred a record value's type arguments from
+its fields only and did not instantiate a generic function used as a value or called as `(f)(x)`;
+it now uses the expected type (fields, arguments, tuple components, projections, the result of a
+generic call) and instantiates such functions, with retries nested at most `retryDepth` deep.
+`Check.infer` and `infer_sound` are unchanged. All 31 seeds replay as agreements.
+
+**After 0.9.18: a generic head of any form.** The 30-day clock stopped at hour 2 with one
+`UNEXPECTED_LEAN_REJECTS_RUST_ACCEPTS` (seed 20261284785712529): `({ let x5 = (); f0 })(())` with
+`f0<T: Eq>` generic, "call of a non-function (a polymorphic type)". Again the elaborator, not
+Rust: 0.9.18 inserted holes only when the head of a call was syntactically a variable. Now any
+head whose type is `∀α`/`∀e` gets holes for its binders, solved from the argument and the
+expected type, and a head reached through `let`, `if` or a projection also takes the expected
+type first. The seed now agrees with Rust (accepted). A 20-minute run against 0.9.18 (61,893 programs)
+has no UNSOUND_* or UNEXPECTED_*; one LEAN_ACCEPTS_RUST_REJECTS is the known E033 incompleteness (4). `Check.infer` and `infer_sound` are unchanged.
+
+---
+
+## F-18 (B): the target calculus of Theorem 5, and the proof under C2(a)
+
+**Status: Theorem 5 is proved under C2(a)** (`theorem5_capability_elaboration`,
+`theorem5_same_traces`, `Drics/Theorem5.lean`; axioms `propext`, `Classical.choice`, `Quot.sound`).
+The definitions it needs are new (CORE_CALCULUS.md Section 4, deferral note item (1)); they are
+written in the model and **pending Hardik's review** as text for CORE_CALCULUS.md (proposal below).
+No existing definition, rule or proved statement was changed.
+
+**Passage.** Theorem 5: "The translation `⟦·⟧` that turns each `uses ℓ` into an extra parameter of
+type `Cap ℓ` produces a well-typed program in a calculus with **no ambient authority**, where `op_ℓ`
+requires a `Cap ℓ` value, and `⟦t⟧` has the same traces as `t`." C2(a): for every `t` without `with`.
+
+**Problem.** The target calculus, `Cap ℓ` and `⟦·⟧` are not defined, so the theorem cannot be stated
+without choosing them.
+
+**Strategy (as planned and done).**
+
+1. *Target calculus* (`Drics/Cap/Syntax.lean`, `Semantics.lean`, `Typing.lean`): the core without
+   `with`, in which `λx:τ. t` also binds a capability parameter `κ`, a call `t₁ t₂ c` passes a
+   capability `c`, and a primitive `op_o(c, t)` takes one. `c ::= κ | cap S`. Reduction is the
+   core's, except `(λx:τ. λκ. t) v (cap S) —→ t[cap S/κ][v/x]` and
+   `op_o(cap S, v) —ℓ→ r` **only if `ℓ = lbl o ∈ S`**. The typing `Δ; Γ; κ : Cap K ⊢ t : τ` has no
+   effect; `op_o(κ, t)` needs `lbl o ∈ K`, a call of `t₁ : τ₁ → Cap ε → τ₂` needs `ε ⊆ K`, and
+   **no rule types `cap S`** (a program cannot forge a capability).
+2. *Translation* (`Drics/Cap/Translate.lean`): `⟦λx:τ. t⟧ = λx:τ. λκ. ⟦t⟧`,
+   `⟦t₁ t₂⟧ = ⟦t₁⟧ ⟦t₂⟧ κ`, `⟦op_o(t)⟧ = op_o(κ, ⟦t⟧)`, homomorphic on the rest; types unchanged.
+   `⟪t⟫ = ⟦t⟧[cap S/κ]` is the program given its root capability.
+3. *Typing* (`toCap_typed`): induction on the source derivation.
+4. *Simulation*: `s = ⟪t⟫` is a **lockstep bisimulation** (`sim_fwd`, `sim_bwd`) between well-typed
+   `with`-free terms and target terms: same labels, silent steps included. Lemmas: `⟦·⟧` commutes
+   with term and type substitution (`toCap_subst`, `toCap_substT`); a translated value needs no
+   capability (`csubst_value`), so `⟪t[v/x]⟫ = ⟪t⟫[⟦v⟧/x]` (`run_subst0`); `⟪·⟫` commutes with
+   frames (`run_plug`, `run_plug_inv`); erasing capabilities inverts `⟦·⟧` (`er_toCap`), so `⟪·⟫`
+   is injective, which `<` on tuples needs (`run_inj`, `map_run_inj`); `with`-freedom is preserved
+   by reduction (`withFree_step`). The forward direction needs every label in `S`: with `S = ε`,
+   that is the one-step Theorem 3 (`step_label_in_effect`). Typing is used for that and to know
+   that the body of a `Λ` is a value (the value restriction of (EGen), (TGen)).
+5. *No ambient authority* (`no_ambient_authority`): if every `cap S` in a target term has
+   `S ⊆ A`, every label of every run is in `A`. Proved on the reduction alone (no typing). `⟦t⟧`
+   contains no `cap S` (`toCap_capsLe`).
+
+A logical relation is not needed: the simulation is lockstep because a call takes its argument
+and its capability in one step, and without `with` there is only one capability value at run
+time, the root.
+
+**The theorem proved.**
+
+```lean
+theorem theorem5_capability_elaboration {t : Tm} {τ : Ty} {ε : Eff}
+    (h : HasType Mode.paper [] [] t τ ε) (hw : withFree t) :
+    TType [] [] ε (toCap t) τ ∧                                     -- ⟦t⟧ is well typed, κ : Cap ε
+    (∀ A, capsLe A (toCap t)) ∧                                     -- ⟦t⟧ forges no capability
+    (∀ tr t', Steps t tr t' → TSteps (run ε t) tr (run ε t')) ∧      -- every run of t is one of ⟪t⟫
+    (∀ tr s', TSteps (run ε t) tr s' → ∃ t', Steps t tr t' ∧ s' = run ε t') ∧  -- and back
+    (∀ tr s', TSteps (run ε t) tr s' → ∀ l, Act.lab l ∈ tr → ε (.lab l))       -- authority ⊆ ε
+
+theorem theorem5_same_traces ... (tr : List Act) :
+    (∃ t', Steps t tr t') ↔ (∃ s', TSteps (run ε t) tr s')
+```
+
+**Choices the model makes (for Hardik to review).**
+
+- *`Cap ε`, one parameter per function*, not one `Cap ℓ` parameter per label: `Cap ε` bundles one
+  `Cap ℓ` for each `ℓ ∈ ε`. This is what makes effect polymorphism work: for an effect variable `e`,
+  `Cap e` is abstract, and `Λe` and `t [ε]` translate unchanged. A per-label translation cannot
+  pass "the capabilities of `e`" without knowing `e`.
+- *Types are the core's, read differently*: the target type of `τ₁ →ε τ₂` is `τ₁ → Cap ε → τ₂`,
+  represented by the same `Ty.arr τ₁ ε τ₂`. (Sub) on arrows is then contravariant in the capability
+  (`Cap ε' <: Cap ε` when `ε ⊆ ε'`), as it should be.
+- *No attenuation*: a call passes the caller's whole `κ`; the callee's type allows it only `ε`.
+  At run time the one capability is the root `cap ε`.
+- *`κ` is the parameter of the innermost function*: the target has no syntax to name an outer
+  `κ`; the translation never needs it. The bodies of `Λe`, `Λα` and the operations of a provider
+  are values and get no capability (`Cap ∅`). Providers stay in the fragment (they are inert
+  without `with`).
+- *`Panic` and `Div` need no capability*: `abort` is silent, and `Div` is not a trace label.
+- `⟦with ℓ = p in t⟧` is `abort`, only to make `⟦·⟧` total; every theorem assumes `withFree t`.
+
+**Not proved (not part of Theorem 5's statement).** Type soundness of the target calculus itself
+(its own progress and preservation). It would need a run-time rule typing `cap S : Cap K` for
+`K ⊆ S`; estimated 1500 to 2500 lines (a copy of `Lemmas`, `Inversion`, `Preservation`,
+`Progress` for `TTm`). It is not needed: the target's behaviour on `⟪t⟫` is that of `t`, which
+Theorems 1 to 3 already cover.
+
+**Proposed text for CORE_CALCULUS.md (Section 4, Theorem 5, replacing deferral note item (1)).**
+
+> 5. **Capability elaboration is correct** (for every `t` without `with`, Amendment C2(a)). The
+> target calculus is the core without `with`, in which every function takes, besides its
+> argument, a capability parameter: `λx:τ. λκ. t`, called as `t₁ t₂ c`; a primitive takes a
+> capability, `op_ℓ(c, t)`; `c ::= κ | cap S`. `(λx:τ. λκ. t) v (cap S) —→ t[cap S/κ][v/x]`, and
+> `op_ℓ(cap S, v) —ℓ→ r` only if `ℓ ∈ S`. Its typing `Δ; Γ; κ : Cap K ⊢ t : τ` has no effect:
+> `op_ℓ(κ, t)` needs `ℓ ∈ K`, a call of a function of type `τ₁ → Cap ε → τ₂` needs `ε ⊆ K`, and no
+> rule types `cap S`, so there is no ambient authority. `⟦·⟧` sends `τ₁ →ε τ₂` to
+> `τ₁ → Cap ε → τ₂`, `λx:τ. t` to `λx:τ. λκ. ⟦t⟧`, `t₁ t₂` to `⟦t₁⟧ ⟦t₂⟧ κ` and `op_ℓ(t)` to
+> `op_ℓ(κ, ⟦t⟧)`, and is homomorphic on the rest (`Λe. v` and `t [ε]` unchanged: `Cap e` is
+> abstract). If `∅; ∅ ⊢ t : τ ! ε`, then `∅; ∅; κ : Cap ε ⊢ ⟦t⟧ : τ`, and `⟦t⟧[cap ε/κ]` has the
+> same traces as `t`, step for step; it performs only labels in `ε`.
+

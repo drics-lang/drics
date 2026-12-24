@@ -1,0 +1,41 @@
+// DricsBench stdlib 025: retry with exponential backoff.
+import std.http
+import std.time
+
+fn retryable(status: Int) -> Bool { status == 429 or status == 500 or status == 502 or status == 503 or status == 504 }
+
+fn main() -> Result<Unit, Str> uses Io, Env, Clock, Net {
+    let target = args()[0]
+    let delays = [100, 200, 400, 800]
+    for n in range(1, 6) {
+        let mut req = http.request("GET", target)
+        req.headers.push(("x-attempt", n.to_str()))
+        req.timeout_ms = 2000
+        let mut wait = if n <= 4 { delays[n - 1] } else { 0 }
+        match http.send(req) {
+            Ok(resp) => {
+                print("attempt ${n}: ${resp.status}")
+                if resp.status >= 200 and resp.status <= 299 {
+                    let body = http.text(resp)?
+                    print(body.strip_suffix("\n").unwrap_or(body))
+                    return Ok(())
+                }
+                if not retryable(resp.status) {
+                    print("failed: ${resp.status}")
+                    exit(1)
+                }
+                if resp.status == 429 {
+                    if let Some(ra) = http.header(resp.headers, "retry-after") {
+                        let s = ra.trim()
+                        if not s.is_empty() and s.chars().all(fn(c) { c >= "0" and c <= "9" }) { wait = s.parse_int()? * 1000 }
+                    }
+                }
+            },
+            Err(_) => print("attempt ${n}: error"),
+        }
+        if n < 5 { time.sleep(time.ms(wait)) }
+    }
+    print("gave up after 5 attempts")
+    exit(1)
+    Ok(())
+}

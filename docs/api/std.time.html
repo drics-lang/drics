@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.time - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.time</code></h1>
+<p>std.time: instants, durations, dates and time zones (RFC 0011, 6; release 0.9.14). Only reading the clock is an effect (<code>Clock</code>: <code>now</code>, <code>monotonic</code>, <code>sleep</code>), and learning the machine's zone (<code>Env</code>: <code>local_zone</code>). Everything else is pure, zone conversion included: the IANA tz database is embedded in the toolchain (version 2026f, through the vendored <code>jiff</code> crate), so a conversion gives the same answer on every machine, engine and replay.</p>
+<pre><code class="language-drics">let d = time.date(2026, 12, 23)?
+expect time.weekday(d) == 3                            // Wednesday; 1 is Monday
+let t = time.parse_rfc3339(&quot;2026-12-23T09:30:00Z&quot;)?
+expect time.format_rfc3339(time.add(t, time.hours(2))) == &quot;2026-12-23T11:30:00Z&quot;
+let berlin = time.in_zone(t, &quot;Europe/Berlin&quot;)?         // a DateTime, the wall time there
+expect berlin.hour == 10
+expect time.format(time.utc(t), &quot;%a %d %b %Y, %H:%M&quot;) == Ok(&quot;Wed 23 Dec 2026, 09:30&quot;)
+expect time.now() &gt; t                                  // uses Clock</code></pre>
+<p>Zones are always named: there is no implicit local time. <code>local_zone()</code> is the one way to learn the machine's zone. An <code>Instant</code> is nanoseconds since 1970-01-01T00:00:00Z in an Int, which covers 1677 to 2262; there are no leap seconds. Dates have years -9999 to 9999, in the proleptic Gregorian calendar. The records are public, so <code>Date { year: 2026, month: 13, day: 1 }</code> can be written: the functions that return a <code>Result</code> give an <code>Err</code> for it, and the others (<code>add_days</code>, <code>weekday</code>, <code>days_between</code>) stop the run with R006. <code>drics build</code> does not compile this module yet (E651).</p>
+<p>Source: <code>src/std/time.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-instant">type <code>Instant</code></a>: A point in time: nanoseconds since 1970-01-01T00:00:00Z.</li>
+<li><a href="#type-duration">type <code>Duration</code></a>: A length of time in nanoseconds; negative when it goes back.</li>
+<li><a href="#type-date">type <code>Date</code></a>: A day in the proleptic Gregorian calendar.</li>
+<li><a href="#type-datetime">type <code>DateTime</code></a>: A wall time with no zone: what a clock on the wall shows somewhere.</li>
+<li><a href="#fn-now">fn <code>now</code></a>: Now, from the system clock (or the fake clock of <code>--clock</code>).</li>
+<li><a href="#fn-monotonic">fn <code>monotonic</code></a>: Time since an arbitrary start, which never goes back: for measuring how long something took.</li>
+<li><a href="#fn-sleep">fn <code>sleep</code></a>: Waits for <code>d</code> (not at all when it is negative). With <code>--clock</code> or in a replay, it does not wait: the fake clock moves on by <code>d</code>.</li>
+<li><a href="#fn-local_zone">fn <code>local_zone</code></a>: The machine's zone, as an IANA name: <code>TZ</code>, then the system setting, else &quot;UTC&quot;.</li>
+<li><a href="#fn-ms">fn <code>ms</code></a>: <code>n</code> milliseconds.</li>
+<li><a href="#fn-seconds">fn <code>seconds</code></a>: <code>n</code> seconds.</li>
+<li><a href="#fn-minutes">fn <code>minutes</code></a>: <code>n</code> minutes.</li>
+<li><a href="#fn-hours">fn <code>hours</code></a>: <code>n</code> hours.</li>
+<li><a href="#fn-days">fn <code>days</code></a>: <code>n</code> days of 24 hours. For calendar days in a zone, use <code>add_days</code> on the date.</li>
+<li><a href="#fn-add">fn <code>add</code></a>: <code>t</code> moved by <code>d</code>.</li>
+<li><a href="#fn-since">fn <code>since</code></a>: The time from <code>earlier</code> to <code>later</code> (negative if <code>later</code> is before <code>earlier</code>).</li>
+<li><a href="#fn-date">fn <code>date</code></a>: The date, if it is one: <code>date(2026, 2, 30)</code> is an <code>Err</code>.</li>
+<li><a href="#fn-add_days">fn <code>add_days</code></a>: The date <code>n</code> days later (earlier for a negative <code>n</code>).</li>
+<li><a href="#fn-weekday">fn <code>weekday</code></a>: The day of the week, by ISO 8601: 1 is Monday, 7 is Sunday.</li>
+<li><a href="#fn-days_between">fn <code>days_between</code></a>: The days from <code>a</code> to <code>b</code> (negative if <code>b</code> is before <code>a</code>).</li>
+<li><a href="#fn-utc">fn <code>utc</code></a>: The wall time in UTC.</li>
+<li><a href="#fn-in_zone">fn <code>in_zone</code></a>: The wall time in <code>zone</code>, an IANA name such as &quot;Europe/Berlin&quot; or &quot;UTC&quot;.</li>
+<li><a href="#fn-from_zone">fn <code>from_zone</code></a>: The instant when the wall clocks of <code>zone</code> show <code>dt</code>. A wall time that the zone skips (a gap, when clocks go forward) or shows twice (a fold, when they go back) gives the earlier of the two instants it could be, as jiff and Temporal do with <code>earlier</code>.</li>
+<li><a href="#fn-format_rfc3339">fn <code>format_rfc3339</code></a>: RFC 3339 in UTC: &quot;2026-12-23T09:30:00Z&quot;, with a fraction of a second only when it is not zero, and only the digits it needs (&quot;...T09:30:00.25Z&quot;).</li>
+<li><a href="#fn-parse_rfc3339">fn <code>parse_rfc3339</code></a>: Reads an RFC 3339 timestamp: &quot;2026-12-23T09:30:00Z&quot;, &quot;2026-12-23T10:30:00.5+01:00&quot;. The seconds are required, the fraction has at most 9 digits, and there are no leap seconds.</li>
+<li><a href="#fn-format">fn <code>format</code></a>: The wall time as text: %Y year (4 digits at least), %m month, %d day, %H hour, %M minute and %S second (2 digits each), %a weekday (Mon), %b month (Jan), %j day of the year (3 digits), %% a <code>%</code>. Anything else after a <code>%</code> is an <code>Err</code>, and so is a <code>dt</code> that is not a wall time.</li>
+</ul>
+<h2 id="type-instant">type <code>Instant</code></h2>
+<pre><code class="language-drics">pub type Instant {
+    ns: Int,
+}</code></pre>
+<p>Line 49.</p>
+<p>A point in time: nanoseconds since 1970-01-01T00:00:00Z.</p>
+<h2 id="type-duration">type <code>Duration</code></h2>
+<pre><code class="language-drics">pub type Duration {
+    ns: Int,
+}</code></pre>
+<p>Line 54.</p>
+<p>A length of time in nanoseconds; negative when it goes back.</p>
+<h2 id="type-date">type <code>Date</code></h2>
+<pre><code class="language-drics">pub type Date {
+    year: Int,
+    month: Int,
+    day: Int,
+}</code></pre>
+<p>Line 59.</p>
+<p>A day in the proleptic Gregorian calendar.</p>
+<h2 id="type-datetime">type <code>DateTime</code></h2>
+<pre><code class="language-drics">pub type DateTime {
+    date: Date,
+    hour: Int,
+    minute: Int,
+    second: Int,
+    ns: Int,
+}</code></pre>
+<p>Line 66.</p>
+<p>A wall time with no zone: what a clock on the wall shows somewhere.</p>
+<h2 id="fn-now">fn <code>now</code></h2>
+<pre><code class="language-drics">pub fn now() -&gt; Instant uses Clock</code></pre>
+<p>Effects: Clock. Line 75.</p>
+<p>Now, from the system clock (or the fake clock of <code>--clock</code>).</p>
+<h2 id="fn-monotonic">fn <code>monotonic</code></h2>
+<pre><code class="language-drics">pub fn monotonic() -&gt; Duration uses Clock</code></pre>
+<p>Effects: Clock. Line 80.</p>
+<p>Time since an arbitrary start, which never goes back: for measuring how long something took.</p>
+<h2 id="fn-sleep">fn <code>sleep</code></h2>
+<pre><code class="language-drics">pub fn sleep(d: Duration) uses Clock</code></pre>
+<p>Effects: Clock. Line 86.</p>
+<p>Waits for <code>d</code> (not at all when it is negative). With <code>--clock</code> or in a replay, it does not wait: the fake clock moves on by <code>d</code>.</p>
+<h2 id="fn-local_zone">fn <code>local_zone</code></h2>
+<pre><code class="language-drics">pub fn local_zone() -&gt; Str uses Env</code></pre>
+<p>Effects: Env. Line 91.</p>
+<p>The machine's zone, as an IANA name: <code>TZ</code>, then the system setting, else &quot;UTC&quot;.</p>
+<h2 id="fn-ms">fn <code>ms</code></h2>
+<pre><code class="language-drics">pub fn ms(n: Int) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 96.</p>
+<p><code>n</code> milliseconds.</p>
+<h2 id="fn-seconds">fn <code>seconds</code></h2>
+<pre><code class="language-drics">pub fn seconds(n: Int) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 105.</p>
+<p><code>n</code> seconds.</p>
+<pre><code class="language-drics">expect time.seconds(2) == time.ms(2000)</code></pre>
+<h2 id="fn-minutes">fn <code>minutes</code></h2>
+<pre><code class="language-drics">pub fn minutes(n: Int) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 110.</p>
+<p><code>n</code> minutes.</p>
+<h2 id="fn-hours">fn <code>hours</code></h2>
+<pre><code class="language-drics">pub fn hours(n: Int) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 115.</p>
+<p><code>n</code> hours.</p>
+<h2 id="fn-days">fn <code>days</code></h2>
+<pre><code class="language-drics">pub fn days(n: Int) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 120.</p>
+<p><code>n</code> days of 24 hours. For calendar days in a zone, use <code>add_days</code> on the date.</p>
+<h2 id="fn-add">fn <code>add</code></h2>
+<pre><code class="language-drics">pub fn add(t: Instant, d: Duration) -&gt; Instant</code></pre>
+<p>Effects: pure. Line 125.</p>
+<p><code>t</code> moved by <code>d</code>.</p>
+<h2 id="fn-since">fn <code>since</code></h2>
+<pre><code class="language-drics">pub fn since(earlier: Instant, later: Instant) -&gt; Duration</code></pre>
+<p>Effects: pure. Line 130.</p>
+<p>The time from <code>earlier</code> to <code>later</code> (negative if <code>later</code> is before <code>earlier</code>).</p>
+<h2 id="fn-date">fn <code>date</code></h2>
+<pre><code class="language-drics">pub fn date(year: Int, month: Int, day: Int) -&gt; Result&lt;Date, Str&gt;</code></pre>
+<p>Effects: pure. Line 135.</p>
+<p>The date, if it is one: <code>date(2026, 2, 30)</code> is an <code>Err</code>.</p>
+<h2 id="fn-add_days">fn <code>add_days</code></h2>
+<pre><code class="language-drics">pub fn add_days(d: Date, n: Int) -&gt; Date</code></pre>
+<p>Effects: pure. Line 155.</p>
+<p>The date <code>n</code> days later (earlier for a negative <code>n</code>).</p>
+<pre><code class="language-drics">let d = time.date(2026, 12, 31)?
+expect time.add_days(d, 1) == time.date(2027, 1, 1)?</code></pre>
+<h2 id="fn-weekday">fn <code>weekday</code></h2>
+<pre><code class="language-drics">pub fn weekday(d: Date) -&gt; Int</code></pre>
+<p>Effects: pure. Line 160.</p>
+<p>The day of the week, by ISO 8601: 1 is Monday, 7 is Sunday.</p>
+<h2 id="fn-days_between">fn <code>days_between</code></h2>
+<pre><code class="language-drics">pub fn days_between(a: Date, b: Date) -&gt; Int</code></pre>
+<p>Effects: pure. Line 169.</p>
+<p>The days from <code>a</code> to <code>b</code> (negative if <code>b</code> is before <code>a</code>).</p>
+<pre><code class="language-drics">expect time.days_between(time.date(2026, 1, 1)?, time.date(2026, 3, 1)?) == 59</code></pre>
+<h2 id="fn-utc">fn <code>utc</code></h2>
+<pre><code class="language-drics">pub fn utc(t: Instant) -&gt; DateTime</code></pre>
+<p>Effects: pure. Line 179.</p>
+<p>The wall time in UTC.</p>
+<h2 id="fn-in_zone">fn <code>in_zone</code></h2>
+<pre><code class="language-drics">pub fn in_zone(t: Instant, zone: Str) -&gt; Result&lt;DateTime, Str&gt;</code></pre>
+<p>Effects: pure. Line 193.</p>
+<p>The wall time in <code>zone</code>, an IANA name such as &quot;Europe/Berlin&quot; or &quot;UTC&quot;.</p>
+<h2 id="fn-from_zone">fn <code>from_zone</code></h2>
+<pre><code class="language-drics">pub fn from_zone(dt: DateTime, zone: Str) -&gt; Result&lt;Instant, Str&gt;</code></pre>
+<p>Effects: pure. Line 200.</p>
+<p>The instant when the wall clocks of <code>zone</code> show <code>dt</code>. A wall time that the zone skips (a gap, when clocks go forward) or shows twice (a fold, when they go back) gives the earlier of the two instants it could be, as jiff and Temporal do with <code>earlier</code>.</p>
+<h2 id="fn-format_rfc3339">fn <code>format_rfc3339</code></h2>
+<pre><code class="language-drics">pub fn format_rfc3339(t: Instant) -&gt; Str</code></pre>
+<p>Effects: pure. Line 216.</p>
+<p>RFC 3339 in UTC: &quot;2026-12-23T09:30:00Z&quot;, with a fraction of a second only when it is not zero, and only the digits it needs (&quot;...T09:30:00.25Z&quot;).</p>
+<h2 id="fn-parse_rfc3339">fn <code>parse_rfc3339</code></h2>
+<pre><code class="language-drics">pub fn parse_rfc3339(s: Str) -&gt; Result&lt;Instant, Str&gt;</code></pre>
+<p>Effects: pure. Line 227.</p>
+<p>Reads an RFC 3339 timestamp: &quot;2026-12-23T09:30:00Z&quot;, &quot;2026-12-23T10:30:00.5+01:00&quot;. The seconds are required, the fraction has at most 9 digits, and there are no leap seconds.</p>
+<pre><code class="language-drics">expect time.parse_rfc3339(&quot;1970-01-01T00:00:01Z&quot;).is_ok()
+expect time.parse_rfc3339(&quot;yesterday&quot;).is_err()</code></pre>
+<h2 id="fn-format">fn <code>format</code></h2>
+<pre><code class="language-drics">pub fn format(dt: DateTime, pattern: Str) -&gt; Result&lt;Str, Str&gt;</code></pre>
+<p>Effects: pure. Line 238.</p>
+<p>The wall time as text: %Y year (4 digits at least), %m month, %d day, %H hour, %M minute and %S second (2 digits each), %a weekday (Mon), %b month (Jan), %j day of the year (3 digits), %% a <code>%</code>. Anything else after a <code>%</code> is an <code>Err</code>, and so is a <code>dt</code> that is not a wall time.</p>
+</body>
+</html>

@@ -1,0 +1,40 @@
+enum Grade {
+    A,
+    B,
+    C,
+    D,
+    F,
+}
+
+type Student {
+    name: Str
+    score: Int
+}
+
+fn grade_of(score: Int) -> Grade {
+    if score >= 90 {
+        A
+    } else if score >= 80 {
+        B
+    } else if score >= 70 {
+        C
+    } else if score >= 60 {
+        D
+    } else {
+        F
+    }
+}
+
+fn letter_grades(students: List<Student>) -> Result<Map<Str, Grade>, Str> {
+    let mut out = Map()
+    for s in students {
+        if s.score < 0 or s.score > 100 {
+            return Err("bad score for ${s.name}")
+        }
+        if out.contains(s.name) {
+            return Err("duplicate ${s.name}")
+        }
+        out[s.name] = grade_of(s.score)
+    }
+    Ok(out)
+}

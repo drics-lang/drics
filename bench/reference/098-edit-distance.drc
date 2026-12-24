@@ -1,0 +1,15 @@
+fn edit_distance(a: Str, b: Str) -> Int {
+    let xs = a.chars()
+    let ys = b.chars()
+    let m = ys.len()
+    let mut prev = range(0, m + 1)
+    for (i, x) in xs.enumerate() {
+        let mut cur = [i + 1]
+        for (j, y) in ys.enumerate() {
+            let sub = prev[j] + if x == y { 0 } else { 1 }
+            cur.push(min(min(prev[j + 1] + 1, cur[j] + 1), sub))
+        }
+        prev = cur
+    }
+    prev[m]
+}

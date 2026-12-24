@@ -137,21 +137,38 @@ impl Compiler {
     /// Compiles the C source `c` into the executable `out`, at `opt` (one of
     /// `OPT_LEVELS`). E652 when the compiler fails, which is a bug in Drics.
     pub fn compile(&self, c: &str, out: &Path, opt: &str) -> Result<(), Diag> {
+        self.compile_with(c, out, opt, false)
+    }
+
+    /// `compile`, and with `debug` (`drics build -g`) with `-g`, so the `#line` directives
+    /// of the C become the DWARF line table. The working directory is mapped to `.` in the
+    /// debug information (`-fdebug-prefix-map`), so the binary does not depend on where it
+    /// was built, and the `-S` that strips debug information at link time is left out.
+    pub fn compile_with(&self, c: &str, out: &Path, opt: &str, debug: bool) -> Result<(), Diag> {
         let rt = runtime_lib()?;
         let mut cmd = Command::new(&self.program);
-        cmd.args(&self.args)
-            .args([
-                "-std=c11",
-                opt,
-                "-fno-strict-aliasing",
-                "-ffp-contract=off",
-                "-w",
-                "-o",
-            ])
+        cmd.args(&self.args).args([
+            "-std=c11",
+            opt,
+            "-fno-strict-aliasing",
+            "-ffp-contract=off",
+            "-w",
+        ]);
+        if debug {
+            cmd.arg("-g");
+            if let Ok(dir) = std::env::current_dir() {
+                cmd.arg(format!("-fdebug-prefix-map={}=.", dir.display()));
+            }
+        }
+        cmd.arg("-o")
             .arg(out)
             .args(["-x", "c", "-", "-x", "none"])
             .arg(&rt)
-            .args(NATIVE_LIBS)
+            .args(
+                NATIVE_LIBS
+                    .iter()
+                    .filter(|a| !debug || !STRIP_DEBUG.contains(a)),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -174,9 +191,12 @@ impl Compiler {
     }
 }
 
+/// The flag of `NATIVE_LIBS` that strips debug information, left out by `drics build -g`.
+const STRIP_DEBUG: &[&str] = &["-Wl,-S"];
+
 /// What `drics_rt` (a Rust static library) needs from the system, after it on the command line.
 /// `-S` leaves out the debug information of Rust's standard library, which is most of the size
-/// of a binary that uses the library; `drics build` never builds with `-g`.
+/// of a binary that uses the library; only `drics build -g` keeps debug information.
 #[cfg(target_os = "macos")]
 const NATIVE_LIBS: &[&str] = &["-Wl,-dead_strip", "-Wl,-S", "-lm", "-lpthread", "-lc"];
 #[cfg(not(target_os = "macos"))]
@@ -193,44 +213,98 @@ const NATIVE_LIBS: &[&str] = &[
     "-lc",
 ];
 
-/// `libdrics_rt.a`, the run-time library every native binary links (build.rs): `DRICS_RT`
-/// when set, else next to the `drics` executable, else where `cargo` built it. E653 when
-/// none of them exists.
+/// `libdrics_rt.a`, the run-time library every native binary links (build.rs), as bytes
+/// inside `drics` itself (0.9.25, G3 row 9a). Before, `drics` held the absolute path where
+/// cargo had built it, so two builds in two directories made two different binaries.
+static RUNTIME: &[u8] = include_bytes!(env!("DRICS_RT_LIB"));
+
+/// The SHA-256 of `RUNTIME`, in hex, computed once.
+pub fn runtime_sha256() -> &'static str {
+    static HEX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HEX.get_or_init(|| sha256_hex(RUNTIME))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let d = ring::digest::digest(&ring::digest::SHA256, bytes);
+    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The directory `drics build` writes its run-time library to: `DRICS_CACHE_DIR`, else
+/// `$XDG_CACHE_HOME/drics`, else `$HOME/.cache/drics`, else the system's temporary
+/// directory; inside it, one directory per version and library.
+pub fn runtime_cache_dir() -> PathBuf {
+    let base = std::env::var_os("DRICS_CACHE_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("XDG_CACHE_HOME")
+                .filter(|v| !v.is_empty())
+                .map(|d| PathBuf::from(d).join("drics"))
+        })
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| PathBuf::from(h).join(".cache").join("drics"))
+        })
+        .unwrap_or_else(|| std::env::temp_dir().join("drics-cache"));
+    base.join(format!(
+        "rt-{}-{}",
+        env!("CARGO_PKG_VERSION"),
+        &runtime_sha256()[..16]
+    ))
+}
+
+/// `libdrics_rt.a`, the run-time library every native binary links: `DRICS_RT` when set,
+/// else the copy that `drics` carries, written to `runtime_cache_dir()` on first use and
+/// checked against its SHA-256 at each use (a damaged or changed file is written again).
+/// So `drics build` works from any directory, and from a `drics` copied anywhere on its
+/// own (a frozen copy in `bench/timers/bin/`). E653 when it cannot be written.
 pub fn runtime_lib() -> Result<PathBuf, Diag> {
     let name = "libdrics_rt.a";
-    let mut tried = vec![];
+    let mut notes = vec![];
     if let Some(p) = std::env::var_os("DRICS_RT") {
         let p = PathBuf::from(p);
         if p.is_file() {
             return Ok(p);
         }
-        tried.push(p);
+        notes.push(format!(
+            "`DRICS_RT` is `{}`, which is not a file",
+            p.display()
+        ));
     }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let p = dir.join(name);
-        if p.is_file() {
-            return Ok(p);
+    let dir = runtime_cache_dir();
+    let path = dir.join(name);
+    if std::fs::read(&path).is_ok_and(|b| sha256_hex(&b) == runtime_sha256()) {
+        return Ok(path);
+    }
+    // Written under a name of its own, then renamed, so that builds running at the same
+    // time never link a half-written library.
+    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    let written = std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&tmp, RUNTIME))
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    match written {
+        Ok(()) => Ok(path),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            notes.push(format!(
+                "it could not write its own copy to `{}`: {e}",
+                path.display()
+            ));
+            let mut d = Diag::error(
+                "E653",
+                "`drics build` cannot find its run-time library, `libdrics_rt.a`",
+                0,
+            );
+            for n in notes {
+                d = d.with_note(n);
+            }
+            Err(d.with_fix(
+                "set DRICS_CACHE_DIR to a directory `drics` may write to, or DRICS_RT to the \
+                 path of a `libdrics_rt.a` of this version",
+            ))
         }
-        tried.push(p);
     }
-    let built = PathBuf::from(env!("DRICS_RT_LIB"));
-    if built.is_file() {
-        return Ok(built);
-    }
-    tried.push(built);
-    let list: Vec<String> = tried.iter().map(|p| format!("`{}`", p.display())).collect();
-    Err(Diag::error(
-        "E653",
-        "`drics build` cannot find its run-time library, `libdrics_rt.a`",
-        0,
-    )
-    .with_note(format!("it looked at {}", list.join(", ")))
-    .with_fix(
-        "set DRICS_RT to the path of `libdrics_rt.a`, or put it next to the `drics` executable; \
-         building `drics` with `cargo build` makes it",
-    ))
 }
 
 /// E652: the C compiler did not compile what `drics build` made.
@@ -262,7 +336,9 @@ fn print_cli(d: &Diag) {
     eprint!("{s}");
 }
 
-/// `drics build <file.drc> [-o OUT] [-O0..-O3] [--release] [--emit-c]`. `args` are the
+/// `drics build <file.drc> [-o OUT] [-O0..-O3] [-g] [--release] [--emit-c]`. `-g` (0.9.23)
+/// adds `#line` directives to the C and builds with the C compiler's `-g`, so gdb, lldb and
+/// perf show `.drc` files and lines. `args` are the
 /// words after `build`. `--release` is the release profile of contracts (RFC 0010, Section
 /// 3.2, Q7): only the `requires` of public functions are checked, and no `ensures`; the
 /// default, debug, checks every contract, as `drics run` does.
@@ -270,6 +346,7 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitC
     let mut path = None;
     let mut out = None;
     let mut opt = "-O2";
+    let mut debug = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match *a {
@@ -281,6 +358,7 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitC
                 }
             },
             o if OPT_LEVELS.contains(&o) => opt = o,
+            "-g" => debug = true,
             o if o.starts_with('-') && o.len() > 1 => {
                 eprintln!("error: unknown option `{o}`\n\n{usage}");
                 return ExitCode::from(2);
@@ -321,7 +399,7 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitC
     // Native code runs std.json's Drics reference: the Rust fast path is not linked into
     // `drics_rt` (stdjson.rs).
     crate::stdjson::use_reference(&mut prog);
-    let c = match crate::interp::emit_c(&prog, &file, release) {
+    let c = match crate::interp::emit_c_with(&prog, &file, release, debug) {
         Ok(c) => c,
         Err(d) => {
             report(&[d]);
@@ -352,10 +430,11 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitC
             return ExitCode::from(2);
         }
     };
-    if let Err(d) = cc.compile(&c, Path::new(&out), opt) {
+    if let Err(d) = cc.compile_with(&c, Path::new(&out), opt, debug) {
         print_cli(&d);
         return ExitCode::from(2);
     }
-    eprintln!("built {out} (native; {opt}, with {})", cc.version());
+    let g = if debug { ", -g" } else { "" };
+    eprintln!("built {out} (native; {opt}{g}, with {})", cc.version());
     ExitCode::SUCCESS
 }

@@ -1,0 +1,36 @@
+// Counts the lines of files with `wc` (std.proc, 0.9.20). The program and its arguments are a
+// list, never a shell command, and `--` keeps a file named `-x` from being read as an option.
+//
+//     drics run examples/proc_tool.drc --allow Io,Env,Proc:wc,File:. -- examples/hello.drc
+//
+// The tests answer from a recorded trace, so they run nothing:
+//
+//     drics test examples/proc_tool.drc --fakes examples/proc_tool.trace.json
+import std.proc
+
+// The number of lines of the file at `path`, as `wc -l` counts them.
+pub fn lines(path: Str) -> Result<Int, Str> uses Proc {
+    let out = proc.run(proc.command("wc", ["-l", "--", path]))?
+    if out.code != 0 {
+        return Err("wc: ${out.stderr.trim()}")
+    }
+    out.stdout.trim().split(" ")[0].parse_int()
+}
+
+fn main() uses Io, Env, Proc {
+    for path in args() {
+        match lines(path) {
+            Ok(n) => print("${path}: ${n} lines"),
+            Err(e) => print("${path}: ${e}"),
+        }
+    }
+}
+
+test "counts the lines of a file" uses Proc {
+    expect lines("examples/hello.drc") == Ok(5)
+}
+
+test "a missing file is an error with what wc said" uses Proc {
+    expect lines("examples/missing.drc")
+        == Err("wc: wc: examples/missing.drc: No such file or directory")
+}

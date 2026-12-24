@@ -1,0 +1,143 @@
+{
+  "id": "061-word-wrap",
+  "title": "Greedy word wrap",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Wrap text into lines of at most width characters. Words are the maximal runs of non-space characters (the text holds only spaces and printable ASCII). A word longer than width is first cut into pieces of exactly width characters, the last piece holding the rest; each piece then counts as a word. Fill lines greedily: put the next word on the current line, separated by one space, if the line stays at most width characters long, otherwise start a new line with it. Return the lines in order; text with no words gives the empty list. The function must check the precondition width >= 1 with `assert!`, so that callers who break it get a panic. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn word_wrap(text: &str, width: i64) -> Vec<String>"
+  ],
+  "functions": [
+    {
+      "name": "word_wrap",
+      "nparams": 2,
+      "params": [
+        "text",
+        "width"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"the quick brown fox\"",
+        "10"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"the quick\".to_string(), \"brown fox\".to_string()]"
+      },
+      "display": "word_wrap(\"the quick brown fox\", 10) == vec![\"the quick\".to_string(), \"brown fox\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"abcdefghij xy\"",
+        "4"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"abcd\".to_string(), \"efgh\".to_string(), \"ij\".to_string(), \"xy\".to_string()]"
+      },
+      "display": "word_wrap(\"abcdefghij xy\", 4) == vec![\"abcd\".to_string(), \"efgh\".to_string(), \"ij\".to_string(), \"xy\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"   \"",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vec::<String>::new()"
+      },
+      "display": "word_wrap(\"   \", 5) == Vec::<String>::new()"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"a b c d e f\"",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"a b\".to_string(), \"c d\".to_string(), \"e f\".to_string()]"
+      },
+      "display": "word_wrap(\"a b c d e f\", 3) == vec![\"a b\".to_string(), \"c d\".to_string(), \"e f\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"hello\"",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"hello\".to_string()]"
+      },
+      "display": "word_wrap(\"hello\", 5) == vec![\"hello\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"hello world\"",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"h\".to_string(), \"e\".to_string(), \"l\".to_string(), \"l\".to_string(), \"o\".to_string(), \"w\".to_string(), \"o\".to_string(), \"r\".to_string(), \"l\".to_string(), \"d\".to_string()]"
+      },
+      "display": "word_wrap(\"hello world\", 1) == vec![\"h\".to_string(), \"e\".to_string(), \"l\".to_string(), \"l\".to_string(), \"o\".to_string(), \"w\".to_string(), \"o\".to_string(), \"r\".to_string(), \"l\".to_string(), \"d\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"  spaced   out  words \"",
+        "7"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"spaced\".to_string(), \"out\".to_string(), \"words\".to_string()]"
+      },
+      "display": "word_wrap(\"  spaced   out  words \", 7) == vec![\"spaced\".to_string(), \"out\".to_string(), \"words\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"aa bbbbbbb c\"",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"aa\".to_string(), \"bbb\".to_string(), \"bbb\".to_string(), \"b c\".to_string()]"
+      },
+      "display": "word_wrap(\"aa bbbbbbb c\", 3) == vec![\"aa\".to_string(), \"bbb\".to_string(), \"bbb\".to_string(), \"b c\".to_string()]"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"one\"",
+        "0"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "word_wrap(\"one\", 0)  // panics: precondition broken"
+    },
+    {
+      "call": "word_wrap",
+      "args": [
+        "\"x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x \"",
+        "9"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string()]"
+      },
+      "display": "word_wrap(\"x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x \", 9) == vec![\"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string(), \"x x x x x\".to_string()]"
+    }
+  ],
+  "spared": []
+}

@@ -332,7 +332,8 @@ fn lsp_exit_without_shutdown_is_1_and_requests_before_initialize_are_refused() {
 #[test]
 fn lsp_requests_after_shutdown_are_invalid_and_unknown_methods_are_errors() {
     let mut s = Session::new("{}");
-    s.request(1, "textDocument/completion", "{}");
+    // `textDocument/completion` was the example here until 0.9.25, which serves it.
+    s.request(1, "textDocument/signatureHelp", "{}");
     s.request(2, "workspace/symbol", "{\"query\":\"x\"}");
     // An unknown notification is ignored, as LSP asks.
     s.notify("workspace/didChangeConfiguration", "{\"settings\":{}}");
@@ -343,7 +344,7 @@ fn lsp_requests_after_shutdown_are_invalid_and_unknown_methods_are_errors() {
     s.notify("exit", "null");
     let out = s.run();
     assert_eq!(out.error_code(1), -32601);
-    assert!(text(out.response(1), &["error", "message"]).contains("textDocument/completion"));
+    assert!(text(out.response(1), &["error", "message"]).contains("textDocument/signatureHelp"));
     assert_eq!(out.error_code(2), -32601);
     assert_eq!(out.error_code(3), -32601);
     assert_eq!(out.result(4), &Json::Null);
@@ -1003,4 +1004,562 @@ fn lsp_finds_names_inside_strings_nested_in_interpolations() {
     assert_eq!(range(get(d, &["range"])), [2, col, 2, col + 3]);
     assert!(out.hover(1).contains("let name: Str"), "{}", out.hover(1));
     assert_eq!(range(get(out.result(2), &["range"])), [1, 8, 1, 12]);
+}
+
+// ---------- references and rename (0.9.23) ----------
+
+impl Session {
+    fn rename(&mut self, id: i64, uri: &str, line: u32, col: u32, new: &str) -> &mut Self {
+        self.request(
+            id,
+            "textDocument/rename",
+            &format!(
+                "{{\"textDocument\":{{\"uri\":{}}},\"position\":{{\"line\":{line},\"character\":{col}}},\"newName\":{}}}",
+                q(uri),
+                q(new)
+            ),
+        )
+    }
+
+    fn references(&mut self, id: i64, uri: &str, line: u32, col: u32, decl: bool) -> &mut Self {
+        self.request(
+            id,
+            "textDocument/references",
+            &format!(
+                "{{\"textDocument\":{{\"uri\":{}}},\"position\":{{\"line\":{line},\"character\":{col}}},\"context\":{{\"includeDeclaration\":{decl}}}}}",
+                q(uri)
+            ),
+        )
+    }
+}
+
+impl Outcome {
+    /// The locations of a references result, as (URI, range), in order.
+    fn locations(&self, id: i64) -> Vec<(String, [i64; 4])> {
+        items(self.result(id))
+            .iter()
+            .map(|l| (text(l, &["uri"]).to_string(), range(get(l, &["range"]))))
+            .collect()
+    }
+
+    /// A rename's edits applied to the text of `uri`.
+    fn renamed(&self, id: i64, uri: &str, before: &str) -> String {
+        match get(self.result(id), &["changes"]).get(uri) {
+            Some(es) => apply(before, items(es)),
+            None => before.to_string(),
+        }
+    }
+
+    fn error_message(&self, id: i64) -> String {
+        text(self.response(id), &["error", "message"]).to_string()
+    }
+}
+
+#[test]
+fn lsp_advertises_references_and_rename_with_prepare() {
+    let out = Session::new("{}").end().run();
+    let caps = get(out.result(0), &["capabilities"]);
+    assert_eq!(get(caps, &["referencesProvider"]), &Json::Bool(true));
+    assert_eq!(
+        get(caps, &["renameProvider", "prepareProvider"]),
+        &Json::Bool(true)
+    );
+}
+
+#[test]
+fn lsp_finds_references_across_modules_with_and_without_the_declaration() {
+    let dir = project(
+        "references",
+        &[("drics.toml", TOML), ("main.drc", MAIN), ("cart.drc", CART)],
+    );
+    let (mu, cu) = (uri(&dir.join("main.drc")), uri(&dir.join("cart.drc")));
+    let mut s = Session::new("{}");
+    s.open(&mu, MAIN);
+    s.references(1, &mu, 4, 16, true); // cart.`total`
+    s.references(2, &mu, 4, 16, false);
+    s.references(3, &mu, 3, 23, true); // cart.`Item`
+    s.references(4, &mu, 3, 43, true); // Item { name: "tea", `cents`: 250 }
+    s.references(5, &mu, 3, 9, true); // the local `items`
+    s.end();
+    let out = s.run();
+    assert_eq!(
+        out.locations(1),
+        vec![(cu.clone(), [7, 7, 7, 12]), (mu.clone(), [4, 15, 4, 20])]
+    );
+    assert_eq!(out.locations(2), vec![(mu.clone(), [4, 15, 4, 20])]);
+    assert_eq!(
+        out.locations(3),
+        vec![
+            (cu.clone(), [1, 9, 1, 13]),
+            (cu.clone(), [7, 25, 7, 29]),
+            (mu.clone(), [3, 22, 3, 26]),
+        ]
+    );
+    assert_eq!(
+        out.locations(4),
+        vec![
+            (cu.clone(), [3, 4, 3, 9]),
+            (cu.clone(), [11, 24, 11, 29]),
+            (mu.clone(), [3, 42, 3, 47]),
+        ]
+    );
+    assert_eq!(
+        out.locations(5),
+        vec![(mu.clone(), [3, 8, 3, 13]), (mu.clone(), [4, 21, 4, 26])]
+    );
+}
+
+#[test]
+fn lsp_renames_functions_types_and_fields_across_modules_and_writes_nothing() {
+    let dir = project(
+        "rename-modules",
+        &[("drics.toml", TOML), ("main.drc", MAIN), ("cart.drc", CART)],
+    );
+    let (mu, cu) = (uri(&dir.join("main.drc")), uri(&dir.join("cart.drc")));
+    let mut s = Session::new("{}");
+    s.open(&mu, MAIN);
+    s.rename(1, &mu, 4, 16, "sum_of"); // cart.`total`, from its use
+    s.rename(2, &mu, 3, 23, "Product"); // cart.`Item`
+    // From cart.drc, where main.drc is not open: it is found under the root.
+    s.open(&cu, CART);
+    s.rename(3, &cu, 3, 6, "price"); // the field `cents`, at its declaration
+    s.end();
+    let out = s.run();
+    assert_eq!(
+        out.renamed(1, &mu, MAIN),
+        MAIN.replace("cart.total", "cart.sum_of")
+    );
+    assert_eq!(
+        out.renamed(1, &cu, CART),
+        CART.replace("fn total", "fn sum_of")
+    );
+    assert_eq!(
+        out.renamed(2, &mu, MAIN),
+        MAIN.replace("cart.Item", "cart.Product")
+    );
+    assert_eq!(out.renamed(2, &cu, CART), CART.replace("Item", "Product"));
+    assert_eq!(
+        out.renamed(3, &mu, MAIN),
+        MAIN.replace("cents: 250", "price: 250")
+    );
+    assert_eq!(out.renamed(3, &cu, CART), CART.replace("cents", "price"));
+    assert_eq!(std::fs::read_to_string(dir.join("main.drc")).unwrap(), MAIN);
+    assert_eq!(std::fs::read_to_string(dir.join("cart.drc")).unwrap(), CART);
+}
+
+const SHAPES: &str = "type Item {\n    name: Str\n    cents: Int\n}\n\nenum Shape {\n    Circle(Float),\n    Empty,\n}\n\nfn make(name: Str) -> Item {\n    Item { name, cents: 1 }\n}\n\nfn area(s: Shape) -> Float {\n    match s {\n        Circle(r) => 3.0 * r * r,\n        Empty => 0.0,\n    }\n}\n\nfn main() uses Io {\n    let it = make(\"tea\")\n    print(\"${it.name} ${area(Circle(1.0))}\")\n}\n";
+
+#[test]
+fn lsp_renames_locals_parameters_variants_and_shorthand_fields() {
+    let dir = project("rename-one", &[]);
+    let u = uri(&dir.join("shapes.drc"));
+    let mut s = Session::new("{}");
+    s.open(&u, SHAPES);
+    s.rename(1, &u, 1, 5, "title"); // the field `name`
+    s.rename(2, &u, 10, 9, "label"); // the parameter `name`
+    s.rename(3, &u, 6, 6, "Round"); // the variant `Circle`
+    s.rename(4, &u, 22, 9, "thing"); // the local `it`, from its `let`
+    s.rename(5, &u, 14, 8, "shape"); // the parameter `s`
+    s.rename(6, &u, 22, 9, "it"); // the same name: nothing to do
+    s.end();
+    let out = s.run();
+    assert!(out.diagnostics(&u).is_empty(), "{:?}", out.diagnostics(&u));
+    assert_eq!(
+        out.renamed(1, &u, SHAPES),
+        SHAPES
+            .replace("    name: Str\n", "    title: Str\n")
+            .replace("Item { name,", "Item { title: name,")
+            .replace("it.name", "it.title")
+    );
+    assert_eq!(
+        out.renamed(2, &u, SHAPES),
+        SHAPES
+            .replace("make(name: Str)", "make(label: Str)")
+            .replace("Item { name,", "Item { name: label,")
+    );
+    assert_eq!(
+        out.renamed(3, &u, SHAPES),
+        SHAPES.replace("Circle", "Round")
+    );
+    assert_eq!(
+        out.renamed(4, &u, SHAPES),
+        SHAPES
+            .replace("let it =", "let thing =")
+            .replace("${it.name}", "${thing.name}")
+    );
+    assert_eq!(
+        out.renamed(5, &u, SHAPES),
+        SHAPES
+            .replace("area(s: Shape)", "area(shape: Shape)")
+            .replace("match s {", "match shape {")
+    );
+    assert_eq!(get(out.result(6), &["changes"]), &Json::Obj(vec![]));
+}
+
+#[test]
+fn lsp_refuses_renames_that_collide_shadow_or_touch_std_builtins_and_keywords() {
+    let dir = project("rename-refused", &[]);
+    let u = uri(&dir.join("shapes.drc"));
+    let src = format!(
+        "import std.hex\n\n{SHAPES}\nfn hexed() -> Str {{\n    hex.encode(\"a\".bytes())\n}}\n"
+    );
+    let line = |n: usize| (n + 2) as u32; // SHAPES's line n, in `src`
+    let mut s = Session::new("{}");
+    s.open(&u, &src);
+    s.rename(1, &u, line(23), 5, "say"); // `print`: built in
+    s.rename(2, &u, line(27), 9, "enc"); // hex.`encode`: std
+    s.rename(3, &u, line(22), 9, "fn"); // a keyword
+    s.rename(4, &u, line(22), 9, "2x"); // not a name
+    s.rename(5, &u, line(10), 4, "area"); // `make` -> an existing function
+    s.rename(6, &u, line(22), 9, "make"); // the local `it` would hide `make`
+    s.rename(7, &u, line(0), 6, "item"); // a type with a small letter
+    s.rename(8, &u, line(2), 5, "name"); // `cents` -> a field it has
+    s.rename(9, &u, line(6), 6, "Empty"); // `Circle` -> another variant
+    s.rename(10, &u, line(6), 6, "Some"); // a built-in variant
+    s.rename(11, &u, line(14), 8, "r"); // `s` would be hidden by the pattern's `r`
+    s.rename(12, &u, 0, 9, "hx"); // the module `std.hex`
+    s.rename(13, &u, line(10), 4, "print"); // a built-in function
+    s.end();
+    let out = s.run();
+    let refused = |id: i64, words: &str| {
+        assert_eq!(out.error_code(id), -32803, "{id}: {:?}", out.response(id));
+        let m = out.error_message(id);
+        assert!(m.contains(words), "{id}: {m}");
+    };
+    refused(1, "`print` is built into Drics");
+    refused(2, "standard library (`std.hex`)");
+    refused(3, "`fn` is a keyword");
+    refused(4, "`2x` is not a name");
+    refused(5, "`area` is already a function");
+    refused(6, "`make` is a function");
+    refused(7, "capital letter");
+    refused(8, "`Item` already has a field `name`");
+    refused(9, "`Empty` is already a variant");
+    refused(10, "`Some` is already a built-in");
+    refused(11, "already a pattern variable");
+    refused(12, "is a module");
+    refused(13, "`print` is already a built-in function");
+}
+
+#[test]
+fn lsp_prepare_rename_gives_the_word_or_the_reason() {
+    let dir = project("prepare-rename", &[]);
+    let u = uri(&dir.join("shapes.drc"));
+    let mut s = Session::new("{}");
+    s.open(&u, SHAPES);
+    s.at(1, "textDocument/prepareRename", &u, 22, 9); // `it`
+    s.at(2, "textDocument/prepareRename", &u, 23, 5); // `print`
+    s.at(3, "textDocument/prepareRename", &u, 4, 0); // an empty line
+    s.end();
+    let out = s.run();
+    assert_eq!(range(get(out.result(1), &["range"])), [22, 8, 22, 10]);
+    assert_eq!(text(out.result(1), &["placeholder"]), "it");
+    assert_eq!(out.error_code(2), -32803);
+    assert_eq!(out.result(3), &Json::Null);
+}
+
+#[test]
+fn lsp_refuses_a_field_rename_it_cannot_tell_apart_and_narrows_by_a_variables_type() {
+    let dir = project("rename-ambiguous", &[]);
+    let u = uri(&dir.join("two.drc"));
+    let src = "type A {\n    name: Str\n}\n\ntype B {\n    name: Str\n}\n\nfn a() -> A {\n    A { name: \"a\" }\n}\n\nfn main() uses Io {\n    let b = B { name: \"b\" }\n    print(b.name)\n    print(a().name)\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.rename(1, &u, 5, 5, "title"); // B's `name`: `b.name` is B's, `a().name` is unknown
+    s.references(2, &u, 14, 13, true); // b.`name`: B's, by the type of `b`
+    s.end();
+    let out = s.run();
+    assert_eq!(out.error_code(1), -32803);
+    assert!(
+        out.error_message(1).contains("two.drc:16"),
+        "{}",
+        out.error_message(1)
+    );
+    assert_eq!(
+        out.locations(2),
+        vec![
+            (u.clone(), [5, 4, 5, 8]),
+            (u.clone(), [13, 16, 13, 20]),
+            (u.clone(), [14, 12, 14, 16]),
+            (u.clone(), [15, 14, 15, 18]),
+        ]
+    );
+}
+
+// ---------- completion (0.9.25, G3 row 12e) ----------
+
+impl Outcome {
+    /// The labels of a completion list, in the server's order.
+    fn labels(&self, id: i64) -> Vec<String> {
+        items(get(self.result(id), &["items"]))
+            .iter()
+            .map(|i| text(i, &["label"]).to_string())
+            .collect()
+    }
+
+    /// The completion item labelled `label`.
+    fn item(&self, id: i64, label: &str) -> &Json {
+        items(get(self.result(id), &["items"]))
+            .iter()
+            .find(|i| text(i, &["label"]) == label)
+            .unwrap_or_else(|| panic!("no `{label}` in {:?}", self.labels(id)))
+    }
+}
+
+/// The labels as `String`s, for comparing.
+fn names(xs: &[&str]) -> Vec<String> {
+    xs.iter().map(|x| x.to_string()).collect()
+}
+
+#[test]
+fn lsp_advertises_completion_with_a_dot_trigger() {
+    let out = Session::new("{}").end().run();
+    let caps = get(out.result(0), &["capabilities", "completionProvider"]);
+    let triggers: Vec<&str> = items(get(caps, &["triggerCharacters"]))
+        .iter()
+        .map(|t| t.as_str().unwrap())
+        .collect();
+    assert_eq!(triggers, vec!["."]);
+}
+
+#[test]
+fn lsp_completes_locals_first_then_items_builtins_and_keywords() {
+    let dir = project("complete-names", &[]);
+    let u = uri(&dir.join("names.drc"));
+    let src = "type Line { sku: Str, qty: Int }\n\nfn tally(lines: List<Line>, total: Int) -> Int {\n    let mut tick = 0\n    t\n}\n\nfn tax(x: Int) -> Int { x }\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 4, 5); // `t`
+    s.at(2, "textDocument/completion", &u, 4, 4); // an empty word: everything
+    s.at(3, "textDocument/completion", &u, 7, 0); // top level
+    s.end();
+    let out = s.run();
+    assert_eq!(
+        out.labels(1),
+        names(&["tick", "total", "tally", "tax", "true"])
+    );
+    // The locals' types come from the type checker; a function's detail is its signature.
+    assert_eq!(text(out.item(1, "tick"), &["detail"]), "Int");
+    assert_eq!(int(out.item(1, "tick"), &["kind"]), 6);
+    assert_eq!(
+        text(out.item(1, "tally"), &["detail"]),
+        "fn tally(lines: List<Line>, total: Int) -> Int"
+    );
+    assert_eq!(text(out.item(1, "tick"), &["sortText"]), "0000");
+    assert_eq!(text(out.item(1, "true"), &["sortText"]), "0004");
+    let all = out.labels(2);
+    assert_eq!(
+        &all[..7],
+        &names(&["lines", "tick", "total", "Line", "tally", "tax", "big"])[..]
+    );
+    assert!(all.contains(&"Some".to_string()), "{all:?}");
+    assert_eq!(all.last().map(String::as_str), Some("while"));
+    // At the top level: the items and the keywords of a declaration.
+    assert_eq!(
+        out.labels(3),
+        names(&[
+            "Line", "tally", "tax", "ensures", "enum", "fn", "import", "pub", "requires", "test",
+            "type", "uses"
+        ])
+    );
+}
+
+#[test]
+fn lsp_completes_record_fields_and_the_methods_of_the_receivers_type() {
+    let dir = project("complete-dot", &[]);
+    let u = uri(&dir.join("dot.drc"));
+    let head = "type Line { sku: Str, qty: Int }\ntype Order { id: Int, line: Line }\n\nfn f(o: Order) -> Int {\n    let name = \"x\"\n";
+    let tail = "\n    0\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, &format!("{head}    o.{tail}"));
+    s.at(1, "textDocument/completion", &u, 5, 6);
+    s.change(&u, 2, &format!("{head}    o.line.{tail}"));
+    s.at(2, "textDocument/completion", &u, 5, 11);
+    s.change(&u, 3, &format!("{head}    name.st{tail}"));
+    s.at(3, "textDocument/completion", &u, 5, 11);
+    s.change(&u, 4, &format!("{head}    o.id.{tail}"));
+    s.at(4, "textDocument/completion", &u, 5, 9);
+    s.change(&u, 5, &format!("{head}    \"abc\".up{tail}"));
+    s.at(5, "textDocument/completion", &u, 5, 12);
+    s.end();
+    let out = s.run();
+    assert_eq!(out.labels(1), names(&["id", "line"]));
+    assert_eq!(text(out.item(1, "line"), &["detail"]), "Line");
+    assert_eq!(int(out.item(1, "line"), &["kind"]), 5);
+    assert_eq!(out.labels(2), names(&["qty", "sku"]));
+    assert_eq!(
+        out.labels(3),
+        names(&["starts_with", "strip_prefix", "strip_suffix"])
+    );
+    assert_eq!(
+        text(out.item(3, "strip_prefix"), &["detail"]),
+        "Str.strip_prefix(Str) -> Option<Str>"
+    );
+    assert_eq!(int(out.item(3, "strip_prefix"), &["kind"]), 2);
+    assert_eq!(
+        out.labels(4),
+        names(&["abs", "clamp", "pow", "to_float", "to_int", "to_str"])
+    );
+    assert_eq!(out.labels(5), names(&["upper"]));
+}
+
+#[test]
+fn lsp_completes_the_pub_members_of_std_and_program_modules_with_docs() {
+    let cart = "/// An item in the cart.\npub type Item {\n    name: Str\n    cents: Int\n}\n\n/// The sum of the prices.\npub fn total(items: List<Item>) -> Int {\n    items.map(fn(i) { i.cents }).sum()\n}\n\nfn hidden() -> Int {\n    1\n}\n";
+    let main = "import cart\nimport std.json\n\nfn main() uses Io {\n    let items = [cart.Item { name: \"tea\", cents: 250 }]\n    cart.\n}\n";
+    let dir = project(
+        "complete-modules",
+        &[
+            (
+                "drics.toml",
+                "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+            ),
+            ("main.drc", main),
+            ("cart.drc", cart),
+        ],
+    );
+    let mu = uri(&dir.join("main.drc"));
+    let mut s = Session::new("{}");
+    s.open(&mu, main);
+    s.at(1, "textDocument/completion", &mu, 5, 9);
+    s.change(&mu, 2, &main.replace("cart.\n", "json.\n"));
+    s.at(2, "textDocument/completion", &mu, 5, 9);
+    s.end();
+    let out = s.run();
+    // `hidden` is private.
+    assert_eq!(out.labels(1), names(&["Item", "total"]));
+    assert_eq!(
+        text(out.item(1, "total"), &["detail"]),
+        "pub fn total(items: List<Item>) -> Int"
+    );
+    assert_eq!(
+        text(out.item(1, "total"), &["documentation", "value"]),
+        "The sum of the prices."
+    );
+    assert_eq!(
+        out.labels(2),
+        names(&[
+            "Arr",
+            "Big",
+            "Bool",
+            "decode",
+            "encode",
+            "Float",
+            "from_value",
+            "Int",
+            "Null",
+            "Obj",
+            "pointer",
+            "pretty",
+            "Str",
+            "to_value",
+            "Value"
+        ])
+    );
+    assert_eq!(
+        text(out.item(2, "decode"), &["detail"]),
+        "pub fn decode<T: Data>(text: Str) -> Result<T, Str>"
+    );
+    assert!(
+        text(out.item(2, "decode"), &["documentation", "value"]).len() > 20,
+        "{:?}",
+        out.item(2, "decode")
+    );
+    assert_eq!(
+        text(out.item(2, "Int"), &["detail"]),
+        "Int(Int) (enum Value)"
+    );
+}
+
+#[test]
+fn lsp_completes_with_a_syntax_error_after_the_cursor() {
+    let dir = project("complete-broken", &[]);
+    let u = uri(&dir.join("broken.drc"));
+    // The second function does not parse, and the string after the cursor never ends.
+    let src = "type Line { sku: Str, qty: Int }\n\nfn first(lines: List<Line>) -> Int {\n    let found: Line = Line { sku: \"a\", qty: 1 }\n    let count = lines.len()\n    found.\n}\n\nfn broken( {\n    let s = \"never closed\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 5, 10); // `found.`
+    s.at(2, "textDocument/completion", &u, 5, 4); // the start of the line
+    s.end();
+    let out = s.run();
+    assert_eq!(out.labels(1), names(&["qty", "sku"]));
+    let all = out.labels(2);
+    assert_eq!(&all[..3], &names(&["count", "found", "lines"])[..]);
+    assert_eq!(text(out.item(2, "count"), &["detail"]), "Int");
+    assert!(all.contains(&"first".to_string()), "{all:?}");
+}
+
+#[test]
+fn lsp_completes_from_the_tokens_when_nothing_parses() {
+    let dir = project("complete-tokens", &[]);
+    let u = uri(&dir.join("tokens.drc"));
+    // Two unfinished lines: no copy of the buffer parses, so the names come from the
+    // tokens before the cursor, with the types written or plain from a literal.
+    let src = "type Line { sku: Str, qty: Int }\n\nfn f(lines: List<Line>, extra: Int) -> Int {\n    let mut sum = extra +\n    let name = \"n\"\n    let first: Line = Line { sku: \"a\", qty: 1 }\n    first.\n    na\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 6, 10); // `first.`
+    s.at(2, "textDocument/completion", &u, 7, 6); // `na`
+    s.at(3, "textDocument/completion", &u, 7, 4); // everything
+    s.end();
+    let out = s.run();
+    assert_eq!(out.labels(1), names(&["qty", "sku"]));
+    assert_eq!(out.labels(2), names(&["name"]));
+    assert_eq!(text(out.item(2, "name"), &["detail"]), "Str");
+    let all = out.labels(3);
+    assert_eq!(
+        &all[..6],
+        &names(&["extra", "first", "lines", "name", "sum", "f"])[..]
+    );
+    assert_eq!(text(out.item(3, "lines"), &["detail"]), "List<Line>");
+}
+
+#[test]
+fn lsp_completes_effect_labels_after_uses_and_types_after_a_colon() {
+    let dir = project("complete-uses", &[]);
+    let u = uri(&dir.join("uses.drc"));
+    let src = "type Line { sku: Str }\n\nfn f() uses Io, \n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 2, 16); // after `uses Io, `
+    s.change(&u, 2, "type Line { sku: Str }\n\nfn f(a: L) {\n}\n");
+    s.at(2, "textDocument/completion", &u, 2, 9); // `a: L`
+    s.end();
+    let out = s.run();
+    assert_eq!(
+        out.labels(1),
+        names(&["Clock", "Env", "File", "Net", "Proc", "Random"])
+    );
+    assert_eq!(
+        text(out.item(1, "File"), &["detail"]),
+        "reading and writing files"
+    );
+    assert_eq!(out.labels(2), names(&["Line", "List"]));
+}
+
+#[test]
+fn lsp_completion_lists_functions_whose_effects_are_not_allowed_last() {
+    let dir = project("complete-effects", &[]);
+    let u = uri(&dir.join("effects.drc"));
+    let src = "fn pure(n: Int) -> Int {\n    let label = \"n\"\n    p\n    n\n}\n\nfn show(n: Int) uses Io {\n    print(n)\n}\n\nfn put(n: Int) uses Io {\n    p\n}\n";
+    let mut s = Session::new("{}");
+    s.open(&u, src);
+    s.at(1, "textDocument/completion", &u, 2, 5); // `p` in a pure function
+    s.at(2, "textDocument/completion", &u, 11, 5); // `p` where Io is allowed
+    s.at(3, "textDocument/completion", &u, 1, 18); // inside a string: nothing
+    s.end();
+    let out = s.run();
+    assert_eq!(out.labels(1), names(&["pure", "print", "put"]));
+    assert_eq!(
+        text(out.item(1, "print"), &["labelDetails", "description"]),
+        "needs `uses Io`"
+    );
+    assert_eq!(
+        text(out.item(1, "put"), &["labelDetails", "description"]),
+        "needs `uses Io`"
+    );
+    assert_eq!(out.labels(2), names(&["pure", "put", "print"]));
+    assert!(out.item(2, "print").get("labelDetails").is_none());
+    assert!(out.labels(3).is_empty());
 }

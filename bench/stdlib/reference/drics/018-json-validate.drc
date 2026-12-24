@@ -1,0 +1,136 @@
+// DricsBench stdlib 018: a JSON validation endpoint.
+import std.http
+import std.json
+import std.regex
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+type Issue { path: Str, message: Str }
+type Report { valid: Bool, errors: List<Issue> }
+type Stats { checked: Int, valid: Int }
+type State { checked: Int, valid: Int }
+
+fn esc(key: Str) -> Str { "/" + key.replace("~", "~0").replace("/", "~1") }
+
+fn issue(path: Str, msg: Str) -> Issue { Issue { path, message: msg } }
+
+fn check_item(p: Str, item: json.Value) -> List<Issue> {
+    let obj = match item { json.Obj(o) => o, _ => return [issue(p, "must be an object")] }
+    let mut out = []
+    for (k, _) in obj {
+        if k != "sku" and k != "qty" and k != "price" { out.push(issue(p + esc(k), "unknown key")) }
+    }
+    match field(obj, "sku") {
+        Some(json.Str(s)) => if s.is_empty() { out.push(issue(p + "/sku", "must not be empty")) },
+        _ => out.push(issue(p + "/sku", "required string")),
+    }
+    match field(obj, "qty") {
+        Some(json.Int(n)) => if n < 1 or n > 100 { out.push(issue(p + "/qty", "must be 1 to 100")) },
+        _ => out.push(issue(p + "/qty", "required integer")),
+    }
+    match field(obj, "price") {
+        Some(json.Int(n)) => if n < 0 { out.push(issue(p + "/price", "must be 0 or more")) },
+        Some(json.Float(f)) => if f < 0.0 { out.push(issue(p + "/price", "must be 0 or more")) },
+        Some(json.Big(n)) => if n < big(0) { out.push(issue(p + "/price", "must be 0 or more")) },
+        _ => out.push(issue(p + "/price", "required number")),
+    }
+    out
+}
+
+fn check(doc: json.Value) -> Result<List<Issue>, Str> {
+    let obj = match doc { json.Obj(o) => o, _ => return Ok([issue("", "must be an object")]) }
+    let id_re = regex.new("^[A-Z]{3}-[0-9]{4}$")?
+    let mut out = []
+    for (k, _) in obj {
+        if k != "id" and k != "email" and k != "items" and k != "coupon" { out.push(issue(esc(k), "unknown key")) }
+    }
+    match field(obj, "id") {
+        Some(json.Str(s)) => if not regex.is_match(id_re, s) { out.push(issue("/id", "must look like ABC-1234")) },
+        Some(_) => out.push(issue("/id", "must be a string")),
+        None => out.push(issue("/id", "required")),
+    }
+    match field(obj, "email") {
+        Some(json.Str(s)) => {
+            let parts = s.split("@")
+            if parts.len() != 2 or parts[0].is_empty() or parts[1].is_empty() { out.push(issue("/email", "bad email")) }
+        },
+        Some(_) => out.push(issue("/email", "must be a string")),
+        None => out.push(issue("/email", "required")),
+    }
+    match field(obj, "items") {
+        Some(json.Arr(items)) => {
+            if items.is_empty() { out.push(issue("/items", "must not be empty")) }
+            for (i, item) in items.enumerate() { out = out + check_item("/items/${i}", item) }
+        },
+        Some(_) => out.push(issue("/items", "must be an array")),
+        None => out.push(issue("/items", "required")),
+    }
+    match field(obj, "coupon") {
+        None | Some(json.Null) | Some(json.Str(_)) => {},
+        Some(_) => out.push(issue("/coupon", "must be a string or null")),
+    }
+    Ok(out.sort_by(fn(e) { e.path.bytes() }))
+}
+
+fn step(st: State, req: http.Request) -> (State, http.Response) {
+    let path = url.path(req.url)
+    if path == "/stats" {
+        if req.method != "GET" { return (st, problem(405, "method not allowed")) }
+        return (st, http.respond_json(200, Stats { checked: st.checked, valid: st.valid }))
+    }
+    if path != "/validate" { return (st, problem(404, "not found")) }
+    if req.method != "POST" { return (st, problem(405, "method not allowed")) }
+    let doc = match body_json(req) { Some(v) => v, None => return (st, problem(400, "the body is not JSON")) }
+    let errors = match check(doc) { Ok(e) => e, Err(e) => return (st, problem(500, e)) }
+    let ok = errors.is_empty()
+    let s = State { checked: st.checked + 1, valid: st.valid + (if ok { 1 } else { 0 }) }
+    (s, http.respond_json(200, Report { valid: ok, errors }))
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net {
+    let argv = args()
+    let start = State { checked: 0, valid: 0 }
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

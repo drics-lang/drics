@@ -1,0 +1,99 @@
+{
+  "id": "090-normalize-phone",
+  "title": "Normalize a phone number",
+  "difficulty": "easy",
+  "description": "Normalize a phone number to \"+\" followed by its digits only. The text may contain ASCII digits, spaces and the separators \"-\", \".\", \"(\" and \")\" anywhere, and a \"+\" only as its very first character; any other character, or a \"+\" anywhere else, gives Err(\"bad character\") (this is checked first, over the whole text). Then, with D the digits in order: if the text starts with \"+\", D must have 8 to 15 digits and the result is \"+\" then D; otherwise D must be 10 digits (the result is \"+1\" then D) or 11 digits starting with 1 (the result is \"+\" then D). Any other number of digits gives Err(\"bad length\"). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "normalize_phone",
+    "params": [
+      {
+        "name": "text",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"(415) 555-0100\""
+      ],
+      "expected": "Ok(\"+14155550100\")"
+    },
+    {
+      "args": [
+        "\"+44 20 7946 0958\""
+      ],
+      "expected": "Ok(\"+442079460958\")"
+    },
+    {
+      "args": [
+        "\"555-0100 x12\""
+      ],
+      "expected": "Err(\"bad character\")"
+    },
+    {
+      "args": [
+        "\"2415550100 \""
+      ],
+      "expected": "Ok(\"+12415550100\")"
+    },
+    {
+      "args": [
+        "\"24155501000\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"12+3\""
+      ],
+      "expected": "Err(\"bad character\")"
+    },
+    {
+      "args": [
+        "\"+1234567\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"+123456789012345\""
+      ],
+      "expected": "Ok(\"+123456789012345\")"
+    },
+    {
+      "args": [
+        "\"+1234567890123456\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"++12345678\""
+      ],
+      "expected": "Err(\"bad character\")"
+    },
+    {
+      "args": [
+        "\"415555010\""
+      ],
+      "expected": "Err(\"bad length\")"
+    }
+  ],
+  "tags": [
+    "strings",
+    "parsing",
+    "result"
+  ]
+}

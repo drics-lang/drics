@@ -1,0 +1,85 @@
+// DricsBench stdlib 021: a static file server that never leaves `public`.
+import std.fs
+import std.http
+import std.json
+import std.path
+import std.url
+
+// ---- serve / handle: the same handler behind both ----
+
+type Line { method: Str, path: Str, headers: Map<Str, Str>, body: Str }
+type Out { status: Int, headers: Map<Str, Str>, body: Str }
+type Problem { error: Str }
+
+fn problem(status: Int, msg: Str) -> http.Response { http.respond_json(status, Problem { error: msg }) }
+
+fn to_request(l: Line) -> http.Request {
+    let mut r = http.request(l.method, l.path)
+    r.headers = l.headers.entries()
+    r.body = l.body.bytes()
+    r
+}
+
+fn to_out(resp: http.Response) -> Out {
+    let mut h = Map()
+    for (k, v) in resp.headers { h[k.lower()] = v }
+    Out { status: resp.status, headers: h, body: resp.body.utf8().unwrap_or("") }
+}
+
+fn body_json(req: http.Request) -> Option<json.Value> {
+    let text = match req.body.utf8() { Ok(t) => t, Err(_) => return None }
+    let parsed: Result<json.Value, Str> = json.decode(text)
+    parsed.ok()
+}
+
+fn field(obj: List<(Str, json.Value)>, key: Str) -> Option<json.Value> {
+    for (k, v) in obj { if k == key { return Some(v) } }
+    None
+}
+
+fn content_type(name: Str) -> Str {
+    let e = path.ext(name).lower()
+    if e == ".html" { return "text/html; charset=utf-8" }
+    if e == ".css" { return "text/css" }
+    if e == ".js" { return "text/javascript" }
+    if e == ".json" { return "application/json" }
+    if e == ".txt" { return "text/plain; charset=utf-8" }
+    if e == ".png" { return "image/png" }
+    "application/octet-stream"
+}
+
+fn serve_file(target: Str, method: Str) -> http.Response uses File {
+    let raw = target.split("?")[0]
+    let rest = match raw.strip_prefix("/static/") { Some(r) => r, None => return problem(404, "not found") }
+    if method != "GET" { return problem(405, "method not allowed") }
+    let decoded = match url.unescape(rest) { Ok(d) => d, Err(_) => return problem(400, "bad escape") }
+    let parts = decoded.split("/")
+    if parts.any(fn(p) { p == "" or p == "." or p == ".." or p.contains("\\") or p.contains(from_code(0)) }) {
+        return problem(400, "bad path")
+    }
+    if parts.any(fn(p) { p.starts_with(".") }) { return problem(404, "not found") }
+    let file = "public/" + parts.join("/")
+    let st = match fs.stat(file) { Ok(Some(s)) => s, _ => return problem(404, "not found") }
+    if not st.is_file { return problem(404, "not found") }
+    let data = match fs.read_bytes(file) { Ok(d) => d, Err(_) => return problem(404, "not found") }
+    http.Response { status: 200, headers: [("content-type", content_type(parts[parts.len() - 1]))], body: data }
+}
+
+fn step(st: Int, req: http.Request) -> (Int, http.Response) uses File { (st + 1, serve_file(req.url, req.method)) }
+
+fn main() -> Result<Unit, Str> uses Io, Env, Net, File {
+    let argv = args()
+    let start = 0
+    if argv.len() == 2 and argv[0] == "serve" { return http.serve_state("127.0.0.1:${argv[1]}", start, step) }
+    if argv.len() != 1 or argv[0] != "handle" { return Err("usage: PROG serve PORT | PROG handle") }
+    let mut st = start
+    while true {
+        let line = match read_line() { Some(l) => l, None => break }
+        if line.trim().is_empty() { continue }
+        let l: Line = json.decode(line)?
+        let (next, resp) = step(st, to_request(l))
+        st = next
+        print(json.encode(to_out(resp)))
+    }
+    Ok(())
+}

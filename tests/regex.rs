@@ -307,7 +307,9 @@ fn e015_points_a_method_call_to_the_std_function() {
     .unwrap();
     let (_, out, _) = run(&["check", "--json", "b.drc"]);
     assert!(
-        out.contains("\"fix\":\"`escape` is a function of `std.regex`, not a method: call `regex.escape(s)` (after `import std.regex`)\""),
+        // Since 0.9.19 `std.url` has an `escape` too, so both modules are named (pending
+        // Hardik's approval: docs/APPROVALS.md, 0.9.19).
+        out.contains("\"fix\":\"`escape` is a function of `std.regex` and of `std.url`, not a method: call `regex.escape(s)` (after `import std.regex`), or `url.escape(s)` (after `import std.url`)\""),
         "{out}"
     );
     assert!(out.contains("\"edit\":null"), "{out}");

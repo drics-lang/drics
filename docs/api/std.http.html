@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.http - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.http</code></h1>
+<p>std.http: the HTTP client (RFC 0011, 7.1; release 0.9.19) and server (7.3; 0.9.21). <code>send</code>, <code>serve</code> and the functions that call them use <code>Net</code>; building requests and responses, and reading them, is pure.</p>
+<pre><code class="language-drics">type Item { name: Str }
+
+fn create(item: Item, key: Str) -&gt; Result&lt;Item, Str&gt; uses Net {
+    let resp = http.get(&quot;https://api.example.com/v1/now&quot;)?
+    if resp.status != 200 {
+        return Err(http.text(resp)?)
+    }
+    let mut req = http.with_json(http.request(&quot;POST&quot;, &quot;https://api.example.com/v1/items&quot;), item)
+    req.headers.push((&quot;authorization&quot;, &quot;Bearer ${key}&quot;))
+    http.json(http.send(req)?.body)
+}</code></pre>
+<p>HTTP/1.1, over TLS 1.2 or 1.3 (<code>rustls</code>) for <code>https</code>, with certificates always checked against the <code>webpki-roots</code> trust store: nothing turns that off, and the system's store, proxy settings and environment are never read. Plain <code>http</code> is allowed only to a host that a <code>Net:</code> grant names, as in <code>--allow Net:127.0.0.1:8080</code>.</p>
+<p>Before anything is sent, and again at each redirect, the host and port must be granted (else the run stops with R015), and every address the host resolves to must be public: loopback, private, link-local (the cloud metadata service), unique-local, multicast and unspecified addresses are refused, IPv4 and IPv6 alike (R703), unless a <code>Net:HOST:PORT</code> grant names that address, or <code>localhost</code>, and that port. The connection goes to the address that was checked. At most 5 redirects are followed (R706), never from <code>https</code> to <code>http</code> (R706), and <code>authorization</code> and <code>cookie</code> are dropped when one leaves the host. A response body is at most 64 MiB (R704), its headers at most 64 KiB (R705). A header that could inject another (CR or LF in a value) is refused (R707). <code>timeout_ms</code> bounds the whole call, redirects included; <code>send</code> is <code>Err</code> only when no response arrived (a timeout, a refused connection, a bad certificate), and any status, 404 or 500 included, is an <code>Ok</code>.</p>
+<p>The client adds <code>user-agent: drics/&lt;version&gt;</code>, <code>accept-encoding: identity</code> and <code>connection: close</code>; response header names are lowercase. In a trace, each <code>send</code> is one <code>http.send</code> event, and the values of <code>authorization</code>, <code>proxy-authorization</code>, <code>cookie</code> and <code>set-cookie</code> headers, and a URL with credentials, are kept only as their SHA-256 (RFC 0011, 3.4), so <code>drics replay</code> and <code>--fakes</code> answer requests without the network. <code>drics test</code> denies <code>Net</code> unless <code>--allow</code> grants it or <code>--fakes</code> answers it. <code>drics build</code> refuses this module (E651).</p>
+<p>**The server.** A handler is a plain function from a <code>Request</code> to a <code>Response</code>, so a pure handler is tested by calling it, with no socket, no grant and no fake:</p>
+<pre><code class="language-drics">import std.url
+
+fn handle(req: http.Request) -&gt; http.Response {
+    if req.method == &quot;GET&quot; and url.path(req.url) == &quot;/hello&quot; {
+        return http.respond(200, &quot;hi&quot;)
+    }
+    http.respond(404, &quot;not found&quot;)
+}
+
+fn main() -&gt; Result&lt;Unit, Str&gt; uses Net {
+    http.serve(&quot;127.0.0.1:8080&quot;, handle)
+}
+
+test &quot;hello&quot; {
+    let resp = handle(http.request(&quot;GET&quot;, &quot;/hello&quot;))
+    expect resp.status == 200
+}</code></pre>
+<p>A request's <code>url</code> is its target (<code>/items/7?x=1</code>: <code>url.path</code> and <code>url.query</code> take it apart), its header names are lowercase, and its <code>timeout_ms</code> is 0. The program handles **one request at a time**, in the order they arrived; reading and writing bytes runs alongside, one thread per connection, at most <code>max_conns</code>. <code>serve_state</code> threads a state value through the handler.</p>
+<p>Listening needs <code>Net.listen:PORT</code> in a sandboxed run (the <code>Net</code> and <code>Net:HOST</code> grants are for connecting only), and binds loopback: an address without a host, as <code>&quot;8080&quot;</code>, is <code>127.0.0.1:8080</code>. Any other address, <code>0.0.0.0</code> above all, needs a <code>Net.listen:ADDR:PORT</code> grant that names it, with or without <code>--allow</code> (R711). The run prints <code>http.serve: listening on http://ADDR</code> on stderr. Requests are refused before the handler sees them when they break a limit of <code>Limits</code> (414, 431, 413, 408, 503) or could smuggle a request (<code>content-length</code> with <code>transfer-encoding</code>, two <code>content-length</code>s, bad chunks, bare CR or LF: 400). A response whose header could inject another (CR, LF or NUL), or that sets <code>content-length</code>, <code>transfer-encoding</code> or <code>connection</code>, is not sent: the client gets a 500, and stderr says why. No TLS: put the server behind a proxy that terminates it. A signal (Ctrl-C, SIGTERM) ends the process at once; <code>max_requests</code> ends <code>serve</code> cleanly with <code>Ok(())</code>. In a trace, each request in (<code>http.next</code>) and response out (<code>http.reply</code>) is one event, with credential headers kept only as their SHA-256, so <code>drics replay</code> runs a recorded session with no socket and compares every response (R016).</p>
+<p>Source: <code>src/std/http.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-request">type <code>Request</code></a>: A request to send. <code>timeout_ms</code> bounds the whole call.</li>
+<li><a href="#type-response">type <code>Response</code></a>: A response: any status. Header names are lowercase, in the order received.</li>
+<li><a href="#fn-request">fn <code>request</code></a>: A request with no headers, an empty body and a timeout of 30 seconds.</li>
+<li><a href="#fn-with_json">fn <code>with_json</code></a>: The request with <code>body</code> as its JSON body, and <code>content-type: application/json</code>.</li>
+<li><a href="#fn-send">fn <code>send</code></a>: Sends the request and follows its redirects: <code>Err</code> only if no response arrived.</li>
+<li><a href="#fn-send_all">fn <code>send_all</code></a>: Sends every request, up to 16 at a time; the results are in the order of the requests.</li>
+<li><a href="#fn-get">fn <code>get</code></a>: <code>GET url</code>, with the defaults of <code>request</code>.</li>
+<li><a href="#fn-text">fn <code>text</code></a>: The body of a response as text: strict UTF-8, <code>Err</code> naming the first byte that is not.</li>
+<li><a href="#fn-json">fn <code>json</code></a>: A body as UTF-8 JSON, decoded into any <code>Data</code> type: <code>let a: Answer = http.json(resp.body)?</code>.</li>
+<li><a href="#fn-header">fn <code>header</code></a>: The value of the first header named <code>name</code>, ignoring case.</li>
+<li><a href="#type-limits">type <code>Limits</code></a>: What a server takes before it refuses a request, and how long it waits.</li>
+<li><a href="#fn-limits">fn <code>limits</code></a>: The limits of <code>serve</code>: a request line of 8 KiB, a head of 64 KiB and 256 header lines, a body of 64 MiB, 30 seconds to read a request and to write a response, 5 seconds between kept-alive requests, 128 connections, 100 requests on a connection, and no end.</li>
+<li><a href="#fn-serve">fn <code>serve</code></a>: Serves <code>handler</code> on <code>addr</code> with the default limits, one request at a time, until the process ends.</li>
+<li><a href="#fn-serve_with">fn <code>serve_with</code></a>: <code>serve</code> with other limits; it returns <code>Ok(())</code> after <code>max_requests</code> exchanges, if not 0.</li>
+<li><a href="#fn-serve_state">fn <code>serve_state</code></a>: Serves a handler that threads a state: each request gets the state the last one left.</li>
+<li><a href="#fn-serve_state_with">fn <code>serve_state_with</code></a>: <code>serve_state</code> with other limits.</li>
+<li><a href="#fn-respond">fn <code>respond</code></a>: A text response: <code>content-type: text/plain; charset=utf-8</code>.</li>
+<li><a href="#fn-respond_json">fn <code>respond_json</code></a>: A JSON response: <code>content-type: application/json</code>.</li>
+</ul>
+<h2 id="type-request">type <code>Request</code></h2>
+<pre><code class="language-drics">pub type Request {
+    method: Str,
+    url: Str,
+    headers: List&lt;Tuple&lt;Str, Str&gt;&gt;,
+    body: Bytes,
+    timeout_ms: Int,
+}</code></pre>
+<p>Line 99.</p>
+<p>A request to send. <code>timeout_ms</code> bounds the whole call.</p>
+<h2 id="type-response">type <code>Response</code></h2>
+<pre><code class="language-drics">pub type Response {
+    status: Int,
+    headers: List&lt;Tuple&lt;Str, Str&gt;&gt;,
+    body: Bytes,
+}</code></pre>
+<p>Line 108.</p>
+<p>A response: any status. Header names are lowercase, in the order received.</p>
+<h2 id="fn-request">fn <code>request</code></h2>
+<pre><code class="language-drics">pub fn request(method: Str, url: Str) -&gt; Request</code></pre>
+<p>Effects: pure. Line 115.</p>
+<p>A request with no headers, an empty body and a timeout of 30 seconds.</p>
+<h2 id="fn-with_json">fn <code>with_json</code></h2>
+<pre><code class="language-drics">pub fn with_json&lt;T: Data&gt;(req: Request, body: T) -&gt; Request</code></pre>
+<p>Effects: pure. Line 120.</p>
+<p>The request with <code>body</code> as its JSON body, and <code>content-type: application/json</code>.</p>
+<h2 id="fn-send">fn <code>send</code></h2>
+<pre><code class="language-drics">pub fn send(req: Request) -&gt; Result&lt;Response, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 140.</p>
+<p>Sends the request and follows its redirects: <code>Err</code> only if no response arrived.</p>
+<h2 id="fn-send_all">fn <code>send_all</code></h2>
+<pre><code class="language-drics">pub fn send_all(reqs: List&lt;Request&gt;) -&gt; List&lt;Result&lt;Response, Str&gt;&gt; uses Net</code></pre>
+<p>Effects: Net. Line 145.</p>
+<p>Sends every request, up to 16 at a time; the results are in the order of the requests.</p>
+<h2 id="fn-get">fn <code>get</code></h2>
+<pre><code class="language-drics">pub fn get(url: Str) -&gt; Result&lt;Response, Str&gt; uses Net</code></pre>
+<p>Effects: Net. Line 155.</p>
+<p><code>GET url</code>, with the defaults of <code>request</code>.</p>
+<h2 id="fn-text">fn <code>text</code></h2>
+<pre><code class="language-drics">pub fn text(resp: Response) -&gt; Result&lt;Str, Str&gt;</code></pre>
+<p>Effects: pure. Line 160.</p>
+<p>The body of a response as text: strict UTF-8, <code>Err</code> naming the first byte that is not.</p>
+<h2 id="fn-json">fn <code>json</code></h2>
+<pre><code class="language-drics">pub fn json&lt;T: Data&gt;(body: Bytes) -&gt; Result&lt;T, Str&gt;</code></pre>
+<p>Effects: pure. Line 168.</p>
+<p>A body as UTF-8 JSON, decoded into any <code>Data</code> type: <code>let a: Answer = http.json(resp.body)?</code>.</p>
+<h2 id="fn-header">fn <code>header</code></h2>
+<pre><code class="language-drics">pub fn header(headers: List&lt;Tuple&lt;Str, Str&gt;&gt;, name: Str) -&gt; Option&lt;Str&gt;</code></pre>
+<p>Effects: pure. Line 173.</p>
+<p>The value of the first header named <code>name</code>, ignoring case.</p>
+<h2 id="type-limits">type <code>Limits</code></h2>
+<pre><code class="language-drics">pub type Limits {
+    max_line: Int,
+    max_head: Int,
+    max_headers: Int,
+    max_body: Int,
+    read_timeout_ms: Int,
+    write_timeout_ms: Int,
+    idle_timeout_ms: Int,
+    max_conns: Int,
+    max_keep_alive: Int,
+    max_requests: Int,
+}</code></pre>
+<p>Line 187.</p>
+<p>What a server takes before it refuses a request, and how long it waits.</p>
+<h2 id="fn-limits">fn <code>limits</code></h2>
+<pre><code class="language-drics">pub fn limits() -&gt; Limits</code></pre>
+<p>Effects: pure. Line 203.</p>
+<p>The limits of <code>serve</code>: a request line of 8 KiB, a head of 64 KiB and 256 header lines, a body of 64 MiB, 30 seconds to read a request and to write a response, 5 seconds between kept-alive requests, 128 connections, 100 requests on a connection, and no end.</p>
+<h2 id="fn-serve">fn <code>serve</code></h2>
+<pre><code class="language-drics">pub fn serve(addr: Str, handler: Fn(Request) -&gt; Response uses e) -&gt; Result&lt;Unit, Str&gt; uses Net, e</code></pre>
+<p>Effects: Net, e. Line 236.</p>
+<p>Serves <code>handler</code> on <code>addr</code> with the default limits, one request at a time, until the process ends.</p>
+<h2 id="fn-serve_with">fn <code>serve_with</code></h2>
+<pre><code class="language-drics">pub fn serve_with(addr: Str, l: Limits, handler: Fn(Request) -&gt; Response uses e) -&gt; Result&lt;Unit, Str&gt; uses Net, e</code></pre>
+<p>Effects: Net, e. Line 241.</p>
+<p><code>serve</code> with other limits; it returns <code>Ok(())</code> after <code>max_requests</code> exchanges, if not 0.</p>
+<h2 id="fn-serve_state">fn <code>serve_state</code></h2>
+<pre><code class="language-drics">pub fn serve_state&lt;S&gt;(addr: Str, init: S, handler: Fn(S, Request) -&gt; Tuple&lt;S, Response&gt; uses e) -&gt; Result&lt;Unit, Str&gt; uses Net, e</code></pre>
+<p>Effects: Net, e. Line 269.</p>
+<p>Serves a handler that threads a state: each request gets the state the last one left.</p>
+<h2 id="fn-serve_state_with">fn <code>serve_state_with</code></h2>
+<pre><code class="language-drics">pub fn serve_state_with&lt;S&gt;(addr: Str, l: Limits, init: S, handler: Fn(S, Request) -&gt; Tuple&lt;S, Response&gt; uses e) -&gt; Result&lt;Unit, Str&gt; uses Net, e</code></pre>
+<p>Effects: Net, e. Line 278.</p>
+<p><code>serve_state</code> with other limits.</p>
+<h2 id="fn-respond">fn <code>respond</code></h2>
+<pre><code class="language-drics">pub fn respond(status: Int, body: Str) -&gt; Response</code></pre>
+<p>Effects: pure. Line 311.</p>
+<p>A text response: <code>content-type: text/plain; charset=utf-8</code>.</p>
+<h2 id="fn-respond_json">fn <code>respond_json</code></h2>
+<pre><code class="language-drics">pub fn respond_json&lt;T: Data&gt;(status: Int, body: T) -&gt; Response</code></pre>
+<p>Effects: pure. Line 320.</p>
+<p>A JSON response: <code>content-type: application/json</code>.</p>
+</body>
+</html>

@@ -1,0 +1,143 @@
+{
+  "id": "121-game-of-life",
+  "title": "Conway's Game of Life",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Run Conway's Game of Life for steps generations on a fixed grid and return the final grid. Each row is a text of \"#\" (alive) and \".\" (dead) characters; all rows have the same length. Cells outside the grid are always dead and are never added. In one generation every cell looks at its 8 neighbours (including diagonals) in the old grid: a live cell with 2 or 3 live neighbours stays alive, a dead cell with exactly 3 becomes alive, and every other cell is dead in the new grid. 0 steps returns grid unchanged; the empty grid stays empty. The function must check the precondition steps >= 0 with `assert!`, so that callers who break it get a panic. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn life(grid: &[String], steps: i64) -> Vec<String>"
+  ],
+  "functions": [
+    {
+      "name": "life",
+      "nparams": 2,
+      "params": [
+        "grid",
+        "steps"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "life",
+      "args": [
+        "&[\".....\".to_string(), \"..#..\".to_string(), \"..#..\".to_string(), \"..#..\".to_string(), \".....\".to_string()]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\".....\".to_string(), \".....\".to_string(), \".###.\".to_string(), \".....\".to_string(), \".....\".to_string()]"
+      },
+      "display": "life(&[\".....\".to_string(), \"..#..\".to_string(), \"..#..\".to_string(), \"..#..\".to_string(), \".....\".to_string()], 1) == vec![\".....\".to_string(), \".....\".to_string(), \".###.\".to_string(), \".....\".to_string(), \".....\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"##\".to_string(), \"##\".to_string()]",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"##\".to_string(), \"##\".to_string()]"
+      },
+      "display": "life(&[\"##\".to_string(), \"##\".to_string()], 5) == vec![\"##\".to_string(), \"##\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()]",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()]"
+      },
+      "display": "life(&[\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()], 0) == vec![\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[]",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vec::<String>::new()"
+      },
+      "display": "life(&[], 3) == Vec::<String>::new()"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"#\".to_string()]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\".\".to_string()]"
+      },
+      "display": "life(&[\"#\".to_string()], 1) == vec![\".\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"###\".to_string()]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\".#.\".to_string()]"
+      },
+      "display": "life(&[\"###\".to_string()], 1) == vec![\".#.\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()]",
+        "1"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\".#.\".to_string(), \"#.#\".to_string(), \".#.\".to_string()]"
+      },
+      "display": "life(&[\"#.#\".to_string(), \".#.\".to_string(), \"#.#\".to_string()], 1) == vec![\".#.\".to_string(), \"#.#\".to_string(), \".#.\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\".#....\".to_string(), \"..#...\".to_string(), \"###...\".to_string(), \"......\".to_string(), \"......\".to_string(), \"......\".to_string()]",
+        "8"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"......\".to_string(), \"......\".to_string(), \"...#..\".to_string(), \"....#.\".to_string(), \"..###.\".to_string(), \"......\".to_string()]"
+      },
+      "display": "life(&[\".#....\".to_string(), \"..#...\".to_string(), \"###...\".to_string(), \"......\".to_string(), \"......\".to_string(), \"......\".to_string()], 8) == vec![\"......\".to_string(), \"......\".to_string(), \"...#..\".to_string(), \"....#.\".to_string(), \"..###.\".to_string(), \"......\".to_string()]"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"##\".to_string(), \"##\".to_string()]",
+        "-1"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "life(&[\"##\".to_string(), \"##\".to_string()], -1)  // panics: precondition broken"
+    },
+    {
+      "call": "life",
+      "args": [
+        "&[\"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string()]",
+        "30"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\".......##...##...##.....\".to_string(), \".......##...##...##.....\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"##....................##\".to_string(), \"##....................##\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"##....................##\".to_string(), \"##....................##\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \".##.....................\".to_string(), \".##.....................\".to_string(), \"...##...................\".to_string(), \"...##...##...##...##....\".to_string(), \"........##...##...##....\".to_string()]"
+      },
+      "display": "life(&[\"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string(), \"#.#..#.#..#.#..#.#..#.#.\".to_string(), \".#.#..#.#..#.#..#.#..#.#\".to_string(), \"..#.#..#.#..#.#..#.#..#.\".to_string(), \"#..#.#..#.#..#.#..#.#..#\".to_string(), \".#..#.#..#.#..#.#..#.#..\".to_string()], 30) == vec![\".......##...##...##.....\".to_string(), \".......##...##...##.....\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"##....................##\".to_string(), \"##....................##\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"##....................##\".to_string(), \"##....................##\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \"........................\".to_string(), \".##.....................\".to_string(), \".##.....................\".to_string(), \"...##...................\".to_string(), \"...##...##...##...##....\".to_string(), \"........##...##...##....\".to_string()]"
+    }
+  ],
+  "spared": []
+}

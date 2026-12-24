@@ -1,4 +1,4 @@
-# Drics (prototype 0.9.18)
+# Drics (prototype 0.9.25)
 
 *A programming language by Neodrics Technologies.*
 
@@ -26,6 +26,9 @@ cargo build --release
 ./target/release/drics run   examples/hello.drc --record t.json  # record every effect to a trace
 ./target/release/drics replay examples/hello.drc t.json --check  # run it again from the trace
 ./target/release/drics test  examples/shop.drc --props      # generate inputs and check the contracts
+./target/release/drics test  examples/shop.drc --coverage   # which statements the tests ran
+./target/release/drics test  std --doc                      # the examples in the std doc comments
+./target/release/drics doc   std -o target/api              # API documentation as HTML (docs/api/)
 ./target/release/drics fmt   examples programs              # format files the one canonical way
 ./target/release/drics fmt   --check examples programs      # list files that are not formatted (for CI)
 ./target/release/drics run   examples/modules/shop.drc      # a program of three modules
@@ -77,7 +80,7 @@ test "parse_price rejects text" {
 
 | Rule | Why |
 |---|---|
-| Effects are declared with `uses Io, File, Clock, Env, Net, Random` | You and an AI can see what a function touches from its signature alone. |
+| Effects are declared with `uses Io, File, Clock, Env, Net, Proc, Random` | You and an AI can see what a function touches from its signature alone. |
 | Every type is checked before the program runs | Signatures are written out; the types inside a function are inferred. `1 + 2.0`, a field typo or a wrong return type is an error from `drics check`, not a crash later. |
 | No null: `Option<T>` is `Some(x)` or `None` | Missing values must be handled. |
 | No exceptions: `Result<T, E>` is `Ok(x)` or `Err(e)`, with `?` | Every failure is visible in the types. |
@@ -328,9 +331,10 @@ methods and keywords cannot be shadowed.
 | `Heap<T>` | `len()`, `is_empty()`, `peek() -> Option<T>` (the smallest); changing it (needs `let mut`): `push(x)`, `pop() -> Option<T>` (removes the smallest). Like the other collections it is a value: `let copy = h` is not changed by `h.pop()`. Two heaps are `==` when they hold the same items |
 | `Option`, `Result` | `is_some()`, `is_none()`, `is_ok()`, `is_err()`, `unwrap_or(default)`; with a function: `map(f)` (changes the `Some` or `Ok` value), `and_then(f)` (`f` returns an `Option` / `Result`), `map_err(f)` (changes the `Err` value); `Result.ok() -> Option`, `Option.ok_or(err) -> Result`, `Result.or_err(err)` (replaces the error, as in `s.parse_int().or_err(400)?`), `Option.or_else(f)` (`f()` gives the Option to use when it is `None`) |
 
-**Strings**: `"total: ${price * qty}"` interpolates an expression, which cannot itself contain a string
-literal. A plain `{` or `}` is just a character, so `"{[()]}"` needs no escapes. `+` joins two strings.
-Escapes: `\n`, `\r` (since 0.9.9), `\t`, `\"`, `\\`, and `\$` for a literal `$` before `{`.
+**Strings**: `"total: ${price * qty}"` interpolates an expression; since 0.9.15 the expression may
+contain string literals, as in `"${xs.join(", ")}"`. A plain `{` or `}` is just a character, so
+`"{[()]}"` needs no escapes. `+` joins two strings. Escapes: `\n`, `\r` (since 0.9.9), `\t`, `\"`,
+`\\`, `\$` for a literal `$` before `{`, and `\{` and `\}` for a literal brace.
 
 **Tests** declare the effects they need, like functions: `test "saves" uses File { ... }`. Inside a test, `?` on
 an `Err` or `None` fails the test (R014), so `let n = parse(s)?` needs no `match`. What a test prints
@@ -356,7 +360,10 @@ engine, and their names never enter the prelude: `json.Value` is used qualified,
 Some parts are Rust: `std.regex` runs on the vendored `regex` crate, `std.time` converts zones with
 the vendored `jiff` crate's embedded tz database, `std.random` draws from the OS (through `ring`) or
 from ChaCha20 under a seed, `std.hash` and `std.crypto` call the vendored `ring` and `argon2` crates
-(0.9.16), and since 0.9.13 std.json parses
+(0.9.16), `std.http` speaks HTTP/1.1 over the vendored `rustls` with the `webpki-roots` trust
+store, and `std.url` parses with the same Rust parser as the `Net` sandbox (0.9.19), `std.proc` runs
+programs through the standard library's `std::process`, with no shell (0.9.20), `http.serve` and
+`std.tcp` listen and connect through `std::net` and the vendored `httparse` (0.9.21), `std.cli` (0.9.24) is Drics over `std.json`, and since 0.9.13 std.json parses
 and writes text in Rust on `drics run` (the Drics code stays the reference, which native code runs,
 and `DRICS_JSON=reference` selects it; a differential test keeps the two identical).
 
@@ -367,11 +374,16 @@ and `DRICS_JSON=reference` selects it; a differential test keeps the two identic
 | `std.csv` (0.9.11) | `parse(text: Str) -> Result<List<List<Str>>, Str>` (RFC 4180), `decode<T: Data>(text: Str) -> Result<List<T>, Str>` (the first row names the fields), `format(rows: List<List<Str>>) -> Str`, `encode<T: Data>(rows: List<T>) -> Str` |
 | `std.base64` (0.9.11) | `encode(b: Bytes) -> Str`, `decode(s: Str) -> Result<Bytes, Str>` (RFC 4648, padded, strict), `encode_url(b: Bytes) -> Str` (URL-safe, no padding), `decode_url(s: Str) -> Result<Bytes, Str>` (padding optional) |
 | `std.hex` | `encode(b: Bytes) -> Str` (lowercase), `decode(s: Str) -> Result<Bytes, Str>` |
+| `std.cli` (0.9.24) | pure, in Drics: `decode<T: Data>(args: List<Str>) -> Result<T, Str>` maps the arguments (`cli.decode(args())`) onto a record: `--name=v` or `--name v` sets the field `name` (`-` read as `_`, so `--max-count` sets `max_count`; `--type` sets `type_`), a `Bool` field is a switch (`--ignore-case`, or `=true`/`=false`; false when left out), an `Option` field may be left out, the **last** field, if a `List<Str>`, takes the positional arguments, every other `Str` field without a flag is positional, in order, and after `--` everything is positional; fields are Str, Int, Float, Bool, BigInt or an Option of one. An unknown flag is an `Err` with a "did you mean" and the list of flags; `--help` or `-h` give `Err(usage)`. `usage<T: Data>(example: T) -> Str` lists the flags of `T`, from any value of it (RFC 0011, open question 9: there are no type arguments at call sites yet). Native code compiles it |
 | `std.path` (0.9.12) | pure, on `/`-separated text: `join(a: Str, b: Str) -> Str` (an absolute `b` wins; not normalized), `parent(p: Str) -> Str` (`.` for a bare name, `/` at the root), `name(p: Str) -> Str`, `stem(p: Str) -> Str` and `ext(p: Str) -> Str` (with its dot: `ext("a.tar.gz")` is `.gz`, `ext(".bashrc")` is `""`), `normalize(p: Str) -> Str` (removes `.`, `//` and a final `/`, folds `..`; from the text, so links are not followed), `glob_match(pattern: Str, path: Str) -> Bool` (`*`, `?`, `[a-z]`, `[!x]` within a part, `**` for any number of parts) |
 | `std.time` (0.9.14) | `Instant { ns: Int }` (nanoseconds since 1970, UTC; 1677 to 2262), `Duration { ns: Int }`, `Date { year, month, day }`, `DateTime { date: Date, hour, minute, second, ns }` (a wall time, no zone). `now() -> Instant`, `monotonic() -> Duration` and `sleep(d)` use `Clock`; `local_zone() -> Str` uses `Env` (`TZ`, then the system's); the rest are pure: `ms`, `seconds`, `minutes`, `hours`, `days(n: Int) -> Duration`, `add(t, d) -> Instant`, `since(earlier, later) -> Duration`, `date(y, m, d) -> Result<Date, Str>`, `add_days(d, n) -> Date`, `weekday(d) -> Int` (1 is Monday), `days_between(a, b) -> Int`, `utc(t) -> DateTime`, `in_zone(t, zone: Str) -> Result<DateTime, Str>` and `from_zone(dt, zone) -> Result<Instant, Str>` (IANA names; a gap or a fold gives the earlier instant), `format_rfc3339(t) -> Str`, `parse_rfc3339(s) -> Result<Instant, Str>` (strict RFC 3339), `format(dt, pattern) -> Result<Str, Str>` (`%Y %m %d %H %M %S %a %b %j %%`). The tz database (2026f) is embedded, so conversions are pure and the same everywhere. Native code refuses it (E651) |
 | `std.random` (0.9.14) | `uses Random`, each draw one journal event: `int(lo, hi) -> Int` (`requires lo < hi`; `lo <= n < hi`, no modulo bias), `float() -> Float` (`[0, 1)`), `bytes(n) -> Bytes`, `shuffle(xs) -> List<T>`, `pick(xs) -> Option<T>`, `uuid() -> Str` (version 4), `token(n_bytes) -> Str` (URL-safe base64, for secrets); pure and seeded: `seeded(seed: Int) -> Rng`, `next_int(g, lo, hi) -> (Int, Rng)`, `next_float(g) -> (Float, Rng)`; `Rng` is opaque (E705). Since 0.9.16 an unseeded draw comes from the OS CSPRNG through `ring`; `--seed` gives ChaCha20, which is not for secrets. **`token` is never seeded** outside `drics test`, and a trace keeps it only as its SHA-256. Native code refuses it (E651) |
 | `std.hash` (0.9.16) | pure, from `ring`: `sha256(data: Bytes) -> Bytes`, `sha512(data: Bytes) -> Bytes` (FIPS 180-4), `legacy_sha1(data: Bytes) -> Bytes` (for git and old protocols, not for security). No MD5: no audited source is vendored. Native code refuses it (E651) |
 | `std.crypto` (0.9.16) | `hmac_sha256(key: Bytes, message: Bytes) -> Bytes` (`ring`), `equal(a: Bytes, b: Bytes) -> Bool` (constant time: compare MACs, tokens and hashes with it, not `==`), `password_hash(password: Str) -> Str` (`uses Random` for its salt; Argon2id from the `argon2` crate with OWASP's m = 19 MiB, t = 2, p = 1, a 16-byte salt from the OS, never from `--seed`, as a PHC string `$argon2id$v=19$m=19456,t=2,p=1$...`), `password_verify(password: Str, hash: Str) -> Bool` (Argon2id strings only, at most 256 MiB, 16 passes and 16 lanes; anything else is `false`). Nothing is written by the project, and there are no raw ciphers. Native code refuses it (E651) |
+| `std.url` (0.9.19) | pure: `parse(s: Str) -> Result<Url, Str>` (the WHATWG URL Standard for `http`, `https`, `ws`, `wss` and `ftp`: the host lowercased, IPv4 in any of its forms read as dotted decimal, IPv6 compressed, the default port dropped, `.` and `..` folded, the path and query percent-encoded; a URL with a user name or password, a non-ASCII host or another scheme is an `Err`), `format(u: Url) -> Str` (`parse(format(u))` gives `u` back), `query(s: Str) -> List<(Str, Str)>` (`application/x-www-form-urlencoded`, of a query, a `?query` or a whole URL), `encode_query(pairs) -> Str`, `escape(s: Str) -> Str` (every byte but `A-Z a-z 0-9 - . _ ~` as `%XX`), `unescape(s: Str) -> Result<Str, Str>` (strict: a bad `%` or bytes that are not UTF-8 are an `Err`); `Url { scheme, host, port: Option<Int>, path, query: List<(Str, Str)>, fragment: Option<Str> }` |
+| `std.http` (0.9.19) | `uses Net`. The client: `request(method, url) -> Request` (`Request { method, url, headers: List<(Str, Str)>, body: Bytes, timeout_ms: Int }`, 30 s by default), `with_json<T: Data>(r, value) -> Request`, `send(r) -> Result<Response, Str>`, `send_all(rs: List<Request>) -> List<Result<Response, Str>>` (in parallel, 16 at a time, in order), `get(url) -> Result<Response, Str>`, `json<T: Data>(body: Bytes) -> Result<T, Str>`, `text(resp) -> Result<Str, Str>` (0.9.20: the body as strict UTF-8, an `Err` naming the first bad byte), `header(headers, name) -> Option<Str>` (any case); `Response { status, headers, body: Bytes }`. Any status is an `Ok`; a network failure or a timeout is an `Err`. The server (0.9.21): `serve(addr, handler: Fn(Request) -> Response uses e) -> Result<Unit, Str> uses Net, e`, `serve_state<S>(addr, init: S, handler: Fn(S, Request) -> (S, Response) uses e)`, `serve_with` and `serve_state_with` (the same with `Limits`), `limits() -> Limits` (`Limits { max_line, max_head, max_headers, max_body, read_timeout_ms, write_timeout_ms, idle_timeout_ms, max_conns, max_keep_alive, max_requests }`), `respond(status, text) -> Response`, `respond_json<T: Data>(status, value) -> Response`; a server's `Request` has the target in `url` and `timeout_ms` 0. The rules that keep both safe are below. Native code refuses it (E651) |
+| `std.tcp` (0.9.21) | `uses Net`: `connect(host, port) -> Result<Conn, Str>`, `connect_tls(host, port)`, `connect_timeout(host, port, tls: Bool, timeout_ms)`, `read(c, max) -> Result<Bytes, Str>` (empty: the peer closed), `read_timeout(c, max, timeout_ms)`, `write(c, data: Bytes) -> Result<Unit, Str>`, `write_timeout(c, data, timeout_ms)`, `close(c)`, `listen(addr) -> Result<Listener, Str>`, `accept(l) -> Result<Conn, Str>`, `accept_timeout(l, timeout_ms)`, `local_addr(l) -> Str`. `Conn` and `Listener` are opaque handles (E705): a copy names the same connection, and the last copy dropped closes it. 30 s timeouts, at most 16 MiB a read, 64 MiB a write, 1,024 open handles. Native code refuses it (E651) |
+| `std.proc` (0.9.20) | `uses Proc`: `command(program: Str, args: List<Str>) -> Command` (pure; `Command { program, args, env: List<(Str, Str)>, inherit_path: Bool, dir: Option<Str>, stdin: Bytes, timeout_ms: Int, max_output: Int, secret: List<Str> }`: an empty environment, no `PATH`, the current directory, empty stdin, 30 s, 16 MiB per stream, no secrets), `run(c) -> Result<Output, Str>` (`Output { code: Int, signal: Option<Int>, stdout: Str, stderr: Str, timed_out: Bool, lossy: Bool }`). Any exit is an `Ok`; `Err` only if the program could not start. No shell, ever. The rules that keep it safe are below. Native code refuses it (E651) |
 | `std.fs` (0.9.12) | `uses File`, each one effect call that `--allow` checks and the journal records: `list(dir) -> Result<List<Str>, Str>` (names, sorted), `walk(dir) -> Result<List<Result<Str, Str>>, Str>` (every path under `dir` as `Ok`, depth first, sorted; links listed, never followed; since 0.9.13 a folder it cannot read is one `Err` in its place, and the walk goes on), `stat(p) -> Result<Option<Stat>, Str>` (`None` if nothing is there; `Stat { is_file, is_dir, is_link, size, modified_ms }`), `exists(p) -> Bool`, `make_dir(p)` (with its parents), `remove(p)` (a file, a link or an empty directory), `remove_tree(p)`, `rename(from, to)`, `copy(from, to)`, `read_bytes(p) -> Result<Bytes, Str>`, `write_bytes(p, data: Bytes)`, `append(p, text: Str)`, `temp_dir() -> Result<Str, Str>` (a new directory); the others return `Result<Unit, Str>`. Text files stay `read_file` and `write_file` |
 
 ```drics
@@ -451,6 +463,191 @@ under `--seed`, and each call says so on stderr; in `drics test`, which keeps no
 from the seed, so tests repeat (and with `--seed` each call says "not for secrets"). `random.seeded(N)` gives the same numbers as `--seed N`. An invalid date given to `add_days`,
 `weekday` or `days_between` stops the run with R006 where the program called; the functions that
 return a `Result` give an `Err`.
+
+**HTTP** (0.9.19, RFC 0011, 7.1). `http.send` is one `Net` effect call: `--allow` checks it, the
+journal records it, `--fakes` answers it. It is built so that a program you did not write cannot
+use it against you:
+
+- **HTTPS by default, verified.** Certificates are checked by `rustls` against the Mozilla roots
+  that `webpki-roots` embeds; the system's store is never read, and nothing turns verification off.
+  Plain `http://` is refused (R708) unless a `Net:HOST` or `Net:HOST:PORT` grant names that host.
+- **No requests to internal addresses (SSRF).** Before it connects, the client resolves the name and
+  refuses (R703) if any address is loopback (127/8, `::1`), private (10/8, 172.16/12, 192.168/16,
+  `fc00::/7`), shared (100.64/10), link-local (169.254/16, among them the cloud metadata service
+  169.254.169.254, `fe80::/10`), multicast, unspecified (0/8, `::`), broadcast or reserved, also when
+  written as an IPv4-mapped (`::ffff:127.0.0.1`), NAT64 or 6to4 IPv6 address, or as a number
+  (`0x7f.1`, `2130706433`). It then connects to the address it checked, so a name cannot resolve to
+  another address in between (DNS rebinding). Only a grant of that exact address and port lets a
+  local server through: `--allow Net:127.0.0.1:8080` (or `Net:localhost:8080`, for loopback).
+- **Redirects** (301, 302, 303, 307, 308) are followed up to 5 times, each hop checked against the
+  grants and the address rules again; more is R706, and so is a redirect from `https` to `http`. The
+  `authorization`, `cookie` and `proxy-authorization` headers are dropped when a redirect changes the
+  host or the port.
+- **Limits.** A response body over 64 MiB is R704, response headers over 64 KiB or 256 lines are
+  R705, and every request has a timeout (`timeout_ms`, 30000 by default), after which `send` is
+  `Err("timed out after N ms")`. A method or header that could split the request (a line break or NUL in a value, a name that is
+  not a token) or a header the client writes itself (`host`, `content-length`, `transfer-encoding`,
+  `connection`) is R707; the URL cannot, since parsing removes line breaks and percent-encodes the
+  rest. The client asks for `accept-encoding: identity` and never decompresses, so a small body
+  cannot expand.
+- **Secrets stay out of traces.** A trace keeps the values of `authorization`, `proxy-authorization`,
+  `cookie` and `set-cookie` headers, and a URL with a user name or password, only as their SHA-256
+  (`{"$redacted":"sha256:..."}`). A response that sets a cookie is W701 when recorded, and R700 when
+  a replay needs it. `--fakes` matches a call by its method, URL and body, not its headers, so a
+  recorded trace answers a test whatever key it sends.
+- **`drics test` does not grant `Net`**: a test that needs it is E440 unless `--allow` grants the
+  hosts or `--fakes` answers the calls from a trace.
+- **Text.** `http.text(resp)` (0.9.20) gives the body as text: strict UTF-8, or an `Err` such as
+  `"http: the body is not text: invalid UTF-8 at byte 1"`. (`resp.body.to_str()` shows the bytes.)
+
+```drics
+import std.http
+
+type Repo { name: Str, stars: Int }
+
+fn repo(token: Str) -> Result<Repo, Str> uses Net {
+    let mut req = http.request("GET", "https://api.example.com/repos/drics")
+    req.headers.push(("authorization", "Bearer " + token))
+    let resp = http.send(req)?
+    if resp.status != 200 {
+        return Err("status ${resp.status}")
+    }
+    http.json(resp.body)
+}
+```
+
+**Processes** (0.9.20, RFC 0011, 8). `proc.run` is one `Proc` effect call. A child process runs
+outside every rule of Drics, so `Proc` is its own label, never implied by another, and the call is
+built so that the arguments a program passes cannot turn into commands:
+
+- **No shell, ever.** The program and its arguments are a list, given to the OS as they are
+  (`execve`). `;`, `|`, `$()`, backticks, quotes and newlines in an argument reach the program as
+  text, and there is no function that takes a command line. A program is an absolute path or a
+  bare name, looked up on the absolute entries of `PATH` (an empty or relative entry such as `.` is
+  skipped, so a file in the current directory cannot stand in for `git`). A relative program such
+  as `./tool`, a NUL byte, or an `env` name with `=` stops the run (R710). Put `--` before
+  arguments that come from users, as in `["-l", "--", path]`, so a file named `-x` is not an option.
+- **An explicit environment.** The child sees exactly `env`, which is empty by default, plus `PATH`
+  only when `inherit_path` is true. It never inherits this process's environment, so secrets in
+  it do not leak to children.
+- **Grants.** `--allow Proc:git` looks `git` up on `PATH` when the grants are read, fixes that file,
+  and says so on stderr (``note: `Proc:git` runs `/usr/bin/git` ``); `--allow Proc:/usr/bin/git`
+  names it exactly. A program that is not found, or a relative path, is E444. A call of any other
+  program is R015, and a literal one (`proc.command("curl", ...)`) is E702 before the run. The whole
+  of `Proc` is W700: the sandbox does not apply inside child processes. In a sandboxed run the
+  working directory (`dir`, or the current directory) must be inside a `File` grant for reading and
+  writing, and `inherit_path` needs `Env:PATH` (R015 otherwise).
+- **Limits.** `timeout_ms` (30000 by default) kills the program and everything it started, its
+  whole process group, and `run` gives the output so far with `timed_out: true`, `code` 137 and
+  `signal: Some(9)`. A program that exits while something it started still holds its output open
+  has that process group killed too. Each of stdout and stderr is at most `max_output` bytes (16 MiB
+  by default, at most 1 GiB); over it, the group is killed and the run stops (R709). `code` is the
+  exit code, or 128 + the signal that ended the program, which `signal` also gives. Output is UTF-8,
+  with U+FFFD for bytes that are not, and `lossy` then set.
+- **Secrets stay out of traces.** The trace has the whole command and output. An argument, `env`
+  value or stdin that holds a value of `secret`, or the value of an `env` variable whose name looks
+  like a secret (it contains `KEY`, `TOKEN`, `SECRET`, `PASS`, `CREDENTIAL`, `AUTH`, `COOKIE`,
+  `SESSION` or `PRIVATE`, in any case), is kept only as its SHA-256, and so is a stdout or stderr
+  that holds one; `secret` itself is withheld. Such an output is W701 when recorded and R700 when a
+  replay needs it. `--fakes` matches a call by its program and arguments.
+- **`drics test` does not grant `Proc`**: a test that needs it is E440 unless `--allow` grants the
+  programs or `--fakes` answers the calls.
+
+```drics
+import std.proc
+
+fn branch(repo: Str) -> Result<Str, Str> uses Proc {
+    let mut c = proc.command("git", ["rev-parse", "--abbrev-ref", "HEAD"])
+    c.dir = Some(repo)
+    let out = proc.run(c)?
+    if out.code != 0 {
+        return Err("git: ${out.stderr.trim()}")
+    }
+    Ok(out.stdout.trim())
+}
+```
+
+`examples/proc_tool.drc` counts lines with `wc`, and its tests answer from a recorded trace.
+
+**Servers** (0.9.21, RFC 0011, 7.3). `http.serve(addr, handler)` serves a handler that is a plain
+Drics function from `http.Request` to `http.Response`, with its effects checked as usual: a pure
+handler is tested by calling it, with no socket, no grant and no fake, and `drics test --props`
+can throw random requests at it. `serve_state` threads a state value through the handler.
+
+- **One request at a time, as the RFC says.** The program handles requests one after another, in
+  the order they arrived, with keep-alive. The bytes are read and written alongside: one thread per
+  connection, at most `max_conns` (128), reads and checks a request and waits for its response, so a
+  slow client holds its own thread, not the server.
+- **Listening has its own grant, and loopback is the default.** In a sandboxed run, listening needs
+  `--allow Net.listen:PORT` (loopback, IPv4 and IPv6) or `Net.listen:ADDR:PORT` (that address);
+  `Net` and `Net:HOST` grants are for connecting only (R015, and E443 before the run for a literal
+  address). An address without a host (`"8080"`, `":0"`) is `127.0.0.1`; port 0 lets the system
+  choose. **Any address that is not loopback**, `0.0.0.0` and `[::]` above all, needs a
+  `Net.listen:ADDR:PORT` grant that names it, even with no `--allow` at all (R711). A host name
+  other than `localhost` is an `Err`: a server binds an address, never a name. The run says
+  `http.serve: listening on http://127.0.0.1:41234` on stderr.
+- **Limits, on by default** (`http.limits()`, changed with `serve_with`): a request line of 8 KiB
+  (else 414), a head of 64 KiB and 256 header lines (431), a body of 64 MiB (413), 30 s for a whole
+  request from its first byte, which cuts off slowloris clients (408), 30 s to write a response,
+  128 connections (one more gets 503 at once), 5 s of idle time and 100 requests on a kept-alive
+  connection. HTTP/1.0 and `connection: close` close after one request.
+- **A strict parser** (httparse, plus Drics's rules): a request with both `content-length` and
+  `transfer-encoding`, two `content-length` headers (even equal ones), a `content-length` that is not
+  digits, a `transfer-encoding` other than one `chunked` (501 for an unknown coding), a chunk size
+  that is not strict hex, chunk data that does not end in CR LF, a bare CR or LF in the head,
+  obsolete line folding, no `host` (or two) on HTTP/1.1, or a target that is not a path is refused
+  with 400 and the connection closed, before the handler sees it (no request smuggling).
+  `expect: 100-continue` is answered; another expectation is 417.
+- **No header injection.** A response is checked before a byte is sent: a status from 200 to 599,
+  header names that are tokens, values without CR, LF or NUL, and none of `content-length`,
+  `transfer-encoding` and `connection`, which the server writes. A response that fails is not sent:
+  the client gets a 500, and stderr says why.
+- **The journal records exchanges.** Each request in (`http.next`) and response out (`http.reply`)
+  is one event, so `drics replay` feeds a recorded session to the handler with no socket and
+  compares every response (R016 at the first difference). The values of `authorization`, `cookie`
+  and `set-cookie` (and `proxy-authorization`) are kept only as their SHA-256, both ways: a
+  request that carried one is W701 when recorded and R700 when replayed. `--fakes` answers a test
+  that serves with the recorded requests, then ends the server.
+- **No TLS, and no signal handling.** The server speaks plain HTTP: put it behind a proxy that
+  terminates TLS. Rust's standard library cannot catch SIGINT or SIGTERM without `unsafe` code or
+  a crate this build does not link, so a signal ends the process at once, as for any program:
+  requests in flight are dropped and a `--record` trace is not written. `max_requests` ends `serve`
+  cleanly with `Ok(())` after that many exchanges, once their responses are written.
+
+```drics
+import std.http
+import std.url
+
+fn handle(n: Int, req: http.Request) -> (Int, http.Response) {
+    if req.method == "POST" and url.path(req.url) == "/hits" {
+        return (n + 1, http.respond(201, "hit ${n + 1}"))
+    }
+    (n, http.respond(200, "${n} hits"))
+}
+
+fn main() -> Result<Unit, Str> uses Net {
+    http.serve_state("127.0.0.1:8080", 0, handle)
+}
+
+test "a post counts" {
+    let (n, resp) = handle(0, http.request("POST", "/hits"))
+    expect n == 1 and resp.status == 201
+}
+```
+
+`programs/todo` is a REST API for to-dos on `serve_state`, with a pure handler, its tests, and an
+end-to-end test over loopback in `tests/serve.rs`.
+
+**TCP** (0.9.21, RFC 0011, 7.4). `tcp.connect` follows `http.send`'s rules with the same code: the
+host and port must be granted in a sandboxed run (R015), the name is resolved once, every address
+must be public unless a `Net:HOST:PORT` grant names that address (or `localhost`) and port (R703:
+loopback, private, link-local and the metadata service, multicast, unspecified, mapped IPv6), and
+the connection goes to the address that was checked. `connect_tls` always verifies the certificate.
+`tcp.listen` has the server's rules (`Net.listen:`, loopback by default, R711). Every call is one
+journal event; a handle is `{"$handle":["tcp.Conn",2]}` in a trace, numbered in order of creation,
+so a replay hands out the same numbers. `--fakes` answers a connection by its host, port and TLS,
+then its reads in order, and a read past the recorded ones is the peer closing. The bytes read and
+written are recorded as they are: nothing in them is redacted.
 
 A name `std` of your own is E613; a module that does not exist is E600 with a "did you mean"; using
 `json.decode` without the import is E703, which `drics fix` corrects. Inside the standard library,
@@ -535,6 +732,10 @@ catalog   File   (drics.toml:9)          File       pub load
 shop      Io, File   (package default)   File, Io   main
 ```
 
+A program that imports standard modules gets a row for each of them too (`std.json`, `std.fs`,
+...), with the budget `none`: they declare no budget of their own, and their effects are counted in
+the functions that call them.
+
 `examples/modules/` is this three-module shop, and `programs/loglens/` is a real program in five
 modules with a pure budget for four of them.
 
@@ -561,13 +762,20 @@ drics test agent.drc --allow File:./fixtures
   `fs.remove`, `fs.remove_tree`, both paths of `fs.rename`, the target of `fs.copy`; `fs.temp_dir`
   needs the system's temporary directory) (0.9.12, RFC 0011, 3.3), `Env:PORT` allows reading only the variable `PORT` (any `Env` grant also allows `args()`; under
   it `env_vars()` has only the granted keys, and `cwd()` is refused), and
-  `Net:example.com` allows only that host and its subdomains. `Io`, `Clock` and `Random` cannot be
+  `Net:example.com` allows only that host and its subdomains, on any port, and `Net:example.com:443`
+  only on that port (0.9.19; an IPv6 host is written `Net:[::1]:8080`, and an IP address grants
+  only itself); `Net` grants are for connecting, and listening needs `Net.listen:8080` (loopback
+  only) or `Net.listen:0.0.0.0:8080` (that address; 0.9.21), and `Proc:git` only the file that `git` names on `PATH` when the run starts, or
+  `Proc:/usr/bin/git` exactly that file (0.9.20; the whole of `Proc` is W700). `Io`, `Clock` and `Random` cannot be
   narrowed; `time.local_zone()` needs `Env` whole or `Env:TZ`
   (under `Env:TZ` it reads only `TZ`, since 0.9.15; the system's zone files need `Env` whole). Grants add up:
   `--allow File:./a,File:./b`. A literal path outside the grant, as in `read_file("/etc/passwd")`, is
   reported before the run (E442; with `File.read:` or `File.write:` grants it ends "(reading)" or
-  "(writing)"). Other paths and keys are checked as the program runs: the built-in refuses and the
-  program stops with R015. (No built-in uses `Net` yet.) `drics capabilities` says whether `main`
+  "(writing)"); a literal URL given to `http.get` or `http.request` outside the `Net` grants is E443
+  (0.9.19), and so is a literal address given to `http.serve` or `tcp.listen` outside the
+  `Net.listen` grants (0.9.21), and a literal program given to `proc.command` outside the `Proc` grants is E702
+  (0.9.20). Other paths, keys and URLs are checked as the program runs: the built-in refuses and the
+  program stops with R015. `drics capabilities` says whether `main`
   and each test read or write files, and the narrowest grant: `File.read:PATH`.
 - **Without `--allow`, nothing changes**: a program may use every effect that `main` declares.
 - A misspelled grant, such as `--allow Fiel`, is E444, with a "did you mean".
@@ -621,6 +829,10 @@ drics test   app.drc --fakes trace.json      # answer the tests' effects from a 
   (the embedded tz database, `"2026f"`); a reader ignores keys it does not know, so the version stays
   1. `drics replay --seed N` refuses a trace recorded with another seed (E445). With `--fakes`, the
   draws and the clock are each one sequence, whatever arguments they are called with.
+- Since 0.9.21 a server's run is its exchanges: `http.listen`, then `http.next` with each request
+  received and `http.reply` with each response sent, so a replay runs the handler on the recorded
+  requests with no socket and checks every response. `std.tcp` calls are events too, and a handle
+  (a connection, a listener, a server) is written `{"$handle":["tcp.Conn",2]}`.
 - **Secrets are redacted** (0.9.16, RFC 0011, 3.4). The result of `random.token` and
   `crypto.password_hash` is recorded as `{"$redacted":"sha256:<hex>"}`, and the password as
   `{"$redacted":"withheld"}`. The recording run warns with W701, and a replay or `--fakes` that
@@ -721,6 +933,112 @@ function has effects").
 A proof removes no run-time check. Without z3, `--prove` reports W512 and every contract stays a
 run-time check; plain `drics check` never looks for z3.
 
+## Profiling: `drics run --profile` (0.9.23)
+
+```sh
+drics run app.drc --profile                      # a table of the functions on stderr
+drics run app.drc --profile-out app.folded       # also folded stacks (implies --profile)
+flamegraph.pl app.folded > app.svg               # or inferno-flamegraph, or speedscope
+```
+
+```text
+profile: 3 function(s) called, 1.203 ms in all (instrumented; self time is in the function's own body, total time includes its callees)
+       calls      self ms  self %     total ms  function
+        1973        0.706    58.7        0.706  fib
+           1        0.098     8.2        0.805  main
+           3        0.001     0.1        0.001  twice
+```
+
+- **Instrumented**, not sampled: the interpreter notes the start and end of every call of the
+  program's own functions, on the VM (and on the tree-walker for the functions that run there,
+  or with `DRICS_ENGINE=tree`). The **calls** are exact and the same on every run; the **times**
+  are wall-clock times and vary, and they include the profiler's small cost per call.
+- **Self time** is the time in the function's own body, built-ins and function literals included;
+  **total time** also counts the functions it calls, from the outermost call's start, so a
+  recursive function is not counted twice. Rows are sorted by self time, the most first.
+- **`--profile-out FILE`** writes one line `main;f;g N` for each call path (sorted), N the self
+  time in microseconds with that path on the stack: the folded format of flame-graph tools.
+- The profile is printed after a failed run too (the R-code comes after it), and after `exit`.
+  The program's own output is unchanged. Only `drics run` takes it. For native binaries, build with
+  `drics build -g` and use `perf record` / `perf report`, which then name `.drc` lines.
+
+## Testing tools: `--filter`, parallel runs, `--coverage` (0.9.22)
+
+```sh
+drics test shop.drc --filter total           # only the tests whose name has `total` in it
+drics test shop.drc --list                   # their names; nothing runs
+drics test shop.drc -j 1                     # one test at a time (the default: one per CPU)
+drics test shop.drc --coverage               # statements run, per function and per file
+drics test shop.drc --coverage-out shop.lcov # the same as an lcov file (implies --coverage)
+```
+
+- **Each test runs on its own** interpreter: the seed of `Random`, the `--clock` (since 0.9.22 it
+  starts again at the given instant for each test), the `--fakes` answers, handles and output all
+  start afresh, so a test gives the same result alone (`--filter`) as among the others.
+- **Parallel by default**: one thread for each CPU the process may use (`-j N` to choose, `-j 1` for
+  one at a time); results are printed in the order the tests are written, so the output is the
+  same with any `-j`. `drics mcp` runs its tests with `-j 1`.
+- **`--filter TEXT`** keeps the tests whose name, as printed (`lib: t` for another module's), has
+  `TEXT` in it; the totals then say `, N filtered out`. **`--list`** prints `test NAME` for each, or,
+  with `--json`, `{"tests":[{"kind":"test","name":...,"file":...,"line":...}]}`.
+- **`--coverage`** counts statements: every statement in the bodies of the program's own functions
+  (and of the function literals in them), and every `match` arm whose body is an expression. The
+  functions of `std.*` modules, the tests and contracts are not counted, nor `--props` runs. The
+  counting is done by the tree-walker, the reference interpreter (the run is slower; the VM is not
+  used while it is on). The summary comes after the totals: `coverage (statements, run on the
+  tree-walker): 5 of 8 (62.5%)`, then each file and each function with the lines not run. With
+  `--json` it is one object on the last line, `{"coverage":{"unit":"statement","engine":"tree",
+  "statements":8,"covered":5,"files":[{"file","statements","covered","functions":[{"name","line",
+  "calls","statements","covered","missed_lines"}]}]}}`. `--coverage-out FILE` writes the `lcov`
+  tracefile format: `SF`, `FN`/`FNDA` (calls), `FNF`, `FNH`, `DA` (for each line, the most times a
+  statement on it ran), `LF`, `LH`.
+
+## API documentation and doc tests: `drics doc`, `drics test --doc` (0.9.22)
+
+```drics
+//! A module's documentation: `//!` lines at the top of the file.
+
+/// The total of `prices`, less `percent` off. Markdown: paragraphs, `- ` lists, `code`, fences.
+///
+/// ```drics
+/// expect money.total([1000, 500], 10) == 1350
+/// ```
+pub fn total(prices: List<Int>, percent: Int) -> Int
+    requires percent >= 0 and percent <= 100
+{
+    prices.sum() - prices.sum() * percent / 100
+}
+```
+
+```sh
+drics doc money.drc -o api                    # api/index.html and api/money.html (default dir: doc)
+drics doc money.drc --format md -o api        # the same as Markdown
+drics doc std -o docs/api                     # the standard library (std.NAME for one module)
+drics test money.drc --doc                    # run the ```drics blocks of the doc comments
+drics test std --doc --verbose                # the standard library's examples
+```
+
+- A **doc comment** is `///` lines directly above a `fn`, `type` or `enum` (`////` is a plain
+  comment), and `//!` lines at the top of a file document the module. To the lexer, checker and
+  `drics fmt` they are ordinary comments.
+- **Pages**: one per module and an index, static HTML with no JavaScript (a small inline stylesheet;
+  readable without it), or Markdown. Every `pub` item in source order: a function's signature, with
+  its `uses`, `requires` and `ensures`, "Effects: pure" or the list, the number of contracts and its
+  line; a record's fields; an enum's variants. Private items are left out. A program that does not
+  check is not documented (status 1). A program of modules gives a page for each of its modules.
+- **Doc tests**: each fenced block tagged `drics` is a program that imports the documented module
+  (`import M` is added unless the block has it), so it sees the module's `pub` API as a user does.
+  A block with a top-level `fn`, `pub`, `test`, `type` or `enum` line is a whole file, whose tests
+  run; any other block is the body of one test (its `import` lines go above it), which gets the
+  `uses` that E003 says it needs. `drics no-run` blocks are only checked. A doc test passes when it
+  checks with no error and its tests pass; it runs as `drics test` runs tests (hermetic, seeded, no
+  `Net` or `Proc`). Its diagnostics give the documented file's lines. Doc tests are named
+  `doc MODULE.ITEM` (`#2` for a second block, `doc MODULE` for the module's own) and printed as
+  `doc NAME ... ok`. `--doc` takes `--filter`, `--list`, `-j`, `--json`, `--verbose`, `--compact`.
+- The standard library's pages are checked in under `docs/api/`; `docs/api/check_api.py` (with
+  `DRICS` set, as for the Book) checks that they are up to date and that every doc test of std
+  passes, and so does `cargo test` (tests/doc.rs).
+
 ## Fixing mistakes automatically: `drics fix`
 
 Where a fix is mechanical and certain, the diagnostic carries the exact edit, and `drics fix`
@@ -731,6 +1049,7 @@ drics fix prog.drc               # apply every safe fix, then check again
 drics fix prog.drc --dry-run     # print the changes as a unified diff, change nothing
 drics fix prog.drc --check       # exit 1 if there is something to fix (for CI)
 drics fix prog.drc --code E004   # only the fixes for one code
+drics fix prog.drc --edition 2026 --check   # edition migrations (0.9.25); one edition so far
 ```
 
 The fixes: `let` to `let mut` (E004); a "did you mean" rename of a variable, function, method, field
@@ -746,6 +1065,14 @@ edit.
 `drics fix` works in rounds, at most 10, until nothing changes. It keeps a round only if it lowers the
 number of problems without adding a new kind; otherwise it tries the fixes one at a time and keeps each
 one that helps. So it never makes a file worse.
+
+**Editions** (0.9.25, COMPATIBILITY.md §4, pending approval). A package names its edition in
+`drics.toml`, `[package] edition = "2026"`; without it, and for a lone file, it is the first
+edition, 2026. `drics fix prog.drc --edition YEAR` runs the migrations of each edition after the
+package's, up to YEAR, rewrites every module of the package and sets `edition` in `drics.toml`
+(`--dry-run` and `--check` as above). There is one edition and no migration yet, so
+`--edition 2026` changes nothing; an unknown edition is an error (exit 2), and in `drics.toml` it is
+E612. See [tooling.md 12.17](docs/reference/tooling.md#1217-completion-and-editions-0925).
 
 ## Formatting: `drics fmt`
 
@@ -862,7 +1189,20 @@ drics build bench/perf/progs/fib.drc -o fib   # C compiler at -O2 by default
 drics build app.drc -O0                       # -O0 to -O3; without -o, the binary is `app`
 drics build app.drc --emit-c                  # write app.c instead, with no C compiler needed
 drics build app.drc --release                 # the release profile: see contracts below
+drics build -g -O0 app.drc -o app             # with debug information: gdb, lldb and perf show .drc lines
 ```
+
+- **Debug information, `-g` (0.9.23).** `drics build -g` writes a `#line N "app.drc"` directive
+  (standard C) before the C of every instruction and every function, and passes `-g` to the C
+  compiler, so its DWARF line table maps the machine code to `.drc` files and lines: `gdb ./app`
+  then `break app.drc:12`, `bt` and `list` show Drics lines (the frames are named after the C
+  functions, `drc_f0`, ..., for now), and `perf report` and sanitizers name them too. Without `-g`
+  the C and the binary are as before. A `-g` build is reproducible: the working directory is mapped
+  to `.` in the debug information (`-fdebug-prefix-map`), so the same command gives the same bytes in
+  any directory; the `.drc` paths are recorded as written on the command line. Debug information
+  makes the binary much larger (it also keeps the run-time library's), and `-O0 -g` steps line by
+  line best. Run-time errors (R-codes) name their `.drc` file, line and column with or without
+  `-g`: each message is rendered when the program is built, as `drics run` renders it.
 
 - **The C compiler** is `DRICS_CC` when it is set (a command, such as `gcc-14` or `zig cc`), and
   otherwise the first of `cc`, `gcc`, `clang` and `zig cc` on the PATH. With none, `drics build`
@@ -901,6 +1241,17 @@ drics build app.drc --release                 # the release profile: see contrac
 - **`std.time` and `std.random` are refused (0.9.14).** Native code has no journal for the clock
   or the draws, no `--seed`, and does not link the `jiff` crate, so every call of either module is
   E651, which names it (`time.now`, `random.int`, ...).
+- **`std.http` and `std.url` are refused (0.9.19).** Native code has no `Net` sandbox or journal and
+  does not link `rustls`, and `std.url`'s parser is the Rust one the sandbox uses, so every call of
+  either module is E651, which names it (`http.send`, `url.parse`, ...).
+- **`std.proc` is refused (0.9.20).** Native code has no `Proc` sandbox or journal, so every call
+  of `proc.run` is E651, which names it.
+- **The server and `std.tcp` are refused (0.9.21).** Native code has no `Net` sandbox, listen
+  grants or journal, so every call of `http.serve` and its forms, and of a `std.tcp` function, is
+  E651, which names it.
+- **Other built-ins that are refused:** `env_var` and `now_ms` (E651, "the built-in function
+  `env_var`"), and records and enums with type parameters (E651, "the record type `Pair`"): only
+  records and enums without type parameters build.
 - **`std.hash` and `std.crypto` are refused (0.9.16).** `drics_rt` does not link `ring` or
   `argon2` (ring's C and assembly need its own build script), so every call is E651, which names it
   (`hash.sha256`, `crypto.password_hash`, ...).
@@ -951,8 +1302,31 @@ the compiler, so the editor and `drics check` never disagree. It is the first st
   its type and record; for a type, enum or variant, its declaration; for a module name, its file,
   its budget and where the budget comes from, and the effects it declares; for a built-in, its
   signature and effect.
+- **Completion** (0.9.25), on `.` and as you type: the variables and parameters in scope first,
+  with the types the checker infers; the module's functions, types and variants; after `json.`,
+  an imported module's `pub` items, with their signatures, effects and `///` docs; after `v.`, the
+  fields of `v`'s record and the built-in methods of its type; after `uses`, the effect labels;
+  types after `->` and `let x:`; and the keywords. A function whose effects are not allowed where
+  you are comes last, marked "needs `uses Io`". It works with a syntax error after the cursor.
 - **Go to definition** for functions, types, variants, fields, local variables and modules, across
   modules (`cart.total` opens `cart.drc` at `total`).
+- **Find references** (0.9.23) to a local variable, parameter, function, type, enum, variant or
+  record field: every place it is written in the program's files, `cart.total` in `main.drc` as
+  well as `total` in `cart.drc`, with or without the declaration (`context.includeDeclaration`).
+- **Rename** (0.9.23, with `prepareRename`) of the same names, as one `WorkspaceEdit` across the
+  files of the program: the declaration, every use, qualified uses (`cart.Item`), record literals,
+  and a shorthand field (`Item { name }` becomes `Item { title: name }` when the field is renamed,
+  `Item { name: label }` when the variable is). The server finds the program's files from the
+  buffer's own program and every other `.drc` file under its root (the folder of `drics.toml`, else
+  the buffer's folder), open or not. A rename is **refused** with LSP's RequestFailed (-32803) and
+  the reason, which the editor shows, when the new name is a keyword or not a name; changes the case
+  of the first letter (a capital tells a type or variant from a variable); is already a function,
+  type, enum, variant, import, built-in or field in the same module or record; is a variable of the
+  same function (one would hide the other) or would hide, or be hidden by, a name where the renamed
+  item is used; when the name is built in (`print`), in the standard library (`hex.encode`), a
+  module (rename the file), or outside the root (a dependency); when a use could be a field of
+  either of two records (`f().name`); and when a file of the program does not parse. Last, the
+  renamed program is checked again, and a rename that would add an error is refused with that error.
 
 Columns are counted in UTF-16 code units, as LSP asks, or in bytes when the client offers `utf-8`
 (`general.positionEncodings`). Buffers are sent whole on each change.
@@ -962,8 +1336,9 @@ not a test, not `--props`, and never z3), never writes a file and never uses the
 the program's files, parses and checks them, and answers. Fixes and formatting are edits that the
 editor applies to its buffers.
 
-Not yet: completion, references, rename and incremental checking (RFC 0012's next stages). Local
-variables are found by name in their function, not by block scope.
+Not yet: incremental checking, and hole suggestions first in completion (RFC 0012's next stages). Local variables are found
+by name in their function, not by block scope, so a rename of a variable refuses a new name that the
+function already uses anywhere.
 
 **Editor setup.** Any editor with a generic LSP client can start `drics lsp` for `*.drc` files:
 
@@ -994,6 +1369,12 @@ variables are found by name in their function, not by block scope.
   ```
 
 ## AI agents: `drics mcp`
+
+For an agent that writes Drics, start with the **agent skill**, [docs/skill/drics/](docs/skill/drics/SKILL.md)
+(0.9.25, in the Agent Skills format: copy the folder into the agent's skills directory). It gives the
+loop (`drics check --json`, `drics fix`, `drics fmt`, `drics test`, `--allow` grants), points to
+[Drics for models](docs/guide/drics-for-models.md), the one-file guide, and lists the traps, each with
+a checked example.
 
 `drics mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on standard
 input and output, one JSON message per line, from the same binary as the compiler (RFC 0012,
@@ -1075,6 +1456,42 @@ Any other MCP client that starts stdio servers takes the same command, usually a
   }
 }
 ```
+
+## Hardening: the parser fuzz campaign and the security review (0.9.24)
+
+`tests/parser_fuzz.rs` fuzzes every parser, using std only: std.json, std.csv, std.url, std.time
+(RFC 3339 and `time.format` patterns), std.base64, std.hex, std.regex, std.cli, the server's HTTP
+request parser, the client's response parser and the `--allow` grant parser. It feeds them
+structure-aware mutations of valid inputs and random bytes, and checks for no panic and no hang (a
+watchdog stops any input over 10 s). It also checks that the tree-walker and the VM print the same,
+and so does std.json's Drics reference. Native code built with AddressSanitizer,
+UndefinedBehaviorSanitizer and LeakSanitizer must print the same for json, csv and cli. And the
+round-trip laws must hold (`decode(encode(v)) == v`, a request or response written back reads the
+same, a response reads the same whatever the size of each read). `cargo test` runs a short fixed
+campaign; `DRICS_PFUZZ_SECS=600 DRICS_PFUZZ_TARGET=json DRICS_PFUZZ_NATIVE=1 cargo test --release
+--test parser_fuzz -- --nocapture` runs a long one (bench/timers/PARSER_FUZZ.md).
+
+The 0.9.24 campaign found three faults in the HTTP client's response parser, each fixed with a
+regression test:
+- a status from `000` to `099` was accepted;
+- a head that went past the limit was refused with a different message depending on how its bytes
+  arrived;
+- the trailers of a chunked response had no limit in all, so endless short trailer lines were read
+  until the timeout.
+
+It also found that `drics run app.drc -- --help` printed drics' own usage, where `--help` after `--`
+belongs to the program.
+
+docs/security/REVIEW-0.9.24.md is an **internal** review of the Net, Proc, File and Env sandbox
+code. It stands in for the external review that RFC 0011 asks for, which is still to be done. It
+found and fixed four more gaps:
+- a link outside a `File` grant that points into it can no longer be removed, renamed over, or
+  inspected by `fs.stat` and `fs.exists` unless the link's own place is granted too;
+- `proc.run` ends the background processes a program left behind;
+- `fs.walk` cannot be led out of its grant by a directory swapped for a link while it runs;
+- `::ffff:0:a.b.c.d` is judged by its IPv4 address.
+
+It leaves one open: Ctrl-C to drics does not reach a running child.
 
 ## Diagnostics
 
@@ -1180,15 +1597,18 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E617` | A test that declares an effect the package's `effects` in drics.toml does not allow, `test "t" uses File` with `effects = ["Io"]` |
 | `E700` | Since 0.9.13: `regex.new` of a literal pattern that is not a valid regex, with the engine's reason ("the regex `(a` is invalid: unclosed group"); for a backreference or look-around, the fix says that Drics regexes run in linear time. A pattern made at run time gives the same text as an `Err` |
 | `E701` | Since 0.9.10: `intrinsic fn` outside the standard library. Only the library's own modules declare the built-ins they wrap (RFC 0011, 2.3) |
+| `E702` | Since 0.9.20: `--allow Proc:...`: a literal program given to `proc.command` is not one of the granted programs ("the program `curl` at line 4 is not one of the granted programs `git`"); the fix names the grant (RFC 0011, 3.3 and 12) |
 | `E703` | Since 0.9.10: `hex.encode(...)` where `hex` is a standard module (`std.hex`) that the file does not import. `drics fix` adds `import std.hex` (edit `add-import`) |
-| `E705` | Since 0.9.13: a literal of an opaque type of the standard library, `regex.Regex {}`: only `regex.new` makes one (since 0.9.14 also `random.Rng {}`: only `random.seeded` makes one). An opaque type is not `Eq`, `Ord`, `Key` or `Data` (E105, E028) |
+| `E705` | Since 0.9.13: a literal of an opaque type of the standard library, `regex.Regex {}`: only `regex.new` makes one (since 0.9.14 also `random.Rng {}`: only `random.seeded` makes one; since 0.9.21 `tcp.Conn {}` and `tcp.Listener {}`: only `tcp.connect` and `tcp.listen` make one). An opaque type is not `Eq`, `Ord`, `Key` or `Data` (E105, E028) |
 | `E704` | Since 0.9.11: `csv.decode` or `csv.encode` with a row type that is not a record of cells (Int, Float, Bool, Str, BigInt, or an `Option` of one), such as a field of type `List<Str>`; read such rows with `csv.parse` |
 | `W600` | An import that nothing uses; `drics fix` deletes the line, except while a hole's suggestion in the same file needs the import (a suggestion is not a use, so the warning stays, with no edit) |
 | `W601` | A budget in drics.toml that matches no module |
-| `W701` | Since 0.9.16: `drics run --record` wrote a trace that redacted a secret (the result of `random.token` or `crypto.password_hash`, kept as its SHA-256): a replay stops at that call (R700). A trace never keeps a secret in clear |
-| `E440` | `--allow`: the program needs an effect that this run does not grant, with the calls that need it |
+| `W700` | Since 0.9.20: `--allow Proc` grants every program: the sandbox does not apply inside child processes; grant only the programs needed, as in `--allow Proc:git` (RFC 0011, 3.3) |
+| `W701` | Since 0.9.16: `drics run --record` wrote a trace that redacted a secret (the result of `random.token` or `crypto.password_hash`, kept as its SHA-256; since 0.9.19 also a response of `http.send` that sets a cookie; since 0.9.20 an output of `proc.run` that holds a secret of the command; since 0.9.21 a request to `http.serve` with a credential header): a replay stops at that call (R700). A trace never keeps a secret in clear |
+| `E440` | `--allow`: the program needs an effect that this run does not grant, with the calls that need it; since 0.9.19 also `drics test` of a test that needs `Net` without `--allow` or `--fakes` ("this test needs `Net`, which `drics test` does not grant unless asked"), and since 0.9.20 one that needs `Proc` ("this test needs `Proc`, ...") |
 | `E442` | `--allow File:...`: a literal path given to `read_file`, `write_file` or a function of `std.fs` is outside the granted paths; since 0.9.12, with `File.read:` or `File.write:` grants, the message ends "(reading)" or "(writing)" and the fix names that grant |
-| `E444` | `--allow`: an unknown effect, or a narrowing that does not exist (only `File:`, `File.read:`, `File.write:`, `Env:` and `Net:` narrow; `File.read` and `File.write` need a path) |
+| `E443` | Since 0.9.19: `--allow Net:...`: a literal URL given to `http.get` or `http.request` goes to a host and port outside the granted `Net` hosts; the fix names the grant (RFC 0007 and 0011, 3.3). Since 0.9.21 also a literal address given to `http.serve` (or its other forms) or `tcp.listen` outside the `Net.listen:` grants ("the listen address `0.0.0.0:8080` at line 9 is outside the granted `Net.listen` addresses `Net.listen:8080`") |
+| `E444` | `--allow`: an unknown effect, or a narrowing that does not exist (only `File:`, `File.read:`, `File.write:`, `Env:`, `Net:`, `Net.listen:` and `Proc:` narrow; `File.read`, `File.write` and `Net.listen` need a scope); since 0.9.19 also a `Net:` grant whose host or port cannot be read (`Net:host:99999`, `Net:[::1`); since 0.9.20 a `Proc:` grant whose program is not found on `PATH`, is not an executable file, or is a relative path (`Proc:./tool`); since 0.9.21 a `Net.listen:` grant that is not `PORT` or `ADDR:PORT` with an IP address or `localhost` (`Net.listen:example.com:80`) |
 | `E445` | `drics replay` or `--fakes`: the trace cannot be used: it cannot be read, is not JSON, has another `drics_trace` version, or has a malformed event (since 0.9.14 also a `seed` that is not a whole number, or `drics replay --seed N` of a trace recorded with another seed or none) |
 | `E446` | `drics mcp`: a path in a tool call is outside the server's root (`--root`), after `..` and symbolic links are resolved; also a program whose modules or drics.toml lie outside the root |
 | `E447` | `drics mcp`: the call would change files, but the server was started read-only: `fix` or `fmt` with `apply: true`, `run` or `test` of a program that calls `write_file` or a `std.fs` function that changes files, or a `File.write` grant. Restart with `--write`, or use the returned diff |
@@ -1209,11 +1629,20 @@ signature of another module, is applied only by `drics fix --likely`.
 | `R012` | A function value used an effect that the running code did not declare |
 | `R013` | A map key that is not in the map |
 | `R014` | `?` on an `Err` or `None` inside a test: the test fails, showing the value |
-| `R015` | `--allow`: a built-in was denied, such as `read_file` or `fs.list` outside the granted paths (since 0.9.12 "(reading)" or "(writing)" with `File.read:` or `File.write:` grants) or `env_var` of a key that is not granted. A denial stops the run; it is not an `Err` (RFC 0011, 3.3) |
+| `R015` | `--allow`: a built-in was denied, such as `read_file` or `fs.list` outside the granted paths (since 0.9.12 "(reading)" or "(writing)" with `File.read:` or `File.write:` grants) or `env_var` of a key that is not granted (since 0.9.19 also `http.send` of a host and port outside the `Net` grants, at the first request or at a redirect, and in `drics test` any `http.send` that neither `--allow` nor `--fakes` covers; since 0.9.20 `proc.run` of a program outside the `Proc` grants, with a working directory outside the `File` grants, or with `inherit_path` without `Env:PATH`, and in `drics test` any `proc.run` that neither `--allow` nor `--fakes` covers; since 0.9.21 `http.serve` or `tcp.listen` on an address no `Net.listen:` grant covers, since `Net` grants are for connecting only, and `tcp.connect` of a host and port outside the `Net` grants). A denial stops the run; it is not an `Err` (RFC 0011, 3.3) |
 | `R016` | `drics replay`: the run diverged from the trace: a different call, different arguments, a call after the trace ended, or calls left over when the program finished |
 | `R017` | `drics test --fakes`: the trace has no recorded answer for this call |
 | `R018` | A typed hole such as `?x` or `_` was reached while running: fill it first. `drics check` refuses holes (E031), so only code that was not checked gets here |
-| `R700` | Since 0.9.16: `drics replay` or `drics test --fakes` reached a call whose result the trace redacted (`random.token`, `crypto.password_hash`): a secret, which a trace keeps only as its SHA-256. Test that code with `drics test`, which seeds `Random` |
+| `R700` | Since 0.9.16: `drics replay` or `drics test --fakes` reached a call whose result the trace redacted (`random.token`, `crypto.password_hash`; since 0.9.19 a response of `http.send` that sets a cookie; since 0.9.20 an output of `proc.run` that holds a secret of the command; since 0.9.21 a request to `http.serve` that carried `authorization`, `cookie` or `proxy-authorization`): a secret, which a trace keeps only as its SHA-256. Test that code with `drics test`, which seeds `Random` |
+| `R703` | Since 0.9.19: `http.send` refused to connect to an internal address: loopback, private, shared, link-local (the cloud metadata service among them), multicast, unspecified or reserved, given as an IP or resolved from a name, also at a redirect. Only a grant of that exact address and port (`--allow Net:127.0.0.1:8080`) lets it through (SSRF; RFC 0011, 7.1) |
+| `R704` | Since 0.9.19: `http.send`: the response body is larger than 64 MiB |
+| `R705` | Since 0.9.19: `http.send`: the response headers are larger than 64 KiB or have more than 256 lines |
+| `R706` | Since 0.9.19: `http.send` followed 5 redirects and was sent on again, or was redirected from `https` to plain `http` |
+| `R707` | Since 0.9.19: `http.send` of a request that could change what is sent: a method or header name that is not a token, a line break or NUL in a header value, or a header the client writes itself (`host`, `content-length`, `transfer-encoding`, `connection`) |
+| `R708` | Since 0.9.19: `http.send` refused plain `http` to a host that no `Net:HOST` grant names; use `https://` |
+| `R709` | Since 0.9.20: `proc.run`: the program's stdout or stderr is over `max_output` (16 MiB by default); the program and its process group were killed |
+| `R710` | Since 0.9.20: `proc.run` refused the command: a program named by a relative path (`./tool`), an empty program, a NUL byte in the program, an argument, `dir` or an `env` value, or an `env` name that is empty or has `=` |
+| `R711` | Since 0.9.21: `http.serve` or `tcp.listen` refused to listen on an address that is not loopback (`0.0.0.0`, `[::]`, a LAN address) because no `Net.listen:ADDR:PORT` grant names it, with or without `--allow`; the fix suggests loopback behind a proxy, or the grant (RFC 0011, 3.3 and 7.3) |
 | `R701` | Since 0.9.11: `json.encode` or `json.pretty` of a Float that is NaN or an infinity, which JSON cannot represent; the message gives its JSON Pointer, as in "the Float at /xs/1 is NaN" |
 | `R702` | Since 0.9.10: `exit(n)` with a status other than 0 ended a test, which fails it (`exit(0)` ends a test that passes) |
 | `R501` | `--props`: a function did not finish within 200,000 calls and loop iterations for the generated arguments |
@@ -1266,13 +1695,20 @@ This is an interpreter for testing the design, not the real compiler. It does no
 | `src/manifest.rs` | `drics.toml`: the small part of TOML that modules need, read by hand |
 | `src/journal.rs` | The effect journal: `--record`, `drics replay` and `--fakes`, and the trace format |
 | `src/json.rs` | A small JSON reader, and the JSON form of values used by traces and counterexamples |
+| `src/testrun.rs` | `drics test`'s runner: each test on its own interpreter, on several threads, results in order (0.9.22) |
+| `src/coverage.rs` | `drics test --coverage`: statement counts, the summary, JSON and lcov (0.9.22) |
+| `src/profile.rs` | `drics run --profile`: calls, self and total time per function, folded stacks (0.9.23) |
+| `src/doc.rs` | `drics doc` and `drics test --doc`: doc comments, the HTML and Markdown pages, doc tests (0.9.22) |
+| `docs/api/` | The standard library's API documentation, written by `drics doc std`, and `check_api.py` |
 | `src/props.rs` | `drics test --props`: generators, shrinking and counterexamples (RFC 0008, part A) |
 | `src/prove.rs`, `src/prove/` | `drics check --prove`: SMT encoding, z3 subprocess, replayed counterexamples (RFC 0008, part C) |
 | `src/fmt.rs` | `drics fmt`: the canonical formatter, and the check that it keeps the program and its comments |
-| `src/lsp/` | `drics lsp` (RFC 0012, B.1): the JSON-RPC framing and writer, positions in UTF-16, diagnostics and fixes on the buffers, hover and go to definition |
+| `src/lsp/` | `drics lsp` (RFC 0012, B.1): the JSON-RPC framing and writer, positions in UTF-16, diagnostics and fixes on the buffers, hover and go to definition; references and rename (`rename.rs`, 0.9.23) |
 | `src/mcp/` | `drics mcp` (RFC 0012, B.2): the MCP server, its tools, and the sandboxed child process for every run |
 | `src/lost.rs` | W008: changes to a copy that nothing reads |
-| `examples/` | `hello.drc`, `shop.drc`, `features.drc` (the 0.2 additions), `mistakes.drc` (wrong on purpose), and `modules/`, a program of three modules with effect budgets |
+| `src/stdurl.rs`, `src/stdhttp.rs`, `src/stdtls.rs` | `std.url`'s WHATWG parser (also used by the `Net` sandbox), `std.http`'s client with its address rules and limits, and its TLS crypto provider (0.9.19) |
+| `src/stdserve.rs`, `src/stdtcp.rs` | `std.http`'s server: its connection threads, the strict request parser, the limits and the response checks; and `std.tcp`, the handles, and the rules for listening (0.9.21) |
+| `examples/` | `hello.drc`, `shop.drc`, `features.drc` (the 0.2 additions), `mistakes.drc` (wrong on purpose), `http_client.drc` (std.http, tested from `http_client.trace.json`), and `modules/`, a program of three modules with effect budgets |
 | `bench/` | DricsBench: 40 tasks for measuring how well AI models write Drics (001–030 run on 0.1) |
 | `bench/perf/` | The speed suite: ten programs in Drics, Python, Rust and JavaScript, `run_perf.py`, results by version, and the profile and research behind each speed-up |
 | `docs/reference/` | The Drics Reference: numbered, testable rules of the language |
@@ -1280,11 +1716,15 @@ This is an interpreter for testing the design, not the real compiler. It does no
 | `tests/tooling.rs` | Tests of `--allow`, `drics capabilities` and `drics fix` |
 | `tests/journal.rs` | Tests of `--record`, `drics replay` and `--fakes` |
 | `tests/props.rs` | Tests of `drics test --props` |
+| `tests/doc.rs` | Tests of `drics doc`, doc tests, `--filter`, `--list`, `-j` and `--coverage` |
 | `tests/prove.rs`, `tests/smt/` | Tests of `--prove`, with z3's recorded answers |
 | `tests/fmt.rs` | Tests of `drics fmt` |
 | `tests/lsp.rs` | Scripted LSP sessions against `drics lsp` |
 | `tests/mcp.rs` | Scripted MCP sessions against `drics mcp`, with hostile inputs |
 | `tests/modules.rs` | Tests of modules, imports, `pub` and effect budgets, one small program for each code |
+| `tests/http.rs` | Tests of `std.http` and `std.url` through the `drics` binary, against local servers, on both engines |
+| `tests/serve.rs` | Tests of `http.serve` and `std.tcp` through the `drics` binary on loopback, port 0, on both engines, and `programs/todo` end to end |
+| `tests/parser_fuzz.rs` | The parser fuzz campaign (0.9.24): every parser of std and the toolchain, on both engines and in native code with the sanitizers, with the round-trip laws |
 | `docs/PLAN.md` | The language design, research and roadmap |
 | `docs/REVIEW.md` | The design review: 22 findings and their fixes |
 | `docs/PRODUCTION.md` | The production plan: spec, testing, security, releases, team, gates, 1.0 checklist |

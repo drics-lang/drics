@@ -33,9 +33,32 @@ An enum whose name is a built-in type, `Fn`, a record type or another enum is er
 defined twice"). An enum is a type name: it can be used wherever a type is written, and takes no type
 arguments (E012).
 
+```drics
+type Shape {
+    x: Int
+}
+
+enum Shape { A } // error: E011
+
+enum Int { B } // error: E011
+
+enum Color { Red }
+
+fn f(c: Color<Int>) -> Int { // error: E012
+    1
+}
+```
+
 [enum.decl.payload]
 Payload types are checked like any other type ([types.where-checked]). A function type in a payload
 cannot use an effect variable (E023, [effects.var.where]).
+
+```drics
+enum E {
+    P(Strr),                    // error: E005
+    Q((Fn(Int) -> Int uses e)), // error: E023
+}
+```
 
 ## 11.2 Variant names
 
@@ -49,9 +72,15 @@ several modules, variant names are global within their module only: two modules 
 variant `Missing`, and another module writes `a.Missing` ([mod.scope], [mod.qualified]).
 
 [enum.variant.case]
-A variant name can be any identifier, but only a variant whose name starts with an uppercase letter can
-be matched by a pattern: in a pattern, a lowercase name is a binding ([expr.match.pattern]). See
-[errata](index.md#errata), E25.
+A variant name must start with an uppercase letter: a lowercase one is error E027 ("variant `lower`
+must start with an uppercase letter"), with the fix "rename it `Lower`" and the note that in a pattern
+a lowercase name binds a variable ([expr.match.pattern]), so the variant could never be matched. (In
+v0.2 a lowercase variant name was accepted and could not be matched; see [errata](index.md#errata),
+E25. E027 came with 0.3.)
+
+```drics
+enum E { lower, Upper } // error: E027
+```
 
 ## 11.3 Building values
 
@@ -65,6 +94,21 @@ given").
 When a payload type is a function type, a function value given for it must fit the type's effects
 (E025, [effects.fn-type.fit]).
 
+```drics
+enum Op {
+    Run(Fn(Int) -> Int),
+}
+
+fn noisy(n: Int) -> Int uses Io {
+    print(n)
+    n
+}
+
+fn main() uses Io {
+    let o = Run(noisy) // error: E025
+}
+```
+
 [enum.unit]
 A variant with no payload is a value, written as its name: `Empty`. `Empty()` is the same value. A
 variant with a payload written without arguments, as a value, is E002 with a fix showing `V(...)`.
@@ -73,8 +117,32 @@ variant with a payload written without arguments, as a value, is E002 with a fix
 A struct literal whose name is a variant, such as `Circle { }`, is E005 with the fix "`Circle` is an
 enum variant: write `Circle(...)`".
 
+```drics
+enum Shape {
+    Circle(Float),
+    Empty,
+}
+
+fn main() {
+    let c = Circle {} // error: E005
+}
+```
+
 [enum.resolution]
 A local variable with the same name as a variant hides the variant in expressions ([expr.call]).
+
+```drics
+enum Shape {
+    Circle(Float),
+    Empty,
+}
+
+fn main() uses Io {
+    let Empty = 5
+    print(Empty)       // output: 5
+    print(Circle(1.5)) // output: Circle(1.5)
+}
+```
 
 ## 11.4 Using values
 
@@ -97,10 +165,22 @@ or `None` is error E024 ("unknown variant"), with a "did you mean" fix or a note
 pattern.
 
 ```drics
-match s {
-    Circle(r) => 3.14 * r * r,
-    Rect(w, h) => w * h,
-    Empty => 0.0,
+enum Shape {
+    Circle(Float),
+    Rect(Float, Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Circle(r) => 3.14 * r * r,
+        Rect(w, h) => w * h,
+        Empty => 0.0,
+    }
+}
+
+fn main() uses Io {
+    print(area(Rect(2.0, 3.0))) // output: 6.0
 }
 ```
 
@@ -115,5 +195,10 @@ reported, not E009.
 
 ```drics
 enum Color { Red, Green, Blue }
-match c { Red => 1, Green => 2 }      // E009: `Blue` is missing
+
+fn code(c: Color) -> Int {
+    match c { Red => 1, Green => 2 } // error: E009
+}
 ```
+
+The `match` is E009, "`Blue` is missing", with the fix "add an arm `Blue => ...`".

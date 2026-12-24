@@ -281,6 +281,8 @@ pub fn value_to_json(v: &Value) -> String {
         Value::Variant(tag, vals) => format!("{{{}:[{}]}}", json_str(&tag.name), list(vals)),
         // Written only (a `--props` counterexample): no effectful built-in takes one.
         Value::Func(_) | Value::Regex(_) | Value::Rng(_) => json_str(&v.repr()),
+        // A handle (0.9.21): its kind and number, so a replay hands out the same ones.
+        Value::Handle(h) => format!("{{\"$handle\":[{},{}]}}", json_str(h.kind), h.id),
         Value::Big(n) => format!("{{\"BigInt\":{}}}", json_str(&n.to_string())),
         Value::Heap(h) => format!("{{\"Heap\":[{}]}}", list(&h.sorted())),
         Value::Set(items) => format!("{{\"Set\":[{}]}}", list(&items.to_vec())),
@@ -320,11 +322,24 @@ pub fn json_to_value(j: &Json) -> Result<Value, String> {
                     Json::Str(what) => crate::journal::redacted(what),
                     _ => return Err("`$redacted` needs a string".into()),
                 },
+                "$handle" => match v {
+                    Json::Arr(kn) if kn.len() == 2 => match (&kn[0], &kn[1]) {
+                        (Json::Str(kind), Json::Num(n)) => {
+                            let id = n.parse::<i64>().map_err(|_| "`$handle` needs a number")?;
+                            match crate::stdtcp::Handle::recorded(kind, id) {
+                                Some(h) => Value::Handle(Arc::new(h)),
+                                None => return Err(format!("`{kind}` is not a kind of handle")),
+                            }
+                        }
+                        _ => return Err("`$handle` needs [kind, number]".into()),
+                    },
+                    _ => return Err("`$handle` needs [kind, number]".into()),
+                },
                 "Some" => Value::Some(Box::new(json_to_value(v)?)),
                 "None" => Value::None,
                 "Ok" => Value::Ok(Box::new(json_to_value(v)?)),
                 "Err" => Value::Err(Box::new(json_to_value(v)?)),
-                "Tuple" => match json_to_value(v)? {
+                "Tuple" => match &json_to_value(v)? {
                     Value::List(items) => Value::Tuple(items.to_vec()),
                     _ => return Err("`Tuple` needs an array".into()),
                 },
@@ -343,7 +358,7 @@ pub fn json_to_value(j: &Json) -> Result<Value, String> {
                     }
                     Value::Map(Arc::new(crate::interp::MapItems::from_entries(entries)))
                 }
-                "Set" => match json_to_value(v)? {
+                "Set" => match &json_to_value(v)? {
                     Value::List(items) => Value::Set(Arc::new(crate::interp::SetItems(
                         items
                             .iter()
@@ -352,7 +367,7 @@ pub fn json_to_value(j: &Json) -> Result<Value, String> {
                     ))),
                     _ => return Err("`Set` needs an array".into()),
                 },
-                "Bytes" => match json_to_value(v)? {
+                "Bytes" => match &json_to_value(v)? {
                     Value::List(items) => {
                         let mut out = vec![];
                         for x in items.iter() {
