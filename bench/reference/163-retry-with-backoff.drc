@@ -1,0 +1,40 @@
+type Policy {
+    max_attempts: Int
+    base_delay: Int
+    max_delay: Int
+    budget: Int
+}
+
+fn retry_calls(call: Fn(Int) -> Result<Str, Str> uses e, policy: Policy) -> Result<List<Str>, Str> uses e
+    requires policy.max_attempts >= 1 and policy.base_delay >= 0 and policy.max_delay >= 0 and policy.budget >= 0
+{
+    let mut log = []
+    let mut waited = 0
+    let mut delay = min(policy.base_delay, policy.max_delay)
+    let mut k = 1
+    while true {
+        match call(k) {
+            Ok(v) => {
+                log.push("attempt ${k}: ok ${v}")
+                log.push("waited ${waited} ms")
+                return Ok(log)
+            }
+            Err(m) => {
+                if m.starts_with("fatal:") {
+                    return Err("fatal at attempt ${k}: ${m}")
+                }
+                if k == policy.max_attempts {
+                    return Err("gave up after ${k} attempts: ${m}")
+                }
+                if waited + delay > policy.budget {
+                    return Err("budget exceeded at attempt ${k}: ${m}")
+                }
+                log.push("attempt ${k}: failed ${m}, retry in ${delay} ms")
+                waited += delay
+                delay = min(policy.max_delay, delay * 2)
+            }
+        }
+        k += 1
+    }
+    Ok(log)
+}

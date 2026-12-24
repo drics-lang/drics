@@ -1,0 +1,120 @@
+type Account {
+    balance: Int
+    limit: Int
+}
+
+type Report {
+    results: List<Str>
+    balances: List<Str>
+}
+
+fn all_digits(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn parse_amount(s: Str) -> Result<Int, Str> {
+    let bad = "bad amount ${s}"
+    let (whole, frac) = match s.split_once(".") {
+        Some(p) => p,
+        None => (s, "00"),
+    }
+    if not all_digits(whole) or whole.len() > 9 or frac.len() != 2 or not all_digits(frac) {
+        return Err(bad)
+    }
+    Ok(whole.parse_int()? * 100 + frac.parse_int()?)
+}
+
+fn word_count(verb: Str) -> Int {
+    match verb {
+        "open" => 3,
+        "deposit" => 3,
+        "withdraw" => 3,
+        "transfer" => 4,
+        "close" => 2,
+        _ => 0,
+    }
+}
+
+fn apply_op(bank: Map<Str, Account>, op: Str) -> Result<Map<Str, Account>, Str> {
+    let w = op.split(" ").filter(fn(x) { x != "" })
+    if w.is_empty() or w.len() != word_count(w[0]) {
+        return Err("bad command")
+    }
+    let verb = w[0]
+    let mut amount = 0
+    if verb != "close" {
+        amount = parse_amount(w[w.len() - 1])?
+        if verb != "open" and amount == 0 {
+            return Err("bad amount ${w[w.len() - 1]}")
+        }
+    }
+    let mut b = bank
+    let name = w[1]
+    if verb == "open" {
+        if b.contains(name) {
+            return Err("account exists ${name}")
+        }
+        b[name] = Account { balance: 0, limit: amount }
+        return Ok(b)
+    }
+    if not b.contains(name) {
+        return Err("unknown account ${name}")
+    }
+    if verb == "transfer" {
+        if not b.contains(w[2]) {
+            return Err("unknown account ${w[2]}")
+        }
+        if w[2] == name {
+            return Err("same account")
+        }
+    }
+    let mut a = b[name]
+    if verb == "close" {
+        if a.balance != 0 {
+            return Err("balance not zero ${name}")
+        }
+        b.remove(name)
+        return Ok(b)
+    }
+    if verb == "deposit" {
+        a.balance += amount
+        b[name] = a
+        return Ok(b)
+    }
+    if a.balance - amount < -a.limit {
+        return Err("insufficient funds ${name}")
+    }
+    a.balance -= amount
+    b[name] = a
+    if verb == "transfer" {
+        let mut t = b[w[2]]
+        t.balance += amount
+        b[w[2]] = t
+    }
+    Ok(b)
+}
+
+fn money(c: Int) -> Str {
+    let sign = if c < 0 { "-" } else { "" }
+    let a = c.abs()
+    "${sign}${a / 100}.${(a % 100).to_str().pad_start(2, "0")}"
+}
+
+fn run_ledger(ops: List<Str>) -> Report {
+    let mut bank = Map()
+    let mut results = []
+    for op in ops {
+        match apply_op(bank, op) {
+            Ok(nb) => {
+                bank = nb
+                results.push("ok")
+            },
+            Err(e) => results.push("error: ${e}"),
+        }
+    }
+    let mut balances = []
+    for n in bank.keys().sort() {
+        balances.push("${n} ${money(bank[n].balance)}")
+    }
+    Report { results, balances }
+}

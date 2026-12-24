@@ -354,7 +354,7 @@ The informative notes in diagnostics.md 9.3 and 9.4 have no IDs and are not coun
 | `[effects.sandbox.path.dotdot-link]` | effects.md | **UNTESTED** |
 | `[effects.sandbox.env]` | effects.md | narrow_grants_match_paths_keys_and_hosts_exactly |
 | `[effects.sandbox.net]` | effects.md | narrow_grants_match_paths_keys_and_hosts_exactly (`allows_host` only; no built-in) |
-| `[effects.sandbox.guarantee]` | effects.md | **UNTESTED** |
+| `[effects.sandbox.guarantee]` | effects.md | the console example under it (`save.drc`) |
 | `[effects.sandbox.limits]` | effects.md | **UNTESTED** |
 | `[effects.journal]` | effects.md | tests/journal.rs: replay_reproduces_the_run_without_touching_the_world, fakes_answer_the_tests_effects_from_a_recording |
 | `[effects.journal.complete]` | effects.md | tests/journal.rs: replay_reproduces_the_run_without_touching_the_world (one program; the argument itself is not testable) |

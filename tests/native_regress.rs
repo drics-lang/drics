@@ -403,3 +403,25 @@ fn main() uses Io {
 }
 
 "#;
+
+/// Native fuzz seed 1000050644 (December 24, 2026): at -O2 the C compiler folded
+/// `cos(floor(123456.789))` to the correctly rounded value, one bit from the C library's,
+/// which the VM uses. The float methods that are not exact now go through `drc_rt_float_math`.
+#[test]
+fn float_math_with_known_arguments_agrees_at_every_optimization_level() {
+    agrees(
+        "seed_1000050644",
+        r#"fn main() uses Io {
+    print(123456.789.floor().cos())
+    print((0.000001 / 123456.789.floor().cos()))
+    print(123456.0.sin())
+    print(10000000000000000000000.0.sin())
+    print(0.7.exp())
+    print(10.0.ln())
+    print(2.0.pow(0.5))
+    print(1.0000001.pow(1000000.0))
+    print(2.5.floor() + 2.5.ceil() + 2.5.round() + 2.0.sqrt())
+}
+"#,
+    );
+}

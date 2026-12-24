@@ -8,6 +8,7 @@ Gates: cargo fmt/clippy/test, examples/shop, DricsBench references, saved model 
 (bench/perf/run_perf.py, if it exists). Only the Python standard library is used.
 """
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -59,6 +60,30 @@ def doc_drift(version):
     return probs
 
 
+def saved_scores(folder, tier, env):
+    """Score the saved model answers in folder on the tier's tasks they cover. The saved answers
+    are for tasks 001-055 only, so tasks without an answer file (056-170 and later) are left out
+    instead of counted as failures. Returns the number passed (as earlier rows of HISTORY.md show it),
+or None if run_all gave no JSON."""
+    _, out = sh([sys.executable, "-I", "bench/run_all.py", "--json", "--tier", str(tier), folder], env=env)
+    try:
+        results = json.loads(out[out.index("{"):])["results"]
+    except (ValueError, KeyError):
+        return None
+    have = [r for r in results if os.path.isfile(os.path.join(REPO, folder, r["task"] + ".drc"))]
+    return sum(r["ok"] for r in have)
+
+
+def saved_answers(env):
+    """The "saved" column: h/s/o tier-1 and tier-2 scores of the saved model answers."""
+    saved = []
+    for m in ["haiku", "sonnet", "opus"]:
+        a = saved_scores(f"bench/results/v0.3/{m}/attempt1", 1, env)
+        b = saved_scores(f"bench/results/v0.3-tier2/{m}/attempt1", 2, env)
+        saved.append(f"{m[0]}{a}+{b}")
+    return " ".join(saved)
+
+
 def main(argv):
     label = ""
     if "--label" in argv:
@@ -85,16 +110,7 @@ def main(argv):
     env = dict(os.environ, DRICS=DRICS)
     _, out = sh([sys.executable, "-I", "bench/run_all.py"], env=env)
     row["bench"] = last(out, r"tier 1: \d+/\d+  tier 2: \d+/\d+") or "FAIL"
-    saved = []
-    for m in ["haiku", "sonnet", "opus"]:
-        _, o1 = sh([sys.executable, "-I", "bench/run_all.py", "--tier", "1",
-                    f"bench/results/v0.3/{m}/attempt1"], env=env)
-        _, o2 = sh([sys.executable, "-I", "bench/run_all.py", "--tier", "2",
-                    f"bench/results/v0.3-tier2/{m}/attempt1"], env=env)
-        a = last(o1, r"tier 1: (\d+)/40")
-        b = last(o2, r"tier 2: (\d+)/15")
-        saved.append(f"{m[0]}{a}+{b}")
-    row["saved"] = " ".join(saved)
+    row["saved"] = saved_answers(env)
     progs = []
     for p in ["loglens", "rules", "todo"]:
         _, out = sh([DRICS, "test", f"programs/{p}/{p}.drc"])

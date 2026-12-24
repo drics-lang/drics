@@ -1,0 +1,133 @@
+type Product {
+    sku: Str
+    price: Int
+    category: Str
+}
+
+enum Deal {
+    PercentOff(Int, Str),
+    AmountOff(Int, Int),
+}
+
+type Coupon {
+    code: Str
+    deal: Deal
+}
+
+type Receipt {
+    lines: List<Str>
+    subtotal: Int
+    discount: Int
+    tax: Int
+    total: Int
+}
+
+type Order {
+    skus: List<Str>
+    qty: Map<Str, Int>
+}
+
+fn format_cents(c: Int) -> Str {
+    let sign = if c < 0 { "-" } else { "" }
+    let a = c.abs()
+    "${sign}${a / 100}.${(a % 100).to_str().pad_start(2, "0")}"
+}
+
+fn read_order(catalog: List<Product>, cart: List<Str>) -> Result<Order, Str> {
+    let mut known = Set()
+    for p in catalog {
+        known.insert(p.sku)
+    }
+    let mut skus = []
+    let mut qty = Map()
+    for (i, line) in cart.enumerate() {
+        let n = i + 1
+        let w = line.split(" ").filter(fn(x) { x != "" })
+        if w.len() != 2 {
+            return Err("line ${n}: bad line")
+        }
+        let q = w[1]
+        if q.len() < 1 or q.len() > 4 or not q.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+            return Err("line ${n}: bad line")
+        }
+        let k = q.parse_int()?
+        if k == 0 {
+            return Err("line ${n}: bad line")
+        }
+        let sku = w[0]
+        if not known.contains(sku) {
+            return Err("line ${n}: unknown sku ${sku}")
+        }
+        if not qty.contains(sku) {
+            skus.push(sku)
+        }
+        qty[sku] = qty.get_or(sku, 0) + k
+    }
+    Ok(Order { skus, qty })
+}
+
+fn parse_cart(catalog: List<Product>, cart: List<Str>) -> Result<Map<Str, Int>, Str> {
+    Ok(read_order(catalog, cart)?.qty)
+}
+
+fn price_cart(catalog: List<Product>, cart: List<Str>, coupons: List<Coupon>, codes: List<Str>, rates: Map<Str, Int>) -> Result<Receipt, Str> {
+    let order = read_order(catalog, cart)?
+    let mut products = Map()
+    for p in catalog {
+        products[p.sku] = p
+    }
+    let mut subtotal = 0
+    for sku in order.skus {
+        subtotal += products[sku].price * order.qty[sku]
+    }
+    let mut book = Map()
+    for c in coupons {
+        if not book.contains(c.code) {
+            book[c.code] = c.deal
+        }
+    }
+    let mut seen = Set()
+    let mut percents = []
+    let mut fixed = 0
+    for code in codes {
+        let deal = book.get(code).ok_or("unknown coupon ${code}")?
+        if seen.contains(code) {
+            return Err("duplicate coupon ${code}")
+        }
+        seen.insert(code)
+        match deal {
+            PercentOff(p, cat) => percents.push((p, cat)),
+            AmountOff(amount, need) => {
+                if subtotal < need {
+                    return Err("coupon ${code} needs a subtotal of ${format_cents(need)}")
+                }
+                fixed += amount
+            },
+        }
+    }
+    let mut lines = []
+    let mut line_disc = 0
+    let mut tax = 0
+    for sku in order.skus {
+        let p = products[sku]
+        let q = order.qty[sku]
+        let amount = p.price * q
+        let mut pct = 0
+        for (pc, cat) in percents {
+            if (cat == "" or cat == p.category) and pc > pct {
+                pct = pc
+            }
+        }
+        let disc = amount * pct / 100
+        line_disc += disc
+        tax += ((amount - disc) * rates.get_or(p.category, 0) + 5000) / 10000
+        let mut text = "${sku} x${q} ${format_cents(amount)}"
+        if disc > 0 {
+            text = text + " (-${format_cents(disc)})"
+        }
+        lines.push(text)
+    }
+    let capped = min(fixed, subtotal - line_disc)
+    let discount = line_disc + capped
+    Ok(Receipt { lines, subtotal, discount, tax, total: subtotal - discount + tax })
+}

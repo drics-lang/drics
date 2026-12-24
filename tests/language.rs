@@ -4841,3 +4841,38 @@ fn a_pure_handler_is_tested_by_calling_it() {
         ]
     );
 }
+
+// [types.positive] (F-11, option 1, since 0.9.25): strict positivity, E107.
+#[test]
+fn types_positive_a_type_in_its_own_function_argument_is_e107() {
+    assert_eq!(
+        check_codes("type Loop {\n    f: Fn(Loop) -> Bool\n}\n\nfn main() {\n}\n"),
+        vec!["E107"]
+    );
+    assert_eq!(
+        check_codes("enum E {\n    A(Fn(E) -> Int),\n    B,\n}\n\nfn main() {\n}\n"),
+        vec!["E107"]
+    );
+}
+
+#[test]
+fn types_positive_mutual_recursion_and_generic_arguments_are_e107() {
+    let mutual =
+        "type A {\n    b: List<B>\n}\n\ntype B {\n    f: Fn(A) -> Int\n}\n\nfn main() {\n}\n";
+    assert!(
+        check_codes(mutual).contains(&"E107"),
+        "{:?}",
+        check_codes(mutual)
+    );
+    let generic = "type Wrap<T> {\n    g: Fn(T) -> Bool\n}\n\ntype Knot {\n    w: Wrap<Knot>\n}\n\nfn main() {\n}\n";
+    assert_eq!(check_codes(generic), vec!["E107"]);
+    let nested = "type N {\n    h: Fn(Fn(N) -> Bool) -> Bool\n}\n\nfn main() {\n}\n";
+    assert_eq!(check_codes(nested), vec!["E107"]);
+}
+
+#[test]
+fn types_positive_returns_and_ordinary_recursion_are_allowed() {
+    let ok = "type State {\n    next: Fn(Int) -> State\n}\n\ntype Tree {\n    kids: List<Tree>\n}\n\nenum Expr {\n    Num(Int),\n    Add(List<Expr>),\n}\n\ntype Wrap<T> {\n    g: Fn(T) -> Bool\n}\n\ntype User {\n    w: Wrap<Int>\n}\n\nfn main() uses Io {\n    let t = Tree { kids: [Tree { kids: [] }] }\n    print(t.kids.len())\n}\n";
+    assert_eq!(check_codes(ok), Vec::<&str>::new());
+    assert_eq!(run(ok), Ok(vec!["1".to_string()]));
+}

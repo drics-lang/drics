@@ -1,0 +1,119 @@
+type Release {
+    name: Str
+    version: Str
+    deps: List<Str>
+}
+
+type Chosen {
+    version: Str
+    by: Str
+}
+
+fn parse_version(v: Str) -> Result<List<Int>, Str> {
+    let parts = v.split(".")
+    if parts.len() != 3 {
+        return Err("bad version ${v}")
+    }
+    let mut out = []
+    for p in parts {
+        if p.len() < 1 or p.len() > 6 or not p.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+            return Err("bad version ${v}")
+        }
+        out.push(p.parse_int()?)
+    }
+    Ok(out)
+}
+
+fn operator_of(comp: Str) -> Option<Str> {
+    for op in [">=", "<=", ">", "<", "=", "^"] {
+        if comp.starts_with(op) {
+            return Some(op)
+        }
+    }
+    None
+}
+
+fn satisfies(version: Str, constraint: Str) -> Result<Bool, Str> {
+    let v = parse_version(version)?
+    if constraint == "*" {
+        return Ok(true)
+    }
+    let mut ok = true
+    for comp in constraint.split(",") {
+        let op = operator_of(comp).ok_or("bad constraint ${constraint}")?
+        let w = parse_version(comp.slice_from(op.len()))?
+        let holds = if op == ">=" {
+            v >= w
+        } else if op == "<=" {
+            v <= w
+        } else if op == ">" {
+            v > w
+        } else if op == "<" {
+            v < w
+        } else if op == "=" {
+            v == w
+        } else {
+            let upper = if w[0] > 0 {
+                [w[0] + 1, 0, 0]
+            } else if w[1] > 0 {
+                [0, w[1] + 1, 0]
+            } else {
+                [0, 0, w[2] + 1]
+            }
+            v >= w and v < upper
+        }
+        ok = ok and holds
+    }
+    Ok(ok)
+}
+
+fn resolve(releases: List<Release>, root: List<Str>) -> Result<List<Str>, Str> {
+    let mut by_name: Map<Str, List<Release>> = Map()
+    for r in releases {
+        if not by_name.contains(r.name) {
+            by_name[r.name] = []
+        }
+        by_name[r.name].push(r)
+    }
+    let mut chosen: Map<Str, Chosen> = Map()
+    let mut queue = root.map(fn(r) { (r, "root") })
+    let mut i = 0
+    while i < queue.len() {
+        let (req, who) = queue[i]
+        i += 1
+        let parts = req.split(" ")
+        if parts.len() != 2 or parts[0].is_empty() {
+            return Err("bad requirement ${req}")
+        }
+        let name = parts[0]
+        let cons = parts[1]
+        if let Some(c) = chosen.get(name) {
+            if not satisfies(c.version, cons)? {
+                return Err("conflict: ${name}@${c.version} chosen by ${c.by} does not satisfy ${cons} from ${who}")
+            }
+            continue
+        }
+        let candidates = by_name.get(name).ok_or("unknown package ${name} from ${who}")?
+        let mut best: Option<Release> = None
+        let mut best_v: List<Int> = []
+        for r in candidates {
+            if satisfies(r.version, cons)? {
+                let rv = parse_version(r.version)?
+                if best.is_none() or rv > best_v {
+                    best = Some(r)
+                    best_v = rv
+                }
+            }
+        }
+        let pick = best.ok_or("no version of ${name} satisfies ${cons} from ${who}")?
+        chosen[name] = Chosen { version: pick.version, by: who }
+        for d in pick.deps {
+            queue.push((d, "${name}@${pick.version}"))
+        }
+    }
+    let mut out = []
+    for n in chosen {
+        out.push("${n}@${chosen[n].version}")
+    }
+    Ok(out)
+}

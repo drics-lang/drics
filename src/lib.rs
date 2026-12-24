@@ -21,6 +21,7 @@ pub mod mcp;
 pub mod modules;
 pub mod native;
 pub mod parser;
+pub mod positivity;
 pub mod profile;
 pub mod props;
 pub mod prove;
@@ -75,6 +76,8 @@ pub fn check(prog: &Program) -> Vec<Diag> {
     let _ = prog.float_sums.set(typed.facts.float_sums.clone());
     let _ = prog.data_args.set(typed.facts.data.clone());
     let mut diags = checker::check(prog, &typed.facts);
+    // Strict positivity of record and enum types (E107, F-11 option 1).
+    diags.extend(positivity::check(prog));
     let points: Vec<usize> = diags
         .iter()
         .filter(|d| d.is_error())

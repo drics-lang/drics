@@ -1,0 +1,117 @@
+enum Dim {
+    Length,
+    Mass,
+    Time,
+}
+
+type UnitInfo {
+    dim: Dim
+    scale: Int
+}
+
+fn unit_info(name: Str) -> Option<UnitInfo> {
+    match name {
+        "mm" => Some(UnitInfo { dim: Length, scale: 1 }),
+        "cm" => Some(UnitInfo { dim: Length, scale: 10 }),
+        "m" => Some(UnitInfo { dim: Length, scale: 1000 }),
+        "km" => Some(UnitInfo { dim: Length, scale: 1000000 }),
+        "mg" => Some(UnitInfo { dim: Mass, scale: 1 }),
+        "g" => Some(UnitInfo { dim: Mass, scale: 1000 }),
+        "kg" => Some(UnitInfo { dim: Mass, scale: 1000000 }),
+        "s" => Some(UnitInfo { dim: Time, scale: 1 }),
+        "min" => Some(UnitInfo { dim: Time, scale: 60 }),
+        "h" => Some(UnitInfo { dim: Time, scale: 3600 }),
+        "day" => Some(UnitInfo { dim: Time, scale: 86400 }),
+        _ => None,
+    }
+}
+
+fn gcd(a: Int, b: Int) -> Int {
+    let mut x = a
+    let mut y = b
+    while y != 0 {
+        let t = x % y
+        x = y
+        y = t
+    }
+    x
+}
+
+fn format_ratio(num: Int, den: Int) -> Str {
+    let mut p = num
+    let mut q = den
+    if q < 0 {
+        p = -p
+        q = -q
+    }
+    let g = gcd(p.abs(), q)
+    p = p / g
+    q = q / g
+    if q == 1 { p.to_str() } else { "${p}/${q}" }
+}
+
+fn all_digits(w: Str) -> Bool {
+    w.len() >= 1 and w.len() <= 9 and w.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn convert(src: Str) -> Result<Str, Str> {
+    let words = src.split(" ").filter(fn(w) { w != "" })
+    let n = words.len()
+    let mut pos = 0
+    let mut first_name = ""
+    let mut first_dim = Length
+    let mut have_first = false
+    let mut total = 0
+    let mut sign = 1
+    while true {
+        if pos >= n {
+            return Err("syntax error")
+        }
+        let amount = words[pos]
+        pos += 1
+        if not all_digits(amount) {
+            return Err("syntax error")
+        }
+        if pos >= n {
+            return Err("syntax error")
+        }
+        let uw = words[pos]
+        pos += 1
+        let u = unit_info(uw).ok_or("unknown unit ${uw}")?
+        if not have_first {
+            have_first = true
+            first_name = uw
+            first_dim = u.dim
+        } else if u.dim != first_dim {
+            return Err("incompatible units ${first_name} and ${uw}")
+        }
+        total += sign * amount.parse_int()? * u.scale
+        if pos >= n {
+            return Err("syntax error")
+        }
+        let op = words[pos]
+        pos += 1
+        if op == "+" {
+            sign = 1
+        } else if op == "-" {
+            sign = -1
+        } else if op == "in" {
+            break
+        } else {
+            return Err("syntax error")
+        }
+    }
+    if pos >= n {
+        return Err("syntax error")
+    }
+    let tw = words[pos]
+    pos += 1
+    let target = unit_info(tw).ok_or("unknown unit ${tw}")?
+    if target.dim != first_dim {
+        return Err("incompatible units ${first_name} and ${tw}")
+    }
+    if pos != n {
+        return Err("syntax error")
+    }
+    Ok("${format_ratio(total, target.scale)} ${tw}")
+}

@@ -1,0 +1,75 @@
+fn is_int_text(s: Str) -> Bool {
+    let digits = s.strip_prefix("-").unwrap_or(s)
+    digits.len() >= 1 and digits.len() <= 12 and digits.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn apply_commands(lines: List<Str>) -> Result<Map<Str, Str>, Str> {
+    let mut store: Map<Str, Str> = Map()
+    let mut saved: List<Map<Str, Str>> = []
+    for (i, line) in lines.enumerate() {
+        let no = i + 1
+        if line.is_empty() or line.starts_with("#") {
+            continue
+        }
+        if line == "begin" {
+            saved.push(store)
+            continue
+        }
+        if line == "commit" or line == "rollback" {
+            let before = match saved.pop() {
+                Some(m) => m,
+                None => return Err("line ${no}: no transaction"),
+            }
+            if line == "rollback" {
+                store = before
+            }
+            continue
+        }
+        let bad = "line ${no}: bad command"
+        let (cmd, rest) = line.split_once(" ").ok_or(bad)?
+        if cmd == "set" {
+            let (k, v) = rest.split_once(" ").ok_or(bad)?
+            if k.is_empty() {
+                return Err(bad)
+            }
+            store[k] = v
+        } else if cmd == "del" {
+            if rest.is_empty() or rest.contains(" ") {
+                return Err(bad)
+            }
+            store.remove(rest)
+        } else if cmd == "incr" {
+            let (k, n) = rest.split_once(" ").ok_or(bad)?
+            if k.is_empty() or not is_int_text(n) {
+                return Err(bad)
+            }
+            let cur = store.get_or(k, "0")
+            if not is_int_text(cur) {
+                return Err("line ${no}: not an integer: ${k}")
+            }
+            let total = cur.parse_int()? + n.parse_int()?
+            store[k] = total.to_str()
+        } else {
+            return Err(bad)
+        }
+    }
+    if not saved.is_empty() {
+        return Err("unclosed transaction")
+    }
+    Ok(store)
+}
+
+fn replay(commands_path: Str, snapshot_path: Str) -> Result<Str, Str> uses File {
+    let text = read_file(commands_path).or_err("cannot read ${commands_path}")?
+    let mut lines = text.split("\n")
+    if lines.len() > 0 and lines[lines.len() - 1] == "" {
+        lines.pop()
+    }
+    let store = apply_commands(lines)?
+    let mut parts = []
+    for k in store {
+        parts.push("${k}=${store[k]}\n")
+    }
+    write_file(snapshot_path, parts.join("")).or_err("cannot write ${snapshot_path}")?
+    read_file(snapshot_path).or_err("cannot read ${snapshot_path}")
+}

@@ -1,0 +1,189 @@
+enum Sexp {
+    Atom(Str),
+    Num(Int),
+    Items(List<Sexp>),
+}
+
+type Parsed {
+    e: Sexp
+    next: Int
+}
+
+fn tokenize(src: Str) -> List<Str> {
+    let mut toks = []
+    let mut cur = []
+    for c in src {
+        if c == " " or c == "\t" or c == "\n" or c == "(" or c == ")" {
+            if not cur.is_empty() {
+                toks.push(cur.join(""))
+                cur = []
+            }
+            if c == "(" or c == ")" {
+                toks.push(c)
+            }
+        } else {
+            cur.push(c)
+        }
+    }
+    if not cur.is_empty() {
+        toks.push(cur.join(""))
+    }
+    toks
+}
+
+fn is_number(word: Str) -> Bool {
+    let body = if word.starts_with("-") { word.slice_from(1) } else { word }
+    if body.is_empty() {
+        return false
+    }
+    for c in body {
+        if c < "0" or c > "9" {
+            return false
+        }
+    }
+    true
+}
+
+fn parse_at(toks: List<Str>, at: Int) -> Result<Parsed, Str> {
+    if at >= toks.len() {
+        return Err("unclosed (")
+    }
+    let tok = toks[at]
+    if tok == ")" {
+        return Err("unexpected )")
+    }
+    if tok == "(" {
+        let mut items = []
+        let mut pos = at + 1
+        while true {
+            if pos >= toks.len() {
+                return Err("unclosed (")
+            }
+            if toks[pos] == ")" {
+                return Ok(Parsed { e: Items(items), next: pos + 1 })
+            }
+            let p = parse_at(toks, pos)?
+            items.push(p.e)
+            pos = p.next
+        }
+    }
+    if is_number(tok) {
+        return Ok(Parsed { e: Num(tok.parse_int()?), next: at + 1 })
+    }
+    Ok(Parsed { e: Atom(tok), next: at + 1 })
+}
+
+fn parse_sexp(src: Str) -> Result<Sexp, Str> {
+    let toks = tokenize(src)
+    if toks.is_empty() {
+        return Err("empty input")
+    }
+    let p = parse_at(toks, 0)?
+    if p.next != toks.len() {
+        return Err("trailing input")
+    }
+    Ok(p.e)
+}
+
+fn good_binding(b: Sexp) -> Bool {
+    match b {
+        Items(pair) => {
+            if pair.len() != 2 {
+                return false
+            }
+            match pair[0] {
+                Atom(_) => true,
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+fn eval_let(args: List<Sexp>, env: Map<Str, Int>) -> Result<Int, Str> {
+    if args.len() != 2 {
+        return Err("bad let")
+    }
+    let binds = match args[0] {
+        Items(bs) => bs,
+        _ => return Err("bad let"),
+    }
+    for b in binds {
+        if not good_binding(b) {
+            return Err("bad let")
+        }
+    }
+    let mut local = env
+    for b in binds {
+        if let Items(pair) = b {
+            if let Atom(name) = pair[0] {
+                let v = eval_sexp(pair[1], local)?
+                local[name] = v
+            }
+        }
+    }
+    eval_sexp(args[1], local)
+}
+
+fn eval_sexp(e: Sexp, env: Map<Str, Int>) -> Result<Int, Str> {
+    let items = match e {
+        Num(v) => return Ok(v),
+        Atom(name) => return env.get(name).ok_or("unbound ${name}"),
+        Items(xs) => xs,
+    }
+    if items.is_empty() {
+        return Err("empty list")
+    }
+    let op = match items[0] {
+        Atom(name) => name,
+        _ => return Err("bad operator"),
+    }
+    let args = items.slice_from(1)
+    if op == "let" {
+        return eval_let(args, env)
+    }
+    if op == "if" {
+        if args.len() != 3 {
+            return Err("bad arity for if")
+        }
+        let c = eval_sexp(args[0], env)?
+        return if c != 0 { eval_sexp(args[1], env) } else { eval_sexp(args[2], env) }
+    }
+    if op != "+" and op != "*" and op != "-" and op != "/" and op != "<" and op != "=" {
+        return Err("unknown operator ${op}")
+    }
+    if (op == "-" and args.len() < 1) or ((op == "/" or op == "<" or op == "=") and args.len() != 2) {
+        return Err("bad arity for ${op}")
+    }
+    let mut vals = []
+    for a in args {
+        vals.push(eval_sexp(a, env)?)
+    }
+    if op == "+" {
+        return Ok(vals.sum())
+    }
+    if op == "*" {
+        return Ok(vals.fold(1, fn(acc, v) { acc * v }))
+    }
+    if op == "-" {
+        if vals.len() == 1 {
+            return Ok(-vals[0])
+        }
+        return Ok(vals.slice_from(1).fold(vals[0], fn(acc, v) { acc - v }))
+    }
+    if op == "/" {
+        if vals[1] == 0 {
+            return Err("division by zero")
+        }
+        return Ok(vals[0] / vals[1])
+    }
+    if op == "<" {
+        return Ok(if vals[0] < vals[1] { 1 } else { 0 })
+    }
+    Ok(if vals[0] == vals[1] { 1 } else { 0 })
+}
+
+fn run_lisp(src: Str) -> Result<Int, Str> {
+    let e = parse_sexp(src)?
+    eval_sexp(e, Map())
+}

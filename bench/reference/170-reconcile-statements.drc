@@ -1,0 +1,117 @@
+type Report {
+    matched: Int
+    mismatched: List<Str>
+    only_in_bank: List<Str>
+    only_in_ledger: List<Str>
+    difference: Int
+}
+
+type Entry {
+    date: Str
+    cents: Int
+}
+
+fn all_digits(s: Str) -> Bool {
+    s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn parse_amount(text: Str) -> Result<Int, Str> {
+    let bad = "bad amount ${text}"
+    let negative = text.starts_with("-")
+    let body = if negative { text.slice_from(1) } else { text }
+    let (whole, frac) = body.split_once(".").ok_or(bad)?
+    if whole.len() < 1 or whole.len() > 10 or not all_digits(whole) or frac.len() != 2 or not all_digits(frac) {
+        return Err(bad)
+    }
+    let cents = whole.parse_int()? * 100 + frac.parse_int()?
+    Ok(if negative { -cents } else { cents })
+}
+
+fn format_cents(cents: Int) -> Str {
+    let sign = if cents < 0 { "-" } else { "" }
+    let a = cents.abs()
+    let frac = (a % 100).to_str().pad_start(2, "0")
+    "${sign}${a / 100}.${frac}"
+}
+
+fn is_date(d: Str) -> Bool {
+    let cs = d.chars()
+    if cs.len() != 10 or cs[4] != "-" or cs[7] != "-" {
+        return false
+    }
+    for (i, c) in cs.enumerate() {
+        if i != 4 and i != 7 and not (c >= "0" and c <= "9") {
+            return false
+        }
+    }
+    true
+}
+
+fn load(path: Str) -> Result<Map<Str, Entry>, Str> uses File {
+    let text = read_file(path).or_err("cannot read ${path}")?
+    let lines = text.split("\n")
+    if lines[0] != "id,date,amount" {
+        return Err("${path}:1: bad header")
+    }
+    let mut out: Map<Str, Entry> = Map()
+    for (i, line) in lines.enumerate() {
+        if i == 0 or line.is_empty() {
+            continue
+        }
+        let at = "${path}:${i + 1}"
+        let fields = line.split(",")
+        if fields.len() != 3 {
+            return Err("${at}: expected 3 fields")
+        }
+        let id = fields[0]
+        let date = fields[1]
+        if id.is_empty() {
+            return Err("${at}: empty id")
+        }
+        if not is_date(date) {
+            return Err("${at}: bad date ${date}")
+        }
+        let cents = parse_amount(fields[2]).or_err("${at}: bad amount ${fields[2]}")?
+        if out.contains(id) {
+            return Err("${at}: duplicate id ${id}")
+        }
+        out[id] = Entry { date, cents }
+    }
+    Ok(out)
+}
+
+fn show(id: Str, e: Entry) -> Str {
+    "${id} ${e.date} ${format_cents(e.cents)}"
+}
+
+fn reconcile(bank_path: Str, ledger_path: Str) -> Result<Report, Str> uses File {
+    let bank = load(bank_path)?
+    let ledger = load(ledger_path)?
+    let mut matched = 0
+    let mut mismatched = []
+    let mut only_in_bank = []
+    let mut only_in_ledger = []
+    let mut difference = 0
+    for id in bank {
+        let b = bank[id]
+        difference += b.cents
+        match ledger.get(id) {
+            Some(l) => {
+                if l == b {
+                    matched += 1
+                } else {
+                    mismatched.push("${id}: bank ${b.date} ${format_cents(b.cents)}, ledger ${l.date} ${format_cents(l.cents)}")
+                }
+            }
+            None => only_in_bank.push(show(id, b)),
+        }
+    }
+    for id in ledger {
+        let l = ledger[id]
+        difference -= l.cents
+        if not bank.contains(id) {
+            only_in_ledger.push(show(id, l))
+        }
+    }
+    Ok(Report { matched, mismatched, only_in_bank, only_in_ledger, difference })
+}

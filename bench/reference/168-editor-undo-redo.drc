@@ -1,0 +1,87 @@
+type Editor {
+    text: Str
+    cursor: Int
+    undo_depth: Int
+    redo_depth: Int
+}
+
+type State {
+    text: Str
+    cursor: Int
+}
+
+fn count_arg(cmd: Str, word: Str) -> Option<Int> {
+    let digits = cmd.strip_prefix(word + " ")?
+    if digits.len() < 1 or digits.len() > 6 or not digits.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+        return None
+    }
+    digits.parse_int().ok()
+}
+
+fn run_editor(commands: List<Str>) -> Result<Editor, Str> {
+    let mut cur = State { text: "", cursor: 0 }
+    let mut undo: List<State> = []
+    let mut redo: List<State> = []
+    let mut last_was_type = false
+    for (i, cmd) in commands.enumerate() {
+        let bad = "command ${i + 1}: bad command"
+        let n = cur.text.len()
+        let mut next = cur
+        let mut is_type = false
+        if cmd.starts_with("type ") {
+            let t = cmd.slice_from(5)
+            if t.is_empty() {
+                return Err(bad)
+            }
+            next = State { text: cur.text.slice(0, cur.cursor) + t + cur.text.slice_from(cur.cursor), cursor: cur.cursor + t.len() }
+            is_type = true
+        } else if cmd == "home" {
+            cur.cursor = 0
+            last_was_type = false
+            continue
+        } else if cmd == "end" {
+            cur.cursor = n
+            last_was_type = false
+            continue
+        } else if cmd == "undo" {
+            if let Some(s) = undo.pop() {
+                redo.push(cur)
+                cur = s
+            }
+            last_was_type = false
+            continue
+        } else if cmd == "redo" {
+            if let Some(s) = redo.pop() {
+                undo.push(cur)
+                cur = s
+            }
+            last_was_type = false
+            continue
+        } else if let Some(k) = count_arg(cmd, "left") {
+            cur.cursor = max(0, cur.cursor - k)
+            last_was_type = false
+            continue
+        } else if let Some(k) = count_arg(cmd, "right") {
+            cur.cursor = min(n, cur.cursor + k)
+            last_was_type = false
+            continue
+        } else if let Some(k) = count_arg(cmd, "backspace") {
+            let a = max(0, cur.cursor - k)
+            next = State { text: cur.text.slice(0, a) + cur.text.slice_from(cur.cursor), cursor: a }
+        } else if let Some(k) = count_arg(cmd, "delete") {
+            let b = min(n, cur.cursor + k)
+            next = State { text: cur.text.slice(0, cur.cursor) + cur.text.slice_from(b), cursor: cur.cursor }
+        } else {
+            return Err(bad)
+        }
+        if next.text != cur.text {
+            if not (is_type and last_was_type) {
+                undo.push(cur)
+                redo = []
+            }
+            cur = next
+        }
+        last_was_type = is_type
+    }
+    Ok(Editor { text: cur.text, cursor: cur.cursor, undo_depth: undo.len(), redo_depth: redo.len() })
+}

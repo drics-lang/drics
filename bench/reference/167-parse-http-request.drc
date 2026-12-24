@@ -1,0 +1,161 @@
+type Pair {
+    name: Str
+    value: Str
+}
+
+type Request {
+    method: Str
+    path: Str
+    query: List<Pair>
+    version: Str
+    headers: List<Pair>
+    body: Str
+}
+
+fn hex_value(c: Str) -> Option<Int> {
+    let n = c.code()
+    if n >= 48 and n <= 57 {
+        Some(n - 48)
+    } else if n >= 97 and n <= 102 {
+        Some(n - 87)
+    } else if n >= 65 and n <= 70 {
+        Some(n - 55)
+    } else {
+        None
+    }
+}
+
+fn decode_part(s: Str) -> Result<Str, Str> {
+    let cs = s.chars()
+    let mut out = []
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == "+" {
+            out.push(" ")
+            i += 1
+        } else if c == "%" {
+            if i + 2 >= cs.len() {
+                return Err("bad escape in query")
+            }
+            let hi = hex_value(cs[i + 1]).ok_or("bad escape in query")?
+            let lo = hex_value(cs[i + 2]).ok_or("bad escape in query")?
+            let code = hi * 16 + lo
+            if code < 32 or code > 126 {
+                return Err("bad escape in query")
+            }
+            out.push(from_code(code))
+            i += 3
+        } else {
+            out.push(c)
+            i += 1
+        }
+    }
+    Ok(out.join(""))
+}
+
+fn parse_query(query: Str) -> Result<Map<Str, Str>, Str> {
+    let mut out = Map()
+    for piece in query.split("&") {
+        if piece.is_empty() {
+            continue
+        }
+        let (k, v) = piece.split_once("=").unwrap_or((piece, ""))
+        let key = decode_part(k)?
+        let val = decode_part(v)?
+        if key.is_empty() {
+            return Err("empty key in query")
+        }
+        out[key] = val
+    }
+    Ok(out)
+}
+
+fn trim_blanks(s: Str) -> Str {
+    let cs = s.chars()
+    let mut a = 0
+    let mut b = cs.len()
+    while a < b and (cs[a] == " " or cs[a] == "\t") {
+        a += 1
+    }
+    while b > a and (cs[b - 1] == " " or cs[b - 1] == "\t") {
+        b -= 1
+    }
+    s.slice(a, b)
+}
+
+fn is_name_char(c: Str) -> Bool {
+    (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "-"
+}
+
+fn pairs_of(m: Map<Str, Str>) -> List<Pair> {
+    let mut out = []
+    for k in m {
+        out.push(Pair { name: k, value: m[k] })
+    }
+    out
+}
+
+fn parse_request(text: Str) -> Result<Request, Str> {
+    let (head, body) = text.split_once("\r\n\r\n").ok_or("incomplete headers")?
+    let lines = head.split("\r\n")
+    let parts = lines[0].split(" ")
+    if parts.len() != 3 or parts.any(fn(p) { p.is_empty() }) {
+        return Err("bad request line")
+    }
+    let method = parts[0]
+    let target = parts[1]
+    let version = parts[2]
+    if not method.chars().all(fn(c) { c >= "A" and c <= "Z" }) {
+        return Err("bad method")
+    }
+    if not target.starts_with("/") {
+        return Err("bad target")
+    }
+    let mut path = target
+    let mut query: Map<Str, Str> = Map()
+    if let Some((p, q)) = target.split_once("?") {
+        path = p
+        query = parse_query(q)?
+    }
+    if version != "HTTP/1.0" and version != "HTTP/1.1" {
+        return Err("bad version")
+    }
+    let mut headers: Map<Str, Str> = Map()
+    for (i, line) in lines.drop(1).enumerate() {
+        let bad = "bad header at line ${i + 2}"
+        let (name, raw) = line.split_once(":").ok_or(bad)?
+        if name.is_empty() or not name.chars().all(is_name_char) {
+            return Err(bad)
+        }
+        let key = name.lower()
+        let val = trim_blanks(raw)
+        headers[key] = match headers.get(key) {
+            Some(old) => "${old}, ${val}",
+            None => val,
+        }
+    }
+    if version == "HTTP/1.1" and not headers.contains("host") {
+        return Err("missing host")
+    }
+    match headers.get("content-length") {
+        Some(cl) => {
+            if cl.len() < 1 or cl.len() > 9 or not cl.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+                return Err("bad content-length")
+            }
+            let want = cl.parse_int()?
+            if body.len() < want {
+                return Err("body too short")
+            }
+            if body.len() > want {
+                return Err("body too long")
+            }
+        }
+        None => {
+            if not body.is_empty() {
+                return Err("body without content-length")
+            }
+        }
+    }
+    Ok(Request { method, path, query: pairs_of(query), version, headers: pairs_of(headers), body })
+}

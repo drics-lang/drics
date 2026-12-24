@@ -93,15 +93,42 @@ def spdx(expr):
     return re.sub(r"\s*/\s*", " OR ", expr.strip())
 
 
-def graph(meta):
+def tree(target, edge_kinds):
+    """`name version` of every crate `cargo tree` compiles for `target` over `edge_kinds`.
+
+    `cargo metadata` lists an optional dependency as an edge even when no enabled feature
+    turns it on (jiff's `log` and `serde_core`, reached only through weak `dep?/feature`
+    entries), so its graph is filtered by this one, which resolves features as the build does.
+    """
+    r = subprocess.run(
+        ["cargo", "tree", "--offline", "--locked", "-e", edge_kinds, "--target", target,
+         "--prefix", "none", "-f", "{p}"],
+        cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        die("cargo tree failed:\n" + r.stderr)
+    out = set()
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("v"):
+            out.add(f"{parts[0]} {parts[1][1:]}")
+    return out
+
+
+def graph(meta, target):
     """The crates reachable from `drics`: {id: kind}, kind `required` when reachable by
-    normal dependencies only, else `build`; and the dependency edges by id."""
+    normal dependencies only, else `build`; and the dependency edges by id. Only crates that
+    `cargo tree` builds for `target` count (see `tree`)."""
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    pkgs = {p["id"]: p for p in meta["packages"]}
+    built = tree(target, "normal,build")
     root = meta["resolve"]["root"]
     edges = {}
     for nid, n in nodes.items():
         edges[nid] = []
         for dep in n["deps"]:
+            p = pkgs[dep["pkg"]]
+            if f"{p['name']} {p['version']}" not in built:
+                continue
             kinds = {k["kind"] for k in dep["dep_kinds"]}
             edges[nid].append((dep["pkg"], kinds))
 
@@ -139,7 +166,7 @@ def build_sbom():
     target = host_target()
     meta = metadata(target)
     pkgs = {p["id"]: p for p in meta["packages"]}
-    root, kinds, edges = graph(meta)
+    root, kinds, edges = graph(meta, target)
     locked = lock_checksums()
     vend = vendored()
     root_pkg = pkgs[root]

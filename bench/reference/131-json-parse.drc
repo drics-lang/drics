@@ -1,0 +1,283 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    JNull,
+    JBool(Bool),
+    JNum(Int),
+    JStr(Str),
+    JArr(List<Json>),
+    JObj(List<Member>),
+}
+
+type PVal {
+    v: Json
+    pos: Int
+}
+
+type PStr {
+    s: Str
+    pos: Int
+}
+
+fn skip_ws(cs: List<Str>, at: Int) -> Int {
+    let mut p = at
+    while p < cs.len() and (cs[p] == " " or cs[p] == "\t" or cs[p] == "\n" or cs[p] == "\r") {
+        p += 1
+    }
+    p
+}
+
+fn need(cs: List<Str>, p: Int) -> Result<Str, Str> {
+    if p >= cs.len() {
+        return Err("unexpected end")
+    }
+    Ok(cs[p])
+}
+
+fn is_digit_char(c: Str) -> Bool {
+    c >= "0" and c <= "9"
+}
+
+fn hex_val(c: Str) -> Int {
+    let k = c.code()
+    if c >= "0" and c <= "9" {
+        return k - 48
+    }
+    if c >= "a" and c <= "f" {
+        return k - 87
+    }
+    if c >= "A" and c <= "F" {
+        return k - 55
+    }
+    -1
+}
+
+fn p_lit(cs: List<Str>, at: Int, word: Str, v: Json) -> Result<PVal, Str> {
+    let mut p = at
+    for c in word.chars() {
+        if need(cs, p)? != c {
+            return Err("unexpected character at ${p}")
+        }
+        p += 1
+    }
+    Ok(PVal { v, pos: p })
+}
+
+fn p_number(cs: List<Str>, at: Int) -> Result<PVal, Str> {
+    let start = at
+    let mut p = at
+    if cs[p] == "-" {
+        p += 1
+        if not is_digit_char(need(cs, p)?) {
+            return Err("bad number at ${start}")
+        }
+    }
+    let d0 = p
+    while p < cs.len() and is_digit_char(cs[p]) {
+        p += 1
+    }
+    if cs[d0] == "0" and p - d0 > 1 {
+        return Err("bad number at ${start}")
+    }
+    if p < cs.len() and (cs[p] == "." or cs[p] == "e" or cs[p] == "E") {
+        return Err("bad number at ${start}")
+    }
+    let mut n = 0
+    for k in range(d0, p) {
+        n = n * 10 + cs[k].code() - 48
+    }
+    Ok(PVal { v: JNum(if start < d0 { -n } else { n }), pos: p })
+}
+
+fn p_string(cs: List<Str>, at: Int) -> Result<PStr, Str> {
+    let mut p = at + 1
+    let mut out = []
+    while true {
+        let c = need(cs, p)?
+        if c == "\"" {
+            return Ok(PStr { s: out.join(""), pos: p + 1 })
+        }
+        if c.code() < 32 {
+            return Err("control character at ${p}")
+        }
+        if c != "\\" {
+            out.push(c)
+            p += 1
+            continue
+        }
+        let b = p
+        p += 1
+        let e = need(cs, p)?
+        if e == "\"" or e == "\\" or e == "/" {
+            out.push(e)
+            p += 1
+        } else if e == "b" {
+            out.push(from_code(8))
+            p += 1
+        } else if e == "f" {
+            out.push(from_code(12))
+            p += 1
+        } else if e == "n" {
+            out.push("\n")
+            p += 1
+        } else if e == "r" {
+            out.push("\r")
+            p += 1
+        } else if e == "t" {
+            out.push("\t")
+            p += 1
+        } else if e == "u" {
+            p += 1
+            let mut code = 0
+            for _ in range(0, 4) {
+                let h = hex_val(need(cs, p)?)
+                if h < 0 {
+                    return Err("bad escape at ${b}")
+                }
+                code = code * 16 + h
+                p += 1
+            }
+            if code >= 55296 and code <= 57343 {
+                return Err("bad escape at ${b}")
+            }
+            out.push(from_code(code))
+        } else {
+            return Err("bad escape at ${b}")
+        }
+    }
+    Err("unexpected end")
+}
+
+fn p_value(cs: List<Str>, at: Int) -> Result<PVal, Str> {
+    let mut p = skip_ws(cs, at)
+    let c = need(cs, p)?
+    if c == "n" {
+        return p_lit(cs, p, "null", JNull)
+    }
+    if c == "t" {
+        return p_lit(cs, p, "true", JBool(true))
+    }
+    if c == "f" {
+        return p_lit(cs, p, "false", JBool(false))
+    }
+    if c == "-" or is_digit_char(c) {
+        return p_number(cs, p)
+    }
+    if c == "\"" {
+        let s = p_string(cs, p)?
+        return Ok(PVal { v: JStr(s.s), pos: s.pos })
+    }
+    if c == "[" {
+        p = skip_ws(cs, p + 1)
+        let mut items = []
+        if need(cs, p)? == "]" {
+            return Ok(PVal { v: JArr(items), pos: p + 1 })
+        }
+        while true {
+            let item = p_value(cs, p)?
+            items.push(item.v)
+            p = skip_ws(cs, item.pos)
+            let d = need(cs, p)?
+            p += 1
+            if d == "]" {
+                return Ok(PVal { v: JArr(items), pos: p })
+            }
+            if d != "," {
+                return Err("unexpected character at ${p - 1}")
+            }
+        }
+    }
+    if c == "{" {
+        p = skip_ws(cs, p + 1)
+        let mut members = []
+        let mut keys = Set()
+        if need(cs, p)? == "}" {
+            return Ok(PVal { v: JObj(members), pos: p + 1 })
+        }
+        while true {
+            p = skip_ws(cs, p)
+            if need(cs, p)? != "\"" {
+                return Err("unexpected character at ${p}")
+            }
+            let k = p_string(cs, p)?
+            if keys.contains(k.s) {
+                return Err("duplicate key ${k.s}")
+            }
+            keys.insert(k.s)
+            p = skip_ws(cs, k.pos)
+            if need(cs, p)? != ":" {
+                return Err("unexpected character at ${p}")
+            }
+            let val = p_value(cs, p + 1)?
+            members.push(Member { key: k.s, value: val.v })
+            p = skip_ws(cs, val.pos)
+            let d = need(cs, p)?
+            p += 1
+            if d == "}" {
+                return Ok(PVal { v: JObj(members), pos: p })
+            }
+            if d != "," {
+                return Err("unexpected character at ${p - 1}")
+            }
+        }
+    }
+    Err("unexpected character at ${p}")
+}
+
+fn parse_json(src: Str) -> Result<Json, Str> {
+    let cs = src.chars()
+    let r = p_value(cs, 0)?
+    let p = skip_ws(cs, r.pos)
+    if p < cs.len() {
+        return Err("trailing data at ${p}")
+    }
+    Ok(r.v)
+}
+
+fn quote(t: Str) -> Str {
+    let mut out = ["\""]
+    for c in t.chars() {
+        let k = c.code()
+        if c == "\"" {
+            out.push("\\\"")
+        } else if c == "\\" {
+            out.push("\\\\")
+        } else if c == "\n" {
+            out.push("\\n")
+        } else if c == "\r" {
+            out.push("\\r")
+        } else if c == "\t" {
+            out.push("\\t")
+        } else if k == 8 {
+            out.push("\\b")
+        } else if k == 12 {
+            out.push("\\f")
+        } else if k < 32 {
+            let digits = "0123456789abcdef"
+            out.push("\\u00" + digits[k / 16] + digits[k % 16])
+        } else {
+            out.push(c)
+        }
+    }
+    out.push("\"")
+    out.join("")
+}
+
+fn stringify(j: Json) -> Str {
+    match j {
+        JNull => "null",
+        JBool(b) => if b { "true" } else { "false" },
+        JNum(n) => n.to_str(),
+        JStr(s) => quote(s),
+        JArr(items) => "[" + items.map(fn(x) { stringify(x) }).join(",") + "]",
+        JObj(members) => "{" + members.map(fn(m) { quote(m.key) + ":" + stringify(m.value) }).join(",") + "}",
+    }
+}
+
+fn json_normalize(src: Str) -> Result<Str, Str> {
+    let j = parse_json(src)?
+    Ok(stringify(j))
+}

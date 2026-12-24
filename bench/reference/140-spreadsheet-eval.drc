@@ -1,0 +1,294 @@
+enum Formula {
+    Num(Int),
+    Ref(Str),
+    Sum(Str, Str),
+    Neg(Formula),
+    Bin(Str, Formula, Formula),
+}
+
+type Parsed {
+    f: Formula
+    next: Int
+}
+
+fn is_digit_ch(c: Str) -> Bool {
+    c >= "0" and c <= "9"
+}
+
+fn is_upper_ch(c: Str) -> Bool {
+    c >= "A" and c <= "Z"
+}
+
+fn is_cell(t: Str) -> Bool {
+    let cs = t.chars()
+    if cs.len() < 2 or cs.len() > 3 or not is_upper_ch(cs[0]) or cs[1] == "0" {
+        return false
+    }
+    cs.drop(1).all(fn(c) { is_digit_ch(c) })
+}
+
+fn tokens(src: Str) -> Result<List<Str>, Str> {
+    let cs = src.chars()
+    let mut toks = []
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == " " {
+            i += 1
+        } else if "+-*/():".contains(c) {
+            toks.push(c)
+            i += 1
+        } else if is_digit_ch(c) or is_upper_ch(c) {
+            let mut j = i
+            while j < cs.len() and (is_digit_ch(cs[j]) or is_upper_ch(cs[j])) {
+                j += 1
+            }
+            toks.push(cs.slice(i, j).join(""))
+            i = j
+        } else {
+            return Err("syntax error")
+        }
+    }
+    Ok(toks)
+}
+
+fn at(t: List<Str>, i: Int) -> Str {
+    if i < t.len() { t[i] } else { "" }
+}
+
+fn p_add(t: List<Str>, i: Int) -> Result<Parsed, Str> {
+    let mut left = p_mul(t, i)?
+    while at(t, left.next) == "+" or at(t, left.next) == "-" {
+        let op = t[left.next]
+        let right = p_mul(t, left.next + 1)?
+        left = Parsed { f: Bin(op, left.f, right.f), next: right.next }
+    }
+    Ok(left)
+}
+
+fn p_mul(t: List<Str>, i: Int) -> Result<Parsed, Str> {
+    let mut left = p_unary(t, i)?
+    while at(t, left.next) == "*" or at(t, left.next) == "/" {
+        let op = t[left.next]
+        let right = p_unary(t, left.next + 1)?
+        left = Parsed { f: Bin(op, left.f, right.f), next: right.next }
+    }
+    Ok(left)
+}
+
+fn expect_tok(t: List<Str>, i: Int, tok: Str) -> Result<Int, Str> {
+    if at(t, i) != tok {
+        return Err("syntax error")
+    }
+    Ok(i + 1)
+}
+
+fn cell_at(t: List<Str>, i: Int) -> Result<Str, Str> {
+    let tok = at(t, i)
+    if not is_cell(tok) {
+        return Err("syntax error")
+    }
+    Ok(tok)
+}
+
+fn p_unary(t: List<Str>, i: Int) -> Result<Parsed, Str> {
+    let tok = at(t, i)
+    if tok == "-" {
+        let inner = p_unary(t, i + 1)?
+        return Ok(Parsed { f: Neg(inner.f), next: inner.next })
+    }
+    if tok == "(" {
+        let inner = p_add(t, i + 1)?
+        let n = expect_tok(t, inner.next, ")")?
+        return Ok(Parsed { f: inner.f, next: n })
+    }
+    if tok == "SUM" {
+        let n1 = expect_tok(t, i + 1, "(")?
+        let a = cell_at(t, n1)?
+        let n2 = expect_tok(t, n1 + 1, ":")?
+        let b = cell_at(t, n2)?
+        let n3 = expect_tok(t, n2 + 1, ")")?
+        return Ok(Parsed { f: Sum(a, b), next: n3 })
+    }
+    if tok != "" and is_digit_ch(tok[0]) {
+        if tok.len() > 15 or not tok.chars().all(fn(c) { is_digit_ch(c) }) {
+            return Err("syntax error")
+        }
+        return Ok(Parsed { f: Num(tok.parse_int()?), next: i + 1 })
+    }
+    let c = cell_at(t, i)?
+    Ok(Parsed { f: Ref(c), next: i + 1 })
+}
+
+fn parse_formula(src: Str) -> Result<Formula, Str> {
+    let t = tokens(src)?
+    let p = p_add(t, 0)?
+    if p.next != t.len() {
+        return Err("syntax error")
+    }
+    Ok(p.f)
+}
+
+fn row_of(c: Str) -> Int {
+    c.slice_from(1).parse_int().unwrap_or(0)
+}
+
+fn cell_key(c: Str) -> (Int, Int) {
+    (c[0].code(), row_of(c))
+}
+
+fn rect(a: Str, b: Str) -> List<Str> {
+    let c1 = min(a[0].code(), b[0].code())
+    let c2 = max(a[0].code(), b[0].code())
+    let r1 = min(row_of(a), row_of(b))
+    let r2 = max(row_of(a), row_of(b))
+    let mut out = []
+    for c in range(c1, c2 + 1) {
+        for r in range(r1, r2 + 1) {
+            out.push("${from_code(c)}${r}")
+        }
+    }
+    out
+}
+
+fn collect(f: Formula, acc: Set<Str>) -> Set<Str> {
+    match f {
+        Num(_) => acc,
+        Ref(c) => {
+            let mut s = acc
+            s.insert(c)
+            s
+        },
+        Sum(a, b) => {
+            let mut s = acc
+            for c in rect(a, b) {
+                s.insert(c)
+            }
+            s
+        },
+        Neg(inner) => collect(inner, acc),
+        Bin(_, l, r) => collect(r, collect(l, acc)),
+    }
+}
+
+fn refs_of(f: Formula) -> List<Str> {
+    collect(f, Set()).to_list().sort_by(fn(c) { cell_key(c) })
+}
+
+fn is_literal(s: Str) -> Bool {
+    let body = if s.starts_with("-") { s.slice_from(1) } else { s }
+    body.len() >= 1 and body.len() <= 15 and body.chars().all(fn(c) { is_digit_ch(c) })
+}
+
+fn lookup(c: Str, vals: Map<Str, Int>, errs: Map<Str, Str>) -> Result<Int, Str> {
+    if let Some(e) = errs.get(c) {
+        return Err(e)
+    }
+    Ok(vals.get_or(c, 0))
+}
+
+fn eval_f(f: Formula, vals: Map<Str, Int>, errs: Map<Str, Str>) -> Result<Int, Str> {
+    match f {
+        Num(n) => Ok(n),
+        Ref(c) => lookup(c, vals, errs),
+        Sum(a, b) => {
+            let mut t = 0
+            for c in rect(a, b) {
+                t += lookup(c, vals, errs)?
+            }
+            Ok(t)
+        },
+        Neg(inner) => Ok(-eval_f(inner, vals, errs)?),
+        Bin(op, l, r) => {
+            let x = eval_f(l, vals, errs)?
+            let y = eval_f(r, vals, errs)?
+            if op == "+" {
+                return Ok(x + y)
+            }
+            if op == "-" {
+                return Ok(x - y)
+            }
+            if op == "*" {
+                return Ok(x * y)
+            }
+            if y == 0 {
+                return Err("#DIV0")
+            }
+            Ok(x / y)
+        },
+    }
+}
+
+fn eval_sheet(cells: Map<Str, Str>) -> Map<Str, Str> {
+    let mut formulas = Map()
+    let mut vals = Map()
+    let mut errs = Map()
+    let mut queue = []
+    for name in cells {
+        let text = cells[name]
+        if text.starts_with("=") {
+            match parse_formula(text.slice_from(1)) {
+                Ok(f) => {
+                    formulas[name] = f
+                },
+                Err(_) => {
+                    errs[name] = "#PARSE"
+                    queue.push(name)
+                },
+            }
+        } else if is_literal(text) {
+            vals[name] = text.parse_int().unwrap_or(0)
+            queue.push(name)
+        } else {
+            errs[name] = "#PARSE"
+            queue.push(name)
+        }
+    }
+    let mut waiting = Map()
+    let mut users = Map()
+    for name in formulas {
+        let ds = refs_of(formulas[name]).filter(fn(d) { cells.contains(d) })
+        waiting[name] = ds.len()
+        if ds.is_empty() {
+            queue.push(name)
+        }
+        for d in ds {
+            if not users.contains(d) {
+                users[d] = []
+            }
+            users[d].push(name)
+        }
+    }
+    let mut head = 0
+    while head < queue.len() {
+        let n = queue[head]
+        head += 1
+        if let Some(f) = formulas.get(n) {
+            match eval_f(f, vals, errs) {
+                Ok(v) => {
+                    vals[n] = v
+                },
+                Err(e) => {
+                    errs[n] = e
+                },
+            }
+        }
+        for u in users.get_or(n, []) {
+            waiting[u] = waiting[u] - 1
+            if waiting[u] == 0 {
+                queue.push(u)
+            }
+        }
+    }
+    let mut out = Map()
+    for name in cells {
+        out[name] = if let Some(e) = errs.get(name) {
+            e
+        } else if let Some(v) = vals.get(name) {
+            v.to_str()
+        } else {
+            "#CYCLE"
+        }
+    }
+    out
+}

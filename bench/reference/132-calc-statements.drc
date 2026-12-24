@@ -1,0 +1,202 @@
+enum Expr {
+    Lit(Int),
+    Name(Str),
+    Neg(Expr),
+    Bin(Str, Expr, Expr),
+}
+
+enum Stmt {
+    Define(Str, Expr),
+    Assign(Str, Expr),
+    Show(Expr),
+    Blank,
+}
+
+type PE {
+    e: Expr
+    next: Int
+}
+
+fn is_lower(c: Str) -> Bool {
+    c >= "a" and c <= "z"
+}
+
+fn is_dig(c: Str) -> Bool {
+    c >= "0" and c <= "9"
+}
+
+fn tokens(line: Str) -> Result<List<Str>, Str> {
+    let cs = line.chars()
+    let mut toks = []
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == " " {
+            i += 1
+        } else if "+-*/%()=".contains(c) {
+            toks.push(c)
+            i += 1
+        } else if is_dig(c) {
+            let mut j = i
+            while j < cs.len() and is_dig(cs[j]) {
+                j += 1
+            }
+            toks.push(cs.slice(i, j).join(""))
+            i = j
+        } else if is_lower(c) {
+            let mut j = i
+            while j < cs.len() and (is_lower(cs[j]) or is_dig(cs[j]) or cs[j] == "_") {
+                j += 1
+            }
+            toks.push(cs.slice(i, j).join(""))
+            i = j
+        } else {
+            return Err("syntax error")
+        }
+    }
+    Ok(toks)
+}
+
+fn is_name(t: Str) -> Bool {
+    is_lower(t[0]) and t != "let" and t != "print"
+}
+
+fn tok_at(t: List<Str>, i: Int) -> Str {
+    if i < t.len() { t[i] } else { "" }
+}
+
+fn p_add(t: List<Str>, at: Int) -> Result<PE, Str> {
+    let mut left = p_mul(t, at)?
+    while tok_at(t, left.next) == "+" or tok_at(t, left.next) == "-" {
+        let op = t[left.next]
+        let right = p_mul(t, left.next + 1)?
+        left = PE { e: Bin(op, left.e, right.e), next: right.next }
+    }
+    Ok(left)
+}
+
+fn p_mul(t: List<Str>, at: Int) -> Result<PE, Str> {
+    let mut left = p_unary(t, at)?
+    while tok_at(t, left.next) == "*" or tok_at(t, left.next) == "/" or tok_at(t, left.next) == "%" {
+        let op = t[left.next]
+        let right = p_unary(t, left.next + 1)?
+        left = PE { e: Bin(op, left.e, right.e), next: right.next }
+    }
+    Ok(left)
+}
+
+fn p_unary(t: List<Str>, at: Int) -> Result<PE, Str> {
+    let tok = tok_at(t, at)
+    if tok == "" {
+        return Err("syntax error")
+    }
+    if tok == "-" {
+        let inner = p_unary(t, at + 1)?
+        return Ok(PE { e: Neg(inner.e), next: inner.next })
+    }
+    if tok == "(" {
+        let inner = p_add(t, at + 1)?
+        if tok_at(t, inner.next) != ")" {
+            return Err("syntax error")
+        }
+        return Ok(PE { e: inner.e, next: inner.next + 1 })
+    }
+    if is_dig(tok[0]) {
+        return Ok(PE { e: Lit(tok.parse_int()?), next: at + 1 })
+    }
+    if is_name(tok) {
+        return Ok(PE { e: Name(tok), next: at + 1 })
+    }
+    Err("syntax error")
+}
+
+fn p_expr(t: List<Str>, at: Int) -> Result<Expr, Str> {
+    let r = p_add(t, at)?
+    if r.next != t.len() {
+        return Err("syntax error")
+    }
+    Ok(r.e)
+}
+
+fn parse_line(line: Str) -> Result<Stmt, Str> {
+    let code = match line.split_once("#") {
+        Some((before, _)) => before,
+        None => line,
+    }
+    let t = tokens(code)?
+    if t.is_empty() {
+        return Ok(Blank)
+    }
+    if t[0] == "let" {
+        if t.len() < 3 or not is_name(t[1]) or t[2] != "=" {
+            return Err("syntax error")
+        }
+        return Ok(Define(t[1], p_expr(t, 3)?))
+    }
+    if t[0] == "print" {
+        return Ok(Show(p_expr(t, 1)?))
+    }
+    if is_name(t[0]) and t.len() >= 2 and t[1] == "=" {
+        return Ok(Assign(t[0], p_expr(t, 2)?))
+    }
+    Err("syntax error")
+}
+
+fn eval(e: Expr, env: Map<Str, Int>, n: Int) -> Result<Int, Str> {
+    match e {
+        Lit(v) => Ok(v),
+        Name(name) => env.get(name).ok_or("line ${n}: undefined ${name}"),
+        Neg(inner) => Ok(-eval(inner, env, n)?),
+        Bin(op, l, r) => {
+            let a = eval(l, env, n)?
+            let b = eval(r, env, n)?
+            if op == "+" {
+                return Ok(a + b)
+            }
+            if op == "-" {
+                return Ok(a - b)
+            }
+            if op == "*" {
+                return Ok(a * b)
+            }
+            if b == 0 {
+                return Err("line ${n}: division by zero")
+            }
+            if op == "/" { Ok(a / b) } else { Ok(a % b) }
+        },
+    }
+}
+
+fn run_program(src: Str) -> Result<List<Int>, Str> {
+    let mut stmts = []
+    for (i, line) in src.split("\n").enumerate() {
+        match parse_line(line) {
+            Ok(s) => stmts.push(s),
+            Err(_) => return Err("line ${i + 1}: syntax error"),
+        }
+    }
+    let mut env = Map()
+    let mut out = []
+    for (i, s) in stmts.enumerate() {
+        let n = i + 1
+        match s {
+            Define(name, e) => {
+                let v = eval(e, env, n)?
+                if env.contains(name) {
+                    return Err("line ${n}: ${name} already defined")
+                }
+                env[name] = v
+            },
+            Assign(name, e) => {
+                let v = eval(e, env, n)?
+                if not env.contains(name) {
+                    return Err("line ${n}: assignment to undefined ${name}")
+                }
+                env[name] = v
+            },
+            Show(e) => out.push(eval(e, env, n)?),
+            Blank => {},
+        }
+    }
+    Ok(out)
+}

@@ -1,0 +1,200 @@
+enum Block {
+    Heading(Int, Str),
+    Para(Str),
+    Bullets(List<Str>),
+    Code(List<Str>),
+}
+
+fn trim_spaces(s: Str) -> Str {
+    let cs = s.chars()
+    let mut a = 0
+    let mut b = cs.len()
+    while a < b and cs[a] == " " {
+        a += 1
+    }
+    while b > a and cs[b - 1] == " " {
+        b -= 1
+    }
+    cs.slice(a, b).join("")
+}
+
+fn heading_of(line: Str) -> Option<Block> {
+    let cs = line.chars()
+    let mut k = 0
+    while k < cs.len() and cs[k] == "#" {
+        k += 1
+    }
+    if k >= 1 and k <= 6 and k < cs.len() and cs[k] == " " {
+        return Some(Heading(k, trim_spaces(cs.slice_from(k + 1).join(""))))
+    }
+    None
+}
+
+fn parse_blocks(src: Str) -> Result<List<Block>, Str> {
+    let lines = src.split("\n")
+    let mut tab = 0
+    let mut opened = 0
+    for (i, l) in lines.enumerate() {
+        if tab == 0 and l.contains("\t") {
+            tab = i + 1
+        }
+        if l == "```" {
+            opened = if opened == 0 { i + 1 } else { 0 }
+        }
+    }
+    if tab > 0 and (opened == 0 or tab <= opened) {
+        return Err("line ${tab}: tab character")
+    }
+    if opened > 0 {
+        return Err("line ${opened}: unclosed code block")
+    }
+    let mut blocks = []
+    let mut para = []
+    let mut items = []
+    let mut in_code = false
+    let mut code = []
+    for line in lines {
+        if in_code {
+            if line == "```" {
+                blocks.push(Code(code))
+                code = []
+                in_code = false
+            } else {
+                code.push(line)
+            }
+            continue
+        }
+        let starts_block = line == "```" or trim_spaces(line).is_empty() or heading_of(line).is_some()
+        let is_item = line.starts_with("- ")
+        if starts_block or (is_item and not para.is_empty()) or (not is_item and not items.is_empty()) {
+            if not para.is_empty() {
+                blocks.push(Para(para.join(" ")))
+                para = []
+            }
+            if not items.is_empty() {
+                blocks.push(Bullets(items))
+                items = []
+            }
+        }
+        if line == "```" {
+            in_code = true
+        } else if trim_spaces(line).is_empty() {
+            continue
+        } else if let Some(h) = heading_of(line) {
+            blocks.push(h)
+        } else if is_item {
+            items.push(trim_spaces(line.slice_from(2)))
+        } else {
+            para.push(trim_spaces(line))
+        }
+    }
+    if not para.is_empty() {
+        blocks.push(Para(para.join(" ")))
+    }
+    if not items.is_empty() {
+        blocks.push(Bullets(items))
+    }
+    Ok(blocks)
+}
+
+fn escape_char(c: Str) -> Str {
+    if c == "&" {
+        "&amp;"
+    } else if c == "<" {
+        "&lt;"
+    } else if c == ">" {
+        "&gt;"
+    } else if c == "\"" {
+        "&quot;"
+    } else {
+        c
+    }
+}
+
+fn escape(s: Str) -> Str {
+    s.chars().map(escape_char).join("")
+}
+
+fn find_single(cs: List<Str>, mark: Str, start: Int) -> Int {
+    let mut j = start
+    while j < cs.len() {
+        if cs[j] == mark {
+            return j
+        }
+        j += 1
+    }
+    -1
+}
+
+fn find_double(cs: List<Str>, start: Int) -> Int {
+    let mut j = start
+    while j + 1 < cs.len() {
+        if cs[j] == "*" and cs[j + 1] == "*" {
+            return j
+        }
+        j += 1
+    }
+    -1
+}
+
+fn inline_chars(cs: List<Str>) -> Str {
+    let mut out = []
+    let mut i = 0
+    let n = cs.len()
+    while i < n {
+        let c = cs[i]
+        if c == "`" {
+            let j = find_single(cs, "`", i + 1)
+            if j > i + 1 {
+                out.push("<code>" + escape(cs.slice(i + 1, j).join("")) + "</code>")
+                i = j + 1
+            } else {
+                out.push("`")
+                i += 1
+            }
+        } else if c == "*" and i + 1 < n and cs[i + 1] == "*" {
+            let j = find_double(cs, i + 2)
+            if j > i + 2 {
+                out.push("<strong>" + inline_chars(cs.slice(i + 2, j)) + "</strong>")
+                i = j + 2
+            } else {
+                out.push("**")
+                i += 2
+            }
+        } else if c == "_" {
+            let j = find_single(cs, "_", i + 1)
+            if j > i + 1 {
+                out.push("<em>" + inline_chars(cs.slice(i + 1, j)) + "</em>")
+                i = j + 1
+            } else {
+                out.push("_")
+                i += 1
+            }
+        } else {
+            out.push(escape_char(c))
+            i += 1
+        }
+    }
+    out.join("")
+}
+
+fn render_inline(text: Str) -> Str {
+    inline_chars(text.chars())
+}
+
+fn render_markdown(src: Str) -> Result<Str, Str> {
+    let mut parts = []
+    for b in parse_blocks(src)? {
+        let part = match b {
+            Heading(level, text) => "<h${level}>${render_inline(text)}</h${level}>",
+            Para(text) => "<p>${render_inline(text)}</p>",
+            Bullets(items) => {
+                let lis = items.map(fn(t) { "<li>${render_inline(t)}</li>" })
+                (["<ul>"] + lis + ["</ul>"]).join("\n")
+            },
+            Code(lines) => "<pre><code>" + lines.map(escape).join("\n") + "</code></pre>",
+        }
+        parts.push(part)
+    }
+    Ok(parts.join("\n"))
+}

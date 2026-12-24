@@ -1,0 +1,271 @@
+type Emp {
+    name: Str
+    dept: Str
+    age: Int
+    salary: Int
+}
+
+enum Operand {
+    IntLit(Int),
+    StrLit(Str),
+}
+
+enum Cond {
+    Cmp(Str, Str, Operand),
+    Both(Cond, Cond),
+    Either(Cond, Cond),
+}
+
+type SortKey {
+    field: Str
+    desc: Bool
+}
+
+type Query {
+    cond: Option<Cond>
+    order: List<SortKey>
+    limit: Option<Int>
+}
+
+type Tk {
+    kind: Str
+    text: Str
+}
+
+type Got {
+    c: Cond
+    next: Int
+}
+
+fn is_special(c: Str) -> Bool {
+    c == " " or c == "'" or c == "," or c == "<" or c == ">" or c == "=" or c == "!"
+}
+
+fn lex(q: Str) -> Result<List<Tk>, Str> {
+    let cs = q.chars()
+    let n = cs.len()
+    let mut toks = []
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        if c == " " {
+            i += 1
+        } else if c == "'" {
+            let mut j = i + 1
+            while j < n and cs[j] != "'" {
+                j += 1
+            }
+            if j >= n {
+                return Err("unclosed string")
+            }
+            toks.push(Tk { kind: "str", text: cs.slice(i + 1, j).join("") })
+            i = j + 1
+        } else if c == "," {
+            toks.push(Tk { kind: "comma", text: "," })
+            i += 1
+        } else if c == "<" or c == ">" or c == "=" or c == "!" {
+            if i + 1 < n and cs[i + 1] == "=" and c != "=" {
+                toks.push(Tk { kind: "op", text: c + "=" })
+                i += 2
+            } else {
+                toks.push(Tk { kind: "op", text: c })
+                i += 1
+            }
+        } else {
+            let mut j = i
+            while j < n and not is_special(cs[j]) {
+                j += 1
+            }
+            toks.push(Tk { kind: "word", text: cs.slice(i, j).join("") })
+            i = j
+        }
+    }
+    Ok(toks)
+}
+
+fn is_int(w: Str) -> Bool {
+    let body = w.strip_prefix("-").unwrap_or(w)
+    body.len() >= 1 and body.len() <= 15 and body.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn is_word(t: List<Tk>, at: Int, w: Str) -> Bool {
+    at < t.len() and t[at].kind == "word" and t[at].text == w
+}
+
+fn is_text_field(f: Str) -> Bool {
+    f == "name" or f == "dept"
+}
+
+fn field_at(t: List<Tk>, at: Int) -> Result<Str, Str> {
+    if at >= t.len() or t[at].kind != "word" {
+        return Err("syntax error")
+    }
+    let w = t[at].text
+    if w == "name" or w == "dept" or w == "age" or w == "salary" {
+        Ok(w)
+    } else {
+        Err("unknown field ${w}")
+    }
+}
+
+fn p_cmp(t: List<Tk>, at: Int) -> Result<Got, Str> {
+    let f = field_at(t, at)?
+    let o = at + 1
+    if o >= t.len() or t[o].kind != "op" or t[o].text == "!" {
+        return Err("syntax error")
+    }
+    let v = o + 1
+    if v >= t.len() {
+        return Err("syntax error")
+    }
+    let operand = if t[v].kind == "str" {
+        StrLit(t[v].text)
+    } else if t[v].kind == "word" and is_int(t[v].text) {
+        IntLit(t[v].text.parse_int()?)
+    } else {
+        return Err("syntax error")
+    }
+    let quoted = t[v].kind == "str"
+    if is_text_field(f) != quoted {
+        return Err("type mismatch for ${f}")
+    }
+    Ok(Got { c: Cmp(f, t[o].text, operand), next: v + 1 })
+}
+
+fn p_and(t: List<Tk>, at: Int) -> Result<Got, Str> {
+    let mut left = p_cmp(t, at)?
+    while is_word(t, left.next, "and") {
+        let right = p_cmp(t, left.next + 1)?
+        left = Got { c: Both(left.c, right.c), next: right.next }
+    }
+    Ok(left)
+}
+
+fn p_or(t: List<Tk>, at: Int) -> Result<Got, Str> {
+    let mut left = p_and(t, at)?
+    while is_word(t, left.next, "or") {
+        let right = p_and(t, left.next + 1)?
+        left = Got { c: Either(left.c, right.c), next: right.next }
+    }
+    Ok(left)
+}
+
+fn parse_query(q: Str) -> Result<Query, Str> {
+    let t = lex(q)?
+    let mut pos = 0
+    let mut cond = None
+    let mut order = []
+    let mut limit = None
+    if is_word(t, pos, "where") {
+        let g = p_or(t, pos + 1)?
+        cond = Some(g.c)
+        pos = g.next
+    }
+    if is_word(t, pos, "order") {
+        pos += 1
+        if not is_word(t, pos, "by") {
+            return Err("syntax error")
+        }
+        pos += 1
+        while true {
+            let f = field_at(t, pos)?
+            pos += 1
+            let mut desc = false
+            if is_word(t, pos, "asc") or is_word(t, pos, "desc") {
+                desc = t[pos].text == "desc"
+                pos += 1
+            }
+            order.push(SortKey { field: f, desc })
+            if pos < t.len() and t[pos].kind == "comma" {
+                pos += 1
+            } else {
+                break
+            }
+        }
+    }
+    if is_word(t, pos, "limit") {
+        pos += 1
+        if pos >= t.len() or t[pos].kind != "word" or not is_int(t[pos].text) or t[pos].text.starts_with("-") {
+            return Err("syntax error")
+        }
+        limit = Some(t[pos].text.parse_int()?)
+        pos += 1
+    }
+    if pos != t.len() {
+        return Err("syntax error")
+    }
+    Ok(Query { cond, order, limit })
+}
+
+fn compare_with(ord: Int, op: Str) -> Bool {
+    match op {
+        "=" => ord == 0,
+        "!=" => ord != 0,
+        "<" => ord < 0,
+        "<=" => ord <= 0,
+        ">" => ord > 0,
+        _ => ord >= 0,
+    }
+}
+
+fn row_matches(c: Cond, e: Emp) -> Bool {
+    match c {
+        Both(a, b) => row_matches(a, e) and row_matches(b, e),
+        Either(a, b) => row_matches(a, e) or row_matches(b, e),
+        Cmp(f, op, operand) => {
+            let ord = match operand {
+                IntLit(v) => {
+                    let x = if f == "age" { e.age } else { e.salary }
+                    if x < v { -1 } else if x > v { 1 } else { 0 }
+                },
+                StrLit(v) => {
+                    let x = if f == "name" { e.name } else { e.dept }
+                    if x < v { -1 } else if x > v { 1 } else { 0 }
+                },
+            }
+            compare_with(ord, op)
+        },
+    }
+}
+
+fn int_field(e: Emp, f: Str) -> Int {
+    if f == "age" { e.age } else { e.salary }
+}
+
+fn text_field(e: Emp, f: Str) -> Str {
+    if f == "name" { e.name } else { e.dept }
+}
+
+fn run_query(q: Str, rows: List<Emp>) -> Result<List<Str>, Str> {
+    let qq = parse_query(q)?
+    let kept = match qq.cond {
+        Some(c) => rows.filter(fn(r) { row_matches(c, r) }),
+        None => rows,
+    }
+    // Each key becomes an Int: the value itself, or the rank of the text among the distinct
+    // values; desc negates it. The input index breaks the remaining ties.
+    let mut keys = range(0, kept.len()).map(fn(_) { [] })
+    for k in qq.order {
+        let sign = if k.desc { -1 } else { 1 }
+        if is_text_field(k.field) {
+            let vals = kept.map(fn(r) { text_field(r, k.field) })
+            let uniq = vals.unique().sort()
+            let mut rank = Map()
+            for (i, v) in uniq.enumerate() {
+                rank[v] = i
+            }
+            for (i, v) in vals.enumerate() {
+                keys[i].push(sign * rank[v])
+            }
+        } else {
+            for (i, r) in kept.enumerate() {
+                keys[i].push(sign * int_field(r, k.field))
+            }
+        }
+    }
+    let mut idx = range(0, kept.len()).sort_by(fn(i) { (keys[i], i) })
+    if let Some(n) = qq.limit {
+        idx = idx.take(n)
+    }
+    Ok(idx.map(fn(i) { kept[i].name }))
+}

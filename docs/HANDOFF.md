@@ -26,9 +26,10 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 2. **Blocking work first**, then independent work in parallel.
 3. **Act as product owner:** test every release hands-on before reporting, then continue.
 4. **Never put his company name or personal details in web searches or outside requests.**
-5. **Versions:** 0.9.x patches now. The G3 candidate becomes **1.0.0-beta.1**, then -beta.2, and so on.
+5. **No beta version until Hardik says so** (Hardik, December 24, 2026: "do not create beta version till i say"). Stay on 0.9.x patches even when G3 looks met; report readiness and wait for his word.
+   **Versions:** 0.9.x patches now. The G3 candidate becomes **1.0.0-beta.1**, then -beta.2, and so on.
    **Plain 1.0.0 only when every item of PRODUCTION.md Section 14 is met and Hardik decides.**
-6. **No public release or preview** until 100% ready and tested.
+6. **The source is public** on GitHub (`neodrics/drics`, intentional, Hardik, Dec 24). **No release and no beta** until Hardik says so; until then, test everything and keep improving. Never commit secrets or personal details: the repository is public.
 7. **AGENTS.md rules:**
    - Never touch keys or release settings.
    - Never delete, weaken or skip tests. `tests/.test-count` never goes down.
@@ -85,6 +86,17 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 9. ~~Reference zero untested (584/584), API docs, migration guides, hardening (0.9.24)~~ done. Was: the reference with zero untested paragraphs, API docs, migration guides, and RFC 0011's hardening stage.
 10. ~~Theorem 5~~ proved Dec 24 (proofs/Drics/Cap/). Was: the Lean proof of Theorem 5 under C2(a).
 11. **The G3 candidate (1.0.0-beta.1)**, with the report in docs/gates/G3.md.
+
+## Git and GitHub (December 24, 2026)
+
+- The private repository is `neodrics/drics` on GitHub. Its working copy is on the **new laptop**,
+  `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:neodrics/drics.git` (an SSH alias).
+- Commit `e410315` is 0.9.25, work in progress. It is not green: 670 of 673 tests pass.
+- Until the switch, work goes on here on the old laptop, which has no git, and is then synced to the
+  new laptop with rsync and committed there. Do a `--delete` dry run first, and keep `.git/`,
+  `.gitignore` and `.gitattributes` out of the sync.
+- Files over GitHub's 100 MB limit (`drics-core-check-0.9.18`, 131 MB) are gitignored. Copy them by
+  hand, as bench/timers/bin/SHA256SUMS says.
 
 ## Waiting on Hardik
 
