@@ -292,6 +292,36 @@ Caveats:
 
 Total spend $51.39.
 
+## Run 11: December 24, 2026, Run 10 again on Drics 0.9.25, with Go
+
+Runner: `bench/multi2/run_multi2.py` (Run 10's harness, unchanged; Go added with its Run 8-style
+instruction and `go build` as the retry check), tasks 001–055, one sample per task, no tools. Drics
+0.9.25 (`drics` sha256 b3e1a744f1c3…), with today's guide `docs/guide/drics-for-models.md` (sha256 49e86175ef09…) in
+the system prompt. Models: haiku, sonnet and opus (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`).
+Summary: `bench/results/run11/summary.json` (per model and language: tasks, first try, after the
+retry, cost, output tokens). **Recorded cost: $11.31** for the 825 answers, plus $0.31 for a first
+Drics/haiku pass over tasks 056–170 that was stopped when the task set turned out to be larger than
+the approved estimate assumed (it is not counted in the table). Total $11.62, within the approved ~$12.
+
+| Language | First try, haiku / sonnet / opus | After the retry | Cost / Python: haiku, sonnet, opus | Run 10 cost / Python |
+|---|---|---|---|---|
+| Drics | 52 / 55 / 55 | 55 / 55 / 55 | **1.51, 1.40, 1.17** | 1.60, 1.45, 1.10 |
+| Python | 55 / 55 / 55 | 55 / 55 / 55 | 1, 1, 1 | 1, 1, 1 |
+| Rust | 55 / 55 / 55 | 55 / 55 / 55 | 1.27, 1.14, 1.21 | |
+| TypeScript | 55 / 55 / 55 | 55 / 55 / 55 | 1.34, 1.12, 1.09 | |
+| **Go** (new) | 55 / 55 / 55 | 55 / 55 / 55 | 1.03, 1.00, 0.87 | |
+
+- **Against Go (PRODUCTION §8, "pass rate within 10% of Go"):** on these 55 tasks Drics is within
+  it: first try 94.5%, 100%, 100% against Go's 100%, and 55/55 for both after the retry. §8 asks for
+  200 tasks; this is 55, one sample each, one vendor's models.
+- **Cost:** Drics costs 1.17–1.51× Python and 1.35–1.47× Go, mostly the guide in the system prompt
+  (cached) and longer answers. Go is the cheapest language here.
+- **Haiku's three first-try misses**, each fixed by the one retry from `drics check`'s message:
+  010 wrote `abs(n)` (Drics has `n.abs()`; the fix says so); 011 wrote the literal
+  `-9223372036854775808`, which L001 rejects because the literal is read before the minus (Rust
+  accepts it as a special case; a language change, for Hardik, the language being frozen); 050 wrote
+  `"a ${b"` in a test, which is an unterminated interpolation (L002; the fix says to write `\${`).
+
 ## Run 10: December 22, 2026, Run 8 again on Drics 0.9.1, with the guide in the system prompt
 
 Full report: `bench/multi2/RESULTS.md`. Runner: `bench/multi2/run_multi2.py`, which is Run 8's harness
