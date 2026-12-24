@@ -3237,6 +3237,59 @@ fn an_effect_cannot_leak_through_branches_or_maps() {
     }
 }
 
+/// The error codes of a program: warnings left out.
+fn error_codes(src: &str) -> Vec<&'static str> {
+    let (_, diags) = drics::frontend(src);
+    diags
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| d.code)
+        .collect()
+}
+
+/// `take` expects a function whose parameter may use `e`, and which itself uses `Io` and
+/// `e`; `noisy` uses `Random`. Clock (e), hour 7, seed 20261284790755133 (F-19).
+const ROW_PRELUDE: &str = "fn noisy(u: Unit) -> Int uses Random {\n    1\n}\n\nfn take(g: Fn(Fn(Unit) -> Int uses e) -> Int uses Io, e) -> Int uses Io {\n    0\n}\n\n";
+
+#[test]
+fn a_label_beside_an_effect_variable_does_not_hide_what_the_variable_must_take() {
+    // The literal uses `Random`, which only `e` can allow, so `e` has `Random`, and the
+    // literal's pure parameter `k` would be handed functions that use it. Before 0.9.25
+    // `Random` stayed beside `Io` and `e` stayed empty, so this was accepted.
+    let src = format!(
+        "{ROW_PRELUDE}fn main() uses Io, Random {{\n    let r = take(fn(k: Fn(Unit) -> Int) -> Int {{ noisy(()) }})\n}}\n"
+    );
+    let (_, diags) = drics::frontend(&src);
+    let errs: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].code, "E033");
+    assert_eq!(
+        errs[0].msg,
+        "the type `Fn(Unit) -> Int` of parameter `k` of this function literal does not allow effect `Random`, but here it meets a function type that uses it"
+    );
+    // With `uses e` alone it was already E033.
+    let alone = src.replace("-> Int uses Io, e) -> Int uses Io", "-> Int uses e) -> Int");
+    assert_eq!(error_codes(&alone), vec!["E033"]);
+}
+
+#[test]
+fn a_label_beside_an_effect_variable_still_allows_what_the_label_covers() {
+    // `Io` is the label's, so `e` may stay empty and `k` pure.
+    assert_eq!(
+        error_codes(&format!(
+            "{ROW_PRELUDE}fn main() uses Io {{\n    let r = take(fn(k: Fn(Unit) -> Int) -> Int {{\n        print(\"x\")\n        1\n    }})\n}}\n"
+        )),
+        Vec::<&str>::new()
+    );
+    // A parameter that allows what `e` takes is fine too.
+    assert_eq!(
+        error_codes(&format!(
+            "{ROW_PRELUDE}fn main() uses Io, Random {{\n    let r = take(fn(k: Fn(Unit) -> Int uses Random) -> Int {{ noisy(()) + k(()) }})\n}}\n"
+        )),
+        Vec::<&str>::new()
+    );
+}
+
 #[test]
 fn an_effect_cannot_leak_through_record_fields_or_enum_payloads() {
     assert_eq!(

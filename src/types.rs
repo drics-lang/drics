@@ -381,6 +381,11 @@ struct Infer<'p> {
     /// it is never merged with one, and each meeting is checked when the declaration ends.
     slots: HashMap<usize, usize>,
     flows: Vec<Flow>,
+    /// The effect sets of function types written with labels and effect variables, as
+    /// `Fn(..) uses Io, e` in a parameter: (the set, its labels, its variables). Whatever
+    /// reaches the set beyond its labels is the variables' (F-19); `settle_rows` puts it
+    /// there before the pinned sets are checked.
+    rows: Vec<(Fx, Vec<String>, Vec<Fx>)>,
     /// The type variables of the last signature `fn_sig` instantiated.
     last_inst: HashMap<String, Type>,
     /// The uses of functions with a `Data` type parameter in the declaration being checked:
@@ -543,6 +548,7 @@ impl<'p> Infer<'p> {
             pins: vec![],
             slots: HashMap::new(),
             flows: vec![],
+            rows: vec![],
             last_inst: HashMap::new(),
             data_uses: vec![],
         }
@@ -695,8 +701,46 @@ impl<'p> Infer<'p> {
         }
     }
 
+    /// Gives each effect that reached a set written `uses L, e` beyond its labels `L` to
+    /// its variables, until nothing changes (F-19): `Io, e` that meets `Random` means
+    /// `e` has `Random`, so a pinned set joined with `e` sees it grow. With several
+    /// variables each gets it, which can only reject more.
+    fn settle_rows(&mut self) {
+        let rows = std::mem::take(&mut self.rows);
+        loop {
+            let mut changed = false;
+            for (fx, labels, vars) in &rows {
+                let mut known: BTreeSet<String> = labels.iter().cloned().collect();
+                for v in vars {
+                    known.extend(self.effects(*v));
+                }
+                let extra: Vec<String> = self
+                    .effects(*fx)
+                    .into_iter()
+                    .filter(|e| !known.contains(e))
+                    .collect();
+                if extra.is_empty() {
+                    continue;
+                }
+                for v in vars {
+                    let r = self.find(v.0);
+                    if let FxNode::Root { labels, .. } = &mut self.fxs[r] {
+                        for e in &extra {
+                            changed |= labels.insert(e.clone());
+                        }
+                    }
+                    self.note_growth(r);
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
     /// Reports every pinned effect set that grew (E033, decision 3A, F-07).
     fn report_pins(&mut self) {
+        self.settle_rows();
         let pins = std::mem::take(&mut self.pins);
         let flows = std::mem::take(&mut self.flows);
         self.slots.clear();
@@ -1075,6 +1119,9 @@ impl<'p> Infer<'p> {
                     let fx = self.new_fx(labels.clone());
                     for v in &vars {
                         self.include_into(fx, *v);
+                    }
+                    if pin.is_some() && !labels.is_empty() && !vars.is_empty() {
+                        self.rows.push((fx, labels.clone(), vars.clone()));
                     }
                     fx
                 }
