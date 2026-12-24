@@ -1,0 +1,154 @@
+enum Change {
+    Keep(Str),
+    Drop(Str),
+    Insert(Str),
+}
+
+type Hunk {
+    old_start: Int
+    old_count: Int
+    new_start: Int
+    new_count: Int
+    changes: List<Change>
+}
+
+fn small_number(s: Str) -> Option<Int> {
+    if s.len() < 1 or s.len() > 9 {
+        return None
+    }
+    if not s.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+        return None
+    }
+    s.parse_int().ok()
+}
+
+fn pair(s: Str) -> Option<(Int, Int)> {
+    let (a, b) = s.split_once(",")?
+    Some((small_number(a)?, small_number(b)?))
+}
+
+fn header(line: Str) -> Option<Hunk> {
+    let mid = line.strip_prefix("@@ -")?.strip_suffix(" @@")?
+    let (old, new_part) = mid.split_once(" +")?
+    let (a, b) = pair(old)?
+    let (c, d) = pair(new_part)?
+    Some(Hunk { old_start: a, old_count: b, new_start: c, new_count: d, changes: [] })
+}
+
+fn counts_ok(h: Hunk) -> Bool {
+    let mut old = 0
+    let mut new_n = 0
+    for c in h.changes {
+        match c {
+            Keep(_) => {
+                old += 1
+                new_n += 1
+            },
+            Drop(_) => old += 1,
+            Insert(_) => new_n += 1,
+        }
+    }
+    old == h.old_count and new_n == h.new_count
+}
+
+fn parse_patch(patch: Str) -> Result<List<Hunk>, Str> {
+    let mut lines = patch.split("\n")
+    if lines.len() > 0 and lines[lines.len() - 1] == "" {
+        lines.pop()
+    }
+    let mut hunks = []
+    let mut cur: Option<Hunk> = None
+    for (i, line) in lines.enumerate() {
+        let n = i + 1
+        if line.starts_with("@@") {
+            if let Some(h) = cur {
+                if not counts_ok(h) {
+                    return Err("hunk ${hunks.len() + 1}: bad counts")
+                }
+                hunks.push(h)
+            }
+            cur = Some(header(line).ok_or("line ${n}: bad header")?)
+            continue
+        }
+        let first = if line.is_empty() { "" } else { line.slice(0, 1) }
+        let text = line.slice_from(min(1, line.len()))
+        let ch = if first == " " {
+            Keep(text)
+        } else if first == "-" {
+            Drop(text)
+        } else if first == "+" {
+            Insert(text)
+        } else {
+            return Err("line ${n}: bad change line")
+        }
+        match cur {
+            Some(h) => {
+                let mut h2 = h
+                h2.changes.push(ch)
+                cur = Some(h2)
+            },
+            None => return Err("line ${n}: change outside hunk"),
+        }
+    }
+    if let Some(h) = cur {
+        if not counts_ok(h) {
+            return Err("hunk ${hunks.len() + 1}: bad counts")
+        }
+        hunks.push(h)
+    }
+    Ok(hunks)
+}
+
+fn apply_hunks(lines: List<Str>, hunks: List<Hunk>) -> Result<List<Str>, Str> {
+    let mut out = []
+    let mut at = 1
+    let mut delta = 0
+    for (i, h) in hunks.enumerate() {
+        let k = i + 1
+        let a = h.old_start
+        let b = h.old_count
+        if a < 1 or a + b - 1 > lines.len() {
+            return Err("hunk ${k}: out of range")
+        }
+        if a < at {
+            return Err("hunk ${k}: overlaps previous hunk")
+        }
+        if h.new_start != a + delta {
+            return Err("hunk ${k}: bad new start")
+        }
+        let mut line_no = a
+        for c in h.changes {
+            let old_text = match c {
+                Keep(t) => Some(t),
+                Drop(t) => Some(t),
+                Insert(_) => None,
+            }
+            if let Some(t) = old_text {
+                if lines[line_no - 1] != t {
+                    return Err("hunk ${k}: conflict at line ${line_no}")
+                }
+                line_no += 1
+            }
+        }
+        for j in range(at - 1, a - 1) {
+            out.push(lines[j])
+        }
+        for c in h.changes {
+            match c {
+                Keep(t) => out.push(t),
+                Insert(t) => out.push(t),
+                Drop(_) => {},
+            }
+        }
+        at = a + b
+        delta += h.new_count - h.old_count
+    }
+    for j in range(at - 1, lines.len()) {
+        out.push(lines[j])
+    }
+    Ok(out)
+}
+
+fn apply_patch(lines: List<Str>, patch: Str) -> Result<List<Str>, Str> {
+    apply_hunks(lines, parse_patch(patch)?)
+}

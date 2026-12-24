@@ -1,0 +1,52 @@
+type Game {
+    start: Int
+    target: Int
+    win_percent: Int
+    max_rounds: Int
+}
+
+type RuinStats {
+    wins: Int
+    losses: Int
+    unfinished: Int
+    rounds: Int
+    final_state: Int
+}
+
+fn minstd_next(state: Int) -> Int
+    requires 1 <= state and state < 2147483647
+{
+    state * 48271 % 2147483647
+}
+
+fn simulate_ruin(seed: Int, trials: Int, g: Game) -> RuinStats
+    requires 1 <= seed and seed < 2147483647 and trials >= 0 and 0 < g.start and g.start < g.target and 0 <= g.win_percent and g.win_percent <= 100 and g.max_rounds >= 0
+{
+    let mut state = seed
+    let mut wins = 0
+    let mut losses = 0
+    let mut unfinished = 0
+    let mut rounds = 0
+    for _ in range(0, trials) {
+        let mut coins = g.start
+        let mut played = 0
+        while coins > 0 and coins < g.target and played < g.max_rounds {
+            state = minstd_next(state)
+            if state % 100 < g.win_percent {
+                coins += 1
+            } else {
+                coins -= 1
+            }
+            played += 1
+        }
+        rounds += played
+        if coins == g.target {
+            wins += 1
+        } else if coins == 0 {
+            losses += 1
+        } else {
+            unfinished += 1
+        }
+    }
+    RuinStats { wins, losses, unfinished, rounds, final_state: state }
+}

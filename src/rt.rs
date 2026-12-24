@@ -335,6 +335,22 @@ pub unsafe extern "C" fn drc_rt_int_pow(n: i64, e: i64, out: *mut i64) -> bool {
     }
 }
 
+/// `x.exp()`, `x.ln()`, `x.sin()`, `x.cos()` (`op` 0 to 3) and `x.pow(y)` (4), by the same
+/// Rust calls as the interpreter. Not C's `exp(x)` and so on: the C compiler folds a call
+/// whose argument it knows with a correctly rounded value, and the C library (which the
+/// interpreter uses at run time) is not always correctly rounded, so `cos(123456.0)` once
+/// differed in its last bit at -O2 (native fuzz seed 1000050644, December 24, 2026).
+#[unsafe(no_mangle)]
+pub extern "C" fn drc_rt_float_math(op: i64, x: f64, y: f64) -> f64 {
+    match op {
+        0 => x.exp(),
+        1 => x.ln(),
+        2 => x.sin(),
+        3 => x.cos(),
+        _ => x.powf(y),
+    }
+}
+
 /// `x.fixed(digits)` (`text::fixed`); `digits` is already checked.
 #[unsafe(no_mangle)]
 pub extern "C" fn drc_rt_float_fixed(x: f64, digits: i64) -> RtBuf {

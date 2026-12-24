@@ -1,0 +1,40 @@
+type Sale {
+    region: Str
+    product: Str
+    units: Int
+    price: Int
+}
+
+fn group_totals(sales: List<Sale>, key: Fn(Sale) -> Str, amount: Fn(Sale) -> Int) -> Map<Str, Int> {
+    let mut totals = Map()
+    for s in sales {
+        let k = key(s)
+        totals[k] = totals.get_or(k, 0) + amount(s)
+    }
+    totals
+}
+
+fn ranked(totals: Map<Str, Int>) -> List<(Str, Int)> {
+    totals.entries().sort_by(fn(e) { (-e.1, e.0) })
+}
+
+fn top_n(totals: Map<Str, Int>, n: Int) -> List<Str>
+    requires n >= 0
+{
+    ranked(totals).take(n).map(fn(e) { "${e.0}=${e.1}" })
+}
+
+fn sales_report(sales: List<Sale>, key: Fn(Sale) -> Str, amount: Fn(Sale) -> Int, n: Int) -> List<Str>
+    requires n >= 0
+{
+    let totals = group_totals(sales, key, amount)
+    let mut lines = top_n(totals, n)
+    let rest = ranked(totals).drop(n)
+    if not rest.is_empty() {
+        let others = rest.fold(0, fn(acc, e) { acc + e.1 })
+        lines.push("others=${others} groups=${rest.len()}")
+    }
+    let all = totals.values().sum()
+    lines.push("total=${all}")
+    lines
+}

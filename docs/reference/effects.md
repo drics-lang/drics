@@ -593,6 +593,9 @@ error[R015]: `write_file` was denied: `out.txt` is outside the granted paths `Fi
 2 |     write_file(path, "x").is_ok()
   |     ^
   = fix: change the path, or grant it with `--allow File.write:out.txt`
+stack (innermost first):
+  save at save.drc:2:5
+  main at save.drc:7:11
 $ drics run save.drc --allow Io,File.read
 error[E444]: the sandbox policy has an unknown key or effect `File.read`
  --> the --allow option

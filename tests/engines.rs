@@ -1622,12 +1622,8 @@ fn contracts_that_fail_or_do_not_finish_are_contract_failures_on_every_engine() 
             "inside the contract: error[R005]",
             "fn third(xs: List<Int>) -> Int\n    requires xs[2] > 0\n{\n    xs[2]\n}\n\nfn main() uses Io {\n    print(third([1, 2, 3]))\n    print(third([1]))\n}\n",
         ),
-        // f11.drc: a record that holds a function on itself, with no recursion in sight.
-        (
-            "R001",
-            "inside the contract: error[R009]: calls nested more than 10000 deep, in `spin`",
-            "type Loop {\n    f: Fn(Loop) -> Bool\n}\n\nfn spin(x: Loop) -> Bool {\n    let g = x.f\n    g(x)\n}\n\nfn ok(n: Int) -> Int\n    requires spin(Loop { f: spin })\n{\n    n\n}\n\nfn main() uses Io {\n    print(ok(1))\n}\n",
-        ),
+        // f11.drc (a record that holds a function on itself) is E107 at check time since
+        // 0.9.25 (F-11, option 1): see `a_type_in_its_own_function_argument_*` below.
         // A contract broken inside a contract.
         (
             "R001",
@@ -1670,6 +1666,41 @@ fn contracts_that_fail_or_do_not_finish_are_contract_failures_on_every_engine() 
             native_same(&dir, &f);
         }
     }
+}
+
+/// The F-11 program, f11.drc: a record that holds a function on itself, with no recursion in
+/// sight. Before 0.9.25 it ran, and its contract stopped at the call-depth limit.
+const F11: &str = "type Loop {\n    f: Fn(Loop) -> Bool\n}\n\nfn spin(x: Loop) -> Bool {\n    let g = x.f\n    g(x)\n}\n\nfn ok(n: Int) -> Int\n    requires spin(Loop { f: spin })\n{\n    n\n}\n\nfn main() uses Io {\n    print(ok(1))\n}\n";
+
+/// Since 0.9.25 (F-11, option 1, strict positivity) the checker rejects f11.drc with E107,
+/// so it never runs (the expectation of this case was R001 with R009 inside the contract
+/// until 0.9.25; the change is Hardik's, December 24, 2026).
+#[test]
+fn a_type_in_its_own_function_argument_is_a_check_time_error() {
+    let dir = workdir("f11-checked");
+    std::fs::write(dir.join("f11.drc"), F11).unwrap();
+    let (exit, out, err) = same(&dir, &["run", "f11.drc"], &[]);
+    assert_eq!(exit, 1, "{out}{err}");
+    assert!(
+        err.contains("error[E107]: `Loop` refers to itself inside a function argument (`f: Fn(Loop) -> Bool`)"),
+        "{err}"
+    );
+    assert!(!err.contains("R009"), "{err}");
+}
+
+/// Run unchecked, f11.drc still stops on both engines: its contract fails (R001) with the
+/// call-depth limit (R009) as the note, as every checked run did until 0.9.25. The run-time
+/// guard stays as a second line of defense.
+#[test]
+fn a_type_in_its_own_function_argument_still_stops_at_run_time_unchecked() {
+    let tree = unchecked(F11, Engine::Tree);
+    let vm = unchecked(F11, Engine::Vm);
+    assert_eq!(tree, vm);
+    assert!(tree.contains("code: \"R001\""), "{tree}");
+    assert!(
+        tree.contains("calls nested more than 10000 deep, in `spin`"),
+        "{tree}"
+    );
 }
 
 /// R014 points at the `?` that stopped the test, not at the `test` line (DOGFOOD.md, F9).

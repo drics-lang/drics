@@ -54,6 +54,7 @@ int64_t drc_rt_str_index_of(const char *p, size_t n, const char *q, size_t qn);
 RtBuf drc_rt_from_code(int64_t n);
 RtBuf drc_rt_msg(uint32_t kind, int64_t a, int64_t b, int64_t c, double x, const char *p, size_t n);
 bool drc_rt_int_pow(int64_t n, int64_t e, int64_t *out);
+double drc_rt_float_math(int64_t op, double x, double y);
 RtBuf drc_rt_float_fixed(double x, int64_t digits);
 void drc_rt_str_trim_side(const char *p, size_t n, bool start, size_t *out);
 RtBuf drc_rt_str_pad(const char *p, size_t n, int64_t len, const char *cp, size_t cn, bool start);

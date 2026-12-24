@@ -1,0 +1,117 @@
+type Span {
+    lo: Str
+    hi: Str
+}
+
+enum Tok {
+    Lit(Str),
+    AnyOne,
+    Star,
+    Globstar,
+    Class(Bool, List<Span>),
+}
+
+fn compile_glob(pat: Str) -> Result<List<Tok>, Str> {
+    let cs = pat.chars()
+    let n = cs.len()
+    let mut toks = []
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        if c == "*" {
+            let mut j = i
+            while j < n and cs[j] == "*" {
+                j += 1
+            }
+            toks.push(if j - i == 1 { Star } else { Globstar })
+            i = j
+        } else if c == "?" {
+            toks.push(AnyOne)
+            i += 1
+        } else if c == "\\" {
+            if i + 1 >= n {
+                return Err("trailing backslash")
+            }
+            toks.push(Lit(cs[i + 1]))
+            i += 2
+        } else if c == "[" {
+            let start = i
+            let mut j = i + 1
+            let mut neg = false
+            if j < n and cs[j] == "!" {
+                neg = true
+                j += 1
+            }
+            let mut k = j
+            while k < n and cs[k] != "]" {
+                k += 1
+            }
+            if k >= n {
+                return Err("unclosed class at ${start}")
+            }
+            if k == j {
+                return Err("empty class at ${start}")
+            }
+            let mut spans = []
+            let mut m = j
+            while m < k {
+                if m + 2 < k and cs[m + 1] == "-" {
+                    if cs[m] > cs[m + 2] {
+                        return Err("bad range at ${m}")
+                    }
+                    spans.push(Span { lo: cs[m], hi: cs[m + 2] })
+                    m += 3
+                } else {
+                    spans.push(Span { lo: cs[m], hi: cs[m] })
+                    m += 1
+                }
+            }
+            toks.push(Class(neg, spans))
+            i = k + 1
+        } else {
+            toks.push(Lit(c))
+            i += 1
+        }
+    }
+    Ok(toks)
+}
+
+fn one_char(t: Tok, c: Str) -> Bool {
+    match t {
+        Lit(ch) => ch == c,
+        AnyOne => c != "/",
+        Class(neg, spans) => {
+            if c == "/" {
+                return false
+            }
+            let hit = spans.any(fn(s) { s.lo <= c and c <= s.hi })
+            hit != neg
+        },
+        Star => false,
+        Globstar => false,
+    }
+}
+
+fn match_tokens(toks: List<Tok>, path: Str) -> Bool {
+    let cs = path.chars()
+    let m = cs.len()
+    let mut nxt = range(0, m + 1).map(fn(j) { j == m })
+    for i in range(0, toks.len()).reverse() {
+        let t = toks[i]
+        let mut cur = range(0, m + 1).map(fn(_) { false })
+        for j in range(0, m + 1).reverse() {
+            cur[j] = match t {
+                Globstar => nxt[j] or (j < m and cur[j + 1]),
+                Star => nxt[j] or (j < m and cs[j] != "/" and cur[j + 1]),
+                _ => j < m and nxt[j + 1] and one_char(t, cs[j]),
+            }
+        }
+        nxt = cur
+    }
+    nxt[0]
+}
+
+fn glob_filter(pat: Str, paths: List<Str>) -> Result<List<Str>, Str> {
+    let toks = compile_glob(pat)?
+    Ok(paths.filter(fn(p) { match_tokens(toks, p) }))
+}

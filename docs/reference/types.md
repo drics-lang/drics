@@ -427,6 +427,36 @@ type Fn { // error: E011
 }
 ```
 
+[types.positive]
+Since 0.9.25 (F-11, option 1): a record or enum type may not occur inside a function **argument**
+within its own definition (strict positivity), which is error E107. This covers the types of its
+recursion cycle (types that refer to one another) and a generic type that puts its parameter in a
+function argument. A function that returns the type is allowed, and so is ordinary recursion, as in
+`List<Tree>` or an enum payload. Without the rule, a function held in such a value could be given
+that same value and loop forever with no recursive call, so no `Div` would mark it.
+
+```drics
+type Loop {
+    f: Fn(Loop) -> Bool // error: E107
+}
+
+type Wrap<T> {
+    g: Fn(T) -> Bool
+}
+
+type Knot {
+    w: Wrap<Knot> // error: E107
+}
+
+type State {
+    next: Fn(Int) -> State
+}
+
+type Tree {
+    kids: List<Tree>
+}
+```
+
 [types.record.nominal]
 Record types are nominal: two types with the same fields are different types, and a value of one is
 not a value of the other (E101).

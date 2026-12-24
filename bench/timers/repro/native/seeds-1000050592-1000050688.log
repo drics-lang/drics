@@ -1,0 +1,123 @@
+
+running 1 test
+test the_native_backend_and_the_vm_agree_on_random_programs ... NATIVE MISMATCH for seed 1000050644 at -O2
+--- program
+type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m[k] = v
+    m["z"] = v % 1000
+    m
+}
+
+fn mk_heap(x: Int) -> Heap<Int> {
+    let mut h: Heap<Int> = Heap()
+    h.push(x)
+    h.push(3)
+    h
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0() {
+    let mut v1 = (if true { 9 } else { (8 * 9) })
+    let out = ()
+    out
+}
+
+fn main() uses Io {
+    let mut v2 = range(0, 0).sort()
+    print((0.000001 / 123456.789.floor().cos()))
+    print(7.0)
+    print((if true { (0.0 / 7.0).sin() } else { ((2.5 - 123456.789) - 1000000.0.pow(1.5)) }))
+    v2 = ([2, 5, 7, 8, 3].sort_by(fn(x3) { x3 % 3 }) + [(if (false and false) { ({
+ let b4 = ""
+ let w5 = 9223372036854775807
+ w5
+ }) } else { (8 / 8) })])
+}
+
+--- vm
+(0, "-0.0000014874425304799668\n7.0\n0.0\n", "")
+--- native
+Ok((0, "-0.000001487442530479967\n7.0\n0.0\n", ""))
+native fuzz (cc): seeds 1000050592..1000050688: 95 programs checked, built at -O0 and -O2 and run, 1 rejected by the checker, 0 refused by `drics build`, 30 stopped with a run-time error {"R001": 2, "R002": 2, "R003": 9, "R004": 7, "R005": 3, "R010": 3, "R013": 4}, 1 mismatches, in 51.0 s
+
+thread 'the_native_backend_and_the_vm_agree_on_random_programs' (1321909) panicked at tests/vm_fuzz.rs:2465:5:
+mismatches: [(1000050644, "-O2")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    the_native_backend_and_the_vm_agree_on_random_programs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 51.04s
+

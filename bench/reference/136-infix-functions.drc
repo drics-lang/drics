@@ -1,0 +1,312 @@
+type Parsed {
+    out: List<Str>
+    next: Int
+}
+
+fn bound() -> Int { 1000000000000000 }
+
+fn is_digit_ch(c: Str) -> Bool { c >= "0" and c <= "9" }
+
+fn is_lower_ch(c: Str) -> Bool { c >= "a" and c <= "z" }
+
+fn lex(src: Str) -> Result<List<Str>, Str> {
+    let cs = src.chars()
+    for (k, c) in cs.enumerate() {
+        if not (c == " " or is_digit_ch(c) or is_lower_ch(c) or "+-*/^(),".contains(c)) {
+            return Err("bad character at ${k}")
+        }
+    }
+    let mut toks = []
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == " " {
+            i += 1
+        } else if is_digit_ch(c) or is_lower_ch(c) {
+            let digit = is_digit_ch(c)
+            let mut j = i
+            while j < cs.len() and (if digit { is_digit_ch(cs[j]) } else { is_lower_ch(cs[j]) }) {
+                j += 1
+            }
+            toks.push(cs.slice(i, j).join(""))
+            i = j
+        } else {
+            toks.push(c)
+            i += 1
+        }
+    }
+    Ok(toks)
+}
+
+fn known(name: Str) -> Bool {
+    name == "abs" or name == "max" or name == "min" or name == "gcd" or name == "clamp"
+}
+
+fn arity_ok(name: Str, k: Int) -> Bool {
+    if name == "abs" { return k == 1 }
+    if name == "gcd" { return k == 2 }
+    if name == "clamp" { return k == 3 }
+    k >= 1
+}
+
+fn peek(toks: List<Str>, pos: Int) -> Str {
+    if pos < toks.len() { toks[pos] } else { "" }
+}
+
+fn append(a: List<Str>, b: List<Str>) -> List<Str> {
+    let mut out = a
+    for x in b {
+        out.push(x)
+    }
+    out
+}
+
+fn strip_zeros(t: Str) -> Str {
+    let cs = t.chars()
+    let mut i = 0
+    while i < cs.len() - 1 and cs[i] == "0" {
+        i += 1
+    }
+    cs.slice_from(i).join("")
+}
+
+fn p_expr(t: List<Str>, at: Int) -> Result<Parsed, Str> {
+    let first = p_term(t, at)?
+    let mut out = first.out
+    let mut pos = first.next
+    while peek(t, pos) == "+" or peek(t, pos) == "-" {
+        let op = t[pos]
+        let right = p_term(t, pos + 1)?
+        out = append(out, right.out)
+        out.push(op)
+        pos = right.next
+    }
+    Ok(Parsed { out, next: pos })
+}
+
+fn p_term(t: List<Str>, at: Int) -> Result<Parsed, Str> {
+    let first = p_unary(t, at)?
+    let mut out = first.out
+    let mut pos = first.next
+    while peek(t, pos) == "*" or peek(t, pos) == "/" {
+        let op = t[pos]
+        let right = p_unary(t, pos + 1)?
+        out = append(out, right.out)
+        out.push(op)
+        pos = right.next
+    }
+    Ok(Parsed { out, next: pos })
+}
+
+fn p_unary(t: List<Str>, at: Int) -> Result<Parsed, Str> {
+    if peek(t, at) == "-" {
+        let inner = p_unary(t, at + 1)?
+        let mut out = inner.out
+        out.push("neg")
+        return Ok(Parsed { out, next: inner.next })
+    }
+    p_power(t, at)
+}
+
+fn p_power(t: List<Str>, at: Int) -> Result<Parsed, Str> {
+    let base = p_atom(t, at)?
+    if peek(t, base.next) == "^" {
+        let ex = p_unary(t, base.next + 1)?
+        let mut out = append(base.out, ex.out)
+        out.push("^")
+        return Ok(Parsed { out, next: ex.next })
+    }
+    Ok(base)
+}
+
+fn p_atom(t: List<Str>, at: Int) -> Result<Parsed, Str> {
+    let tok = peek(t, at)
+    if tok == "" {
+        return Err("syntax error")
+    }
+    let c = tok.chars()[0]
+    if is_digit_ch(c) {
+        return Ok(Parsed { out: [strip_zeros(tok)], next: at + 1 })
+    }
+    if is_lower_ch(c) {
+        if not known(tok) {
+            return Err("unknown function ${tok}")
+        }
+        if peek(t, at + 1) != "(" {
+            return Err("syntax error")
+        }
+        let mut pos = at + 2
+        let mut out = []
+        let mut k = 0
+        if peek(t, pos) == ")" {
+            pos += 1
+        } else {
+            let mut going = true
+            while going {
+                let arg = p_expr(t, pos)?
+                out = append(out, arg.out)
+                pos = arg.next
+                k += 1
+                let nx = peek(t, pos)
+                if nx == "," {
+                    pos += 1
+                } else if nx == ")" {
+                    pos += 1
+                    going = false
+                } else {
+                    return Err("syntax error")
+                }
+            }
+        }
+        if not arity_ok(tok, k) {
+            return Err("wrong arity for ${tok}")
+        }
+        out.push("${tok}/${k}")
+        return Ok(Parsed { out, next: pos })
+    }
+    if tok == "(" {
+        let inner = p_expr(t, at + 1)?
+        if peek(t, inner.next) != ")" {
+            return Err("syntax error")
+        }
+        return Ok(Parsed { out: inner.out, next: inner.next + 1 })
+    }
+    Err("syntax error")
+}
+
+fn to_rpn(src: Str) -> Result<List<Str>, Str> {
+    let toks = lex(src)?
+    let p = p_expr(toks, 0)?
+    if p.next != toks.len() {
+        return Err("syntax error")
+    }
+    Ok(p.out)
+}
+
+fn all_digits(s: Str) -> Bool {
+    not s.is_empty() and s.chars().all(fn(c) { is_digit_ch(c) })
+}
+
+fn check(v: Int) -> Result<Int, Str> {
+    if v.abs() > bound() { Err("overflow") } else { Ok(v) }
+}
+
+fn mul(a: Int, b: Int) -> Result<Int, Str> {
+    if a != 0 and b.abs() > bound() / a.abs() {
+        return Err("overflow")
+    }
+    Ok(a * b)
+}
+
+fn power(a: Int, b: Int) -> Result<Int, Str> {
+    if b < 0 {
+        return Err("negative exponent")
+    }
+    if b == 0 {
+        return Ok(1)
+    }
+    if a == 0 or a == 1 {
+        return Ok(a)
+    }
+    if a == -1 {
+        return Ok(if b % 2 == 0 { 1 } else { -1 })
+    }
+    let mut r = 1
+    let mut i = 0
+    while i < b {
+        r = mul(r, a)?
+        i += 1
+    }
+    Ok(r)
+}
+
+fn gcd(x: Int, y: Int) -> Int {
+    let mut a = x.abs()
+    let mut b = y.abs()
+    while b != 0 {
+        let t = a % b
+        a = b
+        b = t
+    }
+    a
+}
+
+fn int_token(t: Str) -> Option<Int> {
+    let body = if t.starts_with("-") { t.slice_from(1) } else { t }
+    if not all_digits(body) {
+        return None
+    }
+    let digits = strip_zeros(body)
+    if digits.len() > 16 {
+        return Some(bound() + 1)
+    }
+    let v = digits.parse_int().unwrap_or(0)
+    Some(if t.starts_with("-") { -v } else { v })
+}
+
+fn eval_rpn(tokens: List<Str>) -> Result<Int, Str> {
+    let mut st = []
+    for t in tokens {
+        if let Some(v) = int_token(t) {
+            st.push(check(v)?)
+        } else if t == "+" or t == "-" or t == "*" or t == "/" or t == "^" {
+            if st.len() < 2 {
+                return Err("stack underflow")
+            }
+            let b = st.pop().ok_or("stack underflow")?
+            let a = st.pop().ok_or("stack underflow")?
+            let r = if t == "+" {
+                a + b
+            } else if t == "-" {
+                a - b
+            } else if t == "*" {
+                mul(a, b)?
+            } else if t == "/" {
+                if b == 0 {
+                    return Err("division by zero")
+                }
+                a / b
+            } else {
+                power(a, b)?
+            }
+            st.push(check(r)?)
+        } else if t == "neg" {
+            let a = st.pop().ok_or("stack underflow")?
+            st.push(-a)
+        } else {
+            let (name, ks) = t.split_once("/").ok_or("bad token ${t}")?
+            if not known(name) or not all_digits(ks) {
+                return Err("bad token ${t}")
+            }
+            let k = if strip_zeros(ks).len() > 9 { 1000000000 } else { ks.parse_int().unwrap_or(0) }
+            if not arity_ok(name, k) {
+                return Err("wrong arity for ${name}")
+            }
+            if st.len() < k {
+                return Err("stack underflow")
+            }
+            let vals = st.slice_from(st.len() - k)
+            st = st.slice(0, st.len() - k)
+            let r = if name == "abs" {
+                vals[0].abs()
+            } else if name == "max" {
+                vals.max().unwrap_or(0)
+            } else if name == "min" {
+                vals.min().unwrap_or(0)
+            } else if name == "gcd" {
+                gcd(vals[0], vals[1])
+            } else {
+                min(max(vals[0], vals[1]), vals[2])
+            }
+            st.push(r)
+        }
+    }
+    if st.len() != 1 {
+        return Err("stack has ${st.len()} values")
+    }
+    Ok(st[0])
+}
+
+fn calc(src: Str) -> Result<Int, Str> {
+    eval_rpn(to_rpn(src)?)
+}

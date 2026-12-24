@@ -1,0 +1,227 @@
+enum Instr {
+    Load(Str, Int),
+    Move(Str, Str),
+    Add(Str, Str),
+    Sub(Str, Str),
+    Mul(Str, Str),
+    Jump(Int),
+    JumpZero(Str, Int),
+    Out(Str),
+    Halt,
+}
+
+type Line {
+    label: Option<Str>
+    words: List<Str>
+}
+
+fn split_line(line: Str) -> Line {
+    let code = match line.index_of(";") {
+        Some(k) => line.slice(0, k),
+        None => line,
+    }
+    let words = code.split(" ").filter(fn(w) { not w.is_empty() })
+    if not words.is_empty() and words[0].ends_with(":") {
+        let w = words[0]
+        return Line { label: Some(w.slice(0, w.len() - 1)), words: words.slice_from(1) }
+    }
+    Line { label: None, words }
+}
+
+fn is_lower(c: Str) -> Bool {
+    c >= "a" and c <= "z"
+}
+
+fn is_digit_char(c: Str) -> Bool {
+    c >= "0" and c <= "9"
+}
+
+fn good_label(name: Str) -> Bool {
+    if name.is_empty() or not is_lower(name[0]) {
+        return false
+    }
+    name.chars().all(fn(c) { is_lower(c) or is_digit_char(c) or c == "_" })
+}
+
+fn good_number(w: Str) -> Bool {
+    let body = if w.starts_with("-") { w.slice_from(1) } else { w }
+    body.len() >= 1 and body.len() <= 9 and body.chars().all(fn(c) { is_digit_char(c) })
+}
+
+fn arity(name: Str) -> Int {
+    if name == "halt" { 0 } else if name == "jump" or name == "out" { 1 } else { 2 }
+}
+
+fn kinds(name: Str) -> Str {
+    if name == "load" {
+        "rn"
+    } else if name == "jump" {
+        "l"
+    } else if name == "jz" {
+        "rl"
+    } else if name == "out" {
+        "r"
+    } else if name == "halt" {
+        ""
+    } else {
+        "rr"
+    }
+}
+
+fn assemble(src: Str) -> Result<List<Instr>, Str> {
+    let lines = src.split("\n")
+    let mut labels = Map()
+    let mut count = 0
+    for line in lines {
+        let l = split_line(line)
+        if let Some(name) = l.label {
+            if good_label(name) and not labels.contains(name) {
+                labels[name] = count
+            }
+        }
+        if not l.words.is_empty() {
+            count += 1
+        }
+    }
+    let known = ["load", "move", "add", "sub", "mul", "jump", "jz", "out", "halt"]
+    let mut seen = Set()
+    let mut prog = []
+    for (i, line) in lines.enumerate() {
+        let n = i + 1
+        let l = split_line(line)
+        if let Some(name) = l.label {
+            if not good_label(name) {
+                return Err("line ${n}: bad label ${name}")
+            }
+            if seen.contains(name) {
+                return Err("line ${n}: duplicate label ${name}")
+            }
+            seen.insert(name)
+        }
+        if l.words.is_empty() {
+            continue
+        }
+        let name = l.words[0]
+        let ops = l.words.slice_from(1)
+        if not known.contains(name) {
+            return Err("line ${n}: unknown instruction ${name}")
+        }
+        if ops.len() != arity(name) {
+            return Err("line ${n}: wrong operand count")
+        }
+        let ks = kinds(name)
+        let mut regs = []
+        let mut nums = []
+        for (k, w) in ops.enumerate() {
+            let kind = ks[k]
+            if kind == "r" {
+                if w.len() != 1 or w < "a" or w > "h" {
+                    return Err("line ${n}: bad register ${w}")
+                }
+                regs.push(w)
+            } else if kind == "n" {
+                if not good_number(w) {
+                    return Err("line ${n}: bad number ${w}")
+                }
+                nums.push(w.parse_int()?)
+            } else {
+                let t = labels.get(w).ok_or("line ${n}: unknown label ${w}")?
+                nums.push(t)
+            }
+        }
+        let ins = if name == "load" {
+            Load(regs[0], nums[0])
+        } else if name == "move" {
+            Move(regs[0], regs[1])
+        } else if name == "add" {
+            Add(regs[0], regs[1])
+        } else if name == "sub" {
+            Sub(regs[0], regs[1])
+        } else if name == "mul" {
+            Mul(regs[0], regs[1])
+        } else if name == "jump" {
+            Jump(nums[0])
+        } else if name == "jz" {
+            JumpZero(regs[0], nums[0])
+        } else if name == "out" {
+            Out(regs[0])
+        } else {
+            Halt
+        }
+        prog.push(ins)
+    }
+    Ok(prog)
+}
+
+fn reg_index(r: Str) -> Int {
+    r.code() - "a".code()
+}
+
+fn run_program(prog: List<Instr>, limit: Int) -> Result<List<Int>, Str> {
+    let mut regs = range(0, 8).map(fn(_) { 0 })
+    let mut out = []
+    let mut pc = 0
+    let mut steps = 0
+    let n = prog.len()
+    let bound = 1000000000
+    while pc != n {
+        if steps == limit {
+            return Err("step limit exceeded")
+        }
+        steps += 1
+        let mut next = pc + 1
+        let mut write = -1
+        let mut val = 0
+        match prog[pc] {
+            Load(r, v) => {
+                write = reg_index(r)
+                val = v
+            },
+            Move(d, s) => {
+                write = reg_index(d)
+                val = regs[reg_index(s)]
+            },
+            Add(d, s) => {
+                write = reg_index(d)
+                val = regs[write] + regs[reg_index(s)]
+            },
+            Sub(d, s) => {
+                write = reg_index(d)
+                val = regs[write] - regs[reg_index(s)]
+            },
+            Mul(d, s) => {
+                write = reg_index(d)
+                val = regs[write] * regs[reg_index(s)]
+            },
+            Jump(t) => {
+                if t < 0 or t > n {
+                    return Err("bad jump at ${pc}")
+                }
+                next = t
+            },
+            JumpZero(r, t) => {
+                if regs[reg_index(r)] == 0 {
+                    if t < 0 or t > n {
+                        return Err("bad jump at ${pc}")
+                    }
+                    next = t
+                }
+            },
+            Out(r) => out.push(regs[reg_index(r)]),
+            Halt => return Ok(out),
+        }
+        if write >= 0 {
+            if val < -bound or val > bound {
+                return Err("overflow at ${pc}")
+            }
+            regs[write] = val
+        }
+        pc = next
+    }
+    Ok(out)
+}
+
+fn assemble_and_run(src: Str, limit: Int) -> Result<List<Int>, Str> {
+    let prog = assemble(src)?
+    run_program(prog, limit)
+}

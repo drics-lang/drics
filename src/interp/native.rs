@@ -5100,11 +5100,15 @@ impl<'d> Fn<'_, 'd> {
                 tmp
             }
             // 0.9.10 (RFC 0011, 9.3): the pure methods, with the interpreter's messages.
-            (Ty::Float, "floor" | "ceil" | "round" | "sqrt" | "exp" | "sin" | "cos") => {
-                format!("{name}({x})")
-            }
-            (Ty::Float, "ln") => format!("log({x})"),
-            (Ty::Float, "pow") => format!("pow({x}, {})", a(0)),
+            // floor, ceil, round and sqrt are exact in IEEE 754, so C's are the same as
+            // Rust's even when the C compiler folds them; the others go through the run-time
+            // library, which calls what the interpreter calls (`drc_rt_float_math`).
+            (Ty::Float, "floor" | "ceil" | "round" | "sqrt") => format!("{name}({x})"),
+            (Ty::Float, "exp") => format!("drc_rt_float_math(0, {x}, 0.0)"),
+            (Ty::Float, "ln") => format!("drc_rt_float_math(1, {x}, 0.0)"),
+            (Ty::Float, "sin") => format!("drc_rt_float_math(2, {x}, 0.0)"),
+            (Ty::Float, "cos") => format!("drc_rt_float_math(3, {x}, 0.0)"),
+            (Ty::Float, "pow") => format!("drc_rt_float_math(4, {x}, {})", a(0)),
             (Ty::Float, "fixed") => {
                 let dg = diag(it, Value::Float(0.0), vec![Value::Int(-1)]);
                 let k = a(0);

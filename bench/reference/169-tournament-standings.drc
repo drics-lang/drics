@@ -1,0 +1,105 @@
+type Row {
+    team: Str
+    played: Int
+    won: Int
+    drawn: Int
+    lost: Int
+    scored: Int
+    conceded: Int
+    points: Int
+}
+
+type Game {
+    home: Str
+    away: Str
+    hg: Int
+    ag: Int
+}
+
+fn is_goals(s: Str) -> Bool {
+    s.len() >= 1 and s.len() <= 2 and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+fn score_of(w: Str) -> Option<(Int, Int)> {
+    let (a, b) = w.split_once("-")?
+    if is_goals(a) and is_goals(b) {
+        Some((a.parse_int().ok()?, b.parse_int().ok()?))
+    } else {
+        None
+    }
+}
+
+fn points_for(mine: Int, theirs: Int) -> Int {
+    if mine > theirs { 3 } else if mine == theirs { 1 } else { 0 }
+}
+
+fn record(r: Row, mine: Int, theirs: Int) -> Row {
+    Row {
+        team: r.team,
+        played: r.played + 1,
+        won: r.won + if mine > theirs { 1 } else { 0 },
+        drawn: r.drawn + if mine == theirs { 1 } else { 0 },
+        lost: r.lost + if mine < theirs { 1 } else { 0 },
+        scored: r.scored + mine,
+        conceded: r.conceded + theirs,
+        points: r.points + points_for(mine, theirs),
+    }
+}
+
+fn empty_row(team: Str) -> Row {
+    Row { team, played: 0, won: 0, drawn: 0, lost: 0, scored: 0, conceded: 0, points: 0 }
+}
+
+fn standings(results: Str) -> Result<List<Row>, Str> {
+    let mut games: List<Game> = []
+    for (i, line) in results.split("\n").enumerate() {
+        let words = line.split(" ").filter(fn(w) { not w.is_empty() })
+        if words.is_empty() {
+            continue
+        }
+        let bad = "line ${i + 1}: bad result"
+        let mut at = -1
+        let mut count = 0
+        for (j, w) in words.enumerate() {
+            if score_of(w).is_some() {
+                at = j
+                count += 1
+            }
+        }
+        if count != 1 or at == 0 or at == words.len() - 1 {
+            return Err(bad)
+        }
+        let (hg, ag) = score_of(words[at]).ok_or(bad)?
+        let home = words.take(at).join(" ")
+        let away = words.drop(at + 1).join(" ")
+        if home == away {
+            return Err("line ${i + 1}: team plays itself")
+        }
+        games.push(Game { home, away, hg, ag })
+    }
+    let mut rows: Map<Str, Row> = Map()
+    for g in games {
+        let h = rows.get_or(g.home, empty_row(g.home))
+        rows[g.home] = record(h, g.hg, g.ag)
+        let a = rows.get_or(g.away, empty_row(g.away))
+        rows[g.away] = record(a, g.ag, g.hg)
+    }
+    let key = fn(r: Row) -> (Int, Int, Int) { (-r.points, r.conceded - r.scored, -r.scored) }
+    let sorted_rows = rows.values().sort_by(fn(r) { (key(r), r.team) })
+    let mut group: Map<Str, Int> = Map()
+    let mut gid = 0
+    for (i, r) in sorted_rows.enumerate() {
+        if i > 0 and key(sorted_rows[i - 1]) != key(r) {
+            gid += 1
+        }
+        group[r.team] = gid
+    }
+    let mut h2h: Map<Str, Int> = Map()
+    for g in games {
+        if group[g.home] == group[g.away] {
+            h2h[g.home] = h2h.get_or(g.home, 0) + points_for(g.hg, g.ag)
+            h2h[g.away] = h2h.get_or(g.away, 0) + points_for(g.ag, g.hg)
+        }
+    }
+    Ok(sorted_rows.sort_by(fn(r) { (group[r.team], -h2h.get_or(r.team, 0), r.team) }))
+}
