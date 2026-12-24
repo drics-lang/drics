@@ -1,9 +1,10 @@
 # Compatibility promise and edition policy
 
-*Draft, December 23, 2026. A [PRODUCTION.md](PRODUCTION.md) Section 14 item: "Compatibility promise and
+*Written December 23, 2026. A [PRODUCTION.md](PRODUCTION.md) Section 14 item: "Compatibility promise and
 edition policy published". This page turns PRODUCTION.md Section 7 into rules. Each rule names its
-source. A rule marked **Proposed for Hardik's approval** is new here. It does not apply until Hardik
-approves it in [APPROVALS.md](APPROVALS.md).*
+source. The rules that were new here were approved by Hardik on December 23, 2026 ("yes approved
+all, continue", [APPROVALS.md](APPROVALS.md)); each is marked **Approved December 23, 2026**. One
+question is still open: when tier-2 platforms join (Section 6).*
 
 ## 1. Before 1.0
 
@@ -24,15 +25,15 @@ checks and behaves the same with every later 1.y.
 |---|---|---|
 | **Source** | A program that checks under 1.x checks under 1.y, with the same meaning and the same output. No keyword, syntax or typing rule changes except in a new edition (Section 4). | PRODUCTION §7 |
 | **Diagnostic codes** | A code (`E003`, `R015`, `W600`) keeps its meaning. A code is never reused. A retired code stays listed in [reference/diagnostics.md](reference/diagnostics.md) as retired, as W007 is now, and L004 since 0.9.15. | AGENTS.md |
-| | When a warning becomes an error, it gets a new code, and the old code is retired (W007 became E032 in 0.9.1). **Proposed for Hardik's approval** as the general rule. | precedent, 0.9.1 |
-| | A `fix_id` (`add-uses`, `rename`) keeps its meaning, and `drics check --json` keeps its keys. New keys may be added, so readers must ignore keys they do not know. **Proposed for Hardik's approval.** | [diag.json] |
-| **Effect labels** | The labels `Io`, `File`, `Clock`, `Env`, `Net` and `Random` are never removed or renamed. A built-in or std function never gains an effect in 1.x, because that is a major change under RFC 0012 A.4. It may lose one. A new label may be added in a minor release, but only for new functions. **Proposed for Hardik's approval.** (`Random` itself is still pending, in 0.9.14.) | RFC 0011 §3.1, RFC 0012 A.4 |
-| **Grants** | The forms of `--allow` (`Io`, `File:PATH`, `File.read:PATH`, `File.write:PATH`, `Env:KEY`) keep their meaning. A grant may get narrower in effect only to fix a sandbox escape (Section 3). **Proposed for Hardik's approval.** | effects.md 6.8 |
-| **Trace format** | 1.y replays every trace that any earlier 1.x wrote. A change that old readers can still read (a new key) keeps the version number, because readers ignore unknown keys. A change they cannot read raises `drics_trace`, and new releases go on reading the old versions. **Proposed for Hardik's approval.** | tooling.md 12.8, RFC 0011 |
-| **The std API** (`std.` modules) | std is versioned with the toolchain, so in 1.x it may only take the changes that RFC 0012 A.4 counts as minor or patch: a new `pub` item, an effect removed, or a `requires` weakened. It never takes a major change: an item removed, renamed or retyped; an effect added; a `requires` made stronger or an `ensures` made weaker; or a field or variant added to a `pub` type that callers build or match. So, for example, `json.Value` cannot gain a variant in 1.x. **Proposed for Hardik's approval.** | RFC 0012 A.4 (approved for packages) |
-| **The prelude** | No new name (type, function or variant usable without `import`) is added in 1.x. New things go in `std.` modules. This rule is approved; its exceptions are listed for Hardik one by one. Only an edition may add a prelude name. **Proposed for Hardik's approval** (the edition part). | AGENTS.md, APPROVALS 2026-12-23 |
+| | When a warning becomes an error, it gets a new code, and the old code is retired (W007 became E032 in 0.9.1). **Approved December 23, 2026** as the general rule. | precedent, 0.9.1 |
+| | A `fix_id` (`add-uses`, `rename`) keeps its meaning, and `drics check --json` keeps its keys. New keys may be added, so readers must ignore keys they do not know. **Approved December 23, 2026.** | [diag.json] |
+| **Effect labels** | The labels `Io`, `File`, `Clock`, `Env`, `Net` and `Random` are never removed or renamed. A built-in or std function never gains an effect in 1.x, because that is a major change under RFC 0012 A.4. It may lose one. A new label may be added in a minor release, but only for new functions. **Approved December 23, 2026.** (`Random` itself is still pending, in 0.9.14.) | RFC 0011 §3.1, RFC 0012 A.4 |
+| **Grants** | The forms of `--allow` (`Io`, `File:PATH`, `File.read:PATH`, `File.write:PATH`, `Env:KEY`) keep their meaning. A grant may get narrower in effect only to fix a sandbox escape (Section 3). **Approved December 23, 2026.** | effects.md 6.8 |
+| **Trace format** | 1.y replays every trace that any earlier 1.x wrote. A change that old readers can still read (a new key) keeps the version number, because readers ignore unknown keys. A change they cannot read raises `drics_trace`, and new releases go on reading the old versions. **Approved December 23, 2026.** | tooling.md 12.8, RFC 0011 |
+| **The std API** (`std.` modules) | std is versioned with the toolchain, so in 1.x it may only take the changes that RFC 0012 A.4 counts as minor or patch: a new `pub` item, an effect removed, or a `requires` weakened. It never takes a major change: an item removed, renamed or retyped; an effect added; a `requires` made stronger or an `ensures` made weaker; or a field or variant added to a `pub` type that callers build or match. So, for example, `json.Value` cannot gain a variant in 1.x. **Approved December 23, 2026.** | RFC 0012 A.4 (approved for packages) |
+| **The prelude** | No new name (type, function or variant usable without `import`) is added in 1.x. New things go in `std.` modules. This rule is approved; its exceptions are listed for Hardik one by one. Only an edition may add a prelude name. **Approved December 23, 2026** (the edition part). | AGENTS.md, APPROVALS 2026-12-23 |
 | **Package versions** | `drics publish` enforces semver from the API diff, and adding an effect to a `pub` signature needs a new major (E288). | RFC 0012 A.4, open question 6 (approved) |
-| **The command line** | The commands of tooling.md 12.1, their documented flags, and the exit statuses of 12.12 stay. New flags may be added. The `drics.toml` keys that are already documented stay. **Proposed for Hardik's approval.** | tooling.md |
+| **The command line** | The commands of tooling.md 12.1, their documented flags, and the exit statuses of 12.12 stay. New flags may be added. The `drics.toml` keys that are already documented stay. **Approved December 23, 2026.** | tooling.md |
 
 ### Exceptions
 
@@ -43,15 +44,15 @@ These follow PRODUCTION.md Section 7, as Go's promise does:
   F-07 (E033, 0.9.8) is the model: the checker accepted an effect leak, and the fix rejects it.
 - An embargoed security fix cannot get a lint one release ahead. It ships without one, and its
   advisory explains what breaks and how to fix it
-  ([security/ADVISORY-PROCESS.md](security/ADVISORY-PROCESS.md)). **Proposed for Hardik's approval.**
+  ([security/ADVISORY-PROCESS.md](security/ADVISORY-PROCESS.md)). **Approved December 23, 2026.**
 - **Behaviour that contradicts the Reference** is a bug. It is fixed to match the Reference, unless
-  Hardik changes the Reference instead. **Proposed for Hardik's approval.**
+  Hardik changes the Reference instead. **Approved December 23, 2026.**
 
 ## 3. What is not guaranteed
 
 | Not guaranteed | Why |
 |---|---|
-| **Message wording**: the text of messages, notes and fixes, and the order of the notes | Wording improves often (most 0.9.x releases changed some texts). Tools and tests should match on the code and `fix_id`, not the text. **Proposed for Hardik's approval**: [reference/diagnostics.md](reference/diagnostics.md) says a code's "message and fix are normative", so this rule narrows that sentence to the code's meaning. It needs Hardik's decision, and then an edit to diagnostics.md. |
+| **Message wording**: the text of messages, notes and fixes, and the order of the notes | Wording improves often (most 0.9.x releases changed some texts). Tools and tests should match on the code and `fix_id`, not the text. **Approved December 23, 2026**: [reference/diagnostics.md](reference/diagnostics.md) says a code's "message and fix are normative", so this rule narrows that sentence to the code's meaning. It needs Hardik's decision, and then an edit to diagnostics.md. |
 | **Performance**: speed, memory, binary size and compile time | They are measured (bench/perf, bench/HISTORY.md) but not promised. A large regression is treated as a bug. |
 | **The native ABI**: the C that `drics build --emit-c` writes, the layout and symbols of `libdrics_rt.a`, the `DRICS_RT` variable, and struct layouts | The backend (RFC 0010) is free to change. There is no stable FFI until the C FFI of PRODUCTION §1 exists, and that will be a separate promise. |
 | The VM, the bytecode, the tree-walker, and the choice of engine | They are internal (tooling.md 12.13). |
@@ -65,7 +66,7 @@ These follow PRODUCTION.md Section 7, as Go's promise does:
 
 Editions follow the Rust model (PRODUCTION §7). An edition is a named set of changes that would break
 code, such as a new keyword, a prelude name or a warning made an error. Every rule below is
-**Proposed for Hardik's approval**, except the first, which is PRODUCTION §7:
+**Approved December 23, 2026**, except the first, which is PRODUCTION §7:
 
 1. A new edition comes about every 3 years, and only when there are changes worth one.
 2. **Names.** An edition is named by its year. The first edition is the year that 1.0 ships.
@@ -91,9 +92,9 @@ code, such as a new keyword, a prelude name or a warning made an error. Every ru
 - An item is deprecated with at least **two stable releases** of warnings, and a `drics fix` edit
   where possible (PRODUCTION §7).
 - In 1.x a deprecated item keeps working, because the promise forbids removing it. It is removed only
-  in a later edition, or, for std, in 2.0. **Proposed for Hardik's approval.**
+  in a later edition, or, for std, in 2.0. **Approved December 23, 2026.**
 - Deprecation warnings use warning codes from a range that Hardik approves when the first one is
-  needed. Each release's notes list what was deprecated. **Proposed for Hardik's approval.**
+  needed. Each release's notes list what was deprecated. **Approved December 23, 2026.**
 
 ## 6. Platform tiers
 
@@ -103,7 +104,7 @@ is the only tier-1 platform for 1.0**.
 | Tier | Promise | At 1.0 |
 |---|---|---|
 | **1** | Built and fully tested on every change; official binaries; the 72-hour soak and the fuzz campaigns run here | **Linux x86-64** (glibc) |
-| **2** | Built on every change; official binaries; tests not guaranteed | None at first. Linux ARM64, macOS ARM64 and Windows x86-64 join when CI builds them on every change. **Proposed for Hardik's approval.** |
+| **2** | Built on every change; official binaries; tests not guaranteed | None at first (**approved December 23, 2026**). Linux ARM64, macOS ARM64 and Windows x86-64 join when CI builds them on every change: **still open** (the December 24 CI change, which builds Windows on every change, did not decide it) |
 | **3** | No promises; may work | Everything else, including Wasm through wasi-sdk (RFC 0010, approved) |
 
 **Today, with no CI**, "on every change" means the gate run before each release:
