@@ -1,5 +1,6 @@
 //! Drics: a small language prototype. See README.md and docs/PLAN.md.
 
+pub mod add;
 pub mod ast;
 pub mod bigint;
 pub mod builtins;

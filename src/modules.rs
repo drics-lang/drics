@@ -400,7 +400,7 @@ fn single(entry: &str, text: String) -> Loaded {
 
 /// The root of a program whose entry is in `dir`: the nearest directory, from `dir`
 /// up, with a `drics.toml`, as shown, and the manifest's path. None if there is none.
-fn find_root(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn find_root(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let canon = dir.canonicalize().ok()?;
     for (k, anc) in canon.ancestors().enumerate() {
         let m = anc.join("drics.toml");

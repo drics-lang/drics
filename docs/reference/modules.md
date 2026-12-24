@@ -349,7 +349,8 @@ package name, version or module pattern, an unknown effect (with "did you mean")
 a key outside a table, a value of the wrong kind, text after a value, and a manifest that cannot be
 read (until 0.9.25 also "dependencies are not supported yet (`stripe`)"). An E612 stops the program before it is resolved
 ([mod.check]). No tool edits `drics.toml`, except the edit of E281, which adds a grant of nothing
-([mod.grant]).
+([mod.grant]), and since 0.9.25 `drics add` and `drics remove` ([mod.add], [mod.remove]), which
+never widen a grant.
 
 ```toml
 [package]
@@ -578,7 +579,7 @@ to `"text_utils"` in [grants] yourself: no tool widens a grant". There is no edi
 modules have no budget from the program's `[modules]`. This is a static check: at run time
 `--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: a
 dependency's own `effects` and `[modules]`, `git` and registry sources, the cache and `--offline`,
-and `drics add` and `remove` (RFC 0012, C.1). Tested by
+and a registry (RFC 0012, C.1). Tested by
 `e270_a_dependency_granted_nothing_cannot_use_an_effect`, `a_granted_effect_is_allowed_and_runs`
 and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
 
@@ -649,7 +650,7 @@ grant to `"text_utils" = ["Io"]`". Tested by `w279_a_grant_wider_than_what_is_us
 (tests/lock.rs).
 
 [mod.caps.deps]
-*Proposed for Hardik's approval; RFC 0012 A.6.* `drics capabilities FILE --deps` prints, for each
+*Approved December 24, 2026; RFC 0012 A.6.* `drics capabilities FILE --deps` prints, for each
 package the program imports, in the order it was first imported: its name, version and source
 (and "through `mid`" for a dependency of a dependency), what it is granted and where ("granted:
 Io (drics.toml, line 9)", or "nothing"), what its code uses ("uses: nothing (pure)" for a pure
@@ -662,7 +663,7 @@ dependencies". It writes nothing but the lock ([mod.lock]). Tested by
 (tests/lock.rs).
 
 [mod.vendor]
-*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.vendor].* `drics vendor FILE` reads every
+*Approved December 24, 2026; RFC 0012 A.7 [pkg.vendor].* `drics vendor FILE` reads every
 dependency from its `path` (never from `vendor/`), writes drics.lock if it changed, and copies each
 package's archive files ([mod.lock.archive]) to `vendor/<name>@<version>/`, with
 `vendor/drics-vendor.lock`: `vendor = 1` and one `"name@version" = "sha256:..."` line per package,
@@ -681,9 +682,41 @@ a program's modules skip a directory that holds `drics-vendor.lock`. Tested by
 `e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).
 
 [mod.vendor.check]
-*Proposed for Hardik's approval.* `drics vendor FILE --check`, for CI, reads the program as builds
+*Approved December 24, 2026.* `drics vendor FILE --check`, for CI, reads the program as builds
 do and prints "vendor/ matches drics.lock" when every copy matches its hash, drics.lock would not
 change, and `vendor/drics-vendor.lock` lists exactly the packages and hashes of drics.lock;
 otherwise it is E275, "vendor/ does not match drics.lock: text_utils@0.1.0 is missing or
 different; text_utils@9.9.9 is not in drics.lock", and it exits 1. Tested by
 `e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).
+
+[mod.add]
+*Proposed for Hardik's approval; RFC 0012 A.6.* `drics add FILE --path DIR` adds the package in DIR
+to the program's `drics.toml`, written with its path from the program's root. It refuses, and
+changes nothing, when the program has no `drics.toml`, DIR is not a package (no directory, no
+`drics.toml`, no `name` or `version`, no `lib.drc`), the package does not check from its
+`lib.drc` ("the package `bare` does not check, so drics add did not add it:", with its
+diagnostics), or its name is already a dependency. It reads every `.drc` file of the package and
+of the packages under it, imported or not, and prints what they use, "logger 0.3.0  (path
+../logger)" and "effects:  Io     ← pub fn log (out.drc:1)" ("effects:  none (pure)" for a pure
+package). A pure package is added: the line `text_utils = { path = "../text_utils" }` right after
+the `[dependencies]` header and `"text_utils" = []` right after the `[grants]` header (each table
+at the end of the file if it is missing), then the program is checked from its sources; if it
+does not check (a local module of the same name, E613), `drics.toml` is put back as it was. A
+package that needs effects is never added, since no tool widens a grant: the command prints
+"logger needs effects, so drics add did not add it: no tool widens a grant", the two lines a
+person would add after reviewing it, `[grants] "logger" = ["Io"]` among them, and exits 1. With
+`--json` it prints `name`, `version`, `source`, `effects`, `functions`, `added` and `needs_grant`.
+A name instead of `--path` is "registry dependencies are not supported yet (`stripe`)". Tested by
+`add_a_pure_package_writes_its_dependency_and_a_grant_of_nothing`, `add_goes_under_existing_tables`,
+`add_never_adds_a_package_that_needs_effects_and_prints_the_lines_a_person_adds`,
+`add_counts_what_the_packages_own_dependencies_use`, `add_refuses_what_is_not_a_checked_package` and
+`add_puts_drics_toml_back_when_the_program_would_not_check` (tests/add.rs).
+
+[mod.remove]
+*Proposed for Hardik's approval; RFC 0012 A.6.* `drics remove FILE NAME` takes the dependency's line
+and its grant's line out of `drics.toml`, checks the program from its sources and writes the lock
+("drics.lock: updated (text_utils@0.1.0: removed)"). While the program still imports it, it is
+refused and `drics.toml` is put back: "the program still imports `text_utils`: remove those imports
+first", with the diagnostics. A name that is not a dependency is refused with a "did you mean".
+With `vendor/`, both commands say to run `drics vendor` again. Tested by
+`remove_takes_out_the_dependency_and_its_grant_unless_it_is_still_imported` (tests/add.rs).

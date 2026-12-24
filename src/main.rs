@@ -59,6 +59,10 @@ usage:
   drics fmt   <file.drc | dir>... [--check] [--diff]  format files in place, the one canonical way;
                                                       --check lists files that would change (exit 1)
   drics effects                                       list the effects a function can declare with `uses`
+  drics add   <file.drc> --path DIR [--json]          add the package in DIR if it is pure (with
+                                                      a grant of nothing in [grants]); otherwise print what
+                                                      it uses and the lines a person would add
+  drics remove <file.drc> NAME                        remove a dependency and its grant
   drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
                                                       then read from, checking each copy's hash
                                                       (E275); --check fails unless vendor/ matches
@@ -136,6 +140,8 @@ struct Opts {
     locked: bool,
     /// `drics capabilities --deps` (RFC 0012, A.6): one row per dependency.
     deps: bool,
+    /// `drics add --path DIR` (RFC 0012, A.6): the package to add.
+    dep_path: Option<String>,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -196,7 +202,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             }
             "--allow" | "--code" | "--record" | "--fakes" | "--seed" | "--clock" | "--cases"
             | "--only" | "--filter" | "-j" | "--coverage-out" | "--format" | "--profile-out"
-            | "--edition" => {
+            | "--edition" | "--path" => {
                 let Some(v) = it.next() else {
                     return Err(format!("{a} needs a value"));
                 };
@@ -204,6 +210,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                     "--allow" => o.allow.get_or_insert_with(Vec::new).push(v),
                     "--code" => o.code = Some(v),
                     "--edition" => o.edition = Some(v),
+                    "--path" => o.dep_path = Some(v),
                     "--record" => o.record = Some(v),
                     "--fakes" => o.fakes = Some(v),
                     "--seed" => o.seed = Some(v),
@@ -344,6 +351,7 @@ fn cli_main() -> ExitCode {
             ("--emit-c", opts.emit_c),
             ("--locked", opts.locked),
             ("--deps", opts.deps),
+            ("--path", opts.dep_path.is_some()),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
             ("--compact", opts.compact),
@@ -370,7 +378,7 @@ fn cli_main() -> ExitCode {
     if opts.json
         && matches!(
             rest.first(),
-            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update" | "vendor"))
+            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update" | "vendor" | "remove"))
         )
     {
         eprintln!("error: `drics {}` does not take --json\n\n{USAGE}", rest[0]);
@@ -439,6 +447,8 @@ fn cli_main() -> ExitCode {
         ["capabilities", _] => only("capabilities", &["--locked", "--deps"]),
         ["update", ..] => only("update", &[]),
         ["vendor", _] => only("vendor", &["--check"]),
+        ["add", ..] => only("add", &["--path"]),
+        ["remove", ..] => only("remove", &[]),
         ["doc", ..] => only("doc", &["--format"]),
         [cmd, _] => only(cmd, &[]),
         _ => Ok(()),
@@ -525,6 +535,11 @@ fn cli_main() -> ExitCode {
         }
         ["update", path, names @ ..] => update(path, names),
         ["vendor", path] => vendor(path, opts.check),
+        ["add", path] => drics::add::add_command(path, opts.dep_path.as_deref(), None, opts.json),
+        ["add", path, name] if opts.dep_path.is_none() => {
+            drics::add::add_command(path, None, Some(name), opts.json)
+        }
+        ["remove", path, name] => drics::add::remove_command(path, name),
         ["fmt", paths @ ..] if !paths.is_empty() => {
             drics::fmt::command(paths, opts.check, opts.diff)
         }
