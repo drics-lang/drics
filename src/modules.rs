@@ -107,6 +107,8 @@ pub struct Package {
     pub source: String,
     /// Its directory, canonical: the package's identity in this release.
     pub canon: PathBuf,
+    /// Its `git` source, if it comes from one (read from the cache).
+    pub git: Option<crate::manifest::Git>,
     pub manifest: Manifest,
     /// The package whose manifest names it; None for the program's own `drics.toml`.
     pub parent: Option<usize>,
@@ -135,6 +137,16 @@ pub struct Loaded {
     pub packages: Vec<Package>,
     /// What `drics.lock` is and would be (RFC 0012, A.5); None without dependencies.
     pub lock: Option<crate::lock::Plan>,
+}
+
+impl Package {
+    /// The lock's `source`: `path+../text_utils` or `git+URL#REV`.
+    pub fn lock_source(&self) -> String {
+        match &self.git {
+            Some(g) => g.source(),
+            None => format!("path+{}", self.source),
+        }
+    }
 }
 
 impl Loaded {
@@ -584,11 +596,60 @@ impl State<'_> {
                 format!("{}/drics.toml", self.packages[p].shown),
             ),
         };
-        let source = tidy(&format!("{base_source}{}", dep.path.trim_end_matches('/')));
+        // A package from git has only its own files in the cache, so its dependencies
+        // come from git too.
+        if let Some(p) = parent
+            && self.packages[p].git.is_some()
+            && dep.git.is_none()
+        {
+            return Err(Diag::error(
+                "E282",
+                format!(
+                    "`{}` comes from git, so its dependency `{}` must come from git too, not from a `path`",
+                    self.packages[p].key, dep.key
+                ),
+                at,
+            )
+            .with_note(format!("{man_name}, line {}", dep.line))
+            .with_fix("ask the package's authors to name the dependency by `git` and `rev`"));
+        }
+        let source = match &dep.git {
+            Some(g) => g.source(),
+            None => tidy(&format!("{base_source}{}", dep.path.trim_end_matches('/'))),
+        };
         let mut vendored = None;
-        let (dir, shown) = match &self.vendor {
-            None => (base.join(&dep.path), source.clone()),
-            Some((vdir, hashes)) => {
+        let (dir, shown) = match (&self.vendor, &dep.git) {
+            (None, Some(g)) => match crate::fetch::get(g) {
+                Ok(d) => (d, format!("{}@{}", dep.key, &g.rev[..7])),
+                Err(crate::fetch::Miss::Offline) => {
+                    return Err(Diag::error(
+                        "E280",
+                        format!(
+                            "`{}` ({} at {}) is not in the cache, and this command does not use the network",
+                            dep.key, g.url, &g.rev[..7]
+                        ),
+                        at,
+                    )
+                    .with_note("`--offline`, `drics lsp` and `drics mcp` never fetch (RFC 0012, A.7)")
+                    .with_fix("run `drics fetch FILE` with the network, or `drics vendor`"));
+                }
+                Err(crate::fetch::Miss::Failed(why)) => {
+                    return Err(Diag::error(
+                        "E600",
+                        format!(
+                            "cannot fetch the package `{}` from {} at {}: {why}",
+                            dep.key,
+                            g.url,
+                            &g.rev[..7]
+                        ),
+                        at,
+                    )
+                    .with_note(format!("{man_name}, line {}", dep.line))
+                    .with_fix("check the URL and the commit, and that `git` can reach it"));
+                }
+            },
+            (None, None) => (base.join(&dep.path), source.clone()),
+            (Some((vdir, hashes)), _) => {
                 let prefix = format!("{}@", dep.key);
                 let Some((id, hash)) = hashes.iter().find(|(k, _)| k.starts_with(&prefix)) else {
                     return Err(Diag::error(
@@ -705,10 +766,16 @@ impl State<'_> {
                     at,
                 )
                 .with_note("a dependency is imported by its package's name")
-                .with_fix(format!(
-                    "write `{name} = {{ path = \"{}\" }}`, and import it as `{name}`",
-                    dep.path
-                )),
+                .with_fix(match &dep.git {
+                    Some(g) => format!(
+                        "write `{name} = {{ git = \"{}\", rev = \"{}\" }}`, and import it as `{name}`",
+                        g.url, g.rev
+                    ),
+                    None => format!(
+                        "write `{name} = {{ path = \"{}\" }}`, and import it as `{name}`",
+                        dep.path
+                    ),
+                }),
             );
         }
         self.packages.push(Package {
@@ -717,6 +784,7 @@ impl State<'_> {
             shown,
             source,
             canon,
+            git: dep.git.clone(),
             manifest: man,
             parent,
             grant,

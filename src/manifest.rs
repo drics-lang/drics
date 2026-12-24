@@ -14,8 +14,9 @@
 //! "report.*" = []
 //! "*" = []
 //!
-//! [dependencies]         # RFC 0012, A.1: local packages, by `path` (0.9.25)
+//! [dependencies]         # RFC 0012, A.1: local packages, by `path`, or a git commit
 //! text_utils = { path = "../text_utils" }
+//! csv = { git = "https://example.org/csv.git", rev = "<40 hex digits>" }
 //!
 //! [grants]                 # RFC 0012, A.1: what each dependency may do
 //! "text_utils" = []
@@ -53,11 +54,54 @@ pub struct Manifest {
 pub struct Dep {
     /// The name the package is imported by.
     pub key: String,
-    /// The `path`, as written, relative to the manifest's directory.
+    /// The `path`, as written, relative to the manifest's directory; empty for a git
+    /// source.
     pub path: String,
+    /// A `git` source: the URL and the full 40-digit commit in `rev`.
+    pub git: Option<Git>,
     /// The offset of the key, and its line (from 1).
     pub at: usize,
     pub line: usize,
+}
+
+/// A `git` source (RFC 0012, A.1): `{ git = "https://...", rev = "<40 hex digits>" }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Git {
+    pub url: String,
+    pub rev: String,
+}
+
+impl Git {
+    /// The lock's `source`: `git+URL#REV`.
+    pub fn source(&self) -> String {
+        format!("git+{}#{}", self.url, self.rev)
+    }
+}
+
+/// True for a full commit: 40 lowercase hex digits.
+pub fn is_commit(rev: &str) -> bool {
+    rev.len() == 40
+        && rev
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Why a git URL is refused, if it is: only `https://`, `ssh://` and `file://`, so no
+/// argument to `git` and no transport that runs commands (`ext::`).
+pub fn bad_git_url(url: &str) -> Option<&'static str> {
+    if !["https://", "ssh://", "file://"]
+        .iter()
+        .any(|s| url.starts_with(s))
+    {
+        return Some("a git URL starts with `https://`, `ssh://` or `file://`");
+    }
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '\\')
+    {
+        return Some("a git URL has no spaces, quotes, backslashes or control characters");
+    }
+    None
 }
 
 /// One entry of `[grants]`: `"text_utils" = []`.
@@ -147,8 +191,10 @@ impl Manifest {
 }
 
 const TABLES: &[&str] = &["package", "modules", "dependencies", "grants"];
-/// The keys of a dependency's inline table (RFC 0012, A.1); this release reads `path`.
-const DEP_KEYS: &[&str] = &["path", "git", "rev", "version", "registry", "package"];
+/// The keys of a dependency's inline table (RFC 0012, A.1); this release reads `path`, and `git` with `rev`.
+const DEP_KEYS: &[&str] = &[
+    "path", "git", "rev", "version", "registry", "package", "tag", "branch",
+];
 const PACKAGE_KEYS: &[&str] = &["name", "version", "effects", "edition"];
 
 /// A value as read.
@@ -182,6 +228,8 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
         diags: vec![],
     };
     let mut m = Manifest::default();
+    // Every key of `[dependencies]`, read without errors or not.
+    let mut written: Vec<String> = vec![];
     let mut table: Option<String> = None;
     let mut seen_package = false;
     let mut keys_seen: Vec<(String, String)> = vec![];
@@ -365,6 +413,7 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
                 }
             }
             Some("dependencies") => {
+                written.push(key.clone());
                 if let Some(d) = r.dependency(&key, key_at, line, value) {
                     m.deps.push(d);
                 }
@@ -393,7 +442,7 @@ pub fn parse(text: &str, base: usize) -> (Manifest, Vec<Diag>) {
             },
         }
     }
-    grant_checks(&mut m, &mut r.diags, text, base, grants_at);
+    grant_checks(&mut m, &mut r.diags, text, base, grants_at, &written);
     if !seen_package {
         r.diags.push(
             Diag::error("E612", "drics.toml: there is no `[package]` table", base)
@@ -428,6 +477,7 @@ fn grant_checks(
     text: &str,
     base: usize,
     grants_at: Option<usize>,
+    written: &[String],
 ) {
     for d in &m.deps {
         if m.grant(&d.key).is_some() {
@@ -456,7 +506,8 @@ fn grant_checks(
             .with_edit("add-grant", vec![edit]),
         );
     }
-    let keys: Vec<&str> = m.deps.iter().map(|d| d.key.as_str()).collect();
+    // A dependency written with an error has that error; its grant is not one more.
+    let keys: Vec<&str> = written.iter().map(|k| k.as_str()).collect();
     for g in &m.grants {
         if keys.contains(&g.key.as_str()) {
             continue;
@@ -774,6 +825,70 @@ impl Reader<'_> {
         })
     }
 
+    /// A `git` dependency: a URL this release fetches, and a full commit (E284 for a tag,
+    /// a branch or a short commit: tags can be moved).
+    fn git_dependency(
+        &mut self,
+        key: &str,
+        at: usize,
+        line: usize,
+        kv: &[(String, Value, usize)],
+    ) -> Option<Dep> {
+        let get = |name: &str| {
+            kv.iter().find_map(|(k, v, _)| match v {
+                Value::Str(s) if k == name => Some(s.clone()),
+                _ => None,
+            })
+        };
+        let url = get("git").unwrap_or_default();
+        if let Some(why) = bad_git_url(&url) {
+            self.diags.push(
+                Diag::error(
+                    "E282",
+                    format!("drics.toml: the git URL `{url}` of the dependency `{key}` is refused: {why}"),
+                    at,
+                )
+                .with_note("drics runs the system's `git` with the URL as an argument, so only these forms are accepted")
+                .with_fix("write the repository's `https://` URL"),
+            );
+            return None;
+        }
+        let moved = ["tag", "branch"]
+            .into_iter()
+            .find(|k| kv.iter().any(|(n, _, _)| n == k));
+        let rev = get("rev");
+        let why = match (moved, rev.as_deref()) {
+            (Some(k), _) => Some(format!("a `{k}` can be moved")),
+            (None, None) => Some("it has no `rev`".to_string()),
+            (None, Some(r)) if !is_commit(r) => Some(format!(
+                "`rev = \"{r}\"` is not a full commit: tags and branches can be moved, and a short commit can match more than one"
+            )),
+            _ => None,
+        };
+        if let Some(why) = why {
+            self.diags.push(
+                Diag::error(
+                    "E284",
+                    format!("drics.toml: the git dependency `{key}` must name a full 40-digit commit in `rev`: {why}"),
+                    at,
+                )
+                .with_note("a moved tag is how the boltdb-go backdoor hid for three years (RFC 0012, A.9)")
+                .with_fix(format!("find the commit with `git ls-remote {url}`, and write `rev = \"<40 hex digits>\"`")),
+            );
+            return None;
+        }
+        Some(Dep {
+            key: key.to_string(),
+            path: String::new(),
+            git: Some(Git {
+                url,
+                rev: rev.unwrap_or_default(),
+            }),
+            at,
+            line,
+        })
+    }
+
     /// An entry of `[dependencies]`: a `path` source, or the diagnostic for the others.
     fn dependency(&mut self, key: &str, key_at: usize, line: usize, value: Value) -> Option<Dep> {
         let at = self.base + key_at;
@@ -793,7 +908,7 @@ impl Reader<'_> {
                 format!("drics.toml: {what} dependencies are not supported yet (`{key}`)"),
                 at,
             )
-            .with_note("this release reads local dependencies, by `path` (RFC 0012, A.1); git and registry sources come in later releases")
+            .with_note("this release reads local dependencies, by `path` or `git` (RFC 0012, A.1); registry sources come in a later release")
             .with_fix(format!("use a local copy: `{key} = {{ path = \"../{key}\" }}`"))
         };
         let kv = match value {
@@ -872,7 +987,23 @@ impl Reader<'_> {
             return None;
         }
         if has("git") {
-            self.diags.push(later("git"));
+            return self.git_dependency(key, at, line, &kv);
+        }
+        if has("rev") || has("tag") || has("branch") {
+            let k = ["rev", "tag", "branch"]
+                .into_iter()
+                .find(|k| has(k))
+                .unwrap_or("rev");
+            self.diags.push(
+                Diag::error(
+                    "E282",
+                    format!("drics.toml: `{k}` in the dependency `{key}` goes with `git`"),
+                    at,
+                )
+                .with_fix(format!(
+                    "write `{key} = {{ git = \"https://...\", rev = \"<commit>\" }}`"
+                )),
+            );
             return None;
         }
         if has("version") || has("registry") || has("package") {
@@ -883,6 +1014,7 @@ impl Reader<'_> {
             Some(path) => Some(Dep {
                 key: key.to_string(),
                 path,
+                git: None,
                 at,
                 line,
             }),

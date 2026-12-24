@@ -1,4 +1,4 @@
-//! `drics add` and `drics remove` for path sources (RFC 0012, A.6).
+//! `drics add` and `drics remove` for path and git sources (RFC 0012, A.6).
 //!
 //! `drics add FILE --path DIR` checks the package in DIR and what its code and its own
 //! dependencies use. A pure package is added at once: its `[dependencies]` line, `"name" = []`
@@ -21,15 +21,21 @@ pub type Needs = BTreeMap<String, Vec<(String, bool, String, usize)>>;
 /// The effects that the package in `dir`, and every package under it, write in their
 /// code (RFC 0012, [pkg.uses]): every `.drc` file of the package is read, imported or not.
 pub fn needs(dir: &Path) -> Result<Needs, String> {
+    needs_of(dir, false)
+}
+
+/// `needs`, for a package from git (`from_git`) or from a path.
+fn needs_of(dir: &Path, from_git: bool) -> Result<Needs, String> {
     let mut out = Needs::new();
     let mut seen = BTreeSet::new();
-    walk(dir, "", &mut out, &mut seen)?;
+    walk(dir, "", from_git, &mut out, &mut seen)?;
     Ok(out)
 }
 
 fn walk(
     dir: &Path,
     shown: &str,
+    from_git: bool,
     out: &mut Needs,
     seen: &mut BTreeSet<PathBuf>,
 ) -> Result<(), String> {
@@ -70,8 +76,33 @@ fn walk(
         }
     }
     for d in &man.deps {
-        let sub = format!("{shown}{}/", d.path.trim_end_matches('/'));
-        walk(&dir.join(&d.path), &sub, out, seen)?;
+        match &d.git {
+            Some(g) => {
+                let sub = format!("{shown}{}@{}/", d.key, &g.rev[..7]);
+                let gdir = crate::fetch::get(g).map_err(|m| match m {
+                    crate::fetch::Miss::Offline => format!(
+                        "`{}` ({} at {}) is not in the cache, and the network is off",
+                        d.key,
+                        g.url,
+                        &g.rev[..7]
+                    ),
+                    crate::fetch::Miss::Failed(why) => {
+                        format!("cannot fetch `{}` from {}: {why}", d.key, g.url)
+                    }
+                })?;
+                walk(&gdir, &sub, true, out, seen)?;
+            }
+            None if from_git => {
+                return Err(format!(
+                    "`{shown}drics.toml` names `{}` by a `path`, but a package from git can have only git dependencies",
+                    d.key
+                ));
+            }
+            None => {
+                let sub = format!("{shown}{}/", d.path.trim_end_matches('/'));
+                walk(&dir.join(&d.path), &sub, false, out, seen)?;
+            }
+        }
     }
     Ok(())
 }
@@ -191,19 +222,30 @@ fn recheck(file: &str, mp: &Path, old: &str) -> Result<Option<String>, String> {
     })
 }
 
-/// `drics add FILE --path DIR [--json]`.
-pub fn add_command(file: &str, dir: Option<&str>, name: Option<&str>, json: bool) -> ExitCode {
+/// Where `drics add` takes the package from.
+#[derive(Debug, Clone)]
+pub enum Source {
+    /// `--path DIR`.
+    Path(String),
+    /// `--git URL --rev COMMIT` (the commit may be missing, which is refused).
+    Git(String, Option<String>),
+}
+
+/// `drics add FILE --path DIR [--json]`, or `--git URL --rev COMMIT`.
+pub fn add_command(file: &str, source: Option<Source>, name: Option<&str>, json: bool) -> ExitCode {
     let fail = |e: String| {
         eprintln!("error: {e}");
         ExitCode::FAILURE
     };
-    let Some(dir) = dir else {
+    let Some(source) = source else {
         if let Some(n) = name {
             eprintln!(
-                "error: registry dependencies are not supported yet (`{n}`): use `drics add {file} --path DIR` with a local copy"
+                "error: registry dependencies are not supported yet (`{n}`): use `drics add {file} --path DIR` with a local copy, or `--git URL --rev COMMIT`"
             );
         } else {
-            eprintln!("error: drics add needs `--path DIR`, the directory of the package");
+            eprintln!(
+                "error: drics add needs `--path DIR`, the directory of the package, or `--git URL --rev COMMIT`"
+            );
         }
         return ExitCode::from(2);
     };
@@ -211,7 +253,38 @@ pub fn add_command(file: &str, dir: Option<&str>, name: Option<&str>, json: bool
         Ok(x) => x,
         Err(e) => return fail(e),
     };
-    let pdir = Path::new(dir);
+    // The package's directory; for git, its copy in the cache.
+    let (pdir, git) = match &source {
+        Source::Path(dir) => (PathBuf::from(dir), None),
+        Source::Git(url, rev) => {
+            if let Some(why) = crate::manifest::bad_git_url(url) {
+                return fail(format!("the git URL `{url}` is refused: {why}"));
+            }
+            let Some(rev) = rev.as_ref().filter(|r| crate::manifest::is_commit(r)) else {
+                return fail(format!(
+                    "drics add --git needs `--rev` with a full 40-digit commit (E284: tags and branches can be moved); find it with `git ls-remote {url}`"
+                ));
+            };
+            let g = crate::manifest::Git {
+                url: url.clone(),
+                rev: rev.clone(),
+            };
+            match crate::fetch::get(&g) {
+                Ok(d) => (d, Some(g)),
+                Err(crate::fetch::Miss::Offline) => {
+                    return fail(format!(
+                        "{url} at {} is not in the cache, and `--offline` does not fetch",
+                        &rev[..7]
+                    ));
+                }
+                Err(crate::fetch::Miss::Failed(why)) => {
+                    return fail(format!("cannot fetch {url} at {}: {why}", &rev[..7]));
+                }
+            }
+        }
+    };
+    let pdir = pdir.as_path();
+    let dir = pdir.to_string_lossy().to_string();
     let Ok(canon) = pdir.canonicalize() else {
         return fail(format!("there is no directory `{dir}`"));
     };
@@ -235,9 +308,22 @@ pub fn add_command(file: &str, dir: Option<&str>, name: Option<&str>, json: bool
         return fail("cannot read the program's directory".to_string());
     };
     let rel = relative(&root_canon, &canon);
-    if rel.contains('"') || rel.contains('\\') {
+    if git.is_none() && (rel.contains('"') || rel.contains('\\')) {
         return fail(format!("the path `{rel}` cannot be written in drics.toml"));
     }
+    // What drics.toml gets, the lock's source and how the package is shown.
+    let (dep_line, lock_source, from) = match &git {
+        Some(g) => (
+            format!("{key} = {{ git = \"{}\", rev = \"{}\" }}", g.url, g.rev),
+            g.source(),
+            format!("git {} at {}", g.url, &g.rev[..7]),
+        ),
+        None => (
+            format!("{key} = {{ path = \"{rel}\" }}"),
+            format!("path+{rel}"),
+            format!("path {rel}"),
+        ),
+    };
     // The package must check on its own, from its `lib.drc`.
     let lib = pdir.join("lib.drc");
     if !lib.is_file() {
@@ -262,11 +348,10 @@ pub fn add_command(file: &str, dir: Option<&str>, name: Option<&str>, json: bool
             }
         }
     }
-    let needs = match needs(pdir) {
+    let needs = match needs_of(pdir, git.is_some()) {
         Ok(n) => n,
         Err(e) => return fail(format!("cannot add `{key}`: {e}")),
     };
-    let dep_line = format!("{key} = {{ path = \"{rel}\" }}");
     let effects: Vec<String> = needs.keys().cloned().collect();
     if json {
         let fns: Vec<String> = needs
@@ -287,14 +372,14 @@ pub fn add_command(file: &str, dir: Option<&str>, name: Option<&str>, json: bool
             "{{\"name\":{},\"version\":{},\"source\":{},\"effects\":[{}],\"functions\":[{}],\"added\":{},\"needs_grant\":[{}]}}",
             json_str(&key),
             json_str(&version),
-            json_str(&format!("path+{rel}")),
+            json_str(&lock_source),
             list.join(","),
             fns.join(","),
             effects.is_empty(),
             list.join(",")
         );
     } else {
-        println!("{key} {version}  (path {rel})");
+        println!("{key} {version}  ({from})");
         if effects.is_empty() {
             println!("  effects:  none (pure)");
         }

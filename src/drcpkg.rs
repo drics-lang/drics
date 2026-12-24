@@ -100,6 +100,61 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<()
     Ok(())
 }
 
+/// True for a path that packing never looks at, as [`files`] walks a directory: under a
+/// hidden file or directory (`.git`), or under `target/` or `vendor/` at the top.
+pub fn skipped(path: &str) -> bool {
+    let mut parts = path.split('/');
+    let first = parts.next().unwrap_or("");
+    first == "target" || first == "vendor" || path.split('/').any(|p| p.starts_with('.'))
+}
+
+/// One entry of a git tree, for [`from_tree`].
+pub enum TreeItem {
+    /// A file, with a function that reads its bytes (only called for files that are kept).
+    File(Box<dyn FnOnce() -> Result<Vec<u8>, String>>),
+    Link,
+    /// A submodule: a checkout has an empty directory there, which packing leaves out.
+    Submodule,
+}
+
+/// The files of a package from the entries of a git tree (path, item), by the same rules
+/// as [`files`] on a checkout of it, so a commit packs to the same archive and hash as the
+/// directory it checks out to.
+pub fn from_tree(items: Vec<(String, TreeItem)>) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut out = vec![];
+    let mut total = 0u64;
+    for (path, item) in items {
+        if skipped(&path) {
+            continue;
+        }
+        match item {
+            TreeItem::Submodule => {}
+            TreeItem::Link => {
+                if allowed(&path) {
+                    return Err(format!("`{path}` is a symbolic link"));
+                }
+            }
+            TreeItem::File(read) => {
+                if !allowed(&path) {
+                    continue;
+                }
+                if let Some(why) = bad_path(&path) {
+                    return Err(format!("the path `{path}` {why}"));
+                }
+                let bytes = read()?;
+                total += bytes.len() as u64;
+                if total > LIMIT {
+                    return Err(format!("its files are over the limit of {LIMIT} bytes"));
+                }
+                out.push((path.clone(), text_lf(&path, bytes)));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    check(&out)?;
+    Ok(out)
+}
+
 /// The text files of a package (all but `data/`) are packed with `\n` line ends, so a
 /// checkout that writes `\r\n` (git on Windows) packs to the same archive and hash.
 fn text_lf(path: &str, bytes: Vec<u8>) -> Vec<u8> {

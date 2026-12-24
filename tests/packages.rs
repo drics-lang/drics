@@ -265,10 +265,11 @@ fn e282_a_malformed_source_and_e612_for_sources_not_read_yet() {
             "E612",
             "drics.toml: registry dependencies are not supported yet (`text_utils`)",
         ),
+        // Git sources are read since the fifth step; a short commit is E284.
         (
-            "text_utils = { git = \"https://example.org/t.git\", rev = \"3f9c1e0a6b2d4c8e9f1a2b3c4d5e6f708192a3b4\" }",
-            "E612",
-            "drics.toml: git dependencies are not supported yet (`text_utils`)",
+            "text_utils = { git = \"https://example.org/t.git\", rev = \"3f9c1e0\" }",
+            "E284",
+            "drics.toml: the git dependency `text_utils` must name a full 40-digit commit in `rev`: `rev = \"3f9c1e0\"` is not a full commit: tags and branches can be moved, and a short commit can match more than one",
         ),
     ];
     for (line, code, msg) in cases {

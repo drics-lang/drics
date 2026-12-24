@@ -55,9 +55,10 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics doc TARGET...` (0.9.22) | writes API documentation of every `pub` item ([tool.doc]); a TARGET is an entry file, `std` or `std.NAME` | `--format html` or `md`, `-o DIR` |
 | `drics build FILE` | compiles to a native binary through C (RFC 0010, an early stage) | `-o`, `-O0` to `-O3`, `--release`, `--emit-c`; since 0.9.23 `-g` ([tool.build.debug]) |
 | `drics lsp` | a language server on standard input and output (RFC 0012, B.1) | `--stdio`; since 0.9.23 references and rename ([tool.lsp.rename]); since 0.9.25 completion ([tool.lsp.completion]) |
-| `drics add FILE --path DIR` (0.9.25) | adds a pure package with a grant of nothing, or prints what it uses and the lines a person adds ([mod.add]) | `--json` |
+| `drics add FILE --path DIR` (0.9.25) | adds a pure package with a grant of nothing, or prints what it uses and the lines a person adds ([mod.add]) | `--json`, `--git URL --rev COMMIT` instead of `--path` ([mod.git]), `--offline` |
+| `drics fetch FILE` (0.9.25) | puts every git dependency in the cache, for `--offline` builds ([mod.offline]) | |
 | `drics remove FILE NAME` (0.9.25) | removes a dependency and its grant ([mod.remove]) | |
-| `drics vendor FILE` (0.9.25) | copies every dependency into `vendor/`, which builds then read from ([mod.vendor]) | `--check` ([mod.vendor.check]) |
+| `drics vendor FILE` (0.9.25) | copies every dependency into `vendor/`, which builds then read from ([mod.vendor]) | `--check` ([mod.vendor.check]), `--offline` |
 | `drics update FILE [NAME...]` (0.9.25) | writes drics.lock again, recording the effects the named dependencies came to use ([mod.lock.e271]) | |
 | `drics effects` | lists the effect labels (six since 0.9.14, seven since 0.9.20) and what each means | |
 | `drics version`, `drics --version` | prints `drics VERSION`, such as `drics 0.9.23` | |

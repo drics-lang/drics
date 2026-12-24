@@ -208,7 +208,7 @@ pub fn plan(out: &mut Loaded, root: &Path) -> Option<Plan> {
         lock.entries.insert(
             id(q),
             Entry {
-                source: format!("path+{}", pk.source),
+                source: pk.lock_source(),
                 hash,
                 uses: sites[q].keys().cloned().collect(),
                 deps,
@@ -255,6 +255,31 @@ pub fn plan(out: &mut Loaded, root: &Path) -> Option<Plan> {
             for k in was.entries.keys() {
                 if !lock.entries.contains_key(k) {
                     changes.push(format!("{k}: removed"));
+                }
+            }
+            // E275: a commit's files cannot change, so a git package whose cached copy
+            // packs to another hash than the lock's was changed after it was fetched.
+            for (q, pk) in out.packages.iter().enumerate() {
+                let Some(g) = &pk.git else { continue };
+                let source = g.source();
+                let now = lock.entries.values().find(|e| e.source == source);
+                let then = was.entries.iter().find(|(_, e)| e.source == source);
+                if let (Some(now), Some((was_id, then))) = (now, then)
+                    && now.hash != then.hash
+                {
+                    diags.push(
+                        Diag::error(
+                            "E275",
+                            format!(
+                                "`{was_id}`: the copy of {} at {} in the cache does not match its hash in drics.lock",
+                                g.url,
+                                &g.rev[..7]
+                            ),
+                            dep_at(out, q),
+                        )
+                        .with_note(format!("the copy is {}", pk.root.display()))
+                        .with_fix("delete that directory and run the command again to fetch it; if it repeats, report it"),
+                    );
                 }
             }
             // E271: an effect the package's code uses now and did not when locked.
@@ -496,7 +521,7 @@ pub fn deps_report(l: &Loaded) -> Vec<DepRow> {
             DepRow {
                 name: pk.key.clone(),
                 version: pk.manifest.version.clone().unwrap_or_default(),
-                source: format!("path+{}", pk.source),
+                source: pk.lock_source(),
                 via: pk.parent.map(|p| l.packages[p].key.clone()),
                 grant: pk.grant.clone(),
                 grant_at: pk.grant_line.map(|n| (by, n)),

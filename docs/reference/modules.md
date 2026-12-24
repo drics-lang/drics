@@ -539,8 +539,9 @@ not `text_utils`". Tested by `a_path_dependency_is_imported_by_its_key_with_its_
 [mod.dep.source]
 *Approved December 24, 2026.* A dependency has exactly one source. This release reads `path`; a
 version string (`"1.4.2"`, the registry) and an inline table with `git`, `version`, `registry` or
-`package` are E612 "drics.toml: registry dependencies are not supported yet (`text_utils`)" (or
-"git dependencies"), with the fix "use a local copy". E282 is a malformed source: a version that
+`package` are E612 "drics.toml: registry dependencies are not supported yet (`text_utils`)" (until
+the fifth step also "git dependencies"; since then `git` with `rev` is read, [mod.git]), with the
+fix "use a local copy". E282 is a malformed source: a version that
 is not a full semantic version, such as `"^1.2"` ("malformed version `^1.2` for `text_utils`",
 with the note that a version is a minimum and there are no `^`, `~`, `*` or ranges), no source or
 more than one, a key other than those six (`effects` in a dependency, RFC 0003's old form, gets
@@ -578,8 +579,8 @@ by: log → print (line 12)", and the fix "choose another package, or, after rev
 to `"text_utils"` in [grants] yourself: no tool widens a grant". There is no edit. A dependency's
 modules have no budget from the program's `[modules]`. This is a static check: at run time
 `--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: a
-dependency's own `effects` and `[modules]`, `git` and registry sources, the cache and `--offline`,
-and a registry (RFC 0012, C.1). Tested by
+dependency's own `effects` and `[modules]`, and registry sources (RFC 0012, C.1); `git` sources,
+the cache and `--offline` came in the fifth step ([mod.git]). Tested by
 `e270_a_dependency_granted_nothing_cannot_use_an_effect`, `a_granted_effect_is_allowed_and_runs`
 and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
 
@@ -689,6 +690,62 @@ otherwise it is E275, "vendor/ does not match drics.lock: text_utils@0.1.0 is mi
 different; text_utils@9.9.9 is not in drics.lock", and it exits 1. Tested by
 `e275_a_changed_vendor_copy_and_e280_a_package_vendor_does_not_have` (tests/lock.rs).
 
+[mod.git]
+*Proposed for Hardik's approval; RFC 0012 A.1 [pkg.dep.source], A.7.* A dependency may come from
+git: `csv = { git = "https://example.org/csv.git", rev = "<40 hex digits>" }`, the package at the
+repository's top. The URL starts with `https://`, `ssh://` or `file://` and has no spaces, quotes,
+backslashes or control characters, else E282 "drics.toml: the git URL `U` of the dependency `csv`
+is refused: WHY" (so no URL is read by `git` as an option or as a transport that runs commands,
+`ext::`). `rev` is a full commit, 40 lowercase hex digits; a short commit, a tag or branch name in
+`rev`, a `tag` or `branch` key, or no `rev` is **E284**, "drics.toml: the git dependency `csv` must
+name a full 40-digit commit in `rev`: WHY" (`rev = "3f9c1e0"` is not a full commit: tags and
+branches can be moved, and a short commit can match more than one / a `tag` can be moved / it has
+no `rev`), with the fix "find the commit with `git ls-remote URL`". `rev`, `tag` or `branch`
+without `git` is E282. A grant of a dependency written with an error is not also E274. A package
+from git may have only git dependencies: a `path` in its drics.toml is E282 "`csv` comes from git,
+so its dependency `leaf` must come from git too, not from a `path`". Its files are shown as
+`csv@3e49fbe/lib.drc`, and its lock entry has `source = "git+URL#COMMIT"`. Everything else is as
+for a path source: grants and E270, the lock, E271 when a new commit uses an effect the lock says
+it did not (`drics update` records it), `vendor/`, `add` and `remove`. Tested by
+`e284_a_git_source_names_a_full_commit`,
+`a_git_package_that_gains_net_in_a_new_commit_fails_with_e270_then_e271` and
+`a_git_package_can_depend_only_on_git_packages` (tests/git.rs).
+
+[mod.git.cache]
+*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.cache], [pkg.fetch].* The cache is `DRICS_HOME`,
+else `.drics` in the home directory (`HOME`, else `USERPROFILE`). A commit not in the cache is
+fetched with the system's `git`, run with fixed arguments, no terminal prompt
+(`GIT_TERMINAL_PROMPT=0`), only the transports `https`, `ssh` and `file` (`GIT_ALLOW_PROTOCOL`),
+and none of the variables that point git at another repository (`GIT_DIR` and the like): it fetches
+that one commit (or, from a server that refuses an unadvertised commit, its branches and tags) into
+a new bare repository under `tmp/`, lists the commit's tree and reads each kept file with
+`git cat-file`, so nothing is checked out and no hook, filter, link or submodule is followed. The
+files are kept by the rules of [mod.lock.archive], as a checkout of the commit would be packed (a
+symbolic link where a package file would be is refused; a submodule is left out), so a commit and
+its checkout have one hash. The archive is written to `archive/sha256/<hex>`, the files to
+`src/git/<commit>/`, moved into place only when complete; the work directories are removed. A
+failure is E600, "cannot fetch the package `csv` from URL at 0123456: WHY" (git's last line, or
+"the repository has no commit C", or "commit C is not a package: WHY"). The cached copy is packed
+and checked against drics.lock every time the program is read: a commit's files cannot change, so
+a different hash is **E275**, "`csv@0.2.0`: the copy of URL at 3e49fbe in the cache does not match
+its hash in drics.lock", with the note naming the directory and the fix "delete that directory and
+run the command again to fetch it; if it repeats, report it". Tested by
+`a_git_source_is_fetched_into_the_cache_locked_and_then_read_offline`,
+`e275_a_changed_copy_in_the_cache_is_refused_until_it_is_fetched_again` and
+`a_commit_packs_by_the_rules_of_a_checkout` (tests/git.rs).
+
+[mod.offline]
+*Proposed for Hardik's approval; RFC 0012 A.7 [pkg.offline].* Only `check`, `run`, `test`,
+`capabilities`, `build`, `vendor`, `update`, `add` and `fetch` fetch, and none of them with
+`--offline`; `drics lsp`, `drics mcp`, every other command and the library never do. A git
+dependency not in the cache is then **E280** at the import, "`csv` (URL at 3e49fbe) is not in the
+cache, and this command does not use the network", with the fix "run `drics fetch FILE` with the
+network, or `drics vendor`", and nothing is written. `drics fetch FILE` reads the program from its
+sources and puts every git dependency it needs in the cache, printing "1 git package(s) in the
+cache, 0 from a path"; it writes nothing else, not even drics.lock. Tested by
+`a_git_source_is_fetched_into_the_cache_locked_and_then_read_offline` and
+`drics_fetch_fills_the_cache_and_a_missing_commit_is_e600` (tests/git.rs).
+
 [mod.add]
 *Proposed for Hardik's approval; RFC 0012 A.6.* `drics add FILE --path DIR` adds the package in DIR
 to the program's `drics.toml`, written with its path from the program's root. It refuses, and
@@ -710,7 +767,13 @@ A name instead of `--path` is "registry dependencies are not supported yet (`str
 `add_a_pure_package_writes_its_dependency_and_a_grant_of_nothing`, `add_goes_under_existing_tables`,
 `add_never_adds_a_package_that_needs_effects_and_prints_the_lines_a_person_adds`,
 `add_counts_what_the_packages_own_dependencies_use`, `add_refuses_what_is_not_a_checked_package` and
-`add_puts_drics_toml_back_when_the_program_would_not_check` (tests/add.rs).
+`add_puts_drics_toml_back_when_the_program_would_not_check` (tests/add.rs). Since the fifth step,
+`drics add FILE --git URL --rev COMMIT` does the same for a git commit ([mod.git]): `--rev` must be
+a full 40-digit commit, else "drics add --git needs `--rev` with a full 40-digit commit (E284: tags
+and branches can be moved)" before anything is fetched; the commit is fetched into the cache, shown
+as "csv 0.2.0  (git URL at 3e49fbe)", and written as `csv = { git = "URL", rev = "COMMIT" }`.
+`--path` and `--git` together is a usage error (exit 2). Tested by
+`drics_add_git_adds_a_pure_package_at_a_full_commit` (tests/git.rs).
 
 [mod.remove]
 *Proposed for Hardik's approval; RFC 0012 A.6.* `drics remove FILE NAME` takes the dependency's line

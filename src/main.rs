@@ -59,10 +59,15 @@ usage:
   drics fmt   <file.drc | dir>... [--check] [--diff]  format files in place, the one canonical way;
                                                       --check lists files that would change (exit 1)
   drics effects                                       list the effects a function can declare with `uses`
-  drics add   <file.drc> --path DIR [--json]          add the package in DIR if it is pure (with
+  drics add   <file.drc> --path DIR [--json]          add the package in DIR, or the one at a git
+  drics add   <file.drc> --git URL --rev COMMIT       commit (a full 40-digit COMMIT), if it is pure (with
                                                       a grant of nothing in [grants]); otherwise print what
                                                       it uses and the lines a person would add
   drics remove <file.drc> NAME                        remove a dependency and its grant
+  drics fetch <file.drc>                              fetch every git dependency into the cache
+                                                      (~/.drics, or DRICS_HOME) with the system's git;
+                                                      `--offline` on check, run, test, capabilities,
+                                                      build, vendor, update and add never fetches (E280)
   drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
                                                       then read from, checking each copy's hash
                                                       (E275); --check fails unless vendor/ matches
@@ -142,6 +147,11 @@ struct Opts {
     deps: bool,
     /// `drics add --path DIR` (RFC 0012, A.6): the package to add.
     dep_path: Option<String>,
+    /// `drics add --git URL --rev COMMIT`: the git package to add.
+    dep_git: Option<String>,
+    dep_rev: Option<String>,
+    /// `--offline` (RFC 0012, A.7): never fetch; a git source not in the cache is E280.
+    offline: bool,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -187,6 +197,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             "--likely" => o.likely = true,
             "--emit-c" => o.emit_c = true,
             "--locked" => o.locked = true,
+            "--offline" => o.offline = true,
             "--deps" => o.deps = true,
             "--release" => o.release = true,
             "--verbose" => o.verbose = true,
@@ -202,7 +213,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             }
             "--allow" | "--code" | "--record" | "--fakes" | "--seed" | "--clock" | "--cases"
             | "--only" | "--filter" | "-j" | "--coverage-out" | "--format" | "--profile-out"
-            | "--edition" | "--path" => {
+            | "--edition" | "--path" | "--git" | "--rev" => {
                 let Some(v) = it.next() else {
                     return Err(format!("{a} needs a value"));
                 };
@@ -211,6 +222,8 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                     "--code" => o.code = Some(v),
                     "--edition" => o.edition = Some(v),
                     "--path" => o.dep_path = Some(v),
+                    "--git" => o.dep_git = Some(v),
+                    "--rev" => o.dep_rev = Some(v),
                     "--record" => o.record = Some(v),
                     "--fakes" => o.fakes = Some(v),
                     "--seed" => o.seed = Some(v),
@@ -352,6 +365,9 @@ fn cli_main() -> ExitCode {
             ("--locked", opts.locked),
             ("--deps", opts.deps),
             ("--path", opts.dep_path.is_some()),
+            ("--git", opts.dep_git.is_some()),
+            ("--rev", opts.dep_rev.is_some()),
+            ("--offline", opts.offline),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
             ("--compact", opts.compact),
@@ -378,7 +394,17 @@ fn cli_main() -> ExitCode {
     if opts.json
         && matches!(
             rest.first(),
-            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update" | "vendor" | "remove"))
+            Some(
+                &("fix"
+                    | "effects"
+                    | "fmt"
+                    | "build"
+                    | "doc"
+                    | "update"
+                    | "vendor"
+                    | "remove"
+                    | "fetch")
+            )
         )
     {
         eprintln!("error: `drics {}` does not take --json\n\n{USAGE}", rest[0]);
@@ -414,6 +440,7 @@ fn cli_main() -> ExitCode {
                 "--profile",
                 "--profile-out",
                 "--locked",
+                "--offline",
             ],
         ),
         ["test", _] => only(
@@ -434,6 +461,7 @@ fn cli_main() -> ExitCode {
                 "--coverage",
                 "--coverage-out",
                 "--locked",
+                "--offline",
             ],
         ),
         ["replay", _, _] => only("replay", &["--allow", "--check", "--diff", "--seed"]),
@@ -442,12 +470,13 @@ fn cli_main() -> ExitCode {
         }
         ["fix", _] => only("fix", &["--code", "--dry-run", "--check", "--likely"]),
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
-        ["build", ..] => only("build", &["--emit-c", "--release", "--locked"]),
-        ["check", _] => only("check", &["--locked"]),
-        ["capabilities", _] => only("capabilities", &["--locked", "--deps"]),
-        ["update", ..] => only("update", &[]),
-        ["vendor", _] => only("vendor", &["--check"]),
-        ["add", ..] => only("add", &["--path"]),
+        ["build", ..] => only("build", &["--emit-c", "--release", "--locked", "--offline"]),
+        ["check", _] => only("check", &["--locked", "--offline"]),
+        ["capabilities", _] => only("capabilities", &["--locked", "--deps", "--offline"]),
+        ["update", ..] => only("update", &["--offline"]),
+        ["vendor", _] => only("vendor", &["--check", "--offline"]),
+        ["fetch", _] => only("fetch", &[]),
+        ["add", ..] => only("add", &["--path", "--git", "--rev", "--offline"]),
         ["remove", ..] => only("remove", &[]),
         ["doc", ..] => only("doc", &["--format"]),
         [cmd, _] => only(cmd, &[]),
@@ -473,6 +502,25 @@ fn cli_main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    // Git sources are fetched only by the commands that build or change the dependencies
+    // (RFC 0012, A.7), and never with `--offline`.
+    drics::fetch::set_network(
+        !opts.offline
+            && matches!(
+                rest.first(),
+                Some(
+                    &("check"
+                        | "run"
+                        | "test"
+                        | "capabilities"
+                        | "build"
+                        | "vendor"
+                        | "update"
+                        | "add"
+                        | "fetch")
+                )
+            ),
+    );
     match rest.as_slice() {
         ["test", target] if opts.doc => drics::doc::test_command(
             target,
@@ -535,8 +583,22 @@ fn cli_main() -> ExitCode {
         }
         ["update", path, names @ ..] => update(path, names),
         ["vendor", path] => vendor(path, opts.check),
-        ["add", path] => drics::add::add_command(path, opts.dep_path.as_deref(), None, opts.json),
-        ["add", path, name] if opts.dep_path.is_none() => {
+        ["fetch", path] => fetch(path),
+        ["add", path] => {
+            let source = match (&opts.dep_path, &opts.dep_git, &opts.dep_rev) {
+                (Some(d), None, None) => Some(drics::add::Source::Path(d.clone())),
+                (None, Some(u), r) => Some(drics::add::Source::Git(u.clone(), r.clone())),
+                (None, None, None) => None,
+                _ => {
+                    eprintln!(
+                        "error: drics add takes `--path DIR` or `--git URL --rev COMMIT`, not both\n\n{USAGE}"
+                    );
+                    return ExitCode::from(2);
+                }
+            };
+            drics::add::add_command(path, source, None, opts.json)
+        }
+        ["add", path, name] if opts.dep_path.is_none() && opts.dep_git.is_none() => {
             drics::add::add_command(path, None, Some(name), opts.json)
         }
         ["remove", path, name] => drics::add::remove_command(path, name),
@@ -631,6 +693,28 @@ fn update(path: &str, names: &[&str]) -> ExitCode {
 /// `drics vendor <file.drc> [--check]` (RFC 0012, A.7 [pkg.vendor]): copies every
 /// dependency into `vendor/`, from which builds then read; with `--check`, fails (E275)
 /// unless `vendor/` matches drics.lock.
+/// `drics fetch FILE` (RFC 0012, A.6): puts every git source the program needs into the
+/// cache, so that `--offline` builds work. Writes only the cache.
+fn fetch(path: &str) -> ExitCode {
+    let loaded = match drics::modules::load_sources(path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    report(&loaded.diags, &loaded.file, false, false);
+    if loaded.diags.iter().any(|d| d.is_error()) {
+        return ExitCode::FAILURE;
+    }
+    let git = loaded.packages.iter().filter(|p| p.git.is_some()).count();
+    eprintln!(
+        "{git} git package(s) in the cache, {} from a path",
+        loaded.packages.len() - git
+    );
+    ExitCode::SUCCESS
+}
+
 fn vendor(path: &str, check: bool) -> ExitCode {
     let load = if check {
         drics::modules::load

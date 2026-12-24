@@ -10,6 +10,7 @@ pub mod derive;
 pub mod diag;
 pub mod doc;
 pub mod drcpkg;
+pub mod fetch;
 pub mod fix;
 pub mod fmt;
 pub mod interp;
