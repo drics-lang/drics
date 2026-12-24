@@ -130,6 +130,8 @@ pub struct Loaded {
     pub manifest_file: Option<String>,
     /// The dependency packages, in the order they were first imported.
     pub packages: Vec<Package>,
+    /// What `drics.lock` is and would be (RFC 0012, A.5); None without dependencies.
+    pub lock: Option<crate::lock::Plan>,
 }
 
 impl Loaded {
@@ -284,6 +286,7 @@ pub fn load_with(entry: &str, read: Reader) -> Result<Loaded, String> {
         manifest,
         manifest_file,
         packages,
+        lock: None,
     };
     if out.diags.iter().any(|d| d.is_error()) {
         return Ok(out);
@@ -359,6 +362,7 @@ fn single(entry: &str, text: String) -> Loaded {
         manifest: None,
         manifest_file: None,
         packages: vec![],
+        lock: None,
     }
 }
 
@@ -1344,6 +1348,7 @@ fn resolve(out: &mut Loaded, root: &Path) {
     if out.manifest.is_some() {
         budgets(out);
         dependency_grants(out);
+        out.lock = crate::lock::plan(out, root);
     } else {
         e003_across(out, None);
     }
@@ -2759,7 +2764,7 @@ fn keep_out(effect: &str, path: &str, allowed: &[String]) -> String {
 }
 
 /// The call path that makes fn `name` of module `path` use `effect`.
-fn chain_for(out: &Loaded, what: &str, effect: &str, path: &str) -> Option<String> {
+pub(crate) fn chain_for(out: &Loaded, what: &str, effect: &str, path: &str) -> Option<String> {
     let name = what.strip_prefix("fn `")?.strip_suffix('`')?;
     let prog = out.prog.as_ref()?;
     let m = out.modules.iter().find(|m| m.path == path)?;
@@ -2776,7 +2781,7 @@ fn chain_for(out: &Loaded, what: &str, effect: &str, path: &str) -> Option<Strin
 }
 
 /// Every effect label written in a module, tests aside: (what, effect, where).
-fn labels(p: &Program) -> Vec<(String, String, Span)> {
+pub(crate) fn labels(p: &Program) -> Vec<(String, String, Span)> {
     let mut out = vec![];
     fn in_type(t: &TypeRef, what: &str, out: &mut Vec<(String, String, Span)>) {
         for u in &t.uses {

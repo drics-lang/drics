@@ -57,6 +57,11 @@ usage:
   drics fmt   <file.drc | dir>... [--check] [--diff]  format files in place, the one canonical way;
                                                       --check lists files that would change (exit 1)
   drics effects                                       list the effects a function can declare with `uses`
+  drics update <file.drc> [NAME...]                   write drics.lock again, recording the effects the
+                                                      named dependencies (all, with no name) came to use
+                                                      (E271 otherwise); `--locked` on check, run, test,
+                                                      capabilities and build fails (E276) if drics.lock
+                                                      is missing or would change
   drics build <file.drc> [-o OUT] [-O0|-O1|-O2|-O3] [-g] [--release] [--emit-c]
                                                       early stage (RFC 0010, stage 3): compile to a
                                                       native binary through C, with the C compiler in
@@ -121,6 +126,8 @@ struct Opts {
     edition: Option<String>,
     /// `drics build --emit-c`: write the C, do not compile it.
     emit_c: bool,
+    /// `--locked` (RFC 0012, A.5): drics.lock must exist and not change (E276).
+    locked: bool,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -165,6 +172,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             "--diff" => o.diff = true,
             "--likely" => o.likely = true,
             "--emit-c" => o.emit_c = true,
+            "--locked" => o.locked = true,
             "--release" => o.release = true,
             "--verbose" => o.verbose = true,
             "--compact" => o.compact = true,
@@ -325,6 +333,7 @@ fn cli_main() -> ExitCode {
             ("--likely", opts.likely),
             ("--edition", opts.edition.is_some()),
             ("--emit-c", opts.emit_c),
+            ("--locked", opts.locked),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
             ("--compact", opts.compact),
@@ -351,7 +360,7 @@ fn cli_main() -> ExitCode {
     if opts.json
         && matches!(
             rest.first(),
-            Some(&("fix" | "effects" | "fmt" | "build" | "doc"))
+            Some(&("fix" | "effects" | "fmt" | "build" | "doc" | "update"))
         )
     {
         eprintln!("error: `drics {}` does not take --json\n\n{USAGE}", rest[0]);
@@ -386,6 +395,7 @@ fn cli_main() -> ExitCode {
                 "--clock",
                 "--profile",
                 "--profile-out",
+                "--locked",
             ],
         ),
         ["test", _] => only(
@@ -405,6 +415,7 @@ fn cli_main() -> ExitCode {
                 "-j",
                 "--coverage",
                 "--coverage-out",
+                "--locked",
             ],
         ),
         ["replay", _, _] => only("replay", &["--allow", "--check", "--diff", "--seed"]),
@@ -413,7 +424,9 @@ fn cli_main() -> ExitCode {
         }
         ["fix", _] => only("fix", &["--code", "--dry-run", "--check", "--likely"]),
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
-        ["build", ..] => only("build", &["--emit-c", "--release"]),
+        ["build", ..] => only("build", &["--emit-c", "--release", "--locked"]),
+        [cmd @ ("check" | "capabilities"), _] => only(cmd, &["--locked"]),
+        ["update", ..] => only("update", &[]),
         ["doc", ..] => only("doc", &["--format"]),
         [cmd, _] => only(cmd, &[]),
         _ => Ok(()),
@@ -495,7 +508,10 @@ fn cli_main() -> ExitCode {
             opts.check,
             opts.likely,
         ),
-        ["build", args @ ..] => drics::native::command(args, opts.emit_c, opts.release, USAGE),
+        ["build", args @ ..] => {
+            drics::native::command(args, opts.emit_c, opts.release, opts.locked, USAGE)
+        }
+        ["update", path, names @ ..] => update(path, names),
         ["fmt", paths @ ..] if !paths.is_empty() => {
             drics::fmt::command(paths, opts.check, opts.diff)
         }
@@ -531,6 +547,59 @@ fn report(diags: &[Diag], file: &SourceFile, json: bool, to_stdout: bool) {
 }
 
 /// A diagnostic about the command line, which has no place in the source (E444, E445).
+/// `drics update <file.drc> [NAME...]` (RFC 0012, A.6): writes drics.lock again, taking
+/// the effects that the named packages (every package, with no name) came to use since
+/// it was written, which is E271 elsewhere. It never widens a grant: an effect outside
+/// the grant is still E270.
+fn update(path: &str, names: &[&str]) -> ExitCode {
+    let loaded = match drics::modules::load(path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let Some(plan) = &loaded.lock else {
+        eprintln!("error: {path} has no dependencies, so there is no drics.lock to update");
+        return ExitCode::from(2);
+    };
+    for n in names {
+        if !loaded.packages.iter().any(|p| p.key == *n) {
+            eprintln!("error: the program imports no dependency `{n}`");
+            return ExitCode::from(2);
+        }
+    }
+    let taken = |key: &str| names.is_empty() || names.contains(&key);
+    let accepted: Vec<&(String, String)> = plan.grew.iter().filter(|(k, _)| taken(k)).collect();
+    let diags: Vec<Diag> = loaded
+        .diags
+        .iter()
+        .filter(|d| {
+            !(d.code == "E271"
+                && accepted
+                    .iter()
+                    .any(|(k, _)| d.msg.starts_with(&format!("`{k}` "))))
+        })
+        .cloned()
+        .collect();
+    report(&diags, &loaded.file, false, false);
+    if diags.iter().any(|d| d.is_error()) {
+        return ExitCode::FAILURE;
+    }
+    for (k, e) in &accepted {
+        eprintln!("{k} now uses `{e}`: recorded in drics.lock");
+    }
+    match drics::lock::settle(Some(plan), false) {
+        Ok(Some(msg)) => eprintln!("{msg}"),
+        Ok(None) => eprintln!("drics.lock: up to date"),
+        Err(d) => {
+            report_cli(&d, false, "drics.lock");
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 fn report_cli(d: &Diag, json: bool, place: &str) {
     let kind = if d.is_error() { "error" } else { "warning" };
     if json {
@@ -680,8 +749,22 @@ fn command(
     } else {
         loaded.modules.last().map(|m| m.path.clone())
     };
+    let lock = loaded.lock;
     let (file, prog, diags) = (loaded.file, loaded.prog, loaded.diags);
     let has_errors = diags.iter().any(|d| d.is_error());
+    // drics.lock (RFC 0012, A.5): written when it changed, after a check with no errors;
+    // with `--locked`, a missing or changed lock is E276.
+    if !has_errors {
+        match drics::lock::settle(lock.as_ref(), opts.locked) {
+            Ok(Some(msg)) => eprintln!("{msg}"),
+            Ok(None) => {}
+            Err(d) => {
+                report(&diags, &file, json, false);
+                report_cli(&d, json, "drics.lock");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
 
     if cmd == "check" {
         report(&diags, &file, json, json);

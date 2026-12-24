@@ -150,6 +150,7 @@ pub fn analyze(docs: &Docs, uri: &str, replace: Option<&str>) -> Option<Analysis
             manifest: None,
             manifest_file: None,
             packages: vec![],
+            lock: None,
         };
         return Some(Analysis {
             loaded,

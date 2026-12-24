@@ -576,8 +576,74 @@ of `mid`), with the notes "the grant is on line 10 of drics.toml" and the call p
 by: log → print (line 12)", and the fix "choose another package, or, after reviewing it, add `Io`
 to `"text_utils"` in [grants] yourself: no tool widens a grant". There is no edit. A dependency's
 modules have no budget from the program's `[modules]`. This is a static check: at run time
-`--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: the lock
-file with hashes, E271 on an update, a dependency's own `effects` and `[modules]`, `git` and
-registry sources, and `drics capabilities --deps` (RFC 0012, C.1). Tested by
+`--allow` still limits the whole program ([effects.sandbox]). Not yet in this release: a
+dependency's own `effects` and `[modules]`, `git` and registry sources, the cache, `drics vendor`,
+`drics add` and `remove`, and `drics capabilities --deps` (RFC 0012, C.1). Tested by
 `e270_a_dependency_granted_nothing_cannot_use_an_effect`, `a_granted_effect_is_allowed_and_runs`
 and `a_package_passes_on_only_what_it_was_granted` (tests/packages.rs).
+
+[mod.lock]
+*Pending Hardik's approval; RFC 0012 A.5.* A program with dependencies has a `drics.lock` beside
+its `drics.toml`, generated, sorted and stable, to be committed. It holds `lock = 1`, the
+toolchain that wrote it (`drics = "0.9.25"`), and one table per package the program imports, under
+`"name@version"`: `source` (`"path+../text_utils"`, relative to the program's root), `hash` (the
+SHA-256 of the package's archive, [mod.lock.archive], as `"sha256:"` and 64 hex digits), `uses`
+(the effect labels its modules write, as [mod.grant.check] reads them; effect variables are not
+the package's) and `deps` (the packages its own `[dependencies]` give it). `drics check`, `run`,
+`test`, `capabilities` and `build` write the lock when it is missing or would change and the
+program has no errors, and say so on standard error: "drics.lock: written", or "drics.lock: updated
+(text_utils@0.1.0: new hash)", naming each change (`added`, `removed`, `new hash`, `uses`, `deps`,
+`source`, the toolchain). Loading a program never writes it, so `drics lsp` and `drics mcp`
+never do. A lock that cannot be read is written again, "the old lock could not be read (...)".
+Tested by `the_lock_records_each_package_with_its_hash_uses_and_deps` and
+`e276_locked_fails_when_the_lock_is_missing_or_would_change` (tests/lock.rs).
+
+[mod.lock.archive]
+*Pending Hardik's approval; RFC 0012 A.7.* A package's archive, `.drcpkg`, is the header
+`drcpkg 1` and a newline, then its files in byte order of their paths, each as the path's length
+(4 bytes, big-endian), the path, the content's length (8 bytes, big-endian) and the content: no
+compression, timestamps, owners, modes or links. Only `drics.toml`, `.drc` files, `README.md`,
+`LICENSE*`, `NOTICE` and files under `data/` are packed; hidden files and directories, `target/`
+and `vendor/` are not looked at, and other files are left out. Paths are relative and
+`/`-separated, with no empty, `.` or `..` segment, no `\`, no NUL, and no two that differ only
+by case; the files are at most 10 MB in all, and `drics.toml` is one of them. Text files (all but
+`data/`) are packed with `\n` line ends, so a checkout with `\r\n` has the same hash. A package
+that breaks a rule (a symbolic link to a `.drc` file, too large, two names differing by case) is
+E289, "cannot pack the package `text_utils` at `../text_utils`: its files are 10000001 bytes,
+over the limit of 10000000", at its dependency line, and no lock is written. Reading an archive
+checks the same rules, and anything else is not an archive. Tested by
+`the_archive_is_deterministic_and_unpacks_to_its_files` and `e289_a_package_that_cannot_be_packed`
+(tests/lock.rs).
+
+[mod.lock.e271]
+*Pending Hardik's approval; RFC 0012 A.5 [pkg.e271].* When a package's code now writes an effect
+that its entry in the lock does not record, and its grant allows the effect, the program is E271
+at the label, "`text_utils` 0.1.0 uses `Io`, which it did not when drics.lock was written" (or
+"`text_utils` 0.2.0 uses `Io`, which 0.1.0 did not" at a new version), with the notes "new: fn
+`log` (../text_utils/lib.drc:5), used by: log → print (line 6)", "drics.lock records that
+text_utils@0.1.0 used nothing" and "this is how most supply-chain attacks start: new code that
+gains an effect", and the fix "keep the code drics.lock was written for, or review the change and
+run `drics update <file.drc> text_utils`, which records it". There is no edit, and the lock is
+not written. An effect outside the grant is E270 instead ([mod.grant.check]), which no command
+takes. `drics update FILE [NAME...]` checks the program, takes the E271 of the packages named (of
+every package, with no name), prints "text_utils now uses `Io`: recorded in drics.lock" and
+writes the lock; a name the program does not import is refused, "the program imports no
+dependency `text_util`". It never changes `drics.toml`. Tested by
+`e271_new_code_that_gains_an_effect_stops_until_drics_update` and
+`e270_not_e271_when_the_new_effect_is_outside_the_grant_and_a_new_version_is_named` (tests/lock.rs).
+
+[mod.lock.locked]
+*Pending Hardik's approval; RFC 0012 A.5 [pkg.lock.locked].* With `--locked`, which `check`,
+`run`, `test`, `capabilities` and `build` take, a lock that is missing or would change is E276,
+"`--locked`: drics.lock is missing" or "`--locked`: drics.lock would change (text_utils@0.1.0: new
+hash)", with the fix "run the command without `--locked`, review drics.lock and commit it", and
+nothing is written or run. This is the form for CI. Tested by
+`e276_locked_fails_when_the_lock_is_missing_or_would_change` (tests/lock.rs).
+
+[mod.grant.unused]
+*Pending Hardik's approval; RFC 0012 A.5 (W279, on by default as the RFC recommends).* A grant
+that allows an effect which neither the package nor any package under it writes is warning W279,
+"the grant of `text_utils` allows `File`, which it does not use", at the grant, with the note that
+a grant of exactly what is used makes every new effect a grant change, and the fix "narrow the
+grant to `"text_utils" = ["Io"]`". Tested by `w279_a_grant_wider_than_what_is_used`
+(tests/lock.rs).

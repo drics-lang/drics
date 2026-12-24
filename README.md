@@ -717,7 +717,7 @@ within the package's `effects`: a test that declares an effect the package's `ef
 is E617. A test that uses an effect without declaring it gets E610, whose fix and edit add `uses File`
 to the test when the package allows `File`; otherwise the fix says to add it to `[package] effects`,
 with no edit (without a budget, the same mistake is E003). Effect variables
-(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. Since 0.9.25 a package may use other packages on the same disk, `[dependencies]` with a `path`, and `[grants]` says what each may do: `"text_utils" = []` keeps it pure, checked against every effect its code writes (E270). Registry and `git` sources come later (E612).
+(`uses e`) are allowed in every budget, since the effects they pass on are the caller's. Since 0.9.25 a package may use other packages on the same disk, `[dependencies]` with a `path`, and `[grants]` says what each may do: `"text_utils" = []` keeps it pure, checked against every effect its code writes (E270). `drics.lock`, written beside `drics.toml` by `check`, `run`, `test` and `build`, records each package's SHA-256 and the effects its code uses: new code that gains an effect stops the build (E271) until `drics update` records it, and `--locked` (for CI) fails if the lock is missing or would change (E276). Registry and `git` sources come later (E612).
 
 `drics capabilities` prints, after what `main` and each test need, one row per module: its budget and
 where it comes from, the effects its functions declare, and the functions that use them. `--json`
@@ -1566,10 +1566,13 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E106` | Wrong number of type arguments for a generic type, as in `Pair<Int>` for `Pair<A, B>` |
 | `E107` | A record or enum type inside a function argument in its own definition, as in `type Loop { f: Fn(Loop) -> Bool }` (strict positivity, since 0.9.25): a call through such a field could loop forever without `Div`. Returning the type, and `List<Tree>`-style recursion, are allowed |
 | `E270` | Since 0.9.25: a dependency uses an effect its grant in `[grants]` does not allow, with the function and the call path, and no edit (only a person widens a grant); or a grant wider than the package's own `effects` |
+| `E271` | Since 0.9.25: a dependency's code now uses an effect that drics.lock records it did not (inside its grant); `drics update` records it after review |
 | `E274` | Since 0.9.25: a `[grants]` entry that names no dependency, an unknown effect, a narrowed grant (`Net:host:port`, not supported yet), or a value that is not a list |
+| `E276` | Since 0.9.25: `--locked`, and drics.lock is missing or would change |
 | `E281` | Since 0.9.25: a dependency with no entry in `[grants]`; the edit adds `"name" = []`, which grants nothing |
 | `E282` | Since 0.9.25: a malformed dependency: a version that is not a full semantic version (`^1.2`), no source or two, an unknown key (such as RFC 0003's old `effects`), or a package whose `name` is not its key |
 | `E286` | Since 0.9.25: one package directory imported under two keys |
+| `E289` | Since 0.9.25: a package that cannot be packed as a `.drcpkg` archive to be hashed (a symbolic link, a bad path, names differing only by case, over 10 MB) |
 | `W001` / `W002` | A declared effect that is never used / listed twice |
 | `W003` | Retired in 0.5: static types give every function value known effects (RFC 0001). The code stays reserved. The prototype reports it only where it could not infer a function value's type at all |
 | `W004` | A value computed and never used, such as a stray line `-1`, or the last line of a function with no return type |
@@ -1608,6 +1611,7 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E705` | Since 0.9.13: a literal of an opaque type of the standard library, `regex.Regex {}`: only `regex.new` makes one (since 0.9.14 also `random.Rng {}`: only `random.seeded` makes one; since 0.9.21 `tcp.Conn {}` and `tcp.Listener {}`: only `tcp.connect` and `tcp.listen` make one). An opaque type is not `Eq`, `Ord`, `Key` or `Data` (E105, E028) |
 | `E704` | Since 0.9.11: `csv.decode` or `csv.encode` with a row type that is not a record of cells (Int, Float, Bool, Str, BigInt, or an `Option` of one), such as a field of type `List<Str>`; read such rows with `csv.parse` |
 | `W600` | An import that nothing uses; `drics fix` deletes the line, except while a hole's suggestion in the same file needs the import (a suggestion is not a use, so the warning stays, with no edit) |
+| `W279` | Since 0.9.25: a grant in `[grants]` allows an effect the dependency does not use; narrow it, so every new effect is a grant change |
 | `W601` | A budget in drics.toml that matches no module |
 | `W700` | Since 0.9.20: `--allow Proc` grants every program: the sandbox does not apply inside child processes; grant only the programs needed, as in `--allow Proc:git` (RFC 0011, 3.3) |
 | `W701` | Since 0.9.16: `drics run --record` wrote a trace that redacted a secret (the result of `random.token` or `crypto.password_hash`, kept as its SHA-256; since 0.9.19 also a response of `http.send` that sets a cookie; since 0.9.20 an output of `proc.run` that holds a secret of the command; since 0.9.21 a request to `http.serve` with a credential header): a replay stops at that call (R700). A trace never keeps a secret in clear |

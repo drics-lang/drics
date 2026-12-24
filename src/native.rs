@@ -342,7 +342,7 @@ fn print_cli(d: &Diag) {
 /// words after `build`. `--release` is the release profile of contracts (RFC 0010, Section
 /// 3.2, Q7): only the `requires` of public functions are checked, and no `ensures`; the
 /// default, debug, checks every contract, as `drics run` does.
-pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitCode {
+pub fn command(args: &[&str], emit_c: bool, release: bool, locked: bool, usage: &str) -> ExitCode {
     let mut path = None;
     let mut out = None;
     let mut opt = "-O2";
@@ -385,7 +385,21 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitC
             return ExitCode::from(2);
         }
     };
+    let lock = loaded.lock;
     let (file, prog, diags) = (loaded.file, loaded.prog, loaded.diags);
+    if !diags.iter().any(|d| d.is_error()) {
+        match crate::lock::settle(lock.as_ref(), locked) {
+            Ok(Some(msg)) => eprintln!("{msg}"),
+            Ok(None) => {}
+            Err(d) => {
+                eprintln!("error[{}]: {}", d.code, d.msg);
+                if let Some(f) = &d.fix {
+                    eprintln!("  = fix: {f}");
+                }
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let report = |ds: &[Diag]| {
         if !ds.is_empty() {
             let text: Vec<String> = ds.iter().map(|d| render_human(d, &file)).collect();

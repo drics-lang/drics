@@ -48,12 +48,14 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics test FILE` | checks, then runs every `test` block | `--allow`, `--fakes`, `--props` or `--props=extreme`, `--seed`, `--cases`, `--only`, `--json`, `--verbose` or `--compact` (0.9.1); since 0.9.14 `--clock`; since 0.9.22 `--filter`, `--list`, `-j`, `--coverage`, `--coverage-out` ([tool.test.select], [tool.test.parallel], [tool.test.coverage]) |
 | `drics replay FILE TRACE` | checks, then runs `main` with every effect answered from the trace | `--check`, `--diff`, `--allow`, `--json`; since 0.9.14 `--seed` |
 | `drics capabilities FILE` | checks, then prints the effects `main` and each test need, and, for a program of several modules, each module's budget and effects | `--json` |
+| (with dependencies, 0.9.25) | `check`, `run`, `test`, `capabilities` and `build` write drics.lock when it changed ([mod.lock]) | `--locked` ([mod.lock.locked]) |
 | `drics fix FILE` | applies the checker's machine-applicable edits, then checks again | `--code`, `--dry-run`, `--check`, `--likely` (0.9.0); since 0.9.25 `--edition YEAR`, with `--dry-run` and `--check` only ([tool.fix.edition]) |
 | `drics fmt PATH...` | formats files, or every `.drc` file under a directory, in place | `--check`, `--diff` |
 | `drics test FILE --doc` (0.9.22) | runs the doc tests of FILE's doc comments; FILE may be `std` or `std.NAME` ([tool.doc.test]) | `--filter`, `--list`, `-j`, `--json`, `--verbose` or `--compact` |
 | `drics doc TARGET...` (0.9.22) | writes API documentation of every `pub` item ([tool.doc]); a TARGET is an entry file, `std` or `std.NAME` | `--format html` or `md`, `-o DIR` |
 | `drics build FILE` | compiles to a native binary through C (RFC 0010, an early stage) | `-o`, `-O0` to `-O3`, `--release`, `--emit-c`; since 0.9.23 `-g` ([tool.build.debug]) |
 | `drics lsp` | a language server on standard input and output (RFC 0012, B.1) | `--stdio`; since 0.9.23 references and rename ([tool.lsp.rename]); since 0.9.25 completion ([tool.lsp.completion]) |
+| `drics update FILE [NAME...]` (0.9.25) | writes drics.lock again, recording the effects the named dependencies came to use ([mod.lock.e271]) | |
 | `drics effects` | lists the effect labels (six since 0.9.14, seven since 0.9.20) and what each means | |
 | `drics version`, `drics --version` | prints `drics VERSION`, such as `drics 0.9.23` | |
 
