@@ -21,9 +21,15 @@ jobs:
         run: cargo fmt --check
       - name: Lints
         run: cargo clippy --all-targets -- -D warnings
+      # Windows is only built and linted: its tests are not expected to pass yet (docs/COMPATIBILITY.md, section 6).
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --all-targets
       - name: Tests
+        if: runner.os != 'Windows'
         run: cargo test
       - name: Test count never goes down (docs/PRODUCTION.md 11.4)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           expected=$(cat tests/.test-count)
@@ -33,6 +39,7 @@ jobs:
             echo "The number of tests went down. Removing tests needs Hardik's approval."; exit 1
           fi
       - name: Examples run and their tests pass
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           cargo run -q -- run examples/hello.drc
@@ -40,6 +47,7 @@ jobs:
           cargo run -q -- test examples/shop.drc
           cargo run -q -- test examples/features.drc
       - name: The mistakes example is rejected, with JSON diagnostics
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           if cargo run -q -- check examples/mistakes.drc --json > diags.json; then

@@ -94,8 +94,8 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 
 ## Git and GitHub (December 24, 2026)
 
-- The repository is `drics-lang/drics` on GitHub (public; it was `neodrics/drics` until December 24, and the old address redirects). The organization `drics-lang` (GitHub Free, owned by `neodrics`, belonging to Neodrics Technologies) also holds `drics-lang/examples` and `drics-lang/website`. Its working copy is on the **new laptop**,
-  `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:neodrics/drics.git` (an SSH alias; point it at `drics-lang/drics`).
+- The repository is `drics-lang/drics` on GitHub (public; it was `neodrics/drics` until December 24; that address is now Hardik's fork of it, so it does not redirect, and work is pushed to `drics-lang/drics`). The organization `drics-lang` (GitHub Free, owned by `neodrics`, belonging to Neodrics Technologies) also holds `drics-lang/examples` and `drics-lang/website`. Its working copy is on the **new laptop**,
+  `~/Desktop/neodrics-repos/drics`, remote `github-neodrics:drics-lang/drics.git` (an SSH alias).
 - Commit `e410315` is 0.9.25, work in progress. It is not green: 670 of 673 tests pass.
 - Until the switch, work goes on here on the old laptop, which has no git, and is then synced to the
   new laptop with rsync and committed there. Do a `--delete` dry run first, and keep `.git/`,
