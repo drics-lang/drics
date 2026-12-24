@@ -18,17 +18,21 @@ Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
 - **Hardik** is the sole developer and works only with AI agents; his company is Neodrics Technologies. Never plan by team size.
 - **Drics** is a programming language: `.drc` files, the `drics` command, Rust, Apache 2.0.
   Earlier names were Clear, Dric and Neodra.
-- **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop); there is **no git**.
+- **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop), in git:
+  `github-neodrics:neodrics/drics.git`, branch `main`, public since December 24, 2026.
 
 ## Standing rules (from Hardik; all still apply)
 
-1. **No git until the move.** Hardik decided on December 24: "on 27 dec we move new laptop and also setup in github". So git and GitHub are set up on the new laptop on December 27, as part of the move. Until then, no `git init`. Hardik creates the GitHub organization and signs in to `gh` himself.
+1. **Git and GitHub are in use** since December 24, 2026, set up early at Hardik's request. `neodrics` is a GitHub user
+   account, not an organization. Commit or push only when Hardik asks.
 2. **Blocking work first**, then independent work in parallel.
 3. **Act as product owner:** test every release hands-on before reporting, then continue.
 4. **Never put his company name or personal details in web searches or outside requests.**
 5. **Versions:** 0.9.x patches now. The G3 candidate becomes **1.0.0-beta.1**, then -beta.2, and so on.
    **Plain 1.0.0 only when every item of PRODUCTION.md Section 14 is met and Hardik decides.**
-6. **No public release or preview** until 100% ready and tested.
+6. **The repository is public** (Hardik, December 24, 2026: "make repo public this project is opensource").
+   **No release or preview** (tags, binaries, announcements) until 100% ready and tested.
+   CI only while it is 100% free: standard GitHub-hosted runners, never larger ones.
 7. **AGENTS.md rules:**
    - Never touch keys or release settings.
    - Never delete, weaken or skip tests. `tests/.test-count` never goes down.

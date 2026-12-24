@@ -22,8 +22,8 @@ in by Hardik.*
 
 - **Email:** `security@<domain to be chosen by Hardik>` (Hardik fills this in; nothing else in the
   project is a reporting address).
-- **GitHub private vulnerability reporting**, once the repository is public. Use "Report a
-  vulnerability" on the repository's Security tab. Until then, use email only.
+- **GitHub private vulnerability reporting** (use this for now): "Report a vulnerability" on the
+  [repository's Security tab](https://github.com/neodrics/drics/security).
 - **Encrypted email (optional):** `<OpenPGP key fingerprint, if Hardik publishes one>`.
 
 Please include:
