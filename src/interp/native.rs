@@ -4671,7 +4671,7 @@ impl<'d> Fn<'_, 'd> {
                     let tmp = self.fresh();
                     let q = a(0);
                     self.line(format!(
-                        "{dc} {tmp} = {{0}}; {{ const char *m_ = memmem({x}->b, (size_t){x}->len, {q}->b, (size_t){q}->len); if (m_) {{ size_t o_ = (size_t)(m_ - {x}->b); {tmp}.some = 1; {tmp}.v = mk{tid}(drc_str_piece({x}->b, o_), drc_str_piece({x}->b + o_ + {q}->len, (size_t)({x}->len - (int64_t)o_ - {q}->len))); }} }}"
+                        "{dc} {tmp} = {{0}}; {{ const char *m_ = drc_memmem({x}->b, (size_t){x}->len, {q}->b, (size_t){q}->len); if (m_) {{ size_t o_ = (size_t)(m_ - {x}->b); {tmp}.some = 1; {tmp}.v = mk{tid}(drc_str_piece({x}->b, o_), drc_str_piece({x}->b + o_ + {q}->len, (size_t)({x}->len - (int64_t)o_ - {q}->len))); }} }}"
                     ));
                     tmp
                 }

@@ -23,6 +23,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* `memmem` is a GNU and BSD function, not C11: glibc and musl (with `_GNU_SOURCE`, which the
+ * emitted C defines), macOS and the BSDs have it; the Windows C runtime does not. Elsewhere
+ * this plain search stands in: `memchr` for the first byte, then `memcmp`. */
+#if defined(__linux__) || defined(__GLIBC__) || defined(__APPLE__) || defined(__FreeBSD__) || \
+    defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#define drc_memmem memmem
+#else
+static void *drc_memmem(const void *h, size_t hn, const void *n, size_t nn) {
+    const unsigned char *p = (const unsigned char *)h, *q = (const unsigned char *)n;
+    if (nn == 0) return (void *)p;
+    while (hn >= nn) {
+        const unsigned char *f = (const unsigned char *)memchr(p, q[0], hn - nn + 1);
+        if (!f) return NULL;
+        if (memcmp(f, q, nn) == 0) return (void *)f;
+        hn -= (size_t)(f - p) + 1;
+        p = f + 1;
+    }
+    return NULL;
+}
+#endif
+
 typedef int64_t I;
 typedef double F;
 typedef uint8_t B;
@@ -457,7 +478,7 @@ static inline I drc_str_chars(S s) {
 static inline int drc_str_find(S s, S q) {
     if (q->len == 0) return 1;
     if (q->len > s->len) return 0;
-    return memmem(s->b, (size_t)s->len, q->b, (size_t)q->len) != NULL;
+    return drc_memmem(s->b, (size_t)s->len, q->b, (size_t)q->len) != NULL;
 }
 
 /* ---------- text buffers, for printing and interpolation ---------- */
@@ -609,11 +630,11 @@ static inline I drc_str_code(S s) {
     return c;
 }
 
-/* The first `q` in the `n` bytes at `p`, or NULL: `memchr` for one byte, else `memmem`. */
+/* The first `q` in the `n` bytes at `p`, or NULL: `memchr` for one byte, else `drc_memmem`. */
 static inline const char *drc_find(const char *p, int64_t n, S q) {
     if (n < q->len) return NULL;
     if (q->len == 1) return (const char *)memchr(p, (unsigned char)q->b[0], (size_t)n);
-    return (const char *)memmem(p, (size_t)n, q->b, (size_t)q->len);
+    return (const char *)drc_memmem(p, (size_t)n, q->b, (size_t)q->len);
 }
 
 /* The items of `s` that `kind` cuts it into (`text::pieces`), as a List<Str>. */
