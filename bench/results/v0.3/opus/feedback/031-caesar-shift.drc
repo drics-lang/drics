@@ -1,0 +1,44 @@
+// Shifts one letter whose alphabet starts at code point `base`.
+// `k` must already be normalized to 0..25.
+fn shift_code(code: Int, base: Int, k: Int) -> Str {
+    from_code(base + (code - base + k) % 26)
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    // `%` rounds toward zero, so normalize negative shifts into 0..25.
+    let k = (shift % 26 + 26) % 26
+    let mut out: List<Str> = []
+    for c in text.chars() {
+        let n = c.code()
+        if n >= 65 and n <= 90 {
+            out.push(shift_code(n, 65, k))
+        } else if n >= 97 and n <= 122 {
+            out.push(shift_code(n, 97, k))
+        } else {
+            out.push(c)
+        }
+    }
+    out.join("")
+}
+
+test "shifts forward and keeps case" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+}
+
+test "wraps around" {
+    expect caesar_shift("xyz", 3) == "abc"
+    expect caesar_shift("XYZ", 3) == "ABC"
+}
+
+test "negative and large shifts" {
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("abc", -27) == "zab"
+    expect caesar_shift("abc", 26) == "abc"
+}
+
+test "other characters are unchanged" {
+    expect caesar_shift("é 123?", 5) == "é 123?"
+    expect caesar_shift("", 5) == ""
+}

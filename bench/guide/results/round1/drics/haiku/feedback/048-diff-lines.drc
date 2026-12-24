@@ -1,0 +1,68 @@
+fn lcs_table(a: List<Str>, b: List<Str>) -> List<List<Int>> {
+    let n = a.len()
+    let m = b.len()
+    let mut zero: List<Int> = []
+    for q in range(0, m + 1) { zero.push(0) }
+    let mut rows: List<List<Int>> = [zero]
+    let mut next: List<Int> = zero
+    for k in range(0, n) {
+        let i = n - 1 - k
+        let mut cur: List<Int> = []
+        for q in range(0, m + 1) { cur.push(0) }
+        for step in range(0, m) {
+            let j = m - 1 - step
+            if a[i] == b[j] {
+                cur[j] = next[j + 1] + 1
+            } else {
+                cur[j] = max(next[j], cur[j + 1])
+            }
+        }
+        rows.push(cur)
+        next = cur
+    }
+    rows = rows.reverse()
+    rows
+}
+
+fn diff(a: List<Str>, b: List<Str>) -> List<Str> {
+    let t = lcs_table(a, b)
+    let n = a.len()
+    let m = b.len()
+    let mut out: List<Str> = []
+    let mut i = 0
+    let mut j = 0
+    while i < n and j < m {
+        if a[i] == b[j] {
+            out.push("  " + a[i])
+            i += 1
+            j += 1
+        } else if t[i + 1][j] >= t[i][j + 1] {
+            out.push("- " + a[i])
+            i += 1
+        } else {
+            out.push("+ " + b[j])
+            j += 1
+        }
+    }
+    while i < n {
+        out.push("- " + a[i])
+        i += 1
+    }
+    while j < m {
+        out.push("+ " + b[j])
+        j += 1
+    }
+    out
+}
+
+test "diff basic" {
+    expect diff(["a", "b", "c", "d"], ["a", "c", "d", "e"]) == ["  a", "- b", "  c", "  d", "+ e"]
+}
+
+test "diff swap" {
+    expect diff(["x", "y"], ["y", "x"]) == ["- x", "  y", "+ x"]
+}
+
+test "diff empty" {
+    expect diff([], ["new"]) == ["+ new"]
+}

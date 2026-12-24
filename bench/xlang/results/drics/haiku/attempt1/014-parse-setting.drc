@@ -1,0 +1,36 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    match line.index_of("=") {
+        None => Err("missing ="),
+        Some(i) => {
+            let key = line.slice(0, i).trim()
+            if key.is_empty() { return Err("empty key") }
+            let value = line.slice(i + 1, line.len()).trim()
+            Ok(Setting { key: key, value: value })
+        }
+    }
+}
+
+test "parses a simple setting" {
+    let s = parse_setting("name=drics")?
+    expect s.key == "name"
+    expect s.value == "drics"
+}
+
+test "trims spaces and keeps later equals signs" {
+    let s = parse_setting(" url = a=b ")?
+    expect s.key == "url"
+    expect s.value == "a=b"
+}
+
+test "rejects a missing equals sign" {
+    expect parse_setting("novalue").is_err()
+}
+
+test "rejects an empty key" {
+    expect parse_setting("  =value").is_err()
+}

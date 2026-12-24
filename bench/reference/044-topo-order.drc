@@ -1,0 +1,85 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+// Checks names and dependencies; returns each job's distinct dependencies.
+fn check_jobs(jobs: List<Job>) -> Result<Map<Str, List<Str>>, Str> {
+    let mut deps: Map<Str, List<Str>> = Map()
+    for j in jobs {
+        if deps.contains(j.name) {
+            return Err("duplicate job: ${j.name}")
+        }
+        deps[j.name] = []
+    }
+    for j in jobs {
+        let mut own: List<Str> = []
+        for d in j.deps {
+            if not deps.contains(d) {
+                return Err("unknown dependency: ${d} of ${j.name}")
+            }
+            if not own.contains(d) {
+                own.push(d)
+            }
+        }
+        deps[j.name] = own
+    }
+    Ok(deps)
+}
+
+fn smallest_index(xs: List<Str>) -> Int {
+    let mut best = 0
+    let mut i = 1
+    while i < xs.len() {
+        if xs[i] < xs[best] {
+            best = i
+        }
+        i = i + 1
+    }
+    best
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    let deps = check_jobs(jobs)?
+    let mut waiting: Map<Str, Int> = Map()
+    let mut dependents: Map<Str, List<Str>> = Map()
+    for name in deps {
+        waiting[name] = deps[name].len()
+        dependents[name] = []
+    }
+    for name in deps {
+        for d in deps[name] {
+            let mut ds = dependents[d]
+            ds.push(name)
+            dependents[d] = ds
+        }
+    }
+    let mut ready: List<Str> = []
+    for name in deps {
+        if waiting[name] == 0 {
+            ready.push(name)
+        }
+    }
+    let mut order: List<Str> = []
+    while not ready.is_empty() {
+        let next = ready.remove(smallest_index(ready))
+        order.push(next)
+        for d in dependents[next] {
+            let left = waiting[d] - 1
+            waiting[d] = left
+            if left == 0 {
+                ready.push(d)
+            }
+        }
+    }
+    if order.len() < deps.len() {
+        let mut stuck: List<Str> = []
+        for name in deps {
+            if waiting[name] > 0 {
+                stuck.push(name)
+            }
+        }
+        return Err("cannot order: " + stuck.join(", "))
+    }
+    Ok(order)
+}

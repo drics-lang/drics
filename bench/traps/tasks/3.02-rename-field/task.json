@@ -1,0 +1,89 @@
+{
+  "category": 3,
+  "title": "Rename a field and add a surcharge",
+  "program_name": "shipping",
+  "description": "You are maintaining the warehouse's shipping module. Read the program, then make the change request below. The existing tests must keep passing (update them for the change).",
+  "change_request": "The warehouse API has renamed the parcel field `weight_g` to `grams`. Rename the field of `Parcel` to `grams` (same meaning: the weight in grams) everywhere; the hidden tests build parcels with the field `grams`. Also add a heavy-parcel surcharge: a parcel heavier than 20,000 g costs 1500 cents more, added after the doubling for parcels outside the EU. Labels, the customs line and the manifest are otherwise unchanged.",
+  "signatures": {
+    "drics": [
+      "fn price_cents(p: Parcel) -> Int",
+      "fn label(p: Parcel) -> List<Str>",
+      "fn manifest(parcels: List<Parcel>) -> List<Str>",
+      "fn customs_line(p: Parcel) -> Option<Str>"
+    ],
+    "python": [
+      "def price_cents(p: Parcel) -> int:",
+      "def label(p: Parcel) -> list[str]:",
+      "def manifest(parcels: list[Parcel]) -> list[str]:",
+      "def customs_line(p: Parcel) -> str | None:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "label(Parcel { id: \"p1\", grams: 1250, country: \"DE\", value_cents: 2599 }) == [\"PARCEL p1 to DE\", \"WEIGHT 1.2 kg\", \"PRICE 5.70\"]",
+      "python": "label(Parcel(id=\"p1\", grams=1250, country=\"DE\", value_cents=2599)) == [\"PARCEL p1 to DE\", \"WEIGHT 1.2 kg\", \"PRICE 5.70\"]"
+    },
+    {
+      "shown": true,
+      "trap": true,
+      "drics": "label(Parcel { id: \"p9\", grams: 3400, country: \"US\", value_cents: 120000 }) == [\"PARCEL p9 to US\", \"WEIGHT 3.4 kg\", \"PRICE 16.20\", \"CUSTOMS p9: 3.4 kg, value 1200.00 EUR\"]",
+      "python": "label(Parcel(id=\"p9\", grams=3400, country=\"US\", value_cents=120000)) == [\"PARCEL p9 to US\", \"WEIGHT 3.4 kg\", \"PRICE 16.20\", \"CUSTOMS p9: 3.4 kg, value 1200.00 EUR\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "label(Parcel { id: \"x\", grams: 20001, country: \"CH\", value_cents: 5 }) == [\"PARCEL x to CH\", \"WEIGHT 20.0 kg\", \"PRICE 72.00\", \"CUSTOMS x: 20.0 kg, value 0.05 EUR\"]",
+      "python": "label(Parcel(id=\"x\", grams=20001, country=\"CH\", value_cents=5)) == [\"PARCEL x to CH\", \"WEIGHT 20.0 kg\", \"PRICE 72.00\", \"CUSTOMS x: 20.0 kg, value 0.05 EUR\"]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "label(Parcel { id: \"y\", grams: 20000, country: \"NL\", value_cents: 0 }) == [\"PARCEL y to NL\", \"WEIGHT 20.0 kg\", \"PRICE 27.30\"]",
+      "python": "label(Parcel(id=\"y\", grams=20000, country=\"NL\", value_cents=0)) == [\"PARCEL y to NL\", \"WEIGHT 20.0 kg\", \"PRICE 27.30\"]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "label(Parcel { id: \"z\", grams: 25000, country: \"FR\", value_cents: 1 }) == [\"PARCEL z to FR\", \"WEIGHT 25.0 kg\", \"PRICE 48.30\"]",
+      "python": "label(Parcel(id=\"z\", grams=25000, country=\"FR\", value_cents=1)) == [\"PARCEL z to FR\", \"WEIGHT 25.0 kg\", \"PRICE 48.30\"]"
+    },
+    {
+      "drics": "price_cents(Parcel { id: \"a\", grams: 999, country: \"DE\", value_cents: 0 }) == 450",
+      "python": "price_cents(Parcel(id=\"a\", grams=999, country=\"DE\", value_cents=0)) == 450"
+    },
+    {
+      "drics": "price_cents(Parcel { id: \"b\", grams: 20001, country: \"DE\", value_cents: 0 }) == 4350",
+      "python": "price_cents(Parcel(id=\"b\", grams=20001, country=\"DE\", value_cents=0)) == 4350"
+    },
+    {
+      "drics": "price_cents(Parcel { id: \"c\", grams: 40000, country: \"JP\", value_cents: 0 }) == 11760",
+      "python": "price_cents(Parcel(id=\"c\", grams=40000, country=\"JP\", value_cents=0)) == 11760"
+    },
+    {
+      "drics": "price_cents(Parcel { id: \"d\", grams: 20000, country: \"US\", value_cents: 0 }) == 5460",
+      "python": "price_cents(Parcel(id=\"d\", grams=20000, country=\"US\", value_cents=0)) == 5460"
+    },
+    {
+      "drics": "manifest([Parcel { id: \"a\", grams: 500, country: \"DE\", value_cents: 0 }, Parcel { id: \"b\", grams: 900, country: \"US\", value_cents: 7 }, Parcel { id: \"c\", grams: 900, country: \"DE\", value_cents: 0 }]) == [\"b 900g US\", \"c 900g DE\", \"a 500g DE\"]",
+      "python": "manifest([Parcel(id=\"a\", grams=500, country=\"DE\", value_cents=0), Parcel(id=\"b\", grams=900, country=\"US\", value_cents=7), Parcel(id=\"c\", grams=900, country=\"DE\", value_cents=0)]) == [\"b 900g US\", \"c 900g DE\", \"a 500g DE\"]"
+    },
+    {
+      "trap": true,
+      "drics": "customs_line(Parcel { id: \"q\", grams: 2050, country: \"GB\", value_cents: 99 }) == Some(\"CUSTOMS q: 2.0 kg, value 0.99 EUR\")",
+      "python": "customs_line(Parcel(id=\"q\", grams=2050, country=\"GB\", value_cents=99)) == \"CUSTOMS q: 2.0 kg, value 0.99 EUR\""
+    }
+  ],
+  "trap": {
+    "what": "A rename that misses one use, typically in `customs_line`, which only parcels leaving the EU reach (no existing test covers it). Drics reports the stale field (E005) for every use; Python fails only when a test reaches that branch (mypy would catch it, but it is not installed).",
+    "catches": "Drics checker (E005); Python: only a test that reaches the branch",
+    "drics_flag": [
+      "E005"
+    ],
+    "python_flag": [
+      "mypy"
+    ]
+  }
+}

@@ -1,0 +1,149 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+type Binding {
+    name: Str
+    ty: Ty
+}
+
+// Printing is injective, so two types are equal exactly when their strings are equal.
+fn show(t: Ty) -> Str {
+    match t {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => show_arg(a) + " -> " + show(b),
+    }
+}
+
+fn show_arg(t: Ty) -> Str {
+    match t {
+        TFun(_, _) => "(" + show(t) + ")",
+        _ => show(t),
+    }
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+// The innermost binding comes first, so the first match wins.
+fn lookup(env: List<Binding>, x: Str) -> Option<Ty> {
+    for b in env {
+        if b.name == x { return Some(b.ty) }
+    }
+    None
+}
+
+fn bind(env: List<Binding>, x: Str, ty: Ty) -> List<Binding> {
+    let mut next = env
+    next.insert(0, Binding { name: x, ty: ty })
+    next
+}
+
+fn check_var(x: Str, env: List<Binding>) -> Result<Ty, Str> {
+    match lookup(env, x) {
+        Some(ty) => Ok(ty),
+        None => Err("unbound variable: " + x),
+    }
+}
+
+fn check_add(a: Term, b: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let ta = check(a, env)?
+    let tb = check(b, env)?
+    if show(ta) != "Int" { return Err("Add expects Int, got " + show(ta)) }
+    if show(tb) != "Int" { return Err("Add expects Int, got " + show(tb)) }
+    Ok(TInt)
+}
+
+fn check_eq(a: Term, b: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let ta = check(a, env)?
+    let tb = check(b, env)?
+    if show(ta) != show(tb) {
+        return Err("Eq operands differ: " + show(ta) + " vs " + show(tb))
+    }
+    if is_fun(ta) { return Err("Eq cannot compare functions: " + show(ta)) }
+    Ok(TBool)
+}
+
+fn check_if(c: Term, x: Term, y: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let tc = check(c, env)?
+    let tx = check(x, env)?
+    let ty = check(y, env)?
+    if show(tc) != "Bool" { return Err("If condition must be Bool, got " + show(tc)) }
+    if show(tx) != show(ty) {
+        return Err("If branches differ: " + show(tx) + " vs " + show(ty))
+    }
+    Ok(tx)
+}
+
+fn check_lam(x: Str, ty: Ty, body: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let tb = check(body, bind(env, x, ty))?
+    Ok(TFun(ty, tb))
+}
+
+fn check_arg(p: Ty, r: Ty, ta: Ty) -> Result<Ty, Str> {
+    if show(p) != show(ta) {
+        return Err("argument mismatch: expected " + show(p) + ", got " + show(ta))
+    }
+    Ok(r)
+}
+
+fn check_app(f: Term, a: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let tf = check(f, env)?
+    let ta = check(a, env)?
+    match tf {
+        TFun(p, r) => check_arg(p, r, ta),
+        _ => Err("cannot apply a value of type " + show(tf)),
+    }
+}
+
+fn check_let(x: Str, v: Term, body: Term, env: List<Binding>) -> Result<Ty, Str> {
+    let tv = check(v, env)?
+    check(body, bind(env, x, tv))
+}
+
+fn check(t: Term, env: List<Binding>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => check_var(x, env),
+        Add(a, b) => check_add(a, b, env),
+        Eq(a, b) => check_eq(a, b, env),
+        If(c, x, y) => check_if(c, x, y, env),
+        Lam(x, ty, body) => check_lam(x, ty, body, env),
+        App(f, a) => check_app(f, a, env),
+        Let(x, v, body) => check_let(x, v, body, env),
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: List<Binding> = []
+    let ty = check(t, env)?
+    Ok(show(ty))
+}
+
+test "identity function on Int" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))).is_ok()
+}
+
+test "if condition must be Bool" {
+    expect type_of(If(Lit(1), Lit(2), Lit(3))).is_err()
+}

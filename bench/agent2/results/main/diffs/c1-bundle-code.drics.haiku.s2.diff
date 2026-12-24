@@ -1,0 +1,65 @@
+--- a/shop/discounts.drc
++++ b/shop/discounts.drc
+@@ -10,6 +10,7 @@
+ //     CABLES    USB cables (CB-02): buy 2, get 1 free, per line
+ //     HW15      15% off the hardware lines
+ //     SHIPFREE  free standard shipping (takes nothing off the goods)
++//     BUNDLE    20.00 off an order with a Keyboard (KB-01) and a Mouse (MS-03); nothing otherwise
+ import shop.model
+ import shop.money
+ import shop.pricing
+@@ -20,6 +21,7 @@
+     BuyGet(Str, Int, Int), // sku, units bought, units free
+     CategoryOff(Str, Int), // category, percent
+     FreeShipping,
++    Bundle(Str, Str, Int), // sku, other sku, off when both are on the order
+ }
+ 
+ // The discount of a code (any case), if it is a known code.
+@@ -37,6 +39,8 @@
+         Some(CategoryOff("hardware", 15))
+     } else if c == "SHIPFREE" {
+         Some(FreeShipping)
++    } else if c == "BUNDLE" {
++        Some(Bundle("KB-01", "MS-03", 2000))
+     } else {
+         None
+     }
+@@ -77,8 +81,14 @@
+             money.pct_of(gross, p)
+         },
+         FreeShipping => 0,
++        Bundle(a, b, amt) => if has_sku(lines, a) and has_sku(lines, b) { amt } else { 0 },
+     }
+     money.clamp(off, 0, remaining)
++}
++
++// Whether the order has at least one unit of `sku`.
++fn has_sku(lines: List<model.PricedLine>, sku: Str) -> Bool {
++    lines.any(fn(ln) { ln.sku == sku and ln.qty > 0 })
+ }
+ 
+ // Fails with "unknown code CODE" for the first unknown code, when strict.
+@@ -160,3 +170,22 @@
+     expect free_shipping(["shipfree"])
+     expect not free_shipping(["SAVE10"])
+ }
++
++test "bundle needs a keyboard and a mouse" {
++    let both = [priced("KB-01", "hardware", 4999, 1), priced("MS-03", "hardware", 2499, 1)]
++    expect apply(with_codes(["BUNDLE"]), both, false) == Ok(2000)
++    expect apply(with_codes(["bundle"]), both, false) == Ok(2000)
++    expect apply(with_codes(["BUNDLE"]), [priced("KB-01", "hardware", 4999, 3)], false) == Ok(0)
++    expect apply(with_codes(["BUNDLE"]), [priced("MS-03", "hardware", 2499, 1)], false) == Ok(0)
++    expect apply(with_codes(["BUNDLE"]), [priced("ST-05", "accessory", 299, 1)], true) == Ok(0)
++    expect apply(with_codes(["BUNDLE", "BUNDLE"]), both, false) == Ok(2000)
++    expect lookup("Bundle").is_some()
++}
++
++test "bundle applies in order and never exceeds what is left" {
++    let both = [priced("KB-01", "hardware", 4999, 1), priced("MS-03", "hardware", 2499, 1)]
++    expect apply(with_codes(["TENOFF", "BUNDLE"]), both, false) == Ok(3000)
++    expect apply(with_codes(["BUNDLE", "SAVE10"]), both, false) == Ok(2550)
++    expect amount(Bundle("KB-01", "MS-03", 2000), both, 500) == 500
++    expect amount(Bundle("KB-01", "MS-03", 2000), both, 7498) == 2000
++}

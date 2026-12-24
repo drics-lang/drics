@@ -1,0 +1,54 @@
+fn lower_ascii(c: Str) -> Str {
+    let code = c.code()
+    if code >= 65 and code <= 90 { from_code(code + 32) } else { c }
+}
+
+fn is_letter(c: Str) -> Bool {
+    let code = c.code()
+    if code >= 65 and code <= 90 { true } else { code >= 97 and code <= 122 }
+}
+
+fn words_of(text: Str) -> List<Str> {
+    let mut out: List<Str> = []
+    let mut cur = ""
+    for c in text {
+        if is_letter(c) {
+            cur = cur + lower_ascii(c)
+        } else {
+            if cur.len() > 0 {
+                out.push(cur)
+                cur = ""
+            }
+        }
+    }
+    if cur.len() > 0 {
+        out.push(cur)
+    }
+    out
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 {
+        return []
+    }
+    let mut counts: Map<Str, Int> = Map()
+    for w in words_of(text) {
+        counts[w] = counts.get_or(w, 0) + 1
+    }
+    let freq = counts
+    let sorted = freq.keys().sort_by(fn(w) { (0 - freq.get_or(w, 0), w) })
+    let n = min(k, sorted.len())
+    sorted.slice(0, n)
+}
+
+test "examples" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+    expect top_words("b a b a c", 2) == ["a", "b"]
+    expect top_words("", 3) == []
+}
+
+test "punctuation and non-ascii" {
+    expect top_words("don't", 5) == ["don", "t"]
+    expect top_words("café", 5) == ["caf"]
+    expect top_words("Hello hello HELLO world", 2) == ["hello", "world"]
+}

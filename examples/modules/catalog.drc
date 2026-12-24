@@ -1,0 +1,44 @@
+// catalog.drc: the price list, read from a file.
+import pricing
+
+pub enum CatalogError {
+    Unreadable(Str),
+    BadRow(Int),
+    Missing(Str),
+}
+
+pub fn load(path: Str) -> Result<Map<Str, Int>, CatalogError> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(why) => return Err(Unreadable(why)),
+    }
+    parse(text)
+}
+
+fn parse(text: Str) -> Result<Map<Str, Int>, CatalogError> {
+    let mut prices: Map<Str, Int> = Map()
+    let mut n = 0
+    for row in text.lines() {
+        n = n + 1
+        let parts = row.split(",")
+        if parts.len() != 2 {
+            return Err(BadRow(n))
+        }
+        match parts[1].parse_int() {
+            Ok(cents) => prices[parts[0]] = cents,
+            Err(_) => return Err(BadRow(n)),
+        }
+    }
+    Ok(prices)
+}
+
+pub fn line(prices: Map<Str, Int>, sku: Str, qty: Int) -> Result<pricing.Line, CatalogError> {
+    match prices.get(sku) {
+        Some(cents) => Ok(pricing.Line { sku: sku, qty: qty, unit_cents: cents }),
+        None => Err(Missing(sku)),
+    }
+}
+
+test "a row needs two parts" {
+    expect parse("apple,40\npear") == Err(BadRow(2))
+}

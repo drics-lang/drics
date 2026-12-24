@@ -1,0 +1,90 @@
+{
+  "id": "039-find-cycle",
+  "title": "Find the cycle of a function",
+  "difficulty": "hard",
+  "description": "Declare this record exactly:\n\ntype Cycle {\n    tail: Int\n    length: Int\n}\n\nStarting from start, apply f again and again: start, f(start), f(f(start)), and so on. The sequence always comes back to a value it has already produced, within 20,000 steps. Return Cycle { tail, length }: tail is the number of values before the first value that is part of the repeating cycle, and length is the number of distinct values in the cycle. So if f(start) == start, the answer is Cycle { tail: 0, length: 1 }, and for 1, 2, 3, 4, 2, 3, 4, ... it is Cycle { tail: 1, length: 3 }. The parameter type Fn(Int) -> Int has no `uses`, so f is pure. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "find_cycle",
+    "params": [
+      {
+        "name": "start",
+        "type": "Int"
+      },
+      {
+        "name": "f",
+        "type": "Fn(Int) -> Int"
+      }
+    ],
+    "returns": "Cycle"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Cycle {\n    tail: Int\n    length: Int\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "0",
+        "fn(x: Int) -> Int { (x * x + 1) % 10 }"
+      ],
+      "expected": "Cycle { tail: 0, length: 6 }"
+    },
+    {
+      "args": [
+        "5",
+        "fn(x: Int) -> Int { x }"
+      ],
+      "expected": "Cycle { tail: 0, length: 1 }"
+    },
+    {
+      "args": [
+        "1",
+        "fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } }"
+      ],
+      "expected": "Cycle { tail: 1, length: 3 }"
+    },
+    {
+      "args": [
+        "3",
+        "fn(x: Int) -> Int { (x + 1) % 5 }"
+      ],
+      "expected": "Cycle { tail: 0, length: 5 }"
+    },
+    {
+      "args": [
+        "10",
+        "fn(x: Int) -> Int { if x > 0 { x - 1 } else { 0 } }"
+      ],
+      "expected": "Cycle { tail: 10, length: 1 }"
+    },
+    {
+      "args": [
+        "-2",
+        "fn(x: Int) -> Int { x * x - 2 }"
+      ],
+      "expected": "Cycle { tail: 1, length: 1 }"
+    },
+    {
+      "args": [
+        "-5000",
+        "fn(x: Int) -> Int { if x < 0 { x + 1 } else { (x + 1) % 3 } }"
+      ],
+      "expected": "Cycle { tail: 5000, length: 3 }"
+    },
+    {
+      "args": [
+        "0",
+        "fn(x: Int) -> Int { (x + 7) % 9000 }"
+      ],
+      "expected": "Cycle { tail: 0, length: 9000 }"
+    }
+  ],
+  "tags": [
+    "function-values",
+    "map",
+    "algorithm",
+    "records"
+  ]
+}

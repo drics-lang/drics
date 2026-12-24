@@ -1,0 +1,79 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+fn path_less(a: List<Int>, b: List<Int>) -> Bool {
+    let m = min(a.len(), b.len())
+    for i in range(0, m) {
+        if a[i] != b[i] { return a[i] < b[i] }
+    }
+    a.len() < b.len()
+}
+
+fn better(c1: Int, p1: List<Int>, c2: Int, p2: List<Int>) -> Bool {
+    if c1 != c2 { return c1 < c2 }
+    if p1.len() != p2.len() { return p1.len() < p2.len() }
+    path_less(p1, p2)
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0 and start >= 0 and start < n and goal >= 0 and goal < n
+    requires edges.all(fn(e) { e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0 })
+{
+    let mut dist: List<Int> = []
+    let mut paths: List<List<Int>> = []
+    let mut settled: List<Bool> = []
+    for v in range(0, n) {
+        dist.push(0)
+        paths.push([])
+        settled.push(false)
+    }
+    paths[start] = [start]
+    while true {
+        let mut u = -1
+        for v in range(0, n) {
+            if not settled[v] and paths[v].len() > 0 {
+                if u < 0 {
+                    u = v
+                } else if better(dist[v], paths[v], dist[u], paths[u]) {
+                    u = v
+                }
+            }
+        }
+        if u < 0 { break }
+        settled[u] = true
+        if u == goal { break }
+        for e in edges {
+            if e.from == u and not settled[e.to] {
+                let nc = dist[u] + e.cost
+                let np = paths[u] + [e.to]
+                if paths[e.to].len() == 0 or better(nc, np, dist[e.to], paths[e.to]) {
+                    dist[e.to] = nc
+                    paths[e.to] = np
+                }
+            }
+        }
+    }
+    if paths[goal].len() == 0 {
+        None
+    } else {
+        Some(Route { cost: dist[goal], path: paths[goal] })
+    }
+}
+
+test "examples" {
+    expect cheapest_path(4, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 3, cost: 1 }, Edge { from: 0, to: 2, cost: 5 }, Edge { from: 2, to: 3, cost: 1 }, Edge { from: 0, to: 3, cost: 7 }], 0, 3) == Some(Route { cost: 2, path: [0, 1, 3] })
+    expect cheapest_path(3, [Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 2, cost: 2 }, Edge { from: 0, to: 2, cost: 4 }], 0, 2) == Some(Route { cost: 4, path: [0, 2] })
+    expect cheapest_path(3, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }], 0, 2) == None
+}
+
+test "start equals goal" {
+    expect cheapest_path(2, [Edge { from: 0, to: 1, cost: 3 }], 1, 1) == Some(Route { cost: 0, path: [1] })
+}

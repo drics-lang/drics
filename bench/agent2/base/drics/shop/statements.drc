@@ -1,0 +1,61 @@
+// shop/statements.drc: customer statements: what each customer owes after the run.
+//
+// A statement adds up a customer's invoices of the run. The amount due first is the first
+// installment of each invoice; the latest due day is the largest `due_days` of the invoices.
+import shop.model
+import shop.money
+import shop.text
+
+pub type Statement {
+    customer_name: Str
+    invoices: Int
+    total: Int
+    due_first: Int
+    latest_day: Int
+}
+
+// One statement per customer with an invoice, sorted by name.
+pub fn statements(invoices: List<model.Invoice>) -> List<Statement> {
+    let mut by = Map()
+    for inv in invoices {
+        let s = by.get_or(
+            inv.customer_name,
+            Statement {
+                customer_name: inv.customer_name,
+                invoices: 0,
+                total: 0,
+                due_first: 0,
+                latest_day: 0,
+            },
+        )
+        by[inv.customer_name] = Statement {
+            customer_name: inv.customer_name,
+            invoices: s.invoices + 1,
+            total: s.total + inv.total,
+            due_first: s.due_first + inv.installments[0],
+            latest_day: max(s.latest_day, inv.due_days),
+        }
+    }
+    by.values()
+}
+
+// One statement, for the report.
+pub fn statement_line(s: Statement, currency: Str) -> Str {
+    let word = if s.invoices == 1 { "invoice" } else { "invoices" }
+    "  "
+        + text.pad_right(s.customer_name, 11)
+        + "${s.invoices} "
+        + text.pad_right(word, 9)
+        + text.pad_left(money.fmt_cur(s.total, currency), 14)
+        + "  first ${money.fmt(s.due_first)}, all by day ${s.latest_day}"
+}
+
+// The report section.
+pub fn section(invoices: List<model.Invoice>, currency: Str) -> List<Str> {
+    let sts = statements(invoices)
+    let mut out = ["Statements: ${sts.len()}"]
+    for s in sts {
+        out.push(statement_line(s, currency))
+    }
+    out
+}

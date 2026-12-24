@@ -1,0 +1,41 @@
+// std.hex: bytes as hexadecimal text, and back (RFC 0011, 9.4). Pure, and written in Drics,
+// so it behaves the same on every engine.
+//
+//     import std.hex
+//     hex.encode("hi".bytes())       // "6869"
+//     hex.decode("6869")             // Ok(b"68 69")
+
+// Two lowercase hex digits for each byte.
+pub fn encode(b: Bytes) -> Str {
+    let digits = "0123456789abcdef"
+    let mut out = []
+    for i in range(0, b.len()) {
+        let x = b.get(i).unwrap_or(0)
+        out.push(digits[x / 16] + digits[x % 16])
+    }
+    out.join("")
+}
+
+fn digit(c: Str) -> Option<Int> {
+    let lower = "0123456789abcdef".index_of(c.lower())
+    if c.len() == 1 { lower } else { None }
+}
+
+// The bytes that pairs of hex digits spell, in either case.
+pub fn decode(s: Str) -> Result<Bytes, Str> {
+    let cs = s.chars()
+    if cs.len() % 2 != 0 {
+        return Err("hex: ${cs.len()} digits, but each byte needs two")
+    }
+    let mut out = []
+    let mut i = 0
+    while i < cs.len() {
+        let hi = digit(cs[i]).ok_or("hex: character ${i + 1}, \"${cs[i]}\", is not a hex digit")?
+        let lo = digit(cs[i + 1]).ok_or(
+            "hex: character ${i + 2}, \"${cs[i + 1]}\", is not a hex digit",
+        )?
+        out.push(hi * 16 + lo)
+        i += 2
+    }
+    Ok(Bytes.from_list(out))
+}

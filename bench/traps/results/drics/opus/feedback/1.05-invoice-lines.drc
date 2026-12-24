@@ -1,0 +1,40 @@
+// Pure money text: uses `format_cents`, not `format_money`, which depends on the locale.
+fn invoice_money(cents: Int, currency: Str) -> Str {
+    format_cents(cents) + " " + currency
+}
+
+fn invoice_lines(items: List<Item>, currency: Str) -> List<Str> {
+    let mut lines: List<Str> = []
+    let mut total = 0
+    for item in items {
+        if item.qty != 0 {
+            let amount = item.qty * item.unit_cents
+            let unit_text = invoice_money(item.unit_cents, currency)
+            let amount_text = invoice_money(amount, currency)
+            lines.push("${item.name} x${item.qty} @ ${unit_text} = ${amount_text}")
+            total += amount
+        }
+    }
+    let total_text = invoice_money(total, currency)
+    lines.push("TOTAL ${total_text}")
+    lines
+}
+
+test "invoice_lines formats items and total" {
+    let items: List<Item> = [
+        Item { name: "Laptop", qty: 1, unit_cents: 123456 },
+        Item { name: "Nothing", qty: 0, unit_cents: 500 },
+        Item { name: "Mouse", qty: 3, unit_cents: 1999 }
+    ]
+    expect invoice_lines(items, "EUR") == ["Laptop x1 @ 1,234.56 EUR = 1,234.56 EUR", "Mouse x3 @ 19.99 EUR = 59.97 EUR", "TOTAL 1,294.53 EUR"]
+}
+
+test "invoice_lines with no items" {
+    let items: List<Item> = []
+    expect invoice_lines(items, "USD") == ["TOTAL 0.00 USD"]
+}
+
+test "invoice_lines with a negative amount" {
+    let items: List<Item> = [Item { name: "Refund", qty: 1, unit_cents: -1250 }]
+    expect invoice_lines(items, "EUR") == ["Refund x1 @ -12.50 EUR = -12.50 EUR", "TOTAL -12.50 EUR"]
+}

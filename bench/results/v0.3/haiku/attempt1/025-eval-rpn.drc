@@ -1,0 +1,65 @@
+fn apply_op(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    if op == "+" {
+        Ok(a + b)
+    } else if op == "-" {
+        Ok(a - b)
+    } else if op == "*" {
+        Ok(a * b)
+    } else if b == 0 {
+        Err("division by zero")
+    } else {
+        Ok(a / b)
+    }
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.words()
+    if tokens.is_empty() {
+        return Err("empty expression")
+    }
+    let mut stack: List<Int> = range(0, 0)
+    for tok in tokens {
+        if tok == "+" or tok == "-" or tok == "*" or tok == "/" {
+            let b = match stack.pop() {
+                Some(v) => v,
+                None => return Err("stack underflow"),
+            }
+            let a = match stack.pop() {
+                Some(v) => v,
+                None => return Err("stack underflow"),
+            }
+            match apply_op(tok, a, b) {
+                Ok(v) => stack.push(v),
+                Err(e) => return Err(e),
+            }
+        } else {
+            match tok.parse_int() {
+                Ok(n) => stack.push(n),
+                Err(_) => return Err("invalid token: ${tok}"),
+            }
+        }
+    }
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    match stack.pop() {
+        Some(v) => Ok(v),
+        None => Err("leftover values"),
+    }
+}
+
+test "rpn basic addition" {
+    expect eval_rpn("3 4 +").is_ok()
+}
+
+test "rpn empty is an error" {
+    expect eval_rpn("   ").is_err()
+}
+
+test "rpn underflow is an error" {
+    expect eval_rpn("1 +").is_err()
+}
+
+test "rpn division by zero is an error" {
+    expect eval_rpn("1 0 /").is_err()
+}

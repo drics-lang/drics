@@ -1,0 +1,300 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -173,6 +173,7 @@
+     customer: Str
+     lines: List<Line>
+     codes: List<Str>    // discount codes, in the order they apply
++    problem: Option<Str>    // why the order's line could not be read; such an order is rejected
+ }
+ 
+ // One item, written SKUxQTY, such as KB-01x2.
+@@ -190,22 +191,44 @@
+     text.split(";").map(fn(s) { s.trim() }).filter(fn(s) { not s.is_empty() })
+ }
+ 
+-fn parse_orders(text: Str) -> Result<List<Order>, Str> {
++// The order on line `n` of the file, or why it cannot be read.
++fn parse_order(n: Int, line: Str) -> Result<Order, Str> {
++    let f = fields("orders", n, line, 4)?
++    let mut lines: List<Line> = []
++    for item in split_list(f[2]) {
++        lines.push(parse_item(item)?)
++    }
++    Ok(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]), problem: None })
++}
++
++// An order that could not be read, kept so that it is rejected in its place in the batch. Its id
++// is the first field of the line, or "line-N" if that is empty.
++fn unreadable_order(n: Int, line: Str, why: Str) -> Order {
++    let first = line.split(",")[0].trim()
++    let id = if first.is_empty() { "line-${n}" } else { first }
++    Order { id, customer: "", lines: [], codes: [], problem: Some(why) }
++}
++
++// Every order in the file. A bad line never fails the file: it becomes an order with a `problem`.
++fn parse_orders(text: Str) -> List<Order> {
+     let mut out: List<Order> = []
+     for entry in data_lines(text) {
+         let (n, line) = entry
+-        let f = fields("orders", n, line, 4)?
+-        let mut lines: List<Line> = []
+-        for item in split_list(f[2]) {
+-            let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
+-            lines.push(l)
+-        }
+-        out.push(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]) })
+-    }
+-    Ok(out)
++        match parse_order(n, line) {
++            Ok(o) => out.push(o),
++            Err(why) => out.push(unreadable_order(n, line, why)),
++        }
++    }
++    out
+ }
+ 
+ // ===== pricing =====
++
++// The limits the contracts below rely on. `place_order` rejects an order that is outside them.
++fn max_qty() -> Int { 1000000 }                 // units on one line
++fn max_price() -> Int { 1000000000 }            // cents per unit
++fn max_amount() -> Int { 1000000000000 }        // cents, the subtotal of one order
++fn max_discount_lines() -> Int { 100 }          // lines of an order with discount codes
+ 
+ type PricedLine {
+     sku: Str
+@@ -217,7 +240,7 @@
+ }
+ 
+ fn price_line(p: Product, qty: Int) -> PricedLine
+-    requires qty > 0 and qty <= 1000000 and p.price >= 0 and p.price <= 1000000000
++    requires qty > 0 and qty <= max_qty() and p.price >= 0 and p.price <= max_price()
+     ensures result.total == p.price * qty
+ {
+     PricedLine { sku: p.sku, name: p.name, category: p.category, qty, unit: p.price, total: p.price * qty }
+@@ -229,7 +252,7 @@
+ 
+ // Tax on `amount` at `bps` basis points, rounded half up to a whole cent.
+ fn tax(amount: Int, bps: Int) -> Int
+-    requires amount >= 0 and amount <= 1000000000000 and bps >= 0 and bps <= 10000
++    requires amount >= 0 and amount <= max_amount() and bps >= 0 and bps <= 10000
+     ensures result >= 0 and result <= amount
+ {
+     (amount * bps + 5000) / 10000
+@@ -265,15 +288,15 @@
+ 
+ // Lines as `price_line` makes them.
+ fn valid_lines(lines: List<PricedLine>) -> Bool {
+-    lines.len() <= 100 and lines.all(fn(l) {
+-        l.qty > 0 and l.qty <= 1000000 and l.unit >= 0 and l.unit <= 1000000000 and l.total == l.unit * l.qty
++    lines.len() <= max_discount_lines() and lines.all(fn(l) {
++        l.qty > 0 and l.qty <= max_qty() and l.unit >= 0 and l.unit <= max_price() and l.total == l.unit * l.qty
+     })
+ }
+ 
+ // How much `d` takes off, given the order's lines and the amount that remains after the
+ // discounts before it. Never negative and never more than `remaining`.
+ fn discount_amount(d: Discount, lines: List<PricedLine>, remaining: Int) -> Int
+-    requires remaining >= 0 and remaining <= 1000000000000 and valid_discount(d) and valid_lines(lines)
++    requires remaining >= 0 and remaining <= max_amount() and valid_discount(d) and valid_lines(lines)
+     ensures result >= 0 and result <= remaining
+ {
+     let off = match d {
+@@ -316,26 +339,40 @@
+ type Batch {
+     receipts: List<Receipt>         // accepted orders, in file order
+     rejected: List<(Str, Str)>      // (order id, reason), in file order
++    accepted: List<Bool>            // for every order, in file order: accepted or rejected
+     stock: Map<Str, Int>            // the stock after the accepted orders
+ }
+ 
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+-// the stock is unchanged.
++// the stock is unchanged. Whatever the order holds, it must not break a contract or overflow
++// here, because that would stop the whole job: check it and return an error instead.
+ fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+     -> Result<(Receipt, Map<Str, Int>), Str>
+ {
++    if let Some(why) = order.problem { return Err(why) }
+     if order.lines.is_empty() { return Err("no items") }
++    if not order.codes.is_empty() and order.lines.len() > max_discount_lines() {
++        return Err("too many items for a discount: ${order.lines.len()}, at most ${max_discount_lines()}")
++    }
+     let mut left = stock
+     let mut lines: List<PricedLine> = []
++    let mut sub = 0
+     for item in order.lines {
+         let p = match find_product(catalog, item.sku) {
+             Some(p) => p,
+             None => return Err("unknown SKU ${item.sku}"),
+         }
++        if item.qty <= 0 or item.qty > max_qty() {
++            return Err("bad quantity ${item.qty} for ${item.sku}: must be from 1 to ${max_qty()}")
++        }
++        if p.price > max_price() { return Err("price of ${item.sku} is over the limit") }
+         left = reserve(left, item.sku, item.qty)?
+-        lines.push(price_line(p, item.qty))
+-    }
+-    let sub = subtotal(lines)
++        let l = price_line(p, item.qty)
++        sub += l.total
++        // Checked on every line, so that the sum cannot overflow.
++        if sub > max_amount() { return Err("order total is over the limit") }
++        lines.push(l)
++    }
+     let off = total_discount(lines, order.codes)?
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+@@ -346,15 +383,19 @@
+ }
+ 
+ fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+-    let mut b = Batch { receipts: [], rejected: [], stock }
++    let mut b = Batch { receipts: [], rejected: [], accepted: [], stock }
+     for o in orders {
+         match place_order(catalog, b.stock, o, tax_bps) {
+             Ok(placed) => {
+                 let (r, left) = placed
+                 b.receipts.push(r)
++                b.accepted.push(true)
+                 b.stock = left
+             },
+-            Err(why) => b.rejected.push((o.id, why)),
++            Err(why) => {
++                b.rejected.push((o.id, why))
++                b.accepted.push(false)
++            },
+         }
+     }
+     b
+@@ -371,14 +412,21 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
++// The batch's audit lines: accepted and rejected orders, in the order they were read. `b` is the
++// batch of exactly these orders. They are matched by position, not by id: a bad line may repeat an id.
++fn batch_events(orders: List<Order>, b: Batch) -> List<Str>
++    requires b.accepted.len() == orders.len()
++        and b.receipts.len() + b.rejected.len() == orders.len()
++        and b.accepted.filter(fn(a) { a }).len() == b.receipts.len()
++{
+     let mut out: List<Str> = []
+-    for o in orders {
+-        if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+-            out.push(receipt_event(r))
+-        } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+-            out.push(reject_event(rej.0, rej.1))
++    let mut receipts = 0            // receipts used so far
++    for i in range(0, orders.len()) {
++        if b.accepted[i] {
++            out.push(receipt_event(b.receipts[receipts]))
++            receipts += 1
++        } else {
++            out.push(reject_event(orders[i].id, b.rejected[i - receipts].1))
+         }
+     }
+     out
+@@ -456,7 +504,7 @@
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+-    let orders = parse_orders(read_data(cfg, "orders.csv")?)?
++    let orders = parse_orders(read_data(cfg, "orders.csv")?)
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+     append_audit(cfg.audit_path, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+@@ -488,7 +536,7 @@
+     for i in split_list(items) {
+         if let Ok(l) = parse_item(i) { lines.push(l) }
+     }
+-    Order { id, customer: "test", lines, codes: split_list(codes) }
++    Order { id, customer: "test", lines, codes: split_list(codes), problem: None }
+ }
+ 
+ test "config defaults and overrides" {
+@@ -519,11 +567,20 @@
+ }
+ 
+ test "order parsing" {
+-    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")?
++    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")
+     expect os.len() == 2
+     expect os[0].lines == [Line { sku: "KB-01", qty: 2 }, Line { sku: "CB-02", qty: 1 }]
+     expect os[0].codes == ["SAVE10", "TENOFF"] and os[1].codes.is_empty()
+-    expect parse_orders("h\nA1,ann,KB-01xx,").is_err()
++    expect os[0].problem == None and os[1].problem == None
++}
++
++test "an unreadable order line does not fail the file" {
++    let os = parse_orders("h\nA1,ann,KB-01xx,\nA2,bo\n,cy,KB-01xtwo,\nA4,di,KB-01x1,\n")
++    expect os.map(fn(o) { o.id }) == ["A1", "A2", "line-4", "A4"]
++    expect os[0].problem == Some("bad item 'KB-01xx'")
++    expect os[1].problem == Some("orders line 3: expected 4 fields, got 2")
++    expect os[2].problem == Some("bad quantity in 'KB-01xtwo'")
++    expect os[3].problem == None
+ }
+ 
+ test "pricing and tax" {
+@@ -559,6 +616,60 @@
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++// The incident: J902 orders 0 units, which broke the contract of `reserve` and stopped the job.
++test "an order with a zero quantity is rejected and the batch goes on" {
++    let os = parse_orders("h\nJ901,bob,ST-05x4,STICKERS\nJ902,carl,CB-02x1;KB-01x0,\nJ903,dora,BK-04x1,\n")
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect b.receipts.map(fn(r) { r.order_id }) == ["J901", "J903"]
++    expect b.rejected == [("J902", "bad quantity 0 for KB-01: must be from 1 to 1000000")]
++    expect b.stock["CB-02"] == 20 and b.stock["KB-01"] == 5 and b.stock["BK-04"] == 1
++}
++
++test "bad order data never stops the batch" {
++    let text = "h\nB1,a,KB-01x-2,\nB2,a,KB-01,\nB3,a\nB4,a,KB-01x99999999999999999999,\nOK,a,BK-04x1,\nOK,a,BK-04xx,\n,a,b,c,d\n"
++    let os = parse_orders(text)
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect b.receipts.len() == 1 and b.rejected.len() == 6
++    expect batch_events(os, b) == [
++        "REJECT B1 bad quantity -2 for KB-01: must be from 1 to 1000000",
++        "REJECT B2 bad item 'KB-01'",
++        "REJECT B3 orders line 4: expected 4 fields, got 2",
++        "REJECT B4 bad quantity in 'KB-01x99999999999999999999'",
++        "ORDER OK a 3780",
++        "REJECT OK bad item 'BK-04xx'",
++        "REJECT line-8 orders line 8: expected 4 fields, got 5",
++    ]
++}
++
++test "orders outside the pricing limits are rejected" {
++    let mut catalog = test_catalog()
++    catalog.push(Product { sku: "GOLD", name: "Gold", category: "x", price: max_price() })
++    catalog.push(Product { sku: "OVER", name: "Over", category: "x", price: max_price() + 1 })
++    let mut stock = test_stock()
++    stock["ST-05"] = 5000000
++    stock["GOLD"] = 5000000
++    stock["OVER"] = 1
++    let os = [
++        order("L1", "ST-05x1000001", ""),
++        order("L2", "GOLDx1001", ""),
++        order("L3", "GOLDx1000;ST-05x1", "SAVE10"),
++        order("L4", "OVERx1", ""),
++        order("L5", "ST-05x1;".repeat(101), "SAVE10"),
++        order("L6", "GOLDx1000", "SAVE10"),
++        order("L7", "ST-05x1;".repeat(101), ""),
++        order("L8", "ST-05x1;".repeat(100), "SAVE10"),
++    ]
++    let b = process_orders(catalog, stock, os, 800)
++    expect b.receipts.map(fn(r) { r.order_id }) == ["L6", "L7", "L8"]
++    expect b.rejected == [
++        ("L1", "bad quantity 1000001 for ST-05: must be from 1 to 1000000"),
++        ("L2", "order total is over the limit"),
++        ("L3", "order total is over the limit"),
++        ("L4", "price of OVER is over the limit"),
++        ("L5", "too many items for a discount: 101, at most 100"),
++    ]
+ }
+ 
+ test "report" {

@@ -1,0 +1,72 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn after_first_eq(parts: List<Str>) -> Str {
+    let mut rest = []
+    for i in range(1, parts.len()) {
+        rest.push(parts[i])
+    }
+    rest.join("=").trim()
+}
+
+// Pure: turns the file's text into a Config.
+fn parse_config(text: Str) -> Result<Config, Str> {
+    let mut name = None
+    let mut port = None
+    let mut debug = None
+    let mut n = 0
+    for raw in text.split("\n") {
+        n = n + 1
+        let line = raw.trim()
+        if not line.is_empty() and not line.starts_with("#") {
+            let parts = line.split("=")
+            let key = parts[0].trim()
+            if parts.len() < 2 or key.is_empty() {
+                return Err("line ${n}: expected key = value")
+            }
+            let value = after_first_eq(parts)
+            match key {
+                "name" => { name = Some(value) },
+                "port" => {
+                    let p = match value.parse_int() {
+                        Ok(p) => p,
+                        Err(_) => { return Err("line ${n}: invalid port") },
+                    }
+                    if p < 1 or p > 65535 {
+                        return Err("line ${n}: invalid port")
+                    }
+                    port = Some(p)
+                },
+                "debug" => match value {
+                    "true" => { debug = Some(true) },
+                    "false" => { debug = Some(false) },
+                    _ => { return Err("line ${n}: invalid bool") },
+                },
+                other => { return Err("line ${n}: unknown key ${other}") },
+            }
+        }
+    }
+    let name_v = match name {
+        Some(v) => v,
+        None => { return Err("missing key name") },
+    }
+    let port_v = match port {
+        Some(v) => v,
+        None => { return Err("missing key port") },
+    }
+    let debug_v = match debug {
+        Some(v) => v,
+        None => { return Err("missing key debug") },
+    }
+    Ok(Config { name: name_v, port: port_v, debug: debug_v })
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    match read_file(path) {
+        Ok(text) => parse_config(text),
+        Err(_) => Err("cannot read file"),
+    }
+}

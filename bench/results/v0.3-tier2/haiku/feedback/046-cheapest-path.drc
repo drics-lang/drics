@@ -1,0 +1,129 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+fn key_less(c1: Int, h1: Int, c2: Int, h2: Int) -> Bool {
+    if c1 != c2 { return c1 < c2 }
+    h1 < h2
+}
+
+fn edge_ok(e: Edge, n: Int) -> Bool {
+    e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0
+}
+
+fn all_edges_ok(edges: List<Edge>, n: Int) -> Bool {
+    for e in edges {
+        if not edge_ok(e, n) { return false }
+    }
+    true
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0
+    requires start >= 0 and start < n
+    requires goal >= 0 and goal < n
+    requires all_edges_ok(edges, n)
+{
+    // Backward Dijkstra from goal, keyed by (cost, hops) so that
+    // dist[v] and hops[v] are the best cost and fewest edges from v to goal.
+    let mut done: List<Bool> = []
+    let mut reached: List<Bool> = []
+    let mut dist: List<Int> = []
+    let mut hops: List<Int> = []
+    for i in range(0, n) {
+        done.push(false)
+        reached.push(false)
+        dist.push(0)
+        hops.push(0)
+    }
+    reached[goal] = true
+
+    let mut running = true
+    while running {
+        let mut best = -1
+        for v in range(0, n) {
+            if reached[v] and not done[v] {
+                if best < 0 {
+                    best = v
+                } else {
+                    if key_less(dist[v], hops[v], dist[best], hops[best]) {
+                        best = v
+                    }
+                }
+            }
+        }
+        if best < 0 {
+            running = false
+        } else {
+            done[best] = true
+            for e in edges {
+                if e.to == best and not done[e.from] {
+                    let cand_cost = dist[best] + e.cost
+                    let cand_hops = hops[best] + 1
+                    if not reached[e.from] {
+                        reached[e.from] = true
+                        dist[e.from] = cand_cost
+                        hops[e.from] = cand_hops
+                    } else {
+                        if key_less(cand_cost, cand_hops, dist[e.from], hops[e.from]) {
+                            dist[e.from] = cand_cost
+                            hops[e.from] = cand_hops
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if not reached[start] {
+        return None
+    }
+
+    // Forward walk: at each node take the smallest next node that stays on
+    // an optimal (cost, hops) route. Hops drop by one each step, so this ends at goal.
+    let total = dist[start]
+    let mut path: List<Int> = [start]
+    let mut cur = start
+    while cur != goal {
+        let mut nxt = -1
+        for e in edges {
+            if e.from == cur and reached[e.to] {
+                if dist[e.to] + e.cost == dist[cur] and hops[e.to] + 1 == hops[cur] {
+                    if nxt < 0 or e.to < nxt {
+                        nxt = e.to
+                    }
+                }
+            }
+        }
+        if nxt < 0 {
+            return None
+        }
+        path.push(nxt)
+        cur = nxt
+    }
+
+    Some(Route { cost: total, path: path })
+}
+
+test "shorter two-edge route wins on cost" {
+    let r = cheapest_path(4, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 3, cost: 1 }, Edge { from: 0, to: 2, cost: 5 }, Edge { from: 2, to: 3, cost: 1 }, Edge { from: 0, to: 3, cost: 7 }], 0, 3)?
+    expect r.cost == 2
+    expect r.path.len() == 3
+}
+
+test "direct edge beats cheaper-looking detour only when cheaper" {
+    let r = cheapest_path(3, [Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 2, cost: 2 }, Edge { from: 0, to: 2, cost: 4 }], 0, 2)?
+    expect r.cost == 4
+    expect r.path.len() == 2
+}
+
+test "unreachable goal gives None" {
+    expect cheapest_path(3, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }], 0, 2).is_none()
+}

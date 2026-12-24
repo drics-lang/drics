@@ -1,0 +1,118 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -82,6 +82,17 @@
+     Ok(Taken { stock: left, refunds, refused })
+ }
+ 
++// The audit lines of an accepted order: a REORDER line for each product it brought down to its
++// reorder level, then its ORDER line. `before` is the stock before the order.
++fn accepted_events(
++    before: Map<Str, model.StockItem>,
++    order: model.Order,
++    placed: model.Placed,
++) -> List<Str> {
++    let low = inventory.crossed_reorder(before, placed.stock, order.lines)
++    low.map(fn(i) { inventory.reorder_event(i) }) + [checkout.receipt_event(placed.receipt)]
++}
++
+ // Place every order, write the audit log, return the report.
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+@@ -108,9 +119,9 @@
+                     journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+                 },
+                 None => {
++                    journal.write_lines(cfg.audit_path, accepted_events(stock, order, placed))?
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+@@ -145,6 +156,33 @@
+     )
+ }
+ 
++test "reorder lines come just before the order line" {
++    let before = inventory.parse_stock("sku,units,reorder_at\nA,5,3\nB,9,1\nC,4,3\n")?
++    let after = inventory.parse_stock("sku,units,reorder_at\nA,3,3\nB,8,1\nC,0,3\n")?
++    let lines = [
++        model.Line { sku: "C", qty: 4 },
++        model.Line { sku: "B", qty: 1 },
++        model.Line { sku: "A", qty: 2 },
++    ]
++    let order = model.Order { id: "O1", customer: "ann", lines, codes: [], ship: "pickup" }
++    let receipt = model.Receipt {
++        order_id: "O1",
++        customer_id: "ann",
++        customer_name: "Ann",
++        tier: "gold",
++        region: "NY",
++        lines: [],
++        subtotal: 700,
++        discount: 0,
++        shipping: 0,
++        tax: 0,
++        total: 700,
++    }
++    let placed = model.Placed { receipt, stock: after }
++    expect accepted_events(before, order, placed)
++        == ["REORDER C 0", "REORDER A 3", "ORDER O1 ann 700"]
++}
++
+ fn main() -> Result<Unit, Str> uses Io, File, Env {
+     let cfg = config.load()?
+     let out = run(cfg)?
+--- a/shop/inventory.drc
++++ b/shop/inventory.drc
+@@ -67,6 +67,31 @@
+     Ok(out)
+ }
+ 
++// The items of `lines` that were above their reorder level in `before` and are at or below it in
++// `after`, one per sku, in the order first seen in `lines`.
++pub fn crossed_reorder(
++    before: Map<Str, model.StockItem>,
++    after: Map<Str, model.StockItem>,
++    lines: List<model.Line>,
++) -> List<model.StockItem> {
++    let mut out = []
++    for ln in needed(lines) {
++        if let Some(old) = before.get(ln.sku) {
++            if let Some(new) = after.get(ln.sku) {
++                if old.units > old.reorder_at and new.units <= new.reorder_at {
++                    out.push(new)
++                }
++            }
++        }
++    }
++    out
++}
++
++// The audit line of a product that has run low.
++pub fn reorder_event(item: model.StockItem) -> Str {
++    "REORDER ${item.sku} ${item.units}"
++}
++
+ // Items at or below their reorder level, sorted by sku.
+ pub fn low_stock(stock: Map<Str, model.StockItem>) -> List<model.StockItem> {
+     stock.values().filter(fn(item) { item.units <= item.reorder_at })
+@@ -102,6 +127,18 @@
+     expect reserve(stock, [line("ZZ-99", 1)]) == Err("out of stock: ZZ-99 (have 0, need 1)")
+ }
+ 
++test "crossing the reorder level" {
++    let stock = sample()
++    // BK-07 falls to its level, KB-01 below it, CB-02 stays above, MS-03 was already there.
++    let lines = [line("BK-07", 1), line("CB-02", 1), line("KB-01", 4), line("MS-03", 1), line("KB-01", 4)]
++    let left = reserve(stock, lines)?
++    expect crossed_reorder(stock, left, lines).map(fn(i) { reorder_event(i) })
++        == ["REORDER BK-07 1", "REORDER KB-01 2"]
++    // A product already low is not reported again.
++    let again = reserve(left, [line("KB-01", 1)])?
++    expect crossed_reorder(left, again, [line("KB-01", 1)]) == []
++}
++
+ test "low stock" {
+     let stock = sample()
+     expect low_stock(stock).map(fn(i) { i.sku }) == ["MS-03"]

@@ -1,0 +1,108 @@
+{
+  "id": "024-port-from-env",
+  "title": "Read a port from an environment variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Read the environment variable whose name is given (from `process.env`). If it is not set, return 8080. Otherwise remove surrounding spaces from its value; if the result is not an integer (optional sign and digits), throw Error(\"invalid port\"); if it is not between 1 and 65535 inclusive, throw Error(\"port out of range\"); otherwise return the port. Errors are reported by throwing an Error whose message is exactly the given text. The function reads the environment; it must not do any other I/O.",
+  "signatures": [
+    "export function port_from_env(name: string): number  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "port_from_env",
+      "nparams": 1,
+      "params": [
+        "name"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_A\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3000"
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_A\")  // returns 3000"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_B\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "443"
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_B\")  // returns 443"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_C\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"invalid port\""
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_C\")  // throws Error(\"invalid port\")"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_D\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"port out of range\""
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_D\")  // throws Error(\"port out of range\")"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_E\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"port out of range\""
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_E\")  // throws Error(\"port out of range\")"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_F\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "65535"
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_F\")  // returns 65535"
+    },
+    {
+      "call": "port_from_env",
+      "args": [
+        "\"DRICSBENCH_PORT_UNSET\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "8080"
+      },
+      "display": "port_from_env(\"DRICSBENCH_PORT_UNSET\")  // returns 8080"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_PORT_A": "3000",
+    "DRICSBENCH_PORT_B": " 443 ",
+    "DRICSBENCH_PORT_C": "http",
+    "DRICSBENCH_PORT_D": "0",
+    "DRICSBENCH_PORT_E": "70000",
+    "DRICSBENCH_PORT_F": "65535"
+  },
+  "spared": []
+}

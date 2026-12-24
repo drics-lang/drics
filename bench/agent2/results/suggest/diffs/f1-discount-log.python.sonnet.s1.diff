@@ -1,0 +1,132 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -63,7 +63,8 @@
+             continue
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, [*checkout.discount_events(placed.receipt),
++                                             checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -29,15 +29,21 @@
+     lines = orders.merge_lines(order.lines)
+     priced = pricing.price_lines(ctx.catalog, lines, cust.tier)
+     left = inventory.reserve(stock, lines)
+-    off = discounts.apply(order, priced, ctx.strict)
++    taken = discounts.breakdown(order, priced, ctx.strict)
++    off = sum(cents for _, cents in taken)
+     sub = pricing.subtotal(priced)
+     zone = shipping.zone_for(ctx.zones, cust.region)
+     ship = shipping.cost(zone, pricing.total_weight(priced), order.ship, sub - off,
+                          discounts.free_shipping(order.codes))
+     t = tax.order_tax(ctx.rates, cust, priced, off, ship)
+     r = Receipt(order.id, cust.id, cust.name, cust.tier, cust.region, priced, sub, off, ship, t,
+-                sub - off + ship + t)
++                sub - off + ship + t, taken)
+     return Placed(r, left)
++
++
++def discount_events(r: Receipt) -> list:
++    """The audit lines of an accepted order's discounts, one per code that took something off."""
++    return [f"DISCOUNT {r.order_id} {code} {cents}" for code, cents in r.discounts]
+ 
+ 
+ def receipt_event(r: Receipt) -> str:
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -99,19 +99,26 @@
+                 raise Rejected(f"unknown code {c}")
+ 
+ 
+-def apply(order: Order, lines, strict: bool) -> int:
+-    """The total discount of the order's codes on its priced lines."""
++def breakdown(order: Order, lines, strict: bool) -> tuple:
++    """(code, cents) for each code that takes something off, in the order applied. Raises Rejected."""
+     codes = normalize(order.codes)
+     check_codes(codes, strict)
+-    sub = pricing.subtotal(lines)
+-    remaining = sub
++    remaining = pricing.subtotal(lines)
++    out = []
+     for c in codes:
+         d = lookup(c)
+         if d is None:
+             continue
+         off = amount(d, lines, remaining)
+         remaining -= off
+-    return sub - remaining
++        if off > 0:
++            out.append((c, off))
++    return tuple(out)
++
++
++def apply(order: Order, lines, strict: bool) -> int:
++    """The total discount of the order's codes on its priced lines. Raises Rejected."""
++    return sum(off for _, off in breakdown(order, lines, strict))
+ 
+ 
+ def free_shipping(codes) -> bool:
+--- a/shop/model.py
++++ b/shop/model.py
+@@ -112,6 +112,7 @@
+     shipping: int
+     tax: int
+     total: int          # subtotal - discount + shipping + tax
++    discounts: tuple = ()  # tuple[(code, cents), ...], in the order applied; adds up to discount
+ 
+ 
+ @dataclass(frozen=True)
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,28 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_discount_lines(self):
++        with open("data/orders.csv") as f:
++            header = f.readline()
++        with open("data/orders.csv", "w") as f:
++            f.write(header)
++            f.write("D1,cat,KB-01x2,tenoff;SHIPFREE;save10,standard\n")
++            f.write("D2,nobody,KB-01x1,TENOFF,standard\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        first = log.index("DISCOUNT D1 TENOFF 1000")
++        self.assertEqual(log[first + 1], "DISCOUNT D1 SAVE10 900")
++        self.assertTrue(log[first + 2].startswith("ORDER D1 cat "))
++        self.assertEqual(sum(1 for l in log if l.startswith("DISCOUNT ")), 2)
++
++    def test_held_order_has_no_discount_lines(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with mock.patch("shop.risk.held", return_value="held for review"):
++                app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        self.assertEqual([l for l in log if l.startswith("DISCOUNT ")], [])
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -78,6 +78,16 @@
+         lines = self.priced([("ST-05", 1)])
+         self.assertEqual(discounts.apply(helpers.order("A", "cat", [], ["TENOFF"]), lines, False), 299)
+ 
++    def test_breakdown_lists_each_code_that_took_something(self):
++        lines = self.priced([("KB-01", 2)])
++        o = helpers.order("A", "cat", [], ["tenoff", "SHIPFREE", "NOPE", "CABLES", "save10", "TENOFF"])
++        self.assertEqual(discounts.breakdown(o, lines, False), (("TENOFF", 1000), ("SAVE10", 900)))
++
++    def test_breakdown_omits_codes_with_nothing_left_to_take(self):
++        lines = self.priced([("ST-05", 1)])
++        o = helpers.order("A", "cat", [], ["TENOFF", "SAVE10"])
++        self.assertEqual(discounts.breakdown(o, lines, False), (("TENOFF", 299),))
++
+     def test_free_shipping(self):
+         self.assertTrue(discounts.free_shipping(["shipfree"]))
+         self.assertFalse(discounts.free_shipping(["SAVE10"]))

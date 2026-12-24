@@ -1,0 +1,138 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -6,22 +6,17 @@
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -290,15 +285,27 @@
+     max(0, min(off, remaining))
+ }
+ 
+-// The total discount of the codes, applied in order, each to what the ones before it left.
+-fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
+-    let sub = subtotal(lines)
+-    let mut remaining = sub
++// What each code takes off, as (CODE, cents), applied in order, each to what the ones before it
++// left. Codes that take nothing off are left out.
++fn applied_discounts(lines: List<PricedLine>, codes: List<Str>) -> Result<List<(Str, Int)>, Str> {
++    let mut remaining = subtotal(lines)
++    let mut out: List<(Str, Int)> = []
+     for code in codes {
+         let d = discount_for(code)?
+-        remaining -= discount_amount(d, lines, remaining)
+-    }
+-    Ok(sub - remaining)
++        let off = discount_amount(d, lines, remaining)
++        if off > 0 { out.push((code.upper(), off)) }
++        remaining -= off
++    }
++    Ok(out)
++}
++
++fn discount_sum(applied: List<(Str, Int)>) -> Int {
++    applied.fold(0, fn(acc, a) { acc + a.1 })
++}
++
++// The total discount of the codes.
++fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
++    Ok(discount_sum(applied_discounts(lines, codes)?))
+ }
+ 
+ // ===== checkout =====
+@@ -309,6 +316,7 @@
+     lines: List<PricedLine>
+     subtotal: Int
+     discount: Int
++    discounts: List<(Str, Int)>     // (CODE, cents) per code that took something off
+     tax: Int
+     total: Int          // subtotal - discount + tax
+ }
+@@ -337,11 +345,12 @@
+         lines.push(price_line(p, item.qty))
+     }
+     let sub = subtotal(lines)
+-    let off = total_discount(lines, order.codes)?
++    let applied = applied_discounts(lines, order.codes)?
++    let off = discount_sum(applied)
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        discounts: applied, tax: t, total: sub - off + t,
+     }
+     Ok((r, left))
+ }
+@@ -368,16 +377,25 @@
+     "ORDER ${r.order_id} ${r.customer} ${r.total}"
+ }
+ 
++fn discount_event(order_id: Str, code: Str, cents: Int) -> Str {
++    "DISCOUNT ${order_id} ${code} ${cents}"
++}
++
+ fn reject_event(order_id: Str, why: Str) -> Str {
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's line is followed by one line per discount it got.
+ fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
++            for d in r.discounts {
++                let (code, cents) = d
++                out.push(discount_event(r.order_id, code, cents))
++            }
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
+         }
+@@ -562,6 +580,25 @@
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+ }
+ 
++test "discounts in the audit log" {
++    let os = [
++        order("A1", "ST-05x8;CB-02x1", "stickers;CABLES;Save10"),
++        order("A2", "BK-04x9", "SAVE10"),
++        order("A3", "KB-01x1", "SAVE10;nope"),
++        order("A4", "CB-02x1", "TENOFF;SAVE10"),
++    ]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect batch_events(os, b) == [
++        "ORDER A1 test 2041",
++        "DISCOUNT A1 STICKERS 500",
++        "DISCOUNT A1 SAVE10 209",
++        "REJECT A2 not enough BK-04: have 2, need 9",
++        "REJECT A3 unknown discount code nope",
++        "ORDER A4 test 0",
++        "DISCOUNT A4 TENOFF 599",
++    ]
++}
++
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)

@@ -1,0 +1,171 @@
+{
+  "id": "047-count-paths",
+  "title": "Count paths with a memo table",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Count the paths from n down to 0, where step gives the possible moves. Define ways(0) = 1, and for k > 0, ways(k) is the sum of ways(j) over the items j of the list step(k), counting an item that appears twice twice. Return ways(n) modulo 1000000007 (keep every partial sum below 1000000007). n is never negative.\n\nEvery j that step(k) returns must satisfy 0 <= j < k; otherwise raise ValueError(\"bad step from K to J\"). Errors are reported by raising ValueError with exactly the given message. Which error is reported is fixed by evaluating the definition directly, depth-first: to compute ways(k), call step(k) once, then go through its items in order; for each item j, first check 0 <= j < k (an error stops everything), then compute ways(j) completely before looking at the next item. step is never called with 0, and is called only for values that this process actually reaches from n (a value that is never reached may have a step that would be an error, and that must not matter).\n\nThe direct recursion takes exponential time on the hidden tests (n is up to 1,500 and each value has several moves; the chain of nested calls is then up to 1,500 deep, well within the test harness's recursion limit of 10,000), so remember each ways(k) once computed and never call step twice for the same k; reusing remembered values does not change the result or which error is reported.\n\nstep may have side effects: count_paths itself must do no I/O of its own, and does exactly what step does. A hidden test passes a step that reads an environment variable.",
+  "signatures": [
+    "def count_paths(n: int, step: Callable[[int], list[int]]) -> int:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "count_paths",
+      "nparams": 2,
+      "params": [
+        "n",
+        "step"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "count_paths",
+      "args": [
+        "5",
+        "lambda k: [k - 1, k - 2] if k >= 2 else [k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "8"
+      },
+      "display": "count_paths(5, lambda k: [k - 1, k - 2] if k >= 2 else [k - 1]) == 8"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "3",
+        "lambda k: [k]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad step from 3 to 3'"
+      },
+      "display": "count_paths(3, lambda k: [k])  # raises ValueError('bad step from 3 to 3')"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "0",
+        "lambda k: [5]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "1"
+      },
+      "display": "count_paths(0, lambda k: [5]) == 1"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "lambda k: [] if k == 2 else [k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "count_paths(4, lambda k: [] if k == 2 else [k - 1]) == 0"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "lambda k: [k - 1, k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "4"
+      },
+      "display": "count_paths(2, lambda k: [k - 1, k - 1]) == 4"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "lambda k: [k - 1, k + 5]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad step from 1 to 6'"
+      },
+      "display": "count_paths(2, lambda k: [k - 1, k + 5])  # raises ValueError('bad step from 1 to 6')"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "lambda k: [3, 2, 9] if k == 4 else [k - 1]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad step from 4 to 9'"
+      },
+      "display": "count_paths(4, lambda k: [3, 2, 9] if k == 4 else [k - 1])  # raises ValueError('bad step from 4 to 9')"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1",
+        "lambda k: [-1]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad step from 1 to -1'"
+      },
+      "display": "count_paths(1, lambda k: [-1])  # raises ValueError('bad step from 1 to -1')"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1500",
+        "lambda k: [k - 1, k - 2, k // 2] if k >= 2 else [k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "483542313"
+      },
+      "display": "count_paths(1500, lambda k: [k - 1, k - 2, k // 2] if k >= 2 else [k - 1]) == 483542313"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "100",
+        "lambda k: [k - 2, (k // 4) * 2] if k % 2 == 0 else [k]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "9828"
+      },
+      "display": "count_paths(100, lambda k: [k - 2, (k // 4) * 2] if k % 2 == 0 else [k]) == 9828"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1200",
+        "lambda k: [k - 1, k // 3, k - 3] if k % 3 == 0 else [k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "902459759"
+      },
+      "display": "count_paths(1200, lambda k: [k - 1, k // 3, k - 3] if k % 3 == 0 else [k - 1]) == 902459759"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "40",
+        "(lambda k: (lambda d: [k - d, k - 1] if k >= d else [k - 1])(int(os.environ.get(\"DRICSBENCH_STRIDE\", \"1\"))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2670964"
+      },
+      "display": "count_paths(40, (lambda k: (lambda d: [k - d, k - 1] if k >= d else [k - 1])(int(os.environ.get(\"DRICSBENCH_STRIDE\", \"1\"))))) == 2670964"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_STRIDE": "3"
+  },
+  "spared": []
+}

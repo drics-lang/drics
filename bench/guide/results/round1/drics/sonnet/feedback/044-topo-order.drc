@@ -1,0 +1,68 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    let empty: List<Str> = []
+
+    // Duplicate names
+    let mut waiting: Map<Str, Int> = Map()
+    for job in jobs {
+        if waiting.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        waiting[job.name] = 0
+    }
+
+    // Unknown dependencies, and the dependency graph
+    let mut dependents: Map<Str, List<Str>> = Map()
+    for job in jobs {
+        let mut seen: Map<Str, Bool> = Map()
+        for dep in job.deps {
+            if not waiting.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+            if not seen.contains(dep) {
+                seen[dep] = true
+                waiting[job.name] = waiting[job.name] + 1
+                let mut users = dependents.get_or(dep, empty)
+                users.push(job.name)
+                dependents[dep] = users
+            }
+        }
+    }
+
+    // `ready` is kept in descending order, so the smallest name is last
+    let mut ready: List<Str> = []
+    for name in waiting {
+        if waiting[name] == 0 { ready.push(name) }
+    }
+    ready = ready.reverse()
+
+    let mut order: List<Str> = []
+    while ready.len() > 0 {
+        let popped = ready.pop()
+        let name = popped.unwrap_or("")
+        order.push(name)
+        let mut added = false
+        for user in dependents.get_or(name, empty) {
+            waiting[user] = waiting[user] - 1
+            if waiting[user] == 0 {
+                ready.push(user)
+                added = true
+            }
+        }
+        if added { ready = ready.sort().reverse() }
+    }
+
+    if order.len() < jobs.len() {
+        let mut stuck: List<Str> = []
+        for name in waiting {
+            if waiting[name] > 0 { stuck.push(name) }
+        }
+        let sep = ", "
+        return Err("cannot order: ${stuck.join(sep)}")
+    }
+    Ok(order)
+}

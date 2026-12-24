@@ -1,0 +1,143 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -21,7 +21,8 @@
+ Rules of the codebase: config's parsing, csvtext, catalog, inventory, orders, pricing, discounts,
+ checkout, the audit-line formatting and report are pure (no I/O, no environment, no clock). Only
+ ``audit.append_audit`` writes a file, and it writes only under audit/. Only ``config.load_config``
+-reads the environment. The stock snapshot is read-only: the warehouse system owns data/.
++reads the environment. Only ``app.main`` reads the clock, once, when the job starts. The stock
++snapshot is read-only: the warehouse system owns data/.
+ 
+ Money is in cents (int) everywhere. Quantities are whole units.
+ """
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -1,12 +1,13 @@
+ """The nightly job: read the data, process the orders, write the audit log, print the report.
+ 
+-Reads the environment (through config), reads files under the data folder, writes the audit log
+-(through audit) and prints. Run it with ``main()``.
++Reads the clock, reads the environment (through config), reads files under the data folder, writes
++the audit log (through audit) and prints. Run it with ``main()``.
+ """
+ 
+ from __future__ import annotations
+ 
+ import sys
++import time
+ 
+ from shop.audit import append_audit, batch_events
+ from shop.catalog import parse_catalog
+@@ -28,14 +29,18 @@
+ 
+ 
+ def main() -> int:
+-    """Run the job. Returns the exit status: 0, or 1 after printing the error to stderr."""
++    """Run the job. Returns the exit status: 0, or 1 after printing the error to stderr.
++
++    Reads the clock once, at the start; that is the time on every audit line of the run.
++    """
++    ts_ms = time.time_ns() // 1_000_000
+     try:
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-        append_audit(cfg.audit_path, batch_events(orders, b))
++        append_audit(cfg.audit_path, batch_events(ts_ms, orders, b))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -10,27 +10,30 @@
+ from shop.orders import Order
+ 
+ 
+-def receipt_event(r: Receipt) -> str:
+-    """The audit line of an accepted order. Pure."""
+-    return f"ORDER {r.order_id} {r.customer} {r.total}"
++def receipt_event(ts_ms: int, r: Receipt) -> str:
++    """The audit line of an accepted order, in the run that started at ``ts_ms``. Pure."""
++    return f"ts={ts_ms} ORDER {r.order_id} {r.customer} {r.total}"
+ 
+ 
+-def reject_event(order_id: str, why: str) -> str:
++def reject_event(ts_ms: int, order_id: str, why: str) -> str:
+     """The audit line of a rejected order; the reason is the rest of the line. Pure."""
+-    return f"REJECT {order_id} {why}"
++    return f"ts={ts_ms} REJECT {order_id} {why}"
+ 
+ 
+-def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++def batch_events(ts_ms: int, orders: list[Order], b: Batch) -> list[str]:
++    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure.
++
++    Every line starts with ``ts_ms``, the time of the run in milliseconds since the Unix epoch.
++    """
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+-            out.append(receipt_event(r))
++            out.append(receipt_event(ts_ms, r))
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+-            out.append(reject_event(rej[0], rej[1]))
++            out.append(reject_event(ts_ms, rej[0], rej[1]))
+     return out
+ 
+ 
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -0,0 +1,32 @@
++import contextlib
++import io
++import os
++import unittest
++from unittest import mock
++
++from shop import app
++
++
++class AppTest(unittest.TestCase):
++    def test_every_audit_line_of_a_run_has_the_start_time(self):
++        path = "audit/test-app.log"
++        self.addCleanup(os.remove, path)
++        with open(path, "w", encoding="utf-8") as f:
++            f.write("ORDER A099 zed 100\n")
++        out = io.StringIO()
++        with mock.patch.dict(os.environ, {"SHOP_AUDIT_PATH": path}, clear=True), \
++                mock.patch("time.time_ns", return_value=1700000000123999999) as clock, \
++                contextlib.redirect_stdout(out):
++            self.assertEqual(app.main(), 0)
++        clock.assert_called_once_with()
++        with open(path, encoding="utf-8") as f:
++            lines = f.read().splitlines()
++        self.assertEqual(lines[:2], ["ORDER A099 zed 100", "ts=1700000000123 ORDER A100 alice 6606"])
++        self.assertEqual(len(lines), 7)
++        for line in lines[1:]:
++            self.assertRegex(line, "^ts=1700000000123 (ORDER|REJECT) A10[0-5] ")
++        self.assertNotIn("ts=", out.getvalue())
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -22,8 +22,10 @@
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        self.assertEqual(batch_events(1700000000123, os_, b),
++                         ["ts=1700000000123 ORDER A1 test 3780",
++                          "ts=1700000000123 REJECT A2 not enough BK-04: have 1, need 5",
++                          "ts=1700000000123 ORDER A3 test 3780"])
+ 
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]

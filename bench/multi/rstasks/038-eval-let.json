@@ -1,0 +1,166 @@
+{
+  "id": "038-eval-let",
+  "title": "Evaluate an expression tree with let",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Expr {\n    Num(i64),\n    Var(String),\n    Add(Box<Expr>, Box<Expr>),\n    Sub(Box<Expr>, Box<Expr>),\n    Mul(Box<Expr>, Box<Expr>),\n    Div(Box<Expr>, Box<Expr>),\n    Let(String, Box<Expr>, Box<Expr>),\n}\n\nEvaluate the expression. Num(n) is n. Add, Sub, Mul and Div are +, -, * and / on i64; Div rounds toward zero (as Rust's `/` does), and a divisor of 0 gives Err(\"division by zero\"). Let(name, value, body) evaluates value, then evaluates body with name bound to that value; the binding is visible only inside body, and an inner Let with the same name hides the outer one inside its own body. value is evaluated even if body never uses name. Var(name) is the value of the innermost enclosing Let that binds name, or Err(\"unbound variable: NAME\") if there is none. Evaluate the left operand before the right one, and a Let's value before its body, and return the first error met. The tests never overflow a 64-bit integer. Errors are returned as Err(message), with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn eval_expr(e: &Expr) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "eval_expr",
+      "nparams": 1,
+      "params": [
+        "e"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Add(Box::new(Expr::Num(2)), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Num(4)))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(14)"
+      },
+      "display": "eval_expr(&Expr::Add(Box::new(Expr::Num(2)), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Num(4)))))) == Ok(14)"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Div(Box::new(Expr::Num(1)), Box::new(Expr::Num(0)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"division by zero\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Div(Box::new(Expr::Num(1)), Box::new(Expr::Num(0)))) == Err(\"division by zero\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(5)), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"x\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(10)"
+      },
+      "display": "eval_expr(&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(5)), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"x\".to_string())))))) == Ok(10)"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Var(\"y\".to_string())"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: y\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Var(\"y\".to_string())) == Err(\"unbound variable: y\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Div(Box::new(Expr::Num(-7)), Box::new(Expr::Num(2)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(-3)"
+      },
+      "display": "eval_expr(&Expr::Div(Box::new(Expr::Num(-7)), Box::new(Expr::Num(2)))) == Ok(-3)"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Let(\"x\".to_string(), Box::new(Expr::Num(2)), Box::new(Expr::Var(\"x\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2)"
+      },
+      "display": "eval_expr(&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Let(\"x\".to_string(), Box::new(Expr::Num(2)), Box::new(Expr::Var(\"x\".to_string())))))) == Ok(2)"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Add(Box::new(Expr::Let(\"x\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Var(\"x\".to_string())))), Box::new(Expr::Var(\"x\".to_string())))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: x\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Add(Box::new(Expr::Let(\"x\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Var(\"x\".to_string())))), Box::new(Expr::Var(\"x\".to_string())))) == Err(\"unbound variable: x\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Sub(Box::new(Expr::Var(\"a\".to_string())), Box::new(Expr::Div(Box::new(Expr::Num(1)), Box::new(Expr::Num(0)))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: a\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Sub(Box::new(Expr::Var(\"a\".to_string())), Box::new(Expr::Div(Box::new(Expr::Num(1)), Box::new(Expr::Num(0)))))) == Err(\"unbound variable: a\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"x\".to_string(), Box::new(Expr::Div(Box::new(Expr::Num(4)), Box::new(Expr::Num(0)))), Box::new(Expr::Var(\"zz\".to_string())))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"division by zero\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Let(\"x\".to_string(), Box::new(Expr::Div(Box::new(Expr::Num(4)), Box::new(Expr::Num(0)))), Box::new(Expr::Var(\"zz\".to_string())))) == Err(\"division by zero\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(3)), Box::new(Expr::Let(\"y\".to_string(), Box::new(Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(2)))), Box::new(Expr::Sub(Box::new(Expr::Var(\"y\".to_string())), Box::new(Expr::Var(\"x\".to_string())))))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(3)"
+      },
+      "display": "eval_expr(&Expr::Let(\"x\".to_string(), Box::new(Expr::Num(3)), Box::new(Expr::Let(\"y\".to_string(), Box::new(Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(2)))), Box::new(Expr::Sub(Box::new(Expr::Var(\"y\".to_string())), Box::new(Expr::Var(\"x\".to_string())))))))) == Ok(3)"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"unused\".to_string(), Box::new(Expr::Var(\"q\".to_string())), Box::new(Expr::Num(1)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: q\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Let(\"unused\".to_string(), Box::new(Expr::Var(\"q\".to_string())), Box::new(Expr::Num(1)))) == Err(\"unbound variable: q\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Div(Box::new(Expr::Num(7)), Box::new(Expr::Sub(Box::new(Expr::Num(2)), Box::new(Expr::Num(2)))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"division by zero\".to_string())"
+      },
+      "display": "eval_expr(&Expr::Div(Box::new(Expr::Num(7)), Box::new(Expr::Sub(Box::new(Expr::Num(2)), Box::new(Expr::Num(2)))))) == Err(\"division by zero\".to_string())"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "&Expr::Let(\"a\".to_string(), Box::new(Expr::Num(10)), Box::new(Expr::Add(Box::new(Expr::Let(\"a\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Var(\"a\".to_string())))), Box::new(Expr::Var(\"a\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(11)"
+      },
+      "display": "eval_expr(&Expr::Let(\"a\".to_string(), Box::new(Expr::Num(10)), Box::new(Expr::Add(Box::new(Expr::Let(\"a\".to_string(), Box::new(Expr::Num(1)), Box::new(Expr::Var(\"a\".to_string())))), Box::new(Expr::Var(\"a\".to_string())))))) == Ok(11)"
+    }
+  ],
+  "spared": []
+}

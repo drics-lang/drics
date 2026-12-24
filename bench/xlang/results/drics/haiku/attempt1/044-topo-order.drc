@@ -1,0 +1,78 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+// True when every dependency in `deps` has already been placed.
+fn all_placed(deps: List<Str>, placed: Map<Str, Bool>) -> Bool {
+    for d in deps {
+        if not placed.contains(d) {
+            return false
+        }
+    }
+    true
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    // Name -> dependency list. Keys are kept in sorted order.
+    let mut deps_of: Map<Str, List<Str>> = Map()
+
+    // 1. Duplicate names, first to last.
+    for job in jobs {
+        if deps_of.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        deps_of.insert(job.name, job.deps)
+    }
+
+    // 2. Unknown dependencies, first job to last, each job's deps in listed order.
+    for job in jobs {
+        for dep in job.deps {
+            if not deps_of.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+        }
+    }
+
+    // 3. Smallest-first topological order.
+    let sorted_names: List<Str> = deps_of.keys()
+    let mut placed: Map<Str, Bool> = Map()
+    let mut order: List<Str> = []
+
+    while order.len() < jobs.len() {
+        let mut picked = false
+        for name in sorted_names {
+            if not placed.contains(name) and all_placed(deps_of[name], placed) {
+                placed.insert(name, true)
+                order.push(name)
+                picked = true
+                break
+            }
+        }
+        if not picked {
+            // Every job not yet placed is on a cycle or depends on one.
+            let mut rest: List<Str> = []
+            for name in sorted_names {
+                if not placed.contains(name) {
+                    rest.push(name)
+                }
+            }
+            let text = rest.join(", ")
+            return Err("cannot order: ${text}")
+        }
+    }
+
+    Ok(order)
+}
+
+test "chain with a shared dependency" {
+    expect build_order([Job { name: "a", deps: [] }, Job { name: "c", deps: ["a"] }, Job { name: "b", deps: ["a"] }]) == Ok(["a", "b", "c"])
+}
+
+test "unknown dependency" {
+    expect build_order([Job { name: "app", deps: ["lib", "net"] }, Job { name: "lib", deps: [] }]) == Err("unknown dependency: net of app")
+}
+
+test "cycle reports unplaced jobs" {
+    expect build_order([Job { name: "a", deps: ["b"] }, Job { name: "b", deps: ["a"] }, Job { name: "c", deps: ["a"] }, Job { name: "d", deps: [] }]) == Err("cannot order: a, b, c")
+}

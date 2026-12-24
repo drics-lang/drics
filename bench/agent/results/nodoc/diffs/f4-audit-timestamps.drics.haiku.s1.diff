@@ -1,0 +1,102 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -6,22 +6,17 @@
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -363,23 +358,25 @@
+ 
+ // ===== audit =====
+ 
+-// One line per event, fields separated by single spaces; the reason is the rest of the line.
+-fn receipt_event(r: Receipt) -> Str {
+-    "ORDER ${r.order_id} ${r.customer} ${r.total}"
+-}
+-
+-fn reject_event(order_id: Str, why: Str) -> Str {
+-    "REJECT ${order_id} ${why}"
++// One line per event: `ts=<ms>` (the time of the run), then fields separated by single spaces;
++// the reason is the rest of the line.
++fn receipt_event(ts: Int, r: Receipt) -> Str {
++    "ts=${ts} ORDER ${r.order_id} ${r.customer} ${r.total}"
++}
++
++fn reject_event(ts: Int, order_id: Str, why: Str) -> Str {
++    "ts=${ts} REJECT ${order_id} ${why}"
+ }
+ 
+ // The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
++// `ts` is the time the run started; every line gets the same one.
++fn batch_events(ts: Int, orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+-            out.push(receipt_event(r))
++            out.push(receipt_event(ts, r))
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+-            out.push(reject_event(rej.0, rej.1))
++            out.push(reject_event(ts, rej.0, rej.1))
+         }
+     }
+     out
+@@ -453,13 +450,14 @@
+     read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
+ }
+ 
+-fn main() -> Result<Unit, Str> uses Env, File, Io {
++fn main() -> Result<Unit, Str> uses Clock, Env, File, Io {
++    let started = now_ms()
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, batch_events(started, orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -559,7 +557,20 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(1700000000000, os, b) == [
++        "ts=1700000000000 ORDER A1 test 3780",
++        "ts=1700000000000 REJECT A2 not enough BK-04: have 1, need 5",
++        "ts=1700000000000 ORDER A3 test 3780",
++    ]
++}
++
++test "every audit line starts with the run's time" {
++    let os = [order("A100", "KB-01x1", "SAVE10"), order("A2", "BK-04x9", "")]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect batch_events(42, os, b) == [
++        "ts=42 ORDER A100 test 4860",
++        "ts=42 REJECT A2 not enough BK-04: have 2, need 9",
++    ]
+ }
+ 
+ test "report" {

@@ -1,0 +1,233 @@
+// A big integer: a sign and base-1,000,000,000 limbs, least significant first.
+// Zero is always Num(false, []), and the last limb is never 0.
+enum Big {
+    Num(Bool, List<Int>),
+}
+
+fn trim_limbs(xs: List<Int>) -> List<Int> {
+    let mut n = xs.len()
+    while n > 0 and xs[n - 1] == 0 {
+        n = n - 1
+    }
+    xs.slice(0, n)
+}
+
+fn make_big(neg: Bool, limbs: List<Int>) -> Big {
+    let mag = trim_limbs(limbs)
+    if mag.is_empty() {
+        return Num(false, mag)
+    }
+    Num(neg, mag)
+}
+
+fn is_number(token: Str) -> Bool {
+    let mut body = token
+    if token.starts_with("-") {
+        body = token.slice(1, token.len())
+    }
+    if body.is_empty() {
+        return false
+    }
+    body.chars().all(fn(c: Str) -> Bool { "0123456789".contains(c) })
+}
+
+fn parse_big(token: Str) -> Big {
+    let neg = token.starts_with("-")
+    let digits = token.chars()
+    let mut first = 0
+    if neg {
+        first = 1
+    }
+    let mut limbs: List<Int> = []
+    let mut end = digits.len()
+    while end > first {
+        let start = max(first, end - 9)
+        limbs.push(digits.slice(start, end).join("").parse_int().unwrap_or(0))
+        end = start
+    }
+    make_big(neg, limbs)
+}
+
+fn big_to_str(x: Big) -> Str {
+    match x {
+        Num(neg, mag) => {
+            if mag.is_empty() {
+                return "0"
+            }
+            let mut parts: List<Str> = []
+            if neg {
+                parts.push("-")
+            }
+            let mut i = mag.len() - 1
+            parts.push(mag[i].to_str())
+            while i > 0 {
+                i = i - 1
+                let s = mag[i].to_str()
+                parts.push("0".repeat(9 - s.len()) + s)
+            }
+            parts.join("")
+        },
+    }
+}
+
+// True when a < b, comparing magnitudes.
+fn mag_less(a: List<Int>, b: List<Int>) -> Bool {
+    if a.len() != b.len() {
+        return a.len() < b.len()
+    }
+    let mut i = a.len()
+    while i > 0 {
+        i = i - 1
+        if a[i] != b[i] {
+            return a[i] < b[i]
+        }
+    }
+    false
+}
+
+fn mag_add(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut carry = 0
+    for i in range(0, max(a.len(), b.len())) {
+        let mut cur = carry
+        if i < a.len() {
+            cur = cur + a[i]
+        }
+        if i < b.len() {
+            cur = cur + b[i]
+        }
+        if cur >= 1000000000 {
+            out.push(cur - 1000000000)
+            carry = 1
+        } else {
+            out.push(cur)
+            carry = 0
+        }
+    }
+    if carry > 0 {
+        out.push(carry)
+    }
+    out
+}
+
+// a - b, where a >= b.
+fn mag_sub(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut borrow = 0
+    for i in range(0, a.len()) {
+        let mut cur = a[i] - borrow
+        if i < b.len() {
+            cur = cur - b[i]
+        }
+        if cur < 0 {
+            out.push(cur + 1000000000)
+            borrow = 1
+        } else {
+            out.push(cur)
+            borrow = 0
+        }
+    }
+    out
+}
+
+fn mag_mul(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    if a.is_empty() or b.is_empty() {
+        return out
+    }
+    for k in range(0, a.len() + b.len()) {
+        out.push(0)
+    }
+    let m = b.len()
+    for i in range(0, a.len()) {
+        let x = a[i]
+        let mut carry = 0
+        for j in range(0, m) {
+            let cur = out[i + j] + x * b[j] + carry
+            out[i + j] = cur % 1000000000
+            carry = cur / 1000000000
+        }
+        out[i + m] = carry
+    }
+    out
+}
+
+fn add_signed(an: Bool, am: List<Int>, bn: Bool, bm: List<Int>) -> Big {
+    if an == bn {
+        return make_big(an, mag_add(am, bm))
+    }
+    if mag_less(am, bm) {
+        return make_big(bn, mag_sub(bm, am))
+    }
+    make_big(an, mag_sub(am, bm))
+}
+
+fn apply_op(op: Str, a: Big, b: Big) -> Big {
+    match a {
+        Num(an, am) => {
+            match b {
+                Num(bn, bm) => {
+                    if op == "*" {
+                        return make_big(an != bn, mag_mul(am, bm))
+                    }
+                    if op == "-" {
+                        return add_signed(an, am, not bn, bm)
+                    }
+                    add_signed(an, am, bn, bm)
+                },
+            }
+        },
+    }
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let mut stack: List<Big> = []
+    let mut pos = 0
+    for token in src.words() {
+        pos = pos + 1
+        if token == "+" or token == "-" or token == "*" {
+            let n = stack.len()
+            if n < 2 {
+                return Err("token ${pos}: stack underflow")
+            }
+            let b = stack[n - 1]
+            let a = stack[n - 2]
+            stack.pop();
+            stack[n - 2] = apply_op(token, a, b)
+        } else {
+            if not is_number(token) {
+                return Err("token ${pos}: bad token: ${token}")
+            }
+            stack.push(parse_big(token))
+        }
+    }
+    if stack.is_empty() {
+        return Err("empty expression")
+    }
+    if stack.len() > 1 {
+        return Err("leftover values: ${stack.len()}")
+    }
+    Ok(big_to_str(stack[0]))
+}
+
+test "multiplies big numbers" {
+    expect rpn_big("12345678901234567890 98765432109876543210 *") == Ok("1219326311370217952237463801111263526900")
+}
+
+test "signs and zero" {
+    expect rpn_big("3 10 -") == Ok("-7")
+    expect rpn_big("-0") == Ok("0")
+    expect rpn_big("007") == Ok("7")
+    expect rpn_big("-5 0 *") == Ok("0")
+    expect rpn_big("-5 5 +") == Ok("0")
+    expect rpn_big("1000000000000000000 1 -") == Ok("999999999999999999")
+    expect rpn_big("999999999999999999 1 +") == Ok("1000000000000000000")
+}
+
+test "errors" {
+    expect rpn_big("1 2 + *") == Err("token 4: stack underflow")
+    expect rpn_big("1 +2") == Err("token 2: bad token: +2")
+    expect rpn_big("--1") == Err("token 1: bad token: --1")
+    expect rpn_big("  ") == Err("empty expression")
+    expect rpn_big("1 2 3") == Err("leftover values: 3")
+}

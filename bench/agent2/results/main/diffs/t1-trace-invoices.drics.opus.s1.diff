@@ -1,0 +1,140 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -4,6 +4,7 @@
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+ // file is bad.
+ import shop.activity
++import shop.audit
+ import shop.billing
+ import shop.checkout
+ import shop.config
+@@ -82,11 +83,24 @@
+     Ok(Taken { stock: left, refunds, refused })
+ }
+ 
++// Invoice every receipt, writing the audit lines. Numbers continue from the invoices already in the
++// audit log at `path`; `start` is the first number when it has none.
++fn issue_invoices(
++    path: Str,
++    receipts: List<model.Receipt>,
++    start: Int,
++) -> Result<List<model.Invoice>, Str> uses File {
++    let first = billing.next_number(audit.read_log(path), start)
++    let invs = billing.invoices(receipts, first)
++    journal.write_lines(path, invs.map(fn(i) { billing.invoice_event(i) }))?
++    Ok(invs)
++}
++
+ // Place every order, write the audit log, return the report.
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+     let ctx = data.ctx
+-    let first_invoice = settings.get_int("INVOICE_START", 1)?
++    let invoice_start = settings.get_int("INVOICE_START", 1)?
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+@@ -123,8 +137,7 @@
+             },
+         }
+     }
+-    let invs = billing.invoices(receipts, first_invoice)
+-    journal.write_lines(cfg.audit_path, invs.map(fn(i) { billing.invoice_event(i) }))?
++    let invs = issue_invoices(cfg.audit_path, receipts, invoice_start)?
+     activity.record(
+         "RUN",
+         "end ${cfg.run_id} accepted=${receipts.len()} rejected=${rejects.len()}",
+@@ -151,3 +164,30 @@
+     print(out)
+     Ok(())
+ }
++
++fn test_receipt(order_id: Str) -> model.Receipt {
++    model.Receipt {
++        order_id,
++        customer_id: "cat",
++        customer_name: "Cat Cole",
++        tier: "basic",
++        region: "TX",
++        lines: [],
++        subtotal: 100,
++        discount: 0,
++        shipping: 0,
++        tax: 0,
++        total: 100,
++    }
++}
++
++test "invoice numbers continue across runs" uses File {
++    let path = "audit/test-app.log"
++    write_file(path, "")?
++    let night1 = issue_invoices(path, [test_receipt("A1"), test_receipt("A2")], 5)?
++    let night2 = issue_invoices(path, [test_receipt("B1"), test_receipt("B2")], 5)?
++    expect night1.map(fn(i) { i.number }) == [5, 6]
++    expect night2.map(fn(i) { i.number }) == [7, 8]
++    expect audit.read_log(path)
++        == "INVOICE 5 A1 100\nINVOICE 6 A2 100\nINVOICE 7 B1 100\nINVOICE 8 B2 100\n"
++}
+--- a/shop/billing.drc
++++ b/shop/billing.drc
+@@ -1,7 +1,7 @@
+ // shop/billing.drc: invoices, due dates and installments.
+ //
+ // Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+-// job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
++// job passes in; `next_number` finds it, so that numbers continue across runs. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+ // 500.00 is paid in three installments that differ by at most a cent.
+ import shop.model
+ import shop.money
+@@ -59,6 +59,27 @@
+     "INVOICE ${inv.number} ${inv.order_id} ${inv.total}"
+ }
+ 
++// The number of an `invoice_event` line, or None for any other line.
++fn event_number(line: Str) -> Option<Int> {
++    let parts = line.split(" ")
++    if parts.len() < 2 or parts[0] != "INVOICE" {
++        return None
++    }
++    text.nat(parts[1], "invoice").ok()
++}
++
++// The first invoice number of a run, given the audit log's text: one more than the highest number
++// among its INVOICE lines, or `start` if it has none.
++pub fn next_number(log: Str, start: Int) -> Int {
++    let mut highest = None
++    for line in log.lines() {
++        if let Some(n) = event_number(line) {
++            highest = Some(max(n, highest.unwrap_or(n)))
++        }
++    }
++    match highest { Some(n) => n + 1, None => start }
++}
++
+ // 7 as "INV-0007".
+ pub fn invoice_label(number: Int) -> Str {
+     let space = " "
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -180,6 +180,21 @@
+     expect billing.invoice_label(42) == "INV-0042"
+ }
+ 
++test "the next invoice number" {
++    expect billing.next_number("", 1) == 1
++    expect billing.next_number("RUN start INVOICE 9\nORDER A1 ann 5120\n", 100) == 100
++    // The highest number counts, compared as a number, wherever its line is.
++    let log = "INVOICE 2 A1 9000\nINVOICE 10 A2 10\nINVOICE 9 A3 10\nRUN end x accepted=3 rejected=0\n"
++    expect billing.next_number(log, 1) == 11
++    expect billing.next_number(log, 100) == 11
++    // What `invoice_event` writes is what `next_number` reads.
++    expect billing.next_number(billing.invoice_event(billing.make_invoice(41, small())), 1) == 42
++}
++
++test "a missing audit log has no invoices" uses File {
++    expect billing.next_number(audit.read_log("audit/no-such.log"), 7) == 7
++}
++
+ test "installments" {
+     let inv = billing.make_invoice(1, big())
+     expect inv.installments.len() == 3

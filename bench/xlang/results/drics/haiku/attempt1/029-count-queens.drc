@@ -1,0 +1,51 @@
+// Returns true if a queen in column `c` of the next row does not attack
+// any queen already placed in `cols` (one column per earlier row).
+fn safe(cols: List<Int>, c: Int) -> Bool {
+    let row = cols.len()
+    let mut ok = true
+    for r in range(0, row) {
+        let qc = cols[r]
+        if qc == c or row - r == (qc - c).abs() {
+            ok = false
+        }
+    }
+    ok
+}
+
+// Places one queen per row by backtracking. `cols` holds the column of the
+// queen in each row placed so far, so the next row is `cols.len()`.
+fn solve(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n {
+        return 1
+    }
+    let mut total = 0
+    for c in range(0, n) {
+        if safe(cols, c) {
+            let mut next = cols
+            next.push(c)
+            total += solve(n, next)
+        }
+    }
+    total
+}
+
+fn count_queens(n: Int) -> Int
+    requires n >= 0 and n <= 8
+{
+    let empty: List<Int> = []
+    solve(n, empty)
+}
+
+test "small boards" {
+    expect count_queens(0) == 1
+    expect count_queens(1) == 1
+    expect count_queens(2) == 0
+    expect count_queens(3) == 0
+}
+
+test "known solution counts" {
+    expect count_queens(4) == 2
+    expect count_queens(5) == 10
+    expect count_queens(6) == 4
+    expect count_queens(8) == 92
+}

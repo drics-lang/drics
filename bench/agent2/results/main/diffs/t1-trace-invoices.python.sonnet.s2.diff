@@ -1,0 +1,88 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,8 +6,8 @@
+ 
+ import sys
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, audit, billing, checkout, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -42,7 +42,7 @@
+ def run(cfg) -> str:
+     """Place every order, write the audit log, return the report."""
+     ctx, stock, todo, points, back = load(cfg)
+-    first_invoice = settings.get_int("INVOICE_START", 1)
++    first_invoice = billing.next_number(audit.read_log(cfg.audit_path), settings.get_int("INVOICE_START", 1))
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+--- a/shop/billing.py
++++ b/shop/billing.py
+@@ -1,7 +1,7 @@
+ """Invoices, due dates and installments. Pure functions only.
+ 
+ Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+-job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
++job passes in (it continues from the audit log's text, see ``next_number``). Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+ 500.00 is paid in three installments that differ by at most a cent.
+ """
+ 
+@@ -30,6 +30,15 @@
+     """The invoice of one receipt."""
+     return Invoice(number, r.order_id, r.customer_name, r.tier, r.total - r.tax, r.tax, r.total,
+                    due_days(r.tier), installments(r.total, r.tier))
++
++
++def next_number(log: str, start: int) -> int:
++    """The highest number among the INVOICE lines of the audit log text plus one, or ``start`` when there
++    are none. Raises DataError on an INVOICE line without a whole number.
++    """
++    numbers = [text.nat(line.split(" ")[1], "audit: bad invoice number")
++               for line in log.splitlines() if line.startswith("INVOICE ")]
++    return max(numbers) + 1 if numbers else start
+ 
+ 
+ def invoices(receipts, first: int) -> list:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,36 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def invoice_numbers(self, path="audit/audit.log"):
++        return [int(l.split()[1]) for l in audit.read_log(path).splitlines() if l.startswith("INVOICE ")]
++
++    def test_invoice_numbers_continue_across_runs(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++            out = app.run(config.load())
++        self.assertEqual(self.invoice_numbers(), list(range(1, 19)))
++        self.assertIn("INV-0010", out)
++        self.assertNotIn("INV-0001", out)
++
++    def test_invoice_numbers_follow_the_highest_in_the_configured_log(self):
++        audit.append_lines("other.log", ["INVOICE 41 A1 100", "INVOICE 7 A2 100"])
++        with mock.patch.dict(os.environ, {"SHOP_AUDIT": "other.log", "SHOP_INVOICE_START": "500"}, clear=True):
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers("other.log")[2:], list(range(42, 51)))
++
++    def test_invoice_start_applies_to_a_log_without_invoices(self):
++        audit.append_line("audit/audit.log", "RUN start t0")
++        with mock.patch.dict(os.environ, {"SHOP_INVOICE_START": "500"}, clear=True):
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers(), list(range(500, 509)))
++
++    def test_bad_invoice_line_stops_the_job_before_writing(self):
++        audit.append_line("audit/audit.log", "INVOICE x A1 100")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with self.assertRaises(DataError):
++                app.run(config.load())
++        self.assertEqual(audit.read_log("audit/audit.log"), "INVOICE x A1 100\n")
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")

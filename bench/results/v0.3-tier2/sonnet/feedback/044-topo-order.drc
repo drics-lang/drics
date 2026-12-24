@@ -1,0 +1,61 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    // Check for duplicate names. `pending` ends up holding every job name.
+    let mut pending: Map<Str, Bool> = Map()
+    for job in jobs {
+        if pending.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        pending[job.name] = true
+    }
+
+    // Check for unknown dependencies, and build the graph.
+    let mut waiting: Map<Str, Int> = Map()
+    let mut dependents: Map<Str, List<Str>> = Map()
+    let mut ready: Map<Str, Bool> = Map()
+    for job in jobs {
+        let mut seen: Map<Str, Bool> = Map()
+        for dep in job.deps {
+            if not pending.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+            if not seen.contains(dep) {
+                seen[dep] = true
+                let mut list = dependents.get(dep).unwrap_or([])
+                list.push(job.name)
+                dependents[dep] = list
+            }
+        }
+        waiting[job.name] = seen.len()
+        if seen.is_empty() {
+            ready[job.name] = true
+        }
+    }
+
+    // Map keys are sorted, so the first ready key is the smallest name.
+    let mut order: List<Str> = []
+    while not ready.is_empty() {
+        let next = ready.keys()[0]
+        let was_ready = ready.remove(next)
+        let was_pending = pending.remove(next)
+        order.push(next)
+        for child in dependents.get(next).unwrap_or([]) {
+            let left = waiting[child] - 1
+            waiting[child] = left
+            if left == 0 {
+                ready[child] = true
+            }
+        }
+    }
+
+    if pending.is_empty() {
+        Ok(order)
+    } else {
+        let names = pending.keys().join(", ")
+        Err("cannot order: ${names}")
+    }
+}

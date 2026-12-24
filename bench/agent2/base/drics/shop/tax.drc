@@ -1,0 +1,155 @@
+// shop/tax.drc: tax rates and the tax of an order.
+//
+// rates.csv is `region,tax_class,bps`. A region without a rate for a class uses the `*` row of
+// that class; a class with no rate at all is not taxed. Shipping is taxed at the `ship` class.
+//
+// The tax of an order is computed per tax class: the order's discount is shared over the classes
+// in proportion to their gross amounts (rounded down, the last class in name order takes the
+// rest), and each class's tax is rounded half up. Tax-exempt customers pay no tax.
+import shop.model
+import shop.money
+import shop.pricing
+import shop.text
+
+// rates.csv as a list of TaxRates, in file order. Fails on a duplicate.
+pub fn parse_rates(src: Str) -> Result<List<model.TaxRate>, Str> {
+    let mut out = []
+    let mut seen = Map()
+    for line in text.data_lines(src) {
+        let f = text.fields(line, 3, "rates")?
+        let key = "${f[0]} ${f[1]}"
+        if seen.contains(key) {
+            return Err("rates: duplicate rate ${key}")
+        }
+        seen[key] = true
+        let bps = text.nat(f[2], "rates ${key}")?
+        out.push(model.TaxRate { region: f[0], tax_class: f[1], bps })
+    }
+    Ok(out)
+}
+
+// The rate in basis points for a region and class: its own, else the `*` one, else 0.
+pub fn rate_for(rates: List<model.TaxRate>, region: Str, tax_class: Str) -> Int {
+    match rates.find(fn(r) { r.region == region and r.tax_class == tax_class }) {
+        Some(r) => r.bps,
+        None => match rates.find(fn(r) { r.region == "*" and r.tax_class == tax_class }) {
+            Some(r) => r.bps,
+            None => 0,
+        },
+    }
+}
+
+// The gross amount per tax class.
+pub fn class_totals(lines: List<model.PricedLine>) -> Map<Str, Int> {
+    let mut out = Map()
+    for ln in lines {
+        out[ln.tax_class] = out.get_or(ln.tax_class, 0) + ln.gross
+    }
+    out
+}
+
+// The order's discount shared over the tax classes (see the top of this file).
+pub fn discount_shares(totals: Map<Str, Int>, discount: Int) -> Map<Str, Int>
+    requires discount >= 0
+{
+    let classes = totals.keys()
+    let whole = totals.values().sum()
+    let mut out = Map()
+    let mut left = discount
+    for i in range(0, classes.len()) {
+        let cls = classes[i]
+        if i == classes.len() - 1 {
+            out[cls] = left
+        } else {
+            let s = money.share(discount, max(0, totals[cls]), max(0, whole))
+            out[cls] = s
+            left -= s
+        }
+    }
+    out
+}
+
+// The tax of one class: its gross less its share of the discount, never below zero.
+pub fn class_tax(gross: Int, share: Int, bps: Int) -> Int
+    requires bps >= 0
+{
+    money.bps_of(max(0, gross - share), bps)
+}
+
+// The tax of an order: goods per class, then shipping.
+pub fn order_tax(
+    rates: List<model.TaxRate>,
+    customer: model.Customer,
+    lines: List<model.PricedLine>,
+    discount: Int,
+    shipping: Int,
+) -> Int
+    requires discount >= 0 and shipping >= 0
+{
+    if customer.exempt {
+        return 0
+    }
+    let totals = class_totals(lines)
+    let shares = discount_shares(totals, discount)
+    let mut tax = 0
+    for cls in totals {
+        tax += class_tax(totals[cls], shares[cls], max(0, rate_for(rates, customer.region, cls)))
+    }
+    tax + money.bps_of(shipping, max(0, rate_for(rates, customer.region, "ship")))
+}
+
+// The tax as basis points of the net amount, rounded down (0 for a net of 0).
+pub fn effective_bps(tax: Int, net: Int) -> Int
+    requires tax >= 0 and net >= 0
+{
+    if net > 0 { money.share(10000, tax, net) } else { 0 }
+}
+
+// The goods after discount.
+pub fn goods_net(lines: List<model.PricedLine>, discount: Int) -> Int {
+    pricing.subtotal(lines) - discount
+}
+
+fn rates() -> List<model.TaxRate> {
+    parse_rates(
+        "region,tax_class,bps\nNY,std,888\nNY,reduced,400\nNY,ship,888\n*,std,500\n*,books,0\n",
+    ).unwrap_or([])
+}
+
+fn line(cls: Str, gross: Int) -> model.PricedLine {
+    model.PricedLine {
+        sku: cls,
+        name: cls,
+        category: "x",
+        qty: 1,
+        unit: gross,
+        gross,
+        tax_class: cls,
+        weight_g: 0,
+    }
+}
+
+test "rates" {
+    let rs = rates()
+    expect rate_for(rs, "NY", "std") == 888
+    expect rate_for(rs, "EU", "std") == 500
+    expect rate_for(rs, "EU", "reduced") == 0
+    expect parse_rates("h\nNY,std,1\nNY,std,2\n").is_err()
+}
+
+test "tax per class with a discount" {
+    let ann = model.Customer { id: "ann", name: "Ann", tier: "gold", region: "NY", exempt: false }
+    let lines = [line("std", 4499), line("reduced", 538)]
+    let shares = discount_shares(class_totals(lines), 1000)
+    expect shares["reduced"] == 106
+    expect shares["std"] == 894
+    let want = money.bps_of(538 - 106, 400) + money.bps_of(4499 - 894, 888) + money.bps_of(620, 888)
+    expect order_tax(rates(), ann, lines, 1000, 620) == want
+}
+
+test "exempt customers pay no tax" {
+    let fay = model.Customer { id: "fay", name: "Fay", tier: "silver", region: "NY", exempt: true }
+    expect order_tax(rates(), fay, [line("std", 4749)], 0, 500) == 0
+    let c = model.Customer { id: "x", name: "X", tier: "basic", region: "NY", exempt: false }
+    expect order_tax(rates(), c, [line("std", 4749)], 0, 0) == 422
+}

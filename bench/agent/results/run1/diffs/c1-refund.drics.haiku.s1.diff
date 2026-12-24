@@ -1,0 +1,119 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -235,6 +235,29 @@
+     (amount * bps + 5000) / 10000
+ }
+ 
++// floor(a * b / d) without overflowing Int: `a * b` may not fit, but the quotient is at most `b`.
++// Long multiplication over the 62 bits of `b`, keeping the quotient and the remainder below `d`.
++fn mul_div(a: Int, b: Int, d: Int) -> Int
++    requires a >= 0 and a <= d and b >= 0 and b < 4611686018427387904 and d > 0 and d <= 2000000000000000000
++    ensures result >= 0 and result <= b
++{
++    let mut bits: List<Int> = []
++    let mut rest = b
++    for i in range(0, 62) {
++        bits.push(rest % 2)
++        rest = rest / 2
++    }
++    // Invariant: q * d + r == a * x, where x is the part of `b` read so far (high bits first).
++    let mut q = 0
++    let mut r = 0
++    for i in range(0, 62) {
++        let next = 2 * r + a * bits[61 - i]   // < 3 * d, so it fits
++        q = 2 * q + next / d
++        r = next % d
++    }
++    q
++}
++
+ // ===== discounts =====
+ 
+ enum Discount {
+@@ -361,6 +384,22 @@
+     b
+ }
+ 
++// The refund for `qty` returned units of `sku` on `r`: their share of what the customer paid,
++// unit * qty * r.total / r.subtotal, rounded down to a whole cent. A SKU on several lines counts
++// all of its units together.
++fn refund_amount(r: Receipt, sku: Str, qty: Int) -> Result<Int, Str> {
++    if qty < 1 { return Err("bad quantity ${qty}") }
++    let on = r.lines.filter(fn(l) { l.sku == sku })
++    if on.is_empty() { return Err("${sku} is not on order ${r.order_id}") }
++    let bought = on.fold(0, fn(acc, l) { acc + l.qty })
++    if qty > bought { return Err("cannot refund ${qty} of ${sku}: bought ${bought}") }
++    // Every line of a SKU has the same unit price. Nothing was paid for a zero subtotal.
++    if r.subtotal == 0 { return Ok(0) }
++    // Receipts this size are far beyond what the catalog and stock limits allow.
++    if r.subtotal > 2000000000000000000 { return Err("receipt too large to refund") }
++    Ok(mul_div(on[0].unit * qty, r.total, r.subtotal))
++}
++
+ // ===== audit =====
+ 
+ // One line per event, fields separated by single spaces; the reason is the rest of the line.
+@@ -582,3 +621,63 @@
+     expect append_audit("elsewhere.log", ["x"]).is_err()
+     write_file(path, "")?
+ }
++
++// A receipt with KB-01 on two lines (3 units at 1000) and one CB-02 at 300: subtotal 3300, total 3000.
++fn refund_receipt() -> Receipt {
++    let lines = [
++        PricedLine { sku: "KB-01", name: "Keyboard", category: "hardware", qty: 2, unit: 1000, total: 2000 },
++        PricedLine { sku: "CB-02", name: "USB cable", category: "accessories", qty: 1, unit: 300, total: 300 },
++        PricedLine { sku: "KB-01", name: "Keyboard", category: "hardware", qty: 1, unit: 1000, total: 1000 },
++    ]
++    Receipt { order_id: "R1", customer: "test", lines, subtotal: 3300, discount: 300, tax: 0, total: 3000 }
++}
++
++test "mul_div rounds down and stays exact at the limits" {
++    expect mul_div(2, 3, 4) == 1
++    expect mul_div(0, 5, 5) == 0
++    expect mul_div(5, 0, 5) == 0
++    expect mul_div(1000000000000, 2000000000000, 1000000000000) == 2000000000000
++    expect mul_div(2000000000000000000, 3999999999999999999, 2000000000000000000) == 3999999999999999999
++    expect mul_div(3, 7, 9) == 2
++}
++
++test "refunds are the share of the total" {
++    let r = refund_receipt()
++    expect refund_amount(r, "KB-01", 1) == Ok(909)
++    expect refund_amount(r, "KB-01", 3) == Ok(2727)
++    expect refund_amount(r, "CB-02", 1) == Ok(272)
++    expect refund_amount(r, "KB-01", 2) == Ok(1818)
++}
++
++test "refund errors are checked in order" {
++    let r = refund_receipt()
++    expect refund_amount(r, "KB-01", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "KB-01", -2) == Err("bad quantity -2")
++    expect refund_amount(r, "ZZ-99", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "BK-04", 1) == Err("BK-04 is not on order R1")
++    expect refund_amount(r, "KB-01", 4) == Err("cannot refund 4 of KB-01: bought 3")
++}
++
++test "refunds for a zero-priced receipt and a huge one" {
++    let free = Receipt {
++        order_id: "R2", customer: "test",
++        lines: [PricedLine { sku: "ST-05", name: "Sticker pack", category: "accessories", qty: 4, unit: 0, total: 0 }],
++        subtotal: 0, discount: 0, tax: 0, total: 0,
++    }
++    expect refund_amount(free, "ST-05", 4) == Ok(0)
++    let big = Receipt {
++        order_id: "R3", customer: "test",
++        lines: [PricedLine { sku: "KB-01", name: "Keyboard", category: "hardware", qty: 1000, unit: 1000000000, total: 1000000000000 }],
++        subtotal: 1000000000000, discount: 0, tax: 1000000000000, total: 2000000000000,
++    }
++    expect refund_amount(big, "KB-01", 1000) == Ok(2000000000000)
++    expect refund_amount(big, "KB-01", 1) == Ok(2000000000)
++}
++
++test "refund of a placed order" {
++    let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x2;CB-02x1", "SAVE10"), 800)?
++    expect r.subtotal == 10597 and r.total == 10301
++    expect refund_amount(r, "KB-01", 2) == Ok(9718)
++    expect refund_amount(r, "CB-02", 1) == Ok(582)
++    expect left["KB-01"] == 3
++}

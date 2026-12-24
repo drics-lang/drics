@@ -1,0 +1,227 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,15 +1,16 @@
+ """The order and inventory service.
+ 
+-A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-folder, prices and checks every order, appends one audit line per order to the audit log, and
+-prints a daily report.
++A nightly batch job. It reads the catalog, a stock snapshot, the day's delivery (if there is
++one) and the day's orders from the data folder, adds the delivery to the stock, prices and checks
++every order, appends one audit line per order to the audit log, and prints a daily report.
+ 
+ Modules, in dependency order:
+ 
+     config     settings from environment variables (the only module that reads the environment)
+     csvtext    small helpers for the CSV data files
+     catalog    products, parsed from data/catalog.csv
+-    inventory  the stock snapshot from data/stock.csv, and reservations
++    inventory  the stock snapshot from data/stock.csv, deliveries from data/delivery.csv, and
++               reservations
+     orders     the day's orders, parsed from data/orders.csv
+     pricing    line totals and tax
+     discounts  discount codes
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -12,18 +12,23 @@
+ from shop.catalog import parse_catalog
+ from shop.checkout import process_orders
+ from shop.config import Config, load_config
+-from shop.inventory import parse_stock
++from shop.inventory import parse_delivery, parse_stock, receive
+ from shop.orders import parse_orders
+ from shop.report import render_report
+ 
+ 
+-def read_data(cfg: Config, name: str) -> str:
+-    """The text of a data file. Reads a file; raises ValueError if it cannot."""
++def read_data(cfg: Config, name: str, if_missing: str | None = None) -> str:
++    """The text of a data file. Reads a file; raises ValueError if it cannot.
++
++    If the file does not exist and ``if_missing`` is given, returns that instead.
++    """
+     path = cfg.data_dir + "/" + name
+     try:
+         with open(path, encoding="utf-8") as f:
+             return f.read()
+     except OSError as e:
++        if if_missing is not None and isinstance(e, FileNotFoundError):
++            return if_missing
+         raise ValueError(f"cannot read {path}: {e.strerror}") from None
+ 
+ 
+@@ -33,13 +38,15 @@
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
++        delivery = parse_delivery(read_data(cfg, "delivery.csv", if_missing=""))
++        stock, unknown = receive(stock, delivery, {p.sku for p in catalog})
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+         append_audit(cfg.audit_path, batch_events(orders, b))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
+-    print(render_report(b, cfg.low_stock))
++    print(render_report(b, cfg.low_stock, unknown))
+     return 0
+ 
+ 
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -1,4 +1,4 @@
+-"""The stock snapshot from data/stock.csv, and reservations. Pure.
++"""The stock snapshot from data/stock.csv, deliveries, and reservations. Pure.
+ 
+ Stock is a dict from SKU to units on hand. Functions never change the dict they are given.
+ """
+@@ -10,16 +10,43 @@
+ 
+ def parse_stock(text: str) -> dict[str, int]:
+     """Parse the stock CSV (sku,qty). Pure; raises ValueError."""
+-    stock: dict[str, int] = {}
++    return dict(_parse_quantities("stock", text))
++
++
++def parse_delivery(text: str) -> list[tuple[str, int]]:
++    """Parse the delivery CSV (sku,qty), keeping every line in file order. Pure; raises ValueError."""
++    return _parse_quantities("delivery", text)
++
++
++def _parse_quantities(what: str, text: str) -> list[tuple[str, int]]:
++    """The (sku, qty) lines of a CSV text; ``what`` names the file in errors. Pure."""
++    out: list[tuple[str, int]] = []
+     for n, line in data_lines(text):
+-        f = fields("stock", n, line, 2)
++        f = fields(what, n, line, 2)
+         qty = parse_int(f[1])
+         if qty is None:
+-            raise ValueError(f"stock line {n}: bad quantity '{f[1]}'")
++            raise ValueError(f"{what} line {n}: bad quantity '{f[1]}'")
+         if qty < 0:
+-            raise ValueError(f"stock line {n}: negative quantity")
+-        stock[f[0]] = qty
+-    return stock
++            raise ValueError(f"{what} line {n}: negative quantity")
++        out.append((f[0], qty))
++    return out
++
++
++def receive(stock: dict[str, int], delivery: list[tuple[str, int]],
++            known_skus: set[str]) -> tuple[dict[str, int], list[tuple[str, int]]]:
++    """Add the delivered units to the stock. Pure.
++
++    Returns the new stock and the delivery lines whose SKU is not in ``known_skus`` (the
++    catalog's), in file order; those are not added. ``stock`` itself is never changed.
++    """
++    out = dict(stock)
++    unknown: list[tuple[str, int]] = []
++    for sku, qty in delivery:
++        if sku in known_skus:
++            out[sku] = out.get(sku, 0) + qty
++        else:
++            unknown.append((sku, qty))
++    return out, unknown
+ 
+ 
+ def reserve(stock: dict[str, int], sku: str, qty: int) -> dict[str, int]:
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -21,7 +21,8 @@
+     return sorted(m.items(), key=lambda p: (-p[1], p[0]))
+ 
+ 
+-def render_report(b: Batch, low_threshold: int) -> str:
++def render_report(b: Batch, low_threshold: int,
++                  unknown_deliveries: list[tuple[str, int]] | None = None) -> str:
+     """The daily report. Pure."""
+     revenue = sum(r.total for r in b.receipts)
+     taxes = sum(r.tax for r in b.receipts)
+@@ -41,4 +42,8 @@
+         out += "Low stock:\n"
+         for sku, n in low:
+             out += f"  {sku}: {n}\n"
++    if unknown_deliveries:
++        out += "Unknown deliveries:\n"
++        for sku, n in unknown_deliveries:
++            out += f"  {sku}: {n}\n"
+     return out
+--- a/tests/test_delivery.py
++++ b/tests/test_delivery.py
+@@ -0,0 +1,76 @@
++import contextlib
++import io
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++from shop.app import main
++from shop.inventory import parse_delivery, receive
++
++
++class DeliveryTest(unittest.TestCase):
++    def test_parsing_keeps_every_line_in_order(self):
++        self.assertEqual(parse_delivery("sku,qty\nZZ-9,1\n\nKB-01,2\nZZ-9,3\n"),
++                         [("ZZ-9", 1), ("KB-01", 2), ("ZZ-9", 3)])
++        with self.assertRaisesRegex(ValueError, "^delivery line 2: bad quantity 'x'$"):
++            parse_delivery("sku,qty\nKB-01,x\n")
++        with self.assertRaisesRegex(ValueError, "^delivery line 2: negative quantity$"):
++            parse_delivery("sku,qty\nKB-01,-1\n")
++
++    def test_receiving(self):
++        stock = {"KB-01": 1}
++        new, unknown = receive(stock, [("ZZ-9", 1), ("KB-01", 2), ("CB-02", 4), ("KB-01", 3), ("AA-1", 2)],
++                               {"KB-01", "CB-02"})
++        self.assertEqual(new, {"KB-01": 6, "CB-02": 4})
++        self.assertEqual(unknown, [("ZZ-9", 1), ("AA-1", 2)])
++        self.assertEqual(stock, {"KB-01": 1})
++
++
++class JobDeliveryTest(unittest.TestCase):
++    def run_job(self, delivery):
++        """Run the job on temporary data; returns (status, stdout, stderr)."""
++        files = {
++            "catalog.csv": "sku,name,category,price_cents\nKB-01,Keyboard,hardware,4999\n",
++            "stock.csv": "sku,qty\nKB-01,1\n",
++            "orders.csv": "id,customer,items,codes\nA1,ann,KB-01x3,\n",
++        }
++        if delivery is not None:
++            files["delivery.csv"] = delivery
++        log = "audit/test-delivery.log"
++        with tempfile.TemporaryDirectory(dir=".") as d:
++            for name, text in files.items():
++                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
++                    f.write(text)
++            env = {"SHOP_DATA_DIR": d, "SHOP_AUDIT_PATH": log}
++            out, err = io.StringIO(), io.StringIO()
++            try:
++                with mock.patch.dict(os.environ, env, clear=True), \
++                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
++                    status = main()
++            finally:
++                if os.path.exists(log):
++                    os.remove(log)
++        return status, out.getvalue(), err.getvalue()
++
++    def test_delivery_is_added_before_the_orders(self):
++        status, out, _ = self.run_job("sku,qty\nZZ-9,7\nKB-01,4\n")
++        self.assertEqual(status, 0)
++        self.assertIn("Orders: 1 accepted, 0 rejected\n", out)
++        self.assertIn("Low stock:\n  KB-01: 2\nUnknown deliveries:\n  ZZ-9: 7\n", out)
++        self.assertTrue(out.rstrip("\n").endswith("  ZZ-9: 7"))
++
++    def test_no_delivery_file(self):
++        status, out, _ = self.run_job(None)
++        self.assertEqual(status, 0)
++        self.assertIn("Orders: 0 accepted, 1 rejected\n", out)
++        self.assertNotIn("Unknown deliveries", out)
++
++    def test_a_bad_delivery_file_stops_the_job(self):
++        status, out, err = self.run_job("sku,qty\nKB-01\n")
++        self.assertEqual((status, out), (1, ""))
++        self.assertEqual(err, "error: delivery line 2: expected 2 fields, got 1\n")
++
++
++if __name__ == "__main__":
++    unittest.main()

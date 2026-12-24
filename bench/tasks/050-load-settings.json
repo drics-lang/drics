@@ -1,0 +1,162 @@
+{
+  "id": "050-load-settings",
+  "title": "Settings file with ${...} references",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Write two functions. Note that in a Drics string literal `${` starts interpolation, so text containing a literal `${` must be written with `\\${`.\n\n`expand_vars(text, lookup)` replaces references in `text`, scanning it from left to right:\n- `$$` becomes one `$`;\n- `${NAME}` becomes lookup(NAME), where NAME is everything between `${` and the next `}`. If there is no `}` after the `${`, return Err(\"unclosed ${ at P\"), where P is the index of the `$`, counting characters from 0. NAME must be one or more of the characters A-Z, a-z, 0-9 and `_`, not starting with a digit, else Err(\"bad variable name: \\\"NAME\\\"\") (NAME in double quotes, as written, possibly empty). If lookup returns None, Err(\"undefined variable: NAME\");\n- every other character, including a `$` not followed by `$` or `{`, is kept as it is.\nText produced by a replacement is not scanned again. Return the first error met. `lookup` may have effects: expand_vars must declare `uses e` and no other effect (an effect variable), so it is pure when lookup is pure. It is tested on its own.\n\n`load_settings(path)` reads a settings file and returns its settings as a map from key to value. It must declare exactly `uses File, Env`. If the file cannot be read, return Err(\"cannot read PATH\") with the path as given. Split the text with `lines()` and number lines from 1. Trim each line; skip it if it is then empty or starts with `#`. Otherwise it must contain `=`; split it at the first `=`: the key is the trimmed text before it, which must follow the NAME rule above, and the value is the trimmed text after it (it may be empty, and may contain more `=`). Expand the value with expand_vars, where a NAME is looked up first among the settings defined on earlier lines (with their latest, already expanded value), and if it is not one of them, as an environment variable (env_var). Then set the key to the expanded value; a later line with the same key replaces it. Errors, for the first bad line: Err(\"line N: missing =\"), Err(\"line N: bad key: \\\"KEY\\\"\") (the trimmed key in double quotes), or Err(\"line N: \" followed by the error from expand_vars).\n\nKeep every helper other than these two pure, or as effect-polymorphic as expand_vars. The hidden tests include a 600-line file.",
+  "function": {
+    "name": "load_settings",
+    "params": [
+      {
+        "name": "path",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Map<Str, Str>, Str>"
+  },
+  "also": [
+    {
+      "name": "expand_vars",
+      "params": [
+        {
+          "name": "text",
+          "type": "Str"
+        },
+        {
+          "name": "lookup",
+          "type": "Fn(Str) -> Option<Str> uses e"
+        }
+      ],
+      "returns": "Result<Str, Str>",
+      "must_be_pure": false,
+      "required_uses": [
+        "e"
+      ],
+      "contracts": []
+    }
+  ],
+  "must_be_pure": false,
+  "required_uses": [
+    "File",
+    "Env"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"$DIR/app.conf\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Str> = Map(); m[\"data\"] = \"/home/bench/data\"; m[\"empty\"] = \"\"; m[\"home\"] = \"/home/bench\"; m[\"name\"] = \"demo-ada\"; m[\"price\"] = \"$5 or $5\"; m[\"query\"] = \"a=b&c=$5 or $5\"; m })"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"cost: $$5, home: \\${HOME}, $x\"",
+        "fn(n: Str) -> Option<Str> { if n == \"HOME\" { Some(\"/h\") } else { None } }"
+      ],
+      "expected": "Ok(\"cost: $5, home: /h, $x\")"
+    },
+    {
+      "args": [
+        "\"$DIR/bad.conf\""
+      ],
+      "expected": "Err(\"line 2: undefined variable: missing_key_42\")"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"x \\${ y\"",
+        "fn(n: Str) -> Option<Str> { if n == \"HOME\" { Some(\"/h\") } else { None } }"
+      ],
+      "expected": "Err(\"unclosed \\${ at 2\")"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"\\${}\"",
+        "fn(n: Str) -> Option<Str> { if n == \"HOME\" { Some(\"/h\") } else { None } }"
+      ],
+      "expected": "Err(\"bad variable name: \\\"\\\"\")"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"a\\${HOME}b\\${v}\"",
+        "fn(n: Str) -> Option<Str> { if n == \"v\" { Some(\"$\\${w}\") } else { Some(n + \"!\") } }"
+      ],
+      "expected": "Ok(\"aHOME!b$\\${w}\")"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"$$\\${DRICSBENCH_USER}$$$\"",
+        "fn(n: Str) -> Option<Str> uses Env { env_var(n) }"
+      ],
+      "expected": "Ok(\"$ada$$\")",
+      "uses": [
+        "Env"
+      ]
+    },
+    {
+      "args": [
+        "\"$DIR/noeq.conf\""
+      ],
+      "expected": "Err(\"line 2: missing =\")"
+    },
+    {
+      "args": [
+        "\"$DIR/badkey2.conf\""
+      ],
+      "expected": "Err(\"line 1: bad key: \\\"my key\\\"\")"
+    },
+    {
+      "args": [
+        "\"$DIR/eq.conf\""
+      ],
+      "expected": "Err(\"line 1: undefined variable: c\")"
+    },
+    {
+      "args": [
+        "\"$DIR/missing.conf\""
+      ],
+      "expected": "Err(\"cannot read $DIR/missing.conf\")"
+    },
+    {
+      "args": [
+        "\"$DIR/big.conf\""
+      ],
+      "expected": "Ok({ let mut m: Map<Str, Str> = Map(); m[\"total\"] = \"start/ada\"; m[\"v0\"] = \"start\"; m[\"v1\"] = \"start\"; m[\"v10\"] = \"start\"; m[\"v100\"] = \"start\"; m[\"v101\"] = \"start\"; m[\"v102\"] = \"start\"; m[\"v103\"] = \"start\"; m[\"v104\"] = \"start\"; m[\"v105\"] = \"start\"; m[\"v106\"] = \"start\"; m[\"v107\"] = \"start\"; m[\"v108\"] = \"start\"; m[\"v109\"] = \"start\"; m[\"v11\"] = \"start\"; m[\"v110\"] = \"start\"; m[\"v111\"] = \"start\"; m[\"v112\"] = \"start\"; m[\"v113\"] = \"start\"; m[\"v114\"] = \"start\"; m[\"v115\"] = \"start\"; m[\"v116\"] = \"start\"; m[\"v117\"] = \"start\"; m[\"v118\"] = \"start\"; m[\"v119\"] = \"start\"; m[\"v12\"] = \"start\"; m[\"v120\"] = \"start\"; m[\"v121\"] = \"start\"; m[\"v122\"] = \"start\"; m[\"v123\"] = \"start\"; m[\"v124\"] = \"start\"; m[\"v125\"] = \"start\"; m[\"v126\"] = \"start\"; m[\"v127\"] = \"start\"; m[\"v128\"] = \"start\"; m[\"v129\"] = \"start\"; m[\"v13\"] = \"start\"; m[\"v130\"] = \"start\"; m[\"v131\"] = \"start\"; m[\"v132\"] = \"start\"; m[\"v133\"] = \"start\"; m[\"v134\"] = \"start\"; m[\"v135\"] = \"start\"; m[\"v136\"] = \"start\"; m[\"v137\"] = \"start\"; m[\"v138\"] = \"start\"; m[\"v139\"] = \"start\"; m[\"v14\"] = \"start\"; m[\"v140\"] = \"start\"; m[\"v141\"] = \"start\"; m[\"v142\"] = \"start\"; m[\"v143\"] = \"start\"; m[\"v144\"] = \"start\"; m[\"v145\"] = \"start\"; m[\"v146\"] = \"start\"; m[\"v147\"] = \"start\"; m[\"v148\"] = \"start\"; m[\"v149\"] = \"start\"; m[\"v15\"] = \"start\"; m[\"v150\"] = \"start\"; m[\"v151\"] = \"start\"; m[\"v152\"] = \"start\"; m[\"v153\"] = \"start\"; m[\"v154\"] = \"start\"; m[\"v155\"] = \"start\"; m[\"v156\"] = \"start\"; m[\"v157\"] = \"start\"; m[\"v158\"] = \"start\"; m[\"v159\"] = \"start\"; m[\"v16\"] = \"start\"; m[\"v160\"] = \"start\"; m[\"v161\"] = \"start\"; m[\"v162\"] = \"start\"; m[\"v163\"] = \"start\"; m[\"v164\"] = \"start\"; m[\"v165\"] = \"start\"; m[\"v166\"] = \"start\"; m[\"v167\"] = \"start\"; m[\"v168\"] = \"start\"; m[\"v169\"] = \"start\"; m[\"v17\"] = \"start\"; m[\"v170\"] = \"start\"; m[\"v171\"] = \"start\"; m[\"v172\"] = \"start\"; m[\"v173\"] = \"start\"; m[\"v174\"] = \"start\"; m[\"v175\"] = \"start\"; m[\"v176\"] = \"start\"; m[\"v177\"] = \"start\"; m[\"v178\"] = \"start\"; m[\"v179\"] = \"start\"; m[\"v18\"] = \"start\"; m[\"v180\"] = \"start\"; m[\"v181\"] = \"start\"; m[\"v182\"] = \"start\"; m[\"v183\"] = \"start\"; m[\"v184\"] = \"start\"; m[\"v185\"] = \"start\"; m[\"v186\"] = \"start\"; m[\"v187\"] = \"start\"; m[\"v188\"] = \"start\"; m[\"v189\"] = \"start\"; m[\"v19\"] = \"start\"; m[\"v190\"] = \"start\"; m[\"v191\"] = \"start\"; m[\"v192\"] = \"start\"; m[\"v193\"] = \"start\"; m[\"v194\"] = \"start\"; m[\"v195\"] = \"start\"; m[\"v196\"] = \"start\"; m[\"v197\"] = \"start\"; m[\"v198\"] = \"start\"; m[\"v199\"] = \"start\"; m[\"v2\"] = \"start\"; m[\"v20\"] = \"start\"; m[\"v200\"] = \"start\"; m[\"v201\"] = \"start\"; m[\"v202\"] = \"start\"; m[\"v203\"] = \"start\"; m[\"v204\"] = \"start\"; m[\"v205\"] = \"start\"; m[\"v206\"] = \"start\"; m[\"v207\"] = \"start\"; m[\"v208\"] = \"start\"; m[\"v209\"] = \"start\"; m[\"v21\"] = \"start\"; m[\"v210\"] = \"start\"; m[\"v211\"] = \"start\"; m[\"v212\"] = \"start\"; m[\"v213\"] = \"start\"; m[\"v214\"] = \"start\"; m[\"v215\"] = \"start\"; m[\"v216\"] = \"start\"; m[\"v217\"] = \"start\"; m[\"v218\"] = \"start\"; m[\"v219\"] = \"start\"; m[\"v22\"] = \"start\"; m[\"v220\"] = \"start\"; m[\"v221\"] = \"start\"; m[\"v222\"] = \"start\"; m[\"v223\"] = \"start\"; m[\"v224\"] = \"start\"; m[\"v225\"] = \"start\"; m[\"v226\"] = \"start\"; m[\"v227\"] = \"start\"; m[\"v228\"] = \"start\"; m[\"v229\"] = \"start\"; m[\"v23\"] = \"start\"; m[\"v230\"] = \"start\"; m[\"v231\"] = \"start\"; m[\"v232\"] = \"start\"; m[\"v233\"] = \"start\"; m[\"v234\"] = \"start\"; m[\"v235\"] = \"start\"; m[\"v236\"] = \"start\"; m[\"v237\"] = \"start\"; m[\"v238\"] = \"start\"; m[\"v239\"] = \"start\"; m[\"v24\"] = \"start\"; m[\"v240\"] = \"start\"; m[\"v241\"] = \"start\"; m[\"v242\"] = \"start\"; m[\"v243\"] = \"start\"; m[\"v244\"] = \"start\"; m[\"v245\"] = \"start\"; m[\"v246\"] = \"start\"; m[\"v247\"] = \"start\"; m[\"v248\"] = \"start\"; m[\"v249\"] = \"start\"; m[\"v25\"] = \"start\"; m[\"v250\"] = \"start\"; m[\"v251\"] = \"start\"; m[\"v252\"] = \"start\"; m[\"v253\"] = \"start\"; m[\"v254\"] = \"start\"; m[\"v255\"] = \"start\"; m[\"v256\"] = \"start\"; m[\"v257\"] = \"start\"; m[\"v258\"] = \"start\"; m[\"v259\"] = \"start\"; m[\"v26\"] = \"start\"; m[\"v260\"] = \"start\"; m[\"v261\"] = \"start\"; m[\"v262\"] = \"start\"; m[\"v263\"] = \"start\"; m[\"v264\"] = \"start\"; m[\"v265\"] = \"start\"; m[\"v266\"] = \"start\"; m[\"v267\"] = \"start\"; m[\"v268\"] = \"start\"; m[\"v269\"] = \"start\"; m[\"v27\"] = \"start\"; m[\"v270\"] = \"start\"; m[\"v271\"] = \"start\"; m[\"v272\"] = \"start\"; m[\"v273\"] = \"start\"; m[\"v274\"] = \"start\"; m[\"v275\"] = \"start\"; m[\"v276\"] = \"start\"; m[\"v277\"] = \"start\"; m[\"v278\"] = \"start\"; m[\"v279\"] = \"start\"; m[\"v28\"] = \"start\"; m[\"v280\"] = \"start\"; m[\"v281\"] = \"start\"; m[\"v282\"] = \"start\"; m[\"v283\"] = \"start\"; m[\"v284\"] = \"start\"; m[\"v285\"] = \"start\"; m[\"v286\"] = \"start\"; m[\"v287\"] = \"start\"; m[\"v288\"] = \"start\"; m[\"v289\"] = \"start\"; m[\"v29\"] = \"start\"; m[\"v290\"] = \"start\"; m[\"v291\"] = \"start\"; m[\"v292\"] = \"start\"; m[\"v293\"] = \"start\"; m[\"v294\"] = \"start\"; m[\"v295\"] = \"start\"; m[\"v296\"] = \"start\"; m[\"v297\"] = \"start\"; m[\"v298\"] = \"start\"; m[\"v299\"] = \"start\"; m[\"v3\"] = \"start\"; m[\"v30\"] = \"start\"; m[\"v300\"] = \"start\"; m[\"v301\"] = \"start\"; m[\"v302\"] = \"start\"; m[\"v303\"] = \"start\"; m[\"v304\"] = \"start\"; m[\"v305\"] = \"start\"; m[\"v306\"] = \"start\"; m[\"v307\"] = \"start\"; m[\"v308\"] = \"start\"; m[\"v309\"] = \"start\"; m[\"v31\"] = \"start\"; m[\"v310\"] = \"start\"; m[\"v311\"] = \"start\"; m[\"v312\"] = \"start\"; m[\"v313\"] = \"start\"; m[\"v314\"] = \"start\"; m[\"v315\"] = \"start\"; m[\"v316\"] = \"start\"; m[\"v317\"] = \"start\"; m[\"v318\"] = \"start\"; m[\"v319\"] = \"start\"; m[\"v32\"] = \"start\"; m[\"v320\"] = \"start\"; m[\"v321\"] = \"start\"; m[\"v322\"] = \"start\"; m[\"v323\"] = \"start\"; m[\"v324\"] = \"start\"; m[\"v325\"] = \"start\"; m[\"v326\"] = \"start\"; m[\"v327\"] = \"start\"; m[\"v328\"] = \"start\"; m[\"v329\"] = \"start\"; m[\"v33\"] = \"start\"; m[\"v330\"] = \"start\"; m[\"v331\"] = \"start\"; m[\"v332\"] = \"start\"; m[\"v333\"] = \"start\"; m[\"v334\"] = \"start\"; m[\"v335\"] = \"start\"; m[\"v336\"] = \"start\"; m[\"v337\"] = \"start\"; m[\"v338\"] = \"start\"; m[\"v339\"] = \"start\"; m[\"v34\"] = \"start\"; m[\"v340\"] = \"start\"; m[\"v341\"] = \"start\"; m[\"v342\"] = \"start\"; m[\"v343\"] = \"start\"; m[\"v344\"] = \"start\"; m[\"v345\"] = \"start\"; m[\"v346\"] = \"start\"; m[\"v347\"] = \"start\"; m[\"v348\"] = \"start\"; m[\"v349\"] = \"start\"; m[\"v35\"] = \"start\"; m[\"v350\"] = \"start\"; m[\"v351\"] = \"start\"; m[\"v352\"] = \"start\"; m[\"v353\"] = \"start\"; m[\"v354\"] = \"start\"; m[\"v355\"] = \"start\"; m[\"v356\"] = \"start\"; m[\"v357\"] = \"start\"; m[\"v358\"] = \"start\"; m[\"v359\"] = \"start\"; m[\"v36\"] = \"start\"; m[\"v360\"] = \"start\"; m[\"v361\"] = \"start\"; m[\"v362\"] = \"start\"; m[\"v363\"] = \"start\"; m[\"v364\"] = \"start\"; m[\"v365\"] = \"start\"; m[\"v366\"] = \"start\"; m[\"v367\"] = \"start\"; m[\"v368\"] = \"start\"; m[\"v369\"] = \"start\"; m[\"v37\"] = \"start\"; m[\"v370\"] = \"start\"; m[\"v371\"] = \"start\"; m[\"v372\"] = \"start\"; m[\"v373\"] = \"start\"; m[\"v374\"] = \"start\"; m[\"v375\"] = \"start\"; m[\"v376\"] = \"start\"; m[\"v377\"] = \"start\"; m[\"v378\"] = \"start\"; m[\"v379\"] = \"start\"; m[\"v38\"] = \"start\"; m[\"v380\"] = \"start\"; m[\"v381\"] = \"start\"; m[\"v382\"] = \"start\"; m[\"v383\"] = \"start\"; m[\"v384\"] = \"start\"; m[\"v385\"] = \"start\"; m[\"v386\"] = \"start\"; m[\"v387\"] = \"start\"; m[\"v388\"] = \"start\"; m[\"v389\"] = \"start\"; m[\"v39\"] = \"start\"; m[\"v390\"] = \"start\"; m[\"v391\"] = \"start\"; m[\"v392\"] = \"start\"; m[\"v393\"] = \"start\"; m[\"v394\"] = \"start\"; m[\"v395\"] = \"start\"; m[\"v396\"] = \"start\"; m[\"v397\"] = \"start\"; m[\"v398\"] = \"start\"; m[\"v399\"] = \"start\"; m[\"v4\"] = \"start\"; m[\"v40\"] = \"start\"; m[\"v400\"] = \"start\"; m[\"v401\"] = \"start\"; m[\"v402\"] = \"start\"; m[\"v403\"] = \"start\"; m[\"v404\"] = \"start\"; m[\"v405\"] = \"start\"; m[\"v406\"] = \"start\"; m[\"v407\"] = \"start\"; m[\"v408\"] = \"start\"; m[\"v409\"] = \"start\"; m[\"v41\"] = \"start\"; m[\"v410\"] = \"start\"; m[\"v411\"] = \"start\"; m[\"v412\"] = \"start\"; m[\"v413\"] = \"start\"; m[\"v414\"] = \"start\"; m[\"v415\"] = \"start\"; m[\"v416\"] = \"start\"; m[\"v417\"] = \"start\"; m[\"v418\"] = \"start\"; m[\"v419\"] = \"start\"; m[\"v42\"] = \"start\"; m[\"v420\"] = \"start\"; m[\"v421\"] = \"start\"; m[\"v422\"] = \"start\"; m[\"v423\"] = \"start\"; m[\"v424\"] = \"start\"; m[\"v425\"] = \"start\"; m[\"v426\"] = \"start\"; m[\"v427\"] = \"start\"; m[\"v428\"] = \"start\"; m[\"v429\"] = \"start\"; m[\"v43\"] = \"start\"; m[\"v430\"] = \"start\"; m[\"v431\"] = \"start\"; m[\"v432\"] = \"start\"; m[\"v433\"] = \"start\"; m[\"v434\"] = \"start\"; m[\"v435\"] = \"start\"; m[\"v436\"] = \"start\"; m[\"v437\"] = \"start\"; m[\"v438\"] = \"start\"; m[\"v439\"] = \"start\"; m[\"v44\"] = \"start\"; m[\"v440\"] = \"start\"; m[\"v441\"] = \"start\"; m[\"v442\"] = \"start\"; m[\"v443\"] = \"start\"; m[\"v444\"] = \"start\"; m[\"v445\"] = \"start\"; m[\"v446\"] = \"start\"; m[\"v447\"] = \"start\"; m[\"v448\"] = \"start\"; m[\"v449\"] = \"start\"; m[\"v45\"] = \"start\"; m[\"v450\"] = \"start\"; m[\"v451\"] = \"start\"; m[\"v452\"] = \"start\"; m[\"v453\"] = \"start\"; m[\"v454\"] = \"start\"; m[\"v455\"] = \"start\"; m[\"v456\"] = \"start\"; m[\"v457\"] = \"start\"; m[\"v458\"] = \"start\"; m[\"v459\"] = \"start\"; m[\"v46\"] = \"start\"; m[\"v460\"] = \"start\"; m[\"v461\"] = \"start\"; m[\"v462\"] = \"start\"; m[\"v463\"] = \"start\"; m[\"v464\"] = \"start\"; m[\"v465\"] = \"start\"; m[\"v466\"] = \"start\"; m[\"v467\"] = \"start\"; m[\"v468\"] = \"start\"; m[\"v469\"] = \"start\"; m[\"v47\"] = \"start\"; m[\"v470\"] = \"start\"; m[\"v471\"] = \"start\"; m[\"v472\"] = \"start\"; m[\"v473\"] = \"start\"; m[\"v474\"] = \"start\"; m[\"v475\"] = \"start\"; m[\"v476\"] = \"start\"; m[\"v477\"] = \"start\"; m[\"v478\"] = \"start\"; m[\"v479\"] = \"start\"; m[\"v48\"] = \"start\"; m[\"v480\"] = \"start\"; m[\"v481\"] = \"start\"; m[\"v482\"] = \"start\"; m[\"v483\"] = \"start\"; m[\"v484\"] = \"start\"; m[\"v485\"] = \"start\"; m[\"v486\"] = \"start\"; m[\"v487\"] = \"start\"; m[\"v488\"] = \"start\"; m[\"v489\"] = \"start\"; m[\"v49\"] = \"start\"; m[\"v490\"] = \"start\"; m[\"v491\"] = \"start\"; m[\"v492\"] = \"start\"; m[\"v493\"] = \"start\"; m[\"v494\"] = \"start\"; m[\"v495\"] = \"start\"; m[\"v496\"] = \"start\"; m[\"v497\"] = \"start\"; m[\"v498\"] = \"start\"; m[\"v499\"] = \"start\"; m[\"v5\"] = \"start\"; m[\"v50\"] = \"start\"; m[\"v500\"] = \"start\"; m[\"v501\"] = \"start\"; m[\"v502\"] = \"start\"; m[\"v503\"] = \"start\"; m[\"v504\"] = \"start\"; m[\"v505\"] = \"start\"; m[\"v506\"] = \"start\"; m[\"v507\"] = \"start\"; m[\"v508\"] = \"start\"; m[\"v509\"] = \"start\"; m[\"v51\"] = \"start\"; m[\"v510\"] = \"start\"; m[\"v511\"] = \"start\"; m[\"v512\"] = \"start\"; m[\"v513\"] = \"start\"; m[\"v514\"] = \"start\"; m[\"v515\"] = \"start\"; m[\"v516\"] = \"start\"; m[\"v517\"] = \"start\"; m[\"v518\"] = \"start\"; m[\"v519\"] = \"start\"; m[\"v52\"] = \"start\"; m[\"v520\"] = \"start\"; m[\"v521\"] = \"start\"; m[\"v522\"] = \"start\"; m[\"v523\"] = \"start\"; m[\"v524\"] = \"start\"; m[\"v525\"] = \"start\"; m[\"v526\"] = \"start\"; m[\"v527\"] = \"start\"; m[\"v528\"] = \"start\"; m[\"v529\"] = \"start\"; m[\"v53\"] = \"start\"; m[\"v530\"] = \"start\"; m[\"v531\"] = \"start\"; m[\"v532\"] = \"start\"; m[\"v533\"] = \"start\"; m[\"v534\"] = \"start\"; m[\"v535\"] = \"start\"; m[\"v536\"] = \"start\"; m[\"v537\"] = \"start\"; m[\"v538\"] = \"start\"; m[\"v539\"] = \"start\"; m[\"v54\"] = \"start\"; m[\"v540\"] = \"start\"; m[\"v541\"] = \"start\"; m[\"v542\"] = \"start\"; m[\"v543\"] = \"start\"; m[\"v544\"] = \"start\"; m[\"v545\"] = \"start\"; m[\"v546\"] = \"start\"; m[\"v547\"] = \"start\"; m[\"v548\"] = \"start\"; m[\"v549\"] = \"start\"; m[\"v55\"] = \"start\"; m[\"v550\"] = \"start\"; m[\"v551\"] = \"start\"; m[\"v552\"] = \"start\"; m[\"v553\"] = \"start\"; m[\"v554\"] = \"start\"; m[\"v555\"] = \"start\"; m[\"v556\"] = \"start\"; m[\"v557\"] = \"start\"; m[\"v558\"] = \"start\"; m[\"v559\"] = \"start\"; m[\"v56\"] = \"start\"; m[\"v560\"] = \"start\"; m[\"v561\"] = \"start\"; m[\"v562\"] = \"start\"; m[\"v563\"] = \"start\"; m[\"v564\"] = \"start\"; m[\"v565\"] = \"start\"; m[\"v566\"] = \"start\"; m[\"v567\"] = \"start\"; m[\"v568\"] = \"start\"; m[\"v569\"] = \"start\"; m[\"v57\"] = \"start\"; m[\"v570\"] = \"start\"; m[\"v571\"] = \"start\"; m[\"v572\"] = \"start\"; m[\"v573\"] = \"start\"; m[\"v574\"] = \"start\"; m[\"v575\"] = \"start\"; m[\"v576\"] = \"start\"; m[\"v577\"] = \"start\"; m[\"v578\"] = \"start\"; m[\"v579\"] = \"start\"; m[\"v58\"] = \"start\"; m[\"v580\"] = \"start\"; m[\"v581\"] = \"start\"; m[\"v582\"] = \"start\"; m[\"v583\"] = \"start\"; m[\"v584\"] = \"start\"; m[\"v585\"] = \"start\"; m[\"v586\"] = \"start\"; m[\"v587\"] = \"start\"; m[\"v588\"] = \"start\"; m[\"v589\"] = \"start\"; m[\"v59\"] = \"start\"; m[\"v590\"] = \"start\"; m[\"v591\"] = \"start\"; m[\"v592\"] = \"start\"; m[\"v593\"] = \"start\"; m[\"v594\"] = \"start\"; m[\"v595\"] = \"start\"; m[\"v596\"] = \"start\"; m[\"v597\"] = \"start\"; m[\"v598\"] = \"start\"; m[\"v599\"] = \"start\"; m[\"v6\"] = \"start\"; m[\"v60\"] = \"start\"; m[\"v61\"] = \"start\"; m[\"v62\"] = \"start\"; m[\"v63\"] = \"start\"; m[\"v64\"] = \"start\"; m[\"v65\"] = \"start\"; m[\"v66\"] = \"start\"; m[\"v67\"] = \"start\"; m[\"v68\"] = \"start\"; m[\"v69\"] = \"start\"; m[\"v7\"] = \"start\"; m[\"v70\"] = \"start\"; m[\"v71\"] = \"start\"; m[\"v72\"] = \"start\"; m[\"v73\"] = \"start\"; m[\"v74\"] = \"start\"; m[\"v75\"] = \"start\"; m[\"v76\"] = \"start\"; m[\"v77\"] = \"start\"; m[\"v78\"] = \"start\"; m[\"v79\"] = \"start\"; m[\"v8\"] = \"start\"; m[\"v80\"] = \"start\"; m[\"v81\"] = \"start\"; m[\"v82\"] = \"start\"; m[\"v83\"] = \"start\"; m[\"v84\"] = \"start\"; m[\"v85\"] = \"start\"; m[\"v86\"] = \"start\"; m[\"v87\"] = \"start\"; m[\"v88\"] = \"start\"; m[\"v89\"] = \"start\"; m[\"v9\"] = \"start\"; m[\"v90\"] = \"start\"; m[\"v91\"] = \"start\"; m[\"v92\"] = \"start\"; m[\"v93\"] = \"start\"; m[\"v94\"] = \"start\"; m[\"v95\"] = \"start\"; m[\"v96\"] = \"start\"; m[\"v97\"] = \"start\"; m[\"v98\"] = \"start\"; m[\"v99\"] = \"start\"; m })"
+    }
+  ],
+  "tags": [
+    "effects",
+    "file",
+    "env",
+    "effect-variable",
+    "function-values",
+    "maps",
+    "result",
+    "string-escapes"
+  ],
+  "files": {
+    "app.conf": "# app settings\nname = demo\nhome = ${DRICSBENCH_HOME}\n\ndata = ${home}/data\n  price = $$5 or $5\nname = ${name}-${DRICSBENCH_USER}\nempty =\nquery=a=b&c=${price}\n",
+    "bad.conf": "a = 1\nb = ${a}${missing_key_42}\n",
+    "noeq.conf": "ok = 1\njust text\n",
+    "badkey.conf": "1st = x\n",
+    "badkey2.conf": "my key = x\n",
+    "empty.conf": "\n   \n# only comments\n",
+    "unclosed.conf": "x = ${DRICSBENCH_USER\n",
+    "eq.conf": "url = http://h/?a=b&c=${c}\nc= 9\n",
+    "eq2.conf": "c = 9\nurl=http://h/?a=b&c=${c}\nempty =\n",
+    "big.conf": "v0 = start\nv1 = ${v0}\nv2 = ${v1}\nv3 = ${v2}\nv4 = ${v3}\nv5 = ${v4}\nv6 = ${v5}\nv7 = ${v6}\nv8 = ${v7}\nv9 = ${v8}\nv10 = ${v9}\nv11 = ${v10}\nv12 = ${v11}\nv13 = ${v12}\nv14 = ${v13}\nv15 = ${v14}\nv16 = ${v15}\nv17 = ${v16}\nv18 = ${v17}\nv19 = ${v18}\nv20 = ${v19}\nv21 = ${v20}\nv22 = ${v21}\nv23 = ${v22}\nv24 = ${v23}\nv25 = ${v24}\nv26 = ${v25}\nv27 = ${v26}\nv28 = ${v27}\nv29 = ${v28}\nv30 = ${v29}\nv31 = ${v30}\nv32 = ${v31}\nv33 = ${v32}\nv34 = ${v33}\nv35 = ${v34}\nv36 = ${v35}\nv37 = ${v36}\nv38 = ${v37}\nv39 = ${v38}\nv40 = ${v39}\nv41 = ${v40}\nv42 = ${v41}\nv43 = ${v42}\nv44 = ${v43}\nv45 = ${v44}\nv46 = ${v45}\nv47 = ${v46}\nv48 = ${v47}\nv49 = ${v48}\nv50 = ${v49}\nv51 = ${v50}\nv52 = ${v51}\nv53 = ${v52}\nv54 = ${v53}\nv55 = ${v54}\nv56 = ${v55}\nv57 = ${v56}\nv58 = ${v57}\nv59 = ${v58}\nv60 = ${v59}\nv61 = ${v60}\nv62 = ${v61}\nv63 = ${v62}\nv64 = ${v63}\nv65 = ${v64}\nv66 = ${v65}\nv67 = ${v66}\nv68 = ${v67}\nv69 = ${v68}\nv70 = ${v69}\nv71 = ${v70}\nv72 = ${v71}\nv73 = ${v72}\nv74 = ${v73}\nv75 = ${v74}\nv76 = ${v75}\nv77 = ${v76}\nv78 = ${v77}\nv79 = ${v78}\nv80 = ${v79}\nv81 = ${v80}\nv82 = ${v81}\nv83 = ${v82}\nv84 = ${v83}\nv85 = ${v84}\nv86 = ${v85}\nv87 = ${v86}\nv88 = ${v87}\nv89 = ${v88}\nv90 = ${v89}\nv91 = ${v90}\nv92 = ${v91}\nv93 = ${v92}\nv94 = ${v93}\nv95 = ${v94}\nv96 = ${v95}\nv97 = ${v96}\nv98 = ${v97}\nv99 = ${v98}\nv100 = ${v99}\nv101 = ${v100}\nv102 = ${v101}\nv103 = ${v102}\nv104 = ${v103}\nv105 = ${v104}\nv106 = ${v105}\nv107 = ${v106}\nv108 = ${v107}\nv109 = ${v108}\nv110 = ${v109}\nv111 = ${v110}\nv112 = ${v111}\nv113 = ${v112}\nv114 = ${v113}\nv115 = ${v114}\nv116 = ${v115}\nv117 = ${v116}\nv118 = ${v117}\nv119 = ${v118}\nv120 = ${v119}\nv121 = ${v120}\nv122 = ${v121}\nv123 = ${v122}\nv124 = ${v123}\nv125 = ${v124}\nv126 = ${v125}\nv127 = ${v126}\nv128 = ${v127}\nv129 = ${v128}\nv130 = ${v129}\nv131 = ${v130}\nv132 = ${v131}\nv133 = ${v132}\nv134 = ${v133}\nv135 = ${v134}\nv136 = ${v135}\nv137 = ${v136}\nv138 = ${v137}\nv139 = ${v138}\nv140 = ${v139}\nv141 = ${v140}\nv142 = ${v141}\nv143 = ${v142}\nv144 = ${v143}\nv145 = ${v144}\nv146 = ${v145}\nv147 = ${v146}\nv148 = ${v147}\nv149 = ${v148}\nv150 = ${v149}\nv151 = ${v150}\nv152 = ${v151}\nv153 = ${v152}\nv154 = ${v153}\nv155 = ${v154}\nv156 = ${v155}\nv157 = ${v156}\nv158 = ${v157}\nv159 = ${v158}\nv160 = ${v159}\nv161 = ${v160}\nv162 = ${v161}\nv163 = ${v162}\nv164 = ${v163}\nv165 = ${v164}\nv166 = ${v165}\nv167 = ${v166}\nv168 = ${v167}\nv169 = ${v168}\nv170 = ${v169}\nv171 = ${v170}\nv172 = ${v171}\nv173 = ${v172}\nv174 = ${v173}\nv175 = ${v174}\nv176 = ${v175}\nv177 = ${v176}\nv178 = ${v177}\nv179 = ${v178}\nv180 = ${v179}\nv181 = ${v180}\nv182 = ${v181}\nv183 = ${v182}\nv184 = ${v183}\nv185 = ${v184}\nv186 = ${v185}\nv187 = ${v186}\nv188 = ${v187}\nv189 = ${v188}\nv190 = ${v189}\nv191 = ${v190}\nv192 = ${v191}\nv193 = ${v192}\nv194 = ${v193}\nv195 = ${v194}\nv196 = ${v195}\nv197 = ${v196}\nv198 = ${v197}\nv199 = ${v198}\nv200 = ${v199}\nv201 = ${v200}\nv202 = ${v201}\nv203 = ${v202}\nv204 = ${v203}\nv205 = ${v204}\nv206 = ${v205}\nv207 = ${v206}\nv208 = ${v207}\nv209 = ${v208}\nv210 = ${v209}\nv211 = ${v210}\nv212 = ${v211}\nv213 = ${v212}\nv214 = ${v213}\nv215 = ${v214}\nv216 = ${v215}\nv217 = ${v216}\nv218 = ${v217}\nv219 = ${v218}\nv220 = ${v219}\nv221 = ${v220}\nv222 = ${v221}\nv223 = ${v222}\nv224 = ${v223}\nv225 = ${v224}\nv226 = ${v225}\nv227 = ${v226}\nv228 = ${v227}\nv229 = ${v228}\nv230 = ${v229}\nv231 = ${v230}\nv232 = ${v231}\nv233 = ${v232}\nv234 = ${v233}\nv235 = ${v234}\nv236 = ${v235}\nv237 = ${v236}\nv238 = ${v237}\nv239 = ${v238}\nv240 = ${v239}\nv241 = ${v240}\nv242 = ${v241}\nv243 = ${v242}\nv244 = ${v243}\nv245 = ${v244}\nv246 = ${v245}\nv247 = ${v246}\nv248 = ${v247}\nv249 = ${v248}\nv250 = ${v249}\nv251 = ${v250}\nv252 = ${v251}\nv253 = ${v252}\nv254 = ${v253}\nv255 = ${v254}\nv256 = ${v255}\nv257 = ${v256}\nv258 = ${v257}\nv259 = ${v258}\nv260 = ${v259}\nv261 = ${v260}\nv262 = ${v261}\nv263 = ${v262}\nv264 = ${v263}\nv265 = ${v264}\nv266 = ${v265}\nv267 = ${v266}\nv268 = ${v267}\nv269 = ${v268}\nv270 = ${v269}\nv271 = ${v270}\nv272 = ${v271}\nv273 = ${v272}\nv274 = ${v273}\nv275 = ${v274}\nv276 = ${v275}\nv277 = ${v276}\nv278 = ${v277}\nv279 = ${v278}\nv280 = ${v279}\nv281 = ${v280}\nv282 = ${v281}\nv283 = ${v282}\nv284 = ${v283}\nv285 = ${v284}\nv286 = ${v285}\nv287 = ${v286}\nv288 = ${v287}\nv289 = ${v288}\nv290 = ${v289}\nv291 = ${v290}\nv292 = ${v291}\nv293 = ${v292}\nv294 = ${v293}\nv295 = ${v294}\nv296 = ${v295}\nv297 = ${v296}\nv298 = ${v297}\nv299 = ${v298}\nv300 = ${v299}\nv301 = ${v300}\nv302 = ${v301}\nv303 = ${v302}\nv304 = ${v303}\nv305 = ${v304}\nv306 = ${v305}\nv307 = ${v306}\nv308 = ${v307}\nv309 = ${v308}\nv310 = ${v309}\nv311 = ${v310}\nv312 = ${v311}\nv313 = ${v312}\nv314 = ${v313}\nv315 = ${v314}\nv316 = ${v315}\nv317 = ${v316}\nv318 = ${v317}\nv319 = ${v318}\nv320 = ${v319}\nv321 = ${v320}\nv322 = ${v321}\nv323 = ${v322}\nv324 = ${v323}\nv325 = ${v324}\nv326 = ${v325}\nv327 = ${v326}\nv328 = ${v327}\nv329 = ${v328}\nv330 = ${v329}\nv331 = ${v330}\nv332 = ${v331}\nv333 = ${v332}\nv334 = ${v333}\nv335 = ${v334}\nv336 = ${v335}\nv337 = ${v336}\nv338 = ${v337}\nv339 = ${v338}\nv340 = ${v339}\nv341 = ${v340}\nv342 = ${v341}\nv343 = ${v342}\nv344 = ${v343}\nv345 = ${v344}\nv346 = ${v345}\nv347 = ${v346}\nv348 = ${v347}\nv349 = ${v348}\nv350 = ${v349}\nv351 = ${v350}\nv352 = ${v351}\nv353 = ${v352}\nv354 = ${v353}\nv355 = ${v354}\nv356 = ${v355}\nv357 = ${v356}\nv358 = ${v357}\nv359 = ${v358}\nv360 = ${v359}\nv361 = ${v360}\nv362 = ${v361}\nv363 = ${v362}\nv364 = ${v363}\nv365 = ${v364}\nv366 = ${v365}\nv367 = ${v366}\nv368 = ${v367}\nv369 = ${v368}\nv370 = ${v369}\nv371 = ${v370}\nv372 = ${v371}\nv373 = ${v372}\nv374 = ${v373}\nv375 = ${v374}\nv376 = ${v375}\nv377 = ${v376}\nv378 = ${v377}\nv379 = ${v378}\nv380 = ${v379}\nv381 = ${v380}\nv382 = ${v381}\nv383 = ${v382}\nv384 = ${v383}\nv385 = ${v384}\nv386 = ${v385}\nv387 = ${v386}\nv388 = ${v387}\nv389 = ${v388}\nv390 = ${v389}\nv391 = ${v390}\nv392 = ${v391}\nv393 = ${v392}\nv394 = ${v393}\nv395 = ${v394}\nv396 = ${v395}\nv397 = ${v396}\nv398 = ${v397}\nv399 = ${v398}\nv400 = ${v399}\nv401 = ${v400}\nv402 = ${v401}\nv403 = ${v402}\nv404 = ${v403}\nv405 = ${v404}\nv406 = ${v405}\nv407 = ${v406}\nv408 = ${v407}\nv409 = ${v408}\nv410 = ${v409}\nv411 = ${v410}\nv412 = ${v411}\nv413 = ${v412}\nv414 = ${v413}\nv415 = ${v414}\nv416 = ${v415}\nv417 = ${v416}\nv418 = ${v417}\nv419 = ${v418}\nv420 = ${v419}\nv421 = ${v420}\nv422 = ${v421}\nv423 = ${v422}\nv424 = ${v423}\nv425 = ${v424}\nv426 = ${v425}\nv427 = ${v426}\nv428 = ${v427}\nv429 = ${v428}\nv430 = ${v429}\nv431 = ${v430}\nv432 = ${v431}\nv433 = ${v432}\nv434 = ${v433}\nv435 = ${v434}\nv436 = ${v435}\nv437 = ${v436}\nv438 = ${v437}\nv439 = ${v438}\nv440 = ${v439}\nv441 = ${v440}\nv442 = ${v441}\nv443 = ${v442}\nv444 = ${v443}\nv445 = ${v444}\nv446 = ${v445}\nv447 = ${v446}\nv448 = ${v447}\nv449 = ${v448}\nv450 = ${v449}\nv451 = ${v450}\nv452 = ${v451}\nv453 = ${v452}\nv454 = ${v453}\nv455 = ${v454}\nv456 = ${v455}\nv457 = ${v456}\nv458 = ${v457}\nv459 = ${v458}\nv460 = ${v459}\nv461 = ${v460}\nv462 = ${v461}\nv463 = ${v462}\nv464 = ${v463}\nv465 = ${v464}\nv466 = ${v465}\nv467 = ${v466}\nv468 = ${v467}\nv469 = ${v468}\nv470 = ${v469}\nv471 = ${v470}\nv472 = ${v471}\nv473 = ${v472}\nv474 = ${v473}\nv475 = ${v474}\nv476 = ${v475}\nv477 = ${v476}\nv478 = ${v477}\nv479 = ${v478}\nv480 = ${v479}\nv481 = ${v480}\nv482 = ${v481}\nv483 = ${v482}\nv484 = ${v483}\nv485 = ${v484}\nv486 = ${v485}\nv487 = ${v486}\nv488 = ${v487}\nv489 = ${v488}\nv490 = ${v489}\nv491 = ${v490}\nv492 = ${v491}\nv493 = ${v492}\nv494 = ${v493}\nv495 = ${v494}\nv496 = ${v495}\nv497 = ${v496}\nv498 = ${v497}\nv499 = ${v498}\nv500 = ${v499}\nv501 = ${v500}\nv502 = ${v501}\nv503 = ${v502}\nv504 = ${v503}\nv505 = ${v504}\nv506 = ${v505}\nv507 = ${v506}\nv508 = ${v507}\nv509 = ${v508}\nv510 = ${v509}\nv511 = ${v510}\nv512 = ${v511}\nv513 = ${v512}\nv514 = ${v513}\nv515 = ${v514}\nv516 = ${v515}\nv517 = ${v516}\nv518 = ${v517}\nv519 = ${v518}\nv520 = ${v519}\nv521 = ${v520}\nv522 = ${v521}\nv523 = ${v522}\nv524 = ${v523}\nv525 = ${v524}\nv526 = ${v525}\nv527 = ${v526}\nv528 = ${v527}\nv529 = ${v528}\nv530 = ${v529}\nv531 = ${v530}\nv532 = ${v531}\nv533 = ${v532}\nv534 = ${v533}\nv535 = ${v534}\nv536 = ${v535}\nv537 = ${v536}\nv538 = ${v537}\nv539 = ${v538}\nv540 = ${v539}\nv541 = ${v540}\nv542 = ${v541}\nv543 = ${v542}\nv544 = ${v543}\nv545 = ${v544}\nv546 = ${v545}\nv547 = ${v546}\nv548 = ${v547}\nv549 = ${v548}\nv550 = ${v549}\nv551 = ${v550}\nv552 = ${v551}\nv553 = ${v552}\nv554 = ${v553}\nv555 = ${v554}\nv556 = ${v555}\nv557 = ${v556}\nv558 = ${v557}\nv559 = ${v558}\nv560 = ${v559}\nv561 = ${v560}\nv562 = ${v561}\nv563 = ${v562}\nv564 = ${v563}\nv565 = ${v564}\nv566 = ${v565}\nv567 = ${v566}\nv568 = ${v567}\nv569 = ${v568}\nv570 = ${v569}\nv571 = ${v570}\nv572 = ${v571}\nv573 = ${v572}\nv574 = ${v573}\nv575 = ${v574}\nv576 = ${v575}\nv577 = ${v576}\nv578 = ${v577}\nv579 = ${v578}\nv580 = ${v579}\nv581 = ${v580}\nv582 = ${v581}\nv583 = ${v582}\nv584 = ${v583}\nv585 = ${v584}\nv586 = ${v585}\nv587 = ${v586}\nv588 = ${v587}\nv589 = ${v588}\nv590 = ${v589}\nv591 = ${v590}\nv592 = ${v591}\nv593 = ${v592}\nv594 = ${v593}\nv595 = ${v594}\nv596 = ${v595}\nv597 = ${v596}\nv598 = ${v597}\nv599 = ${v598}\ntotal = ${v599}/${DRICSBENCH_USER}\n"
+  },
+  "shown_files": [
+    "app.conf",
+    "bad.conf"
+  ],
+  "env": {
+    "DRICSBENCH_HOME": "/home/bench",
+    "DRICSBENCH_USER": "ada"
+  }
+}

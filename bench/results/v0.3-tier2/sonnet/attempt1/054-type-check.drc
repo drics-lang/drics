@@ -1,0 +1,183 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+// Explicit work items, so deeply nested terms do not hit the recursion limit.
+enum Task {
+    Visit(Term),
+    DoAdd,
+    DoEq,
+    DoIf,
+    DoLam(Ty),
+    DoApp,
+    DoLet(Str, Term),
+    Restore(Str, Option<Ty>),
+}
+
+enum Piece {
+    Text(Str),
+    Show(Ty),
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+fn show(t: Ty) -> Str {
+    let mut todo: List<Piece> = [Show(t)]
+    let mut parts: List<Str> = []
+    while not todo.is_empty() {
+        match todo.pop().unwrap_or(Text("")) {
+            Text(s) => parts.push(s),
+            Show(ty) => {
+                match ty {
+                    TInt => parts.push("Int"),
+                    TBool => parts.push("Bool"),
+                    TFun(a, b) => {
+                        todo.push(Show(b))
+                        todo.push(Text(" -> "))
+                        if is_fun(a) {
+                            todo.push(Text(")"))
+                            todo.push(Show(a))
+                            todo.push(Text("("))
+                        } else {
+                            todo.push(Show(a))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    parts.join("")
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let mut work: List<Task> = [Visit(t)]
+    let mut vals: List<Ty> = []
+    let mut env: Map<Str, Ty> = Map()
+
+    while not work.is_empty() {
+        match work.pop().unwrap_or(DoAdd) {
+            Visit(term) => {
+                match term {
+                    Lit(_) => vals.push(TInt),
+                    BoolLit(_) => vals.push(TBool),
+                    Var(x) => {
+                        match env.get(x) {
+                            Some(ty) => vals.push(ty),
+                            None => return Err("unbound variable: ${x}"),
+                        }
+                    }
+                    Add(a, b) => {
+                        work.push(DoAdd)
+                        work.push(Visit(b))
+                        work.push(Visit(a))
+                    }
+                    Eq(a, b) => {
+                        work.push(DoEq)
+                        work.push(Visit(b))
+                        work.push(Visit(a))
+                    }
+                    If(c, x, y) => {
+                        work.push(DoIf)
+                        work.push(Visit(y))
+                        work.push(Visit(x))
+                        work.push(Visit(c))
+                    }
+                    Lam(x, ty, body) => {
+                        work.push(DoLam(ty))
+                        work.push(Restore(x, env.get(x)))
+                        work.push(Visit(body))
+                        env[x] = ty
+                    }
+                    App(f, a) => {
+                        work.push(DoApp)
+                        work.push(Visit(a))
+                        work.push(Visit(f))
+                    }
+                    Let(x, v, body) => {
+                        work.push(DoLet(x, body))
+                        work.push(Visit(v))
+                    }
+                }
+            }
+            DoAdd => {
+                let b = vals.pop().unwrap_or(TInt)
+                let a = vals.pop().unwrap_or(TInt)
+                if a != TInt { return Err("Add expects Int, got " + show(a)) }
+                if b != TInt { return Err("Add expects Int, got " + show(b)) }
+                vals.push(TInt)
+            }
+            DoEq => {
+                let b = vals.pop().unwrap_or(TInt)
+                let a = vals.pop().unwrap_or(TInt)
+                if a != b { return Err("Eq operands differ: " + show(a) + " vs " + show(b)) }
+                if is_fun(a) { return Err("Eq cannot compare functions: " + show(a)) }
+                vals.push(TBool)
+            }
+            DoIf => {
+                let y = vals.pop().unwrap_or(TInt)
+                let x = vals.pop().unwrap_or(TInt)
+                let c = vals.pop().unwrap_or(TInt)
+                if c != TBool { return Err("If condition must be Bool, got " + show(c)) }
+                if x != y { return Err("If branches differ: " + show(x) + " vs " + show(y)) }
+                vals.push(x)
+            }
+            DoLam(param) => {
+                let body = vals.pop().unwrap_or(TInt)
+                vals.push(TFun(param, body))
+            }
+            DoApp => {
+                let a = vals.pop().unwrap_or(TInt)
+                let f = vals.pop().unwrap_or(TInt)
+                match f {
+                    TFun(p, r) => {
+                        if a != p {
+                            return Err("argument mismatch: expected " + show(p) + ", got " + show(a))
+                        }
+                        vals.push(r)
+                    }
+                    _ => return Err("cannot apply a value of type " + show(f)),
+                }
+            }
+            DoLet(x, body) => {
+                let bound = vals.pop().unwrap_or(TInt)
+                work.push(Restore(x, env.get(x)))
+                work.push(Visit(body))
+                env[x] = bound
+            }
+            Restore(x, old) => {
+                match old {
+                    Some(ty) => env[x] = ty,
+                    None => {
+                        let removed = env.remove(x)
+                    }
+                }
+            }
+        }
+    }
+    Ok(show(vals.pop().unwrap_or(TInt)))
+}
+
+test "examples" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}

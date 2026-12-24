@@ -1,0 +1,157 @@
+{
+  "id": "055-big-rpn",
+  "title": "Big-number RPN calculator",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Evaluate an expression in reverse Polish notation whose numbers can have hundreds of digits, and return the exact result as decimal text.\n\nSplit `src` into tokens at runs of whitespace, ignoring leading and trailing whitespace. A token that is an optional `-` followed by one or more ASCII digits 0-9 and nothing else is a number (leading zeros are allowed: `007` is 7, and `-0` is 0). The tokens `+`, `-` and `*` are operators: each pops b (the top of the stack), then a, and pushes a + b, a - b or a * b. Any other token is an error.\n\nProcess the tokens from left to right and throw the first error met, numbering tokens from 1 (Errors are reported by throwing an Error whose message is exactly the given text.): Error(\"token N: bad token: TEXT\") for a token that is neither a number nor an operator, and Error(\"token N: stack underflow\") for an operator with fewer than two numbers on the stack. After the last token: no numbers throws Error(\"empty expression\"), and more than one throws Error(\"leftover values: K\") where K is how many there are. Otherwise return the one remaining number in canonical form: no leading zeros, `-` only before a nonzero number, so zero is \"0\".\n\nThe hidden tests multiply 200-digit numbers and run expressions of thousands of tokens. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function rpn_big(src: string): string  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "rpn_big",
+      "nparams": 1,
+      "params": [
+        "src"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"12345678901234567890 98765432109876543210 *\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"1219326311370217952237463801111263526900\""
+      },
+      "display": "rpn_big(\"12345678901234567890 98765432109876543210 *\")  // returns \"1219326311370217952237463801111263526900\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"3 10 -\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"-7\""
+      },
+      "display": "rpn_big(\"3 10 -\")  // returns \"-7\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"1 2 + *\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"token 4: stack underflow\""
+      },
+      "display": "rpn_big(\"1 2 + *\")  // throws Error(\"token 4: stack underflow\")"
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"   \""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"empty expression\""
+      },
+      "display": "rpn_big(\"   \")  // throws Error(\"empty expression\")"
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"1 2 3 +\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"leftover values: 2\""
+      },
+      "display": "rpn_big(\"1 2 3 +\")  // throws Error(\"leftover values: 2\")"
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"5 -0 * 007 +\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"7\""
+      },
+      "display": "rpn_big(\"5 -0 * 007 +\")  // returns \"7\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"100000000000000000000 1 - -99999999999999999999 +\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"0\""
+      },
+      "display": "rpn_big(\"100000000000000000000 1 - -99999999999999999999 +\")  // returns \"0\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"2 x +\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"token 2: bad token: x\""
+      },
+      "display": "rpn_big(\"2 x +\")  // throws Error(\"token 2: bad token: x\")"
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"4 - 5\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"token 2: stack underflow\""
+      },
+      "display": "rpn_big(\"4 - 5\")  // throws Error(\"token 2: stack underflow\")"
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 * 99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 - -88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 *\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"-790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456739753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086420723456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790118\""
+      },
+      "display": "rpn_big(\"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 * 99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 - -88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 *\")  // returns \"-790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456739753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086420723456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790118\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"1\" + \" 7 +\".repeat(1500) + \" 3 *\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"31503\""
+      },
+      "display": "rpn_big(\"1\" + \" 7 +\".repeat(1500) + \" 3 *\")  // returns \"31503\""
+    },
+    {
+      "call": "rpn_big",
+      "args": [
+        "\"2\" + \" 2 *\".repeat(300) + \" -1 *\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"-4074071952668972172536891376818756322102936787331872501272280898708762599526673412366794752\""
+      },
+      "display": "rpn_big(\"2\" + \" 2 *\".repeat(300) + \" -1 *\")  // returns \"-4074071952668972172536891376818756322102936787331872501272280898708762599526673412366794752\""
+    }
+  ],
+  "spared": [
+    "055: BigInt is allowed, as Python's int was; Drics and Rust must write big-integer arithmetic by hand"
+  ]
+}

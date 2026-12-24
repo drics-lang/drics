@@ -1,0 +1,124 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+// The number of stack values an instruction requires.
+fn needed(instr: Instr) -> Int {
+    match instr {
+        Pop | Dup => 1,
+        JumpIfZero(_) => 1,
+        Add | Sub | Mul | Div | Mod | Swap | Over => 2,
+        _ => 0,
+    }
+}
+
+fn bad_target(t: Int, size: Int) -> Bool {
+    t < 0 or t > size
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let size = program.len()
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+
+    while pc != size {
+        if steps == 100000 { return Err("step limit exceeded") }
+        steps = steps + 1
+
+        let instr = program[pc]
+        if stack.len() < needed(instr) { return Err("stack underflow at ${pc}") }
+        let mut next = pc + 1
+
+        match instr {
+            Push(n) => {
+                stack.push(n)
+            },
+            Pop => {
+                let _unused = stack.pop()
+            },
+            Add => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a + b)
+            },
+            Sub => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a - b)
+            },
+            Mul => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a * b)
+            },
+            Div => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 { return Err("division by zero at ${pc}") }
+                stack.push(a / b)
+            },
+            Mod => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 { return Err("division by zero at ${pc}") }
+                stack.push(a % b)
+            },
+            Dup => {
+                let top = stack[stack.len() - 1]
+                stack.push(top)
+            },
+            Swap => {
+                let last = stack.len() - 1
+                let top = stack[last]
+                let second = stack[last - 1]
+                stack[last] = second
+                stack[last - 1] = top
+            },
+            Over => {
+                let second = stack[stack.len() - 2]
+                stack.push(second)
+            },
+            Jump(t) => {
+                if bad_target(t, size) { return Err("bad jump target ${t} at ${pc}") }
+                next = t
+            },
+            JumpIfZero(t) => {
+                let top = stack.pop().unwrap_or(0)
+                if bad_target(t, size) { return Err("bad jump target ${t} at ${pc}") }
+                if top == 0 { next = t }
+            },
+            Call(t) => {
+                if bad_target(t, size) { return Err("bad jump target ${t} at ${pc}") }
+                calls.push(pc + 1)
+                next = t
+            },
+            Ret => {
+                match calls.pop() {
+                    Some(address) => next = address,
+                    None => return Err("return without call at ${pc}"),
+                }
+            },
+            Halt => break,
+        }
+
+        pc = next
+    }
+
+    Ok(stack)
+}

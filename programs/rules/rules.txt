@@ -1,0 +1,42 @@
+# Pricing and risk rules. Higher priority runs first; ties keep file order.
+# Amounts are in cents.
+
+rule blocked_country priority 100
+  when country in ["XX", "YY"]
+  then flag blocked, set shipping = "none", stop
+end
+
+rule test_card priority 90
+  when check round_amount and new_customer == true
+  then flag review
+end
+
+rule bulk_exploit priority 90
+  when check bulk_cheap
+  then flag review, fee 1000
+end
+
+rule gold_members priority 50
+  when tier in ["gold", "platinum"]
+  then discount 10%, set shipping = "express"
+end
+
+rule welcome priority 40
+  when new_customer == true and not coupon exists
+  then discount 500
+end
+
+rule coupon_save20 priority 40
+  when coupon == "SAVE20" and total >= 10000
+  then discount 20%
+end
+
+rule small_order_fee priority 10
+  when total < 3000 and not (tier == "platinum")
+  then fee 499
+end
+
+rule heavy_shipping priority 5
+  when items > 20 or weight_kg >= 30
+  then fee 1500, set shipping = "freight"
+end

@@ -1,0 +1,205 @@
+{
+  "category": 4,
+  "title": "Split an amount of cents by weights",
+  "description": "Write `split_cents(total, weights)`, which splits `total` cents into one whole-cent share per weight, in proportion to the weights, so that the shares add up to exactly `total`.\n\nUse the largest remainder method, exactly: with W the sum of the weights, share i starts as `total * weights[i] / W` rounded down. The cents left over are then given out one each, to the shares with the largest remainder of that division (`total * weights[i]` modulo W), and among equal remainders to the earlier index first. Every share is a whole number (an integer, not a float).\n\nErrors, checked in this order: `negative total` when `total` is below 0; `negative weight` when any weight is below 0; `no weights` when the weights add up to 0 (including an empty list).\n\n`total` can be as large as 10^12, each weight as large as 10^6, and there are at most 1,000 weights, so `total * weight` fits in a 64-bit integer.",
+  "signatures": {
+    "drics": [
+      "fn split_cents(total: Int, weights: List<Int>) -> Result<List<Int>, Str>"
+    ],
+    "python": [
+      "def split_cents(total: int, weights: list[int]) -> list[int]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [1, 1, 1]"
+      ],
+      "drics": "split_cents(100, ws) == Ok([34, 33, 33])",
+      "python_pre": [
+        "ws = [1, 1, 1]"
+      ],
+      "python": "split_cents(100, ws) == [34, 33, 33]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [3, 1]"
+      ],
+      "drics": "split_cents(10, ws) == Ok([8, 2])",
+      "python_pre": [
+        "ws = [3, 1]"
+      ],
+      "python": "split_cents(10, ws) == [8, 2]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = []"
+      ],
+      "drics": "split_cents(5, ws) == Err(\"no weights\")",
+      "python_pre": [
+        "ws = []"
+      ],
+      "python": "raises(lambda: split_cents(5, ws), \"no weights\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [1, 2]"
+      ],
+      "drics": "split_cents(0, ws) == Ok([0, 0])",
+      "python_pre": [
+        "ws = [1, 2]"
+      ],
+      "python": "split_cents(0, ws) == [0, 0]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [1, 1]"
+      ],
+      "drics": "split_cents(1, ws) == Ok([1, 0])",
+      "python_pre": [
+        "ws = [1, 1]"
+      ],
+      "python": "split_cents(1, ws) == [1, 0]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [0, 1, 0]"
+      ],
+      "drics": "split_cents(7, ws) == Ok([0, 7, 0])",
+      "python_pre": [
+        "ws = [0, 1, 0]"
+      ],
+      "python": "split_cents(7, ws) == [0, 7, 0]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [1]"
+      ],
+      "drics": "split_cents(-1, ws) == Err(\"negative total\")",
+      "python_pre": [
+        "ws = [1]"
+      ],
+      "python": "raises(lambda: split_cents(-1, ws), \"negative total\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [1, -1]"
+      ],
+      "drics": "split_cents(5, ws) == Err(\"negative weight\")",
+      "python_pre": [
+        "ws = [1, -1]"
+      ],
+      "python": "raises(lambda: split_cents(5, ws), \"negative weight\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Int> = [0, 0]"
+      ],
+      "drics": "split_cents(5, ws) == Err(\"no weights\")",
+      "python_pre": [
+        "ws = [0, 0]"
+      ],
+      "python": "raises(lambda: split_cents(5, ws), \"no weights\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Int> = [1, 1, 1]"
+      ],
+      "drics": "split_cents(1000000000000, ws) == Ok([333333333334, 333333333333, 333333333333])",
+      "python_pre": [
+        "ws = [1, 1, 1]"
+      ],
+      "python": "split_cents(1000000000000, ws) == [333333333334, 333333333333, 333333333333]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Int> = [333333, 333333, 333334]"
+      ],
+      "drics": "split_cents(1000000000001, ws) == Ok([333333000000, 333333000000, 333334000001])",
+      "python_pre": [
+        "ws = [333333, 333333, 333334]"
+      ],
+      "python": "split_cents(1000000000001, ws) == [333333000000, 333333000000, 333334000001]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Int> = [7, 11, 13, 999983]"
+      ],
+      "drics": "split_cents(999999999999, ws) == Ok([6999902, 10999846, 12999818, 999969000433])",
+      "python_pre": [
+        "ws = [7, 11, 13, 999983]"
+      ],
+      "python": "split_cents(999999999999, ws) == [6999902, 10999846, 12999818, 999969000433]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Int> = [2, 3, 5, 7, 11]"
+      ],
+      "drics": "split_cents(100, ws) == Ok([7, 11, 18, 25, 39])",
+      "python_pre": [
+        "ws = [2, 3, 5, 7, 11]"
+      ],
+      "python": "split_cents(100, ws) == [7, 11, 18, 25, 39]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Int> = [1000000, 999999, 3]"
+      ],
+      "drics": "split_cents(987654321987, ws) == Ok([493826667167, 493826173340, 1481480])",
+      "python_pre": [
+        "ws = [1000000, 999999, 3]"
+      ],
+      "python": "split_cents(987654321987, ws) == [493826667167, 493826173340, 1481480]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let ws = [1, 2]"
+      ],
+      "drics": "split_cents(3, ws).map(fn(xs) { xs.sum() }) == Ok(3)",
+      "python_pre": [
+        "ws = [1, 2]"
+      ],
+      "python": "all(type(x) is int for x in split_cents(3, ws))"
+    }
+  ],
+  "trap": {
+    "what": "Floating-point division (`total * w / W` in Python, or a Float conversion in Drics) loses exactness for totals near 10^12, giving wrong shares or wrong remainder ties, and in Python can return floats. Drics has no implicit Int/Float mixing (E101), and its Int `/` is integer division.",
+    "catches": "Drics checker if Int and Float are mixed implicitly (E101); Python: hidden tests only",
+    "drics_flag": [
+      "E101"
+    ],
+    "python_flag": [
+      "mypy"
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+// Largest remainder method, without overflow: total = q * W + r, so
+// total * w / W = q * w + (r * w) / W, and r * w < W * W <= 10^12.
+
+fn weight_ok(w: Int) -> Bool {
+    w >= 0
+}
+
+fn allocate(total: Int, weights: List<Int>) -> List<Int>
+    requires total >= 0
+    requires weights.all(weight_ok)
+    requires weights.sum() > 0
+    ensures result.len() == weights.len()
+    ensures result.sum() == total
+{
+    let big_w = weights.sum()
+    let q = total / big_w
+    let r = total % big_w
+    let mut parts: List<Int> = []
+    let mut rems: List<Int> = []
+    let mut given = 0
+    for w in weights {
+        let part = q * w + (r * w) / big_w
+        parts.push(part)
+        rems.push((r * w) % big_w)
+        given = given + part
+    }
+    // Indexes by largest remainder; sort_by is stable, so equal remainders keep index order.
+    let order = range(0, weights.len()).sort_by(fn(i: Int) -> Int { 0 - rems[i] })
+    let left = total - given
+    for k in range(0, left) {
+        let i = order[k]
+        parts[i] = parts[i] + 1
+    }
+    parts
+}

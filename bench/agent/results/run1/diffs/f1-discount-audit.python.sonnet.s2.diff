@@ -1,0 +1,168 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,8 +1,8 @@
+ """The order and inventory service.
+ 
+ A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-folder, prices and checks every order, appends one audit line per order to the audit log, and
+-prints a daily report.
++folder, prices and checks every order, appends to the audit log one line per order (plus one per discount
++code that took something off an accepted order), and prints a daily report.
+ 
+ Modules, in dependency order:
+ 
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -15,18 +15,26 @@
+     return f"ORDER {r.order_id} {r.customer} {r.total}"
+ 
+ 
++def discount_events(r: Receipt) -> list[str]:
++    """The audit lines of an accepted order's discounts, one per code that took something off,
++    in the order applied. Pure."""
++    return [f"DISCOUNT {r.order_id} {code} {cents}" for code, cents in r.discounts]
++
++
+ def reject_event(order_id: str, why: str) -> str:
+     """The audit line of a rejected order; the reason is the rest of the line. Pure."""
+     return f"REJECT {order_id} {why}"
+ 
+ 
+ def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++    """The batch's audit lines: accepted and rejected orders, in the order they were read, each
++    accepted order's line followed by its discount lines. Pure."""
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+             out.append(receipt_event(r))
++            out.extend(discount_events(r))
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -5,7 +5,7 @@
+ from dataclasses import dataclass, field
+ 
+ from shop.catalog import Product, find_product
+-from shop.discounts import total_discount
++from shop.discounts import applied_discounts
+ from shop.inventory import reserve
+ from shop.orders import Order
+ from shop.pricing import PricedLine, price_line, subtotal, tax
+@@ -20,6 +20,7 @@
+     discount: int
+     tax: int
+     total: int          # subtotal - discount + tax
++    discounts: list[tuple[str, int]]    # (CODE, cents > 0) in the order applied; sums to discount
+ 
+ 
+ @dataclass
+@@ -49,10 +50,11 @@
+         left = reserve(left, item.sku, item.qty)
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+-    off = total_discount(lines, order.codes)
++    applied = applied_discounts(lines, order.codes)
++    off = sum(amount for _, amount in applied)
+     t = tax(sub - off, tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+-                discount=off, tax=t, total=sub - off + t)
++                discount=off, tax=t, total=sub - off + t, discounts=applied)
+     return r, left
+ 
+ 
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -64,14 +64,27 @@
+     return result
+ 
+ 
+-def total_discount(lines: list[PricedLine], codes: list[str]) -> int:
+-    """The total discount of the codes, applied in order, each to what the ones before it left.
++def applied_discounts(lines: list[PricedLine], codes: list[str]) -> list[tuple[str, int]]:
++    """What each code takes off, applied in order, each to what the ones before it left.
++
++    Returns (code in upper case, cents) in the order applied, leaving out codes that took nothing
++    off. A repeated code has one entry for each time it took something off.
+ 
+     Pure; raises ValueError for an unknown code.
+     """
+-    sub = subtotal(lines)
+-    remaining = sub
++    remaining = subtotal(lines)
++    out: list[tuple[str, int]] = []
+     for code in codes:
+-        d = discount_for(code)
+-        remaining -= discount_amount(d, lines, remaining)
+-    return sub - remaining
++        off = discount_amount(discount_for(code), lines, remaining)
++        remaining -= off
++        if off > 0:
++            out.append((code.upper(), off))
++    return out
++
++
++def total_discount(lines: list[PricedLine], codes: list[str]) -> int:
++    """The total discount of the codes, applied as in ``applied_discounts``.
++
++    Pure; raises ValueError for an unknown code.
++    """
++    return sum(off for _, off in applied_discounts(lines, codes))
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -25,6 +25,22 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_discounts_are_audited_after_their_order(self):
++        os_ = [order("A1", "KB-01x1;CB-02x3", "cables;save10"),
++               order("A2", "BK-04x9", "SAVE10"),
++               order("A3", "KB-01x1", "SAVE10;BOGUS"),
++               order("A4", "BK-04x1", "STICKERS")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual(batch_events(os_, b), [
++            "ORDER A1 test 6024",
++            "DISCOUNT A1 CABLES 599",
++            "DISCOUNT A1 SAVE10 619",
++            "REJECT A2 not enough BK-04: have 2, need 9",
++            "REJECT A3 unknown discount code BOGUS",
++            "ORDER A4 test 3780",
++        ])
++        self.assertEqual(b.receipts[0].discount, 599 + 619)
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from shop.discounts import total_discount
++from shop.discounts import applied_discounts, total_discount
+ from shop.pricing import price_line, subtotal, tax
+ from tests.helpers import test_catalog
+ 
+@@ -23,6 +23,19 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_the_amount_of_each_applied_discount(self):
++        lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]
++        self.assertEqual(applied_discounts(lines, []), [])
++        self.assertEqual(applied_discounts(lines, ["stickers", "Save10"]),
++                         [("STICKERS", 500), ("SAVE10", 209)])
++        self.assertEqual(applied_discounts(lines, ["SAVE10", "STICKERS"]),
++                         [("SAVE10", 259), ("STICKERS", 500)])
++        # CABLES needs more cables; the third TENOFF finds nothing left to take.
++        self.assertEqual(applied_discounts(lines, ["CABLES", "TENOFF", "TENOFF", "TENOFF", "SAVE10"]),
++                         [("TENOFF", 1000), ("TENOFF", 1000), ("TENOFF", 599)])
++        with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
++            applied_discounts(lines, ["SAVE10", "nope"])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

@@ -1,0 +1,112 @@
+// shop/text.drc: CSV lines, fields, whole numbers, padding, checksums.
+//
+// The data files are simple CSV: a header line, then one record per line, fields separated by
+// commas, no quoting. Blank lines and lines starting with `#` are ignored.
+
+// The record lines of a CSV text: without the header, blank lines and `#` comments.
+pub fn data_lines(text: Str) -> List<Str> {
+    let all = text.lines()
+    let mut out = []
+    for i in range(0, all.len()) {
+        let line = all[i].trim()
+        if i == 0 or line == "" or line.starts_with("#") {
+            continue
+        }
+        out.push(line)
+    }
+    out
+}
+
+// The `n` comma-separated fields of `line`, trimmed.
+pub fn fields(line: Str, n: Int, what: Str) -> Result<List<Str>, Str> {
+    let parts = line.split(",").map(fn(p) { p.trim() })
+    if parts.len() != n {
+        return Err("${what}: expected ${n} fields, got ${parts.len()}: ${line}")
+    }
+    Ok(parts)
+}
+
+// Whether `s` is a whole number written with digits only (no sign, no spaces).
+pub fn all_digits(s: Str) -> Bool {
+    s != "" and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+// A whole number written with digits only (no sign, no spaces).
+pub fn nat(s: Str, what: Str) -> Result<Int, Str> {
+    if not all_digits(s) {
+        return Err("${what}: not a whole number: \"${s}\"")
+    }
+    s.parse_int()
+}
+
+// `yes` or `no`.
+pub fn yes_no(s: Str, what: Str) -> Result<Bool, Str> {
+    if s == "yes" {
+        Ok(true)
+    } else if s == "no" {
+        Ok(false)
+    } else {
+        Err("${what}: expected yes or no: \"${s}\"")
+    }
+}
+
+// The non-empty, trimmed pieces of `s` between `sep`.
+pub fn split_list(s: Str, sep: Str) -> List<Str> {
+    s.split(sep).map(fn(p) { p.trim() }).filter(fn(p) { p != "" })
+}
+
+// `s` followed by spaces up to `width` characters (never cut).
+pub fn pad_right(s: Str, width: Int) -> Str {
+    let space = " "
+    s + space.repeat(max(0, width - s.len()))
+}
+
+// Spaces, then `s`, up to `width` characters (never cut).
+pub fn pad_left(s: Str, width: Int) -> Str {
+    let space = " "
+    space.repeat(max(0, width - s.len())) + s
+}
+
+// A cheap checksum of a text, used to tell whether a cached file is stale.
+pub fn checksum(s: Str) -> Int {
+    let cs = s.chars()
+    let mut total = 0
+    for i in range(0, cs.len()) {
+        total = (total + (i + 1) * cs[i].code()) % 1000003
+    }
+    total
+}
+
+test "data_lines skip header, blank lines and comments" {
+    expect data_lines("a,b\n1,2\n\n# note\n 3,4 \n") == ["1,2", "3,4"]
+}
+
+test "fields trims and counts" {
+    expect fields(" a , b ,c", 3, "x") == Ok(["a", "b", "c"])
+    expect fields("a,b", 3, "x") == Err("x: expected 3 fields, got 2: a,b")
+}
+
+test "nat" {
+    expect nat("007", "n") == Ok(7)
+    for bad in ["", "-1", "+1", " 1", "1.5", "x"] {
+        expect nat(bad, "n").is_err()
+    }
+}
+
+test "yes_no" {
+    expect yes_no("yes", "e") == Ok(true)
+    expect yes_no("no", "e") == Ok(false)
+    expect yes_no("Y", "e").is_err()
+}
+
+test "split_list and padding" {
+    expect split_list(" a; ;b ;", ";") == ["a", "b"]
+    expect pad_left("7", 3) == "  7"
+    expect pad_right("ab", 4) == "ab  "
+    expect pad_right("abcdef", 4) == "abcdef"
+}
+
+test "checksum changes with the text" {
+    expect checksum("") == 0
+    expect checksum("ab") != checksum("ba")
+}

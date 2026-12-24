@@ -1,0 +1,37 @@
+type Txn {
+    kind: Str
+    src: Str
+    dst: Str
+    cents: Int
+}
+
+fn apply_txns(balances: Map<Str, Int>, txns: List<Txn>) -> Result<Map<Str, Int>, Str> {
+    let mut acc = balances
+    for i in range(0, txns.len()) {
+        let t = txns[i]
+        let n = i + 1
+        if t.kind == "deposit" {
+            if t.cents <= 0 { return Err("txn ${n}: amount must be positive") }
+            if not acc.contains(t.dst) { return Err("txn ${n}: unknown account ${t.dst}") }
+            acc[t.dst] = acc.get_or(t.dst, 0) + t.cents
+        } else if t.kind == "withdraw" {
+            if t.cents <= 0 { return Err("txn ${n}: amount must be positive") }
+            if not acc.contains(t.src) { return Err("txn ${n}: unknown account ${t.src}") }
+            let have = acc.get_or(t.src, 0)
+            if have < t.cents { return Err("txn ${n}: insufficient funds in ${t.src}") }
+            acc[t.src] = have - t.cents
+        } else if t.kind == "transfer" {
+            if t.cents <= 0 { return Err("txn ${n}: amount must be positive") }
+            if not acc.contains(t.src) { return Err("txn ${n}: unknown account ${t.src}") }
+            if not acc.contains(t.dst) { return Err("txn ${n}: unknown account ${t.dst}") }
+            if t.src == t.dst { return Err("txn ${n}: same account") }
+            let have = acc.get_or(t.src, 0)
+            if have < t.cents { return Err("txn ${n}: insufficient funds in ${t.src}") }
+            acc[t.src] = have - t.cents
+            acc[t.dst] = acc.get_or(t.dst, 0) + t.cents
+        } else {
+            return Err("txn ${n}: unknown kind ${t.kind}")
+        }
+    }
+    Ok(acc)
+}

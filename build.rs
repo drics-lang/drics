@@ -1,0 +1,55 @@
+//! Builds `drics_rt`, the static library that `drics build` links into every native binary
+//! (RFC 0010, Section 5.2 and open question 4): `src/text.rs`, `src/bigint.rs` and
+//! `src/rt.rs`, the interpreter's own text and BigInt code and its C interface, compiled by the same `rustc` that
+//! builds `drics`, with `std` only and no crate, as `--crate-type staticlib` with
+//! `panic=abort`. The library goes to `OUT_DIR/libdrics_rt.a`, and its path is compiled into
+//! `drics` as `DRICS_RT_LIB` (`native::runtime_lib` also looks next to the `drics`
+//! executable, and at `DRICS_RT`, for a `drics` that was moved or installed).
+
+use std::path::PathBuf;
+use std::process::Command;
+
+fn main() {
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let src =
+        PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it")).join("src");
+    println!("cargo:rerun-if-changed=src/text.rs");
+    println!("cargo:rerun-if-changed=src/rt.rs");
+    println!("cargo:rerun-if-changed=src/bigint.rs");
+    println!("cargo:rerun-if-changed=build.rs");
+    let root = out.join("drics_rt.rs");
+    let path = |f: &str| src.join(f).display().to_string().replace('\\', "/");
+    std::fs::write(
+        &root,
+        format!(
+            "//! drics_rt, made by build.rs.\n#[path = {:?}]\npub mod text;\n#[path = {:?}]\npub mod bigint;\n#[path = {:?}]\npub mod rt;\n",
+            path("text.rs"),
+            path("bigint.rs"),
+            path("rt.rs")
+        ),
+    )
+    .expect("OUT_DIR is writable");
+    let lib = out.join("libdrics_rt.a");
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let mut cmd = Command::new(rustc);
+    cmd.args([
+        "--edition=2024",
+        "--crate-type=staticlib",
+        "--crate-name=drics_rt",
+        "-Cpanic=abort",
+        "-Copt-level=2",
+        "-Cdebuginfo=0",
+        "--cap-lints=allow",
+        "-o",
+    ])
+    .arg(&lib)
+    .arg(&root);
+    if let (Ok(target), Ok(host)) = (std::env::var("TARGET"), std::env::var("HOST"))
+        && target != host
+    {
+        cmd.args(["--target", &target]);
+    }
+    let status = cmd.status().expect("rustc runs");
+    assert!(status.success(), "building drics_rt failed");
+    println!("cargo:rustc-env=DRICS_RT_LIB={}", lib.display());
+}

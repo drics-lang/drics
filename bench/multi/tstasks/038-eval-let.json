@@ -1,0 +1,166 @@
+{
+  "id": "038-eval-let",
+  "title": "Evaluate an expression tree with let",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport type Expr =\n  | { kind: \"Num\"; n: number }\n  | { kind: \"Var\"; name: string }\n  | { kind: \"Add\"; left: Expr; right: Expr }\n  | { kind: \"Sub\"; left: Expr; right: Expr }\n  | { kind: \"Mul\"; left: Expr; right: Expr }\n  | { kind: \"Div\"; left: Expr; right: Expr }\n  | { kind: \"Let\"; name: string; value: Expr; body: Expr };\n\nEvaluate the expression. A `Num` node is its n. `Add`, `Sub`, `Mul` and `Div` are +, -, * and / on integers; `Div` rounds toward zero, like Math.trunc(a / b), and a divisor of 0 throws Error(\"division by zero\"). A `Let` node evaluates value, then evaluates body with name bound to that value; the binding is visible only inside body, and an inner `Let` with the same name hides the outer one inside its own body. value is evaluated even if body never uses name. A `Var` node is the value of the innermost enclosing `Let` that binds its name, or throws Error(\"unbound variable: NAME\") if there is none. Evaluate the left operand before the right one, and a Let's value before its body, and throw the first error met. The tests never leave JavaScript's safe integer range. Errors are reported by throwing an Error whose message is exactly the given text. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function eval_expr(e: Expr): number  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "eval_expr",
+      "nparams": 1,
+      "params": [
+        "e"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Add\", left: { kind: \"Num\", n: 2 }, right: { kind: \"Mul\", left: { kind: \"Num\", n: 3 }, right: { kind: \"Num\", n: 4 } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "14"
+      },
+      "display": "eval_expr({ kind: \"Add\", left: { kind: \"Num\", n: 2 }, right: { kind: \"Mul\", left: { kind: \"Num\", n: 3 }, right: { kind: \"Num\", n: 4 } } })  // returns 14"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Div\", left: { kind: \"Num\", n: 1 }, right: { kind: \"Num\", n: 0 } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr({ kind: \"Div\", left: { kind: \"Num\", n: 1 }, right: { kind: \"Num\", n: 0 } })  // throws Error(\"division by zero\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 5 }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"x\" } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "10"
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 5 }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"x\" } } })  // returns 10"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Var\", name: \"y\" }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: y\""
+      },
+      "display": "eval_expr({ kind: \"Var\", name: \"y\" })  // throws Error(\"unbound variable: y\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Div\", left: { kind: \"Num\", n: -7 }, right: { kind: \"Num\", n: 2 } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "eval_expr({ kind: \"Div\", left: { kind: \"Num\", n: -7 }, right: { kind: \"Num\", n: 2 } })  // returns -3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 2 }, body: { kind: \"Var\", name: \"x\" } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2"
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 2 }, body: { kind: \"Var\", name: \"x\" } } })  // returns 2"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Add\", left: { kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Var\", name: \"x\" } }, right: { kind: \"Var\", name: \"x\" } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: x\""
+      },
+      "display": "eval_expr({ kind: \"Add\", left: { kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Var\", name: \"x\" } }, right: { kind: \"Var\", name: \"x\" } })  // throws Error(\"unbound variable: x\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Sub\", left: { kind: \"Var\", name: \"a\" }, right: { kind: \"Div\", left: { kind: \"Num\", n: 1 }, right: { kind: \"Num\", n: 0 } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: a\""
+      },
+      "display": "eval_expr({ kind: \"Sub\", left: { kind: \"Var\", name: \"a\" }, right: { kind: \"Div\", left: { kind: \"Num\", n: 1 }, right: { kind: \"Num\", n: 0 } } })  // throws Error(\"unbound variable: a\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"x\", value: { kind: \"Div\", left: { kind: \"Num\", n: 4 }, right: { kind: \"Num\", n: 0 } }, body: { kind: \"Var\", name: \"zz\" } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"x\", value: { kind: \"Div\", left: { kind: \"Num\", n: 4 }, right: { kind: \"Num\", n: 0 } }, body: { kind: \"Var\", name: \"zz\" } })  // throws Error(\"division by zero\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 3 }, body: { kind: \"Let\", name: \"y\", value: { kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", n: 2 } }, body: { kind: \"Sub\", left: { kind: \"Var\", name: \"y\" }, right: { kind: \"Var\", name: \"x\" } } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"x\", value: { kind: \"Num\", n: 3 }, body: { kind: \"Let\", name: \"y\", value: { kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", n: 2 } }, body: { kind: \"Sub\", left: { kind: \"Var\", name: \"y\" }, right: { kind: \"Var\", name: \"x\" } } } })  // returns 3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"unused\", value: { kind: \"Var\", name: \"q\" }, body: { kind: \"Num\", n: 1 } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: q\""
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"unused\", value: { kind: \"Var\", name: \"q\" }, body: { kind: \"Num\", n: 1 } })  // throws Error(\"unbound variable: q\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Div\", left: { kind: \"Num\", n: 7 }, right: { kind: \"Sub\", left: { kind: \"Num\", n: 2 }, right: { kind: \"Num\", n: 2 } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_expr({ kind: \"Div\", left: { kind: \"Num\", n: 7 }, right: { kind: \"Sub\", left: { kind: \"Num\", n: 2 }, right: { kind: \"Num\", n: 2 } } })  // throws Error(\"division by zero\")"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "{ kind: \"Let\", name: \"a\", value: { kind: \"Num\", n: 10 }, body: { kind: \"Add\", left: { kind: \"Let\", name: \"a\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Var\", name: \"a\" } }, right: { kind: \"Var\", name: \"a\" } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "11"
+      },
+      "display": "eval_expr({ kind: \"Let\", name: \"a\", value: { kind: \"Num\", n: 10 }, body: { kind: \"Add\", left: { kind: \"Let\", name: \"a\", value: { kind: \"Num\", n: 1 }, body: { kind: \"Var\", name: \"a\" } }, right: { kind: \"Var\", name: \"a\" } } })  // returns 11"
+    }
+  ],
+  "spared": []
+}

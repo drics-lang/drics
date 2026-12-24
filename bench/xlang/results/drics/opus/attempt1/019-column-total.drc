@@ -1,0 +1,30 @@
+fn column_total(csv: Str, column: Str) -> Result<Int, Str> {
+    if csv.trim().is_empty() { return Err("empty input") }
+    let lines = csv.split("\n")
+    let names = lines[0].split(",").map(fn(s) { s.trim() })
+    let idx = names.index_of(column).ok_or("no column " + column)?
+    let mut total = 0
+    let mut row = 0
+    for line in lines.slice(1, lines.len()) {
+        if line.trim().is_empty() { continue }
+        row += 1
+        let cells = line.split(",")
+        if idx >= cells.len() { return Err("row ${row}: missing value") }
+        let n = cells[idx].trim().parse_int().map_err(fn(e) { "row ${row}: not a number" })?
+        total += n
+    }
+    Ok(total)
+}
+
+test "sums a column" {
+    expect column_total("name,qty\napple,3\npear,4", "qty") == Ok(7)
+    expect column_total("name,qty\n", "qty") == Ok(0)
+    expect column_total("name, qty\napple, 3\n\npear ,  10 \n", "qty") == Ok(13)
+}
+
+test "reports errors" {
+    expect column_total("  ", "qty") == Err("empty input")
+    expect column_total("name,qty\na,1", "price") == Err("no column price")
+    expect column_total("name,qty\na,1\n\nb", "qty") == Err("row 2: missing value")
+    expect column_total("name,qty\na,x", "qty") == Err("row 1: not a number")
+}

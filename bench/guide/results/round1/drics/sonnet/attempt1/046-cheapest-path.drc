@@ -1,0 +1,100 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+fn valid_edge(e: Edge, n: Int) -> Bool {
+    e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0
+    requires start >= 0 and start < n
+    requires goal >= 0 and goal < n
+    requires edges.all(fn(e) { valid_edge(e, n) })
+{
+    let empty: List<Edge> = []
+    let mut incoming: Map<Int, List<Edge>> = Map()
+    let mut outgoing: Map<Int, List<Edge>> = Map()
+    for e in edges {
+        let mut ins = incoming.get_or(e.to, empty)
+        ins.push(e)
+        incoming[e.to] = ins
+        let mut outs = outgoing.get_or(e.from, empty)
+        outs.push(e)
+        outgoing[e.from] = outs
+    }
+
+    // Best (cost, hops) from each node to the goal; dist -1 means not reached.
+    let mut dist: List<Int> = []
+    let mut hops: List<Int> = []
+    let mut done: List<Bool> = []
+    for i in range(0, n) {
+        dist.push(-1)
+        hops.push(0)
+        done.push(false)
+    }
+    dist[goal] = 0
+
+    // Nodes that are reached but not yet settled.
+    let mut frontier: List<Int> = [goal]
+    while frontier.len() > 0 {
+        let mut best = 0
+        for i in range(1, frontier.len()) {
+            let a = frontier[i]
+            let b = frontier[best]
+            if (dist[a], hops[a]) < (dist[b], hops[b]) { best = i }
+        }
+        let u = frontier[best]
+        frontier[best] = frontier[frontier.len() - 1]
+        let dropped = frontier.pop()
+        done[u] = true
+        if u == start { break }
+
+        for e in incoming.get_or(u, empty) {
+            let v = e.from
+            if done[v] { continue }
+            let c = dist[u] + e.cost
+            let h = hops[u] + 1
+            if dist[v] < 0 {
+                frontier.push(v)
+                dist[v] = c
+                hops[v] = h
+            } else if (c, h) < (dist[v], hops[v]) {
+                dist[v] = c
+                hops[v] = h
+            }
+        }
+    }
+
+    if dist[start] < 0 { return None }
+
+    // Walk forward, always taking the smallest next node on an optimal route.
+    let mut path: List<Int> = [start]
+    let mut u = start
+    while u != goal {
+        let mut next = n
+        for e in outgoing.get_or(u, empty) {
+            let v = e.to
+            if done[v] and v < next {
+                if hops[v] + 1 == hops[u] and dist[u] - e.cost == dist[v] { next = v }
+            }
+        }
+        path.push(next)
+        u = next
+    }
+    Some(Route { cost: dist[start], path: path })
+}
+
+test "tie breaking" {
+    let edges = [Edge { from: 0, to: 2, cost: 1 }, Edge { from: 2, to: 3, cost: 0 }, Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 3, cost: 0 }]
+    expect cheapest_path(4, edges, 0, 3) == Some(Route { cost: 1, path: [0, 1, 3] })
+    expect cheapest_path(4, edges, 3, 0) == None
+    expect cheapest_path(4, edges, 2, 2) == Some(Route { cost: 0, path: [2] })
+}

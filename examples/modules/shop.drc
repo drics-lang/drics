@@ -1,0 +1,20 @@
+// shop.drc: the entry module.
+import catalog
+import pricing
+
+fn main() uses Io, File {
+    match catalog.load("examples/modules/data/prices.txt") {
+        Ok(prices) => match catalog.line(prices, "apple", 3) {
+            Ok(l) => print("total: ${pricing.order_total([l])}"),
+            Err(catalog.Missing(sku)) => print("unknown product ${sku}"),
+            Err(_) => print("bad price list"),
+        },
+        Err(catalog.Unreadable(why)) => print("cannot read the price list: ${why}"),
+        Err(_) => print("bad price list"),
+    }
+}
+
+test "an unknown product is reported" {
+    let prices: Map<Str, Int> = Map()
+    expect catalog.line(prices, "kiwi", 1) == Err(catalog.Missing("kiwi"))
+}

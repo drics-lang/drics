@@ -1,0 +1,64 @@
+// Depth-first evaluation with an explicit stack. Each stack level holds a value k,
+// the moves step(k) returned, the position of the next move, and the partial sum.
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    if n == 0 { return Ok(1) }
+    let modulus = 1000000007
+    let mut memo: Map<Int, Int> = Map()
+    memo[0] = 1
+    let mut ks = [n]
+    let mut moves = [step(n)]
+    let mut positions = [0]
+    let mut sums = [0]
+    while ks.len() > 0 {
+        let top = ks.len() - 1
+        let k = ks[top]
+        let i = positions[top]
+        let items = moves[top]
+        if i >= items.len() {
+            memo[k] = sums[top]
+            ks.pop();
+            moves.pop();
+            positions.pop();
+            sums.pop();
+        } else {
+            let j = items[i]
+            if j < 0 or j >= k {
+                return Err("bad step from ${k} to ${j}")
+            }
+            match memo.get(j) {
+                Some(w) => {
+                    sums[top] = (sums[top] + w) % modulus
+                    positions[top] = i + 1
+                },
+                None => {
+                    // Compute ways(j) first; this move is looked at again afterwards.
+                    ks.push(j);
+                    moves.push(step(j));
+                    positions.push(0);
+                    sums.push(0);
+                },
+            }
+        }
+    }
+    Ok(memo[n])
+}
+
+test "fibonacci-like steps" {
+    let r = count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } })
+    expect r == Ok(8)
+}
+
+test "a step to itself is an error" {
+    let r = count_paths(3, fn(k: Int) -> List<Int> { [k] })
+    expect r == Err("bad step from 3 to 3")
+}
+
+test "zero never calls step" {
+    let r = count_paths(0, fn(k: Int) -> List<Int> { [5] })
+    expect r == Ok(1)
+}
+
+test "duplicates count twice" {
+    let r = count_paths(3, fn(k: Int) -> List<Int> { [k - 1, k - 1] })
+    expect r == Ok(8)
+}

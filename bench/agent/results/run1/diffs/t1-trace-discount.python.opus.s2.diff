@@ -1,0 +1,45 @@
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -58,8 +58,8 @@
+             units = 0
+             unit = 0
+             for l in lines:
+-                units += l.qty
+                 if l.sku == sku:
++                    units += l.qty
+                     unit = l.unit
+             off = units // (x + y) * y * unit
+     result = max(0, min(off, remaining))
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -15,6 +15,10 @@
+             place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+         with self.assertRaisesRegex(ValueError, "^unknown SKU ZZ-01$"):
+             place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800)
++
++    def test_an_unearned_code_leaves_the_full_price(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("G701", "CB-02x1;KB-01x2", "CABLES"), 725)
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (10597, 0, 768, 11365))
+ 
+     def test_a_batch_is_all_or_nothing_per_order(self):
+         os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -23,6 +23,17 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_buy_x_get_y_counts_only_units_of_its_sku(self):
++        keyboard, cable, sticker, _ = test_catalog()
++        # Incident order G701: one cable and two keyboards is not three cables.
++        self.assertEqual(total_discount([price_line(cable, 1), price_line(keyboard, 2)], ["CABLES"]), 0)
++        # Incident order G703: three stickers and another item is not four stickers.
++        self.assertEqual(total_discount([price_line(keyboard, 1), price_line(sticker, 3)], ["STICKERS"]), 0)
++        # Other items neither add to nor take away from a discount that is earned.
++        self.assertEqual(total_discount([price_line(cable, 3), price_line(keyboard, 3)], ["CABLES"]), 599)
++        # Units of the SKU add up across lines.
++        self.assertEqual(total_discount([price_line(cable, 1), price_line(cable, 2)], ["CABLES"]), 599)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

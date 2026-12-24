@@ -1,0 +1,146 @@
+enum Atom {
+    AnyChar,
+    Lit(Str),
+    Class(Bool, List<(Int, Int)>),
+}
+
+type Parsed { atoms: List<Atom>, quants: List<Str> }
+
+// Reads one class member (possibly escaped) at i; returns it and the next position.
+fn member(p: List<Str>, i: Int) -> Result<(Str, Int), Str> {
+    if p[i] == "\\" {
+        if i + 1 >= p.len() { return Err("bad pattern: trailing \\ at ${i}") }
+        return Ok((p[i + 1], i + 2))
+    }
+    Ok((p[i], i + 1))
+}
+
+// Parses the class whose `[` is at `open`; returns it and the position after `]`.
+fn parse_class(p: List<Str>, open: Int) -> Result<(Atom, Int), Str> {
+    let n = p.len()
+    let mut i = open + 1
+    let mut negated = false
+    if i < n {
+        if p[i] == "^" {
+            negated = true
+            i += 1
+        }
+    }
+    let mut ranges: List<(Int, Int)> = []
+    while i < n {
+        if p[i] == "]" {
+            if ranges.is_empty() { return Err("bad pattern: empty class at ${open}") }
+            return Ok((Class(negated, ranges), i + 1))
+        }
+        let start = i
+        let (first, after) = member(p, i)?
+        i = after
+        let lo = first.code()
+        let mut hi = lo
+        if i + 1 < n {
+            if p[i] == "-" and p[i + 1] != "]" {
+                let (second, past) = member(p, i + 1)?
+                i = past
+                hi = second.code()
+                if hi < lo { return Err("bad pattern: bad range at ${start}") }
+            }
+        }
+        ranges.push((lo, hi))
+    }
+    Err("bad pattern: unclosed [ at ${open}")
+}
+
+fn parse(pattern: Str) -> Result<Parsed, Str> {
+    let p = pattern.chars()
+    let n = p.len()
+    let mut atoms: List<Atom> = []
+    let mut quants: List<Str> = []
+    let mut can_repeat = false
+    let mut i = 0
+    while i < n {
+        let c = p[i]
+        if c == "*" or c == "+" or c == "?" {
+            if not can_repeat { return Err("bad pattern: nothing to repeat at ${i}") }
+            quants[quants.len() - 1] = c
+            can_repeat = false
+            i += 1
+            continue
+        }
+        if c == "[" {
+            let (atom, after) = parse_class(p, i)?
+            atoms.push(atom)
+            i = after
+        } else if c == "\\" {
+            let (ch, after) = member(p, i)?
+            atoms.push(Lit(ch))
+            i = after
+        } else if c == "." {
+            atoms.push(AnyChar)
+            i += 1
+        } else {
+            atoms.push(Lit(c))
+            i += 1
+        }
+        quants.push("")
+        can_repeat = true
+    }
+    Ok(Parsed { atoms, quants })
+}
+
+fn hits(atom: Atom, c: Str) -> Bool {
+    match atom {
+        AnyChar => true,
+        Lit(x) => x == c,
+        Class(negated, ranges) => {
+            let code = c.code()
+            let mut found = false
+            for r in ranges {
+                if code >= r.0 and code <= r.1 {
+                    found = true
+                    break
+                }
+            }
+            found != negated
+        }
+    }
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let parsed = parse(pattern)?
+    let t = text.chars()
+    let n = t.len()
+    // cur[j]: the atoms handled so far can match exactly the first j characters
+    let mut cur: List<Bool> = [true]
+    for j in range(0, n) { cur.push(false) }
+    for k in range(0, parsed.atoms.len()) {
+        let atom = parsed.atoms[k]
+        let q = parsed.quants[k]
+        let mut next: List<Bool> = []
+        let mut alive = false
+        for j in range(0, n + 1) {
+            let mut ok = false
+            if q == "*" or q == "?" { ok = cur[j] }
+            if j > 0 and not ok {
+                let mut from = cur[j - 1]
+                if q == "*" { from = next[j - 1] }
+                if q == "+" { from = cur[j - 1] or next[j - 1] }
+                if from { ok = hits(atom, t[j - 1]) }
+            }
+            if ok { alive = true }
+            next.push(ok)
+        }
+        cur = next
+        // no early return on parse errors is needed: the pattern is already fully parsed
+        if not alive { return Ok(false) }
+    }
+    Ok(cur[n])
+}
+
+test "examples" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2")? == true
+    expect matches("colou?r\\.", "color.")? == true
+    expect matches("a**", "aa").is_err()
+    expect matches("", "")? == true
+    expect matches("a", "ab")? == false
+    expect matches("[-a]+", "-a-")? == true
+}

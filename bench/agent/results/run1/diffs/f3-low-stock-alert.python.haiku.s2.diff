@@ -1,0 +1,166 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -34,7 +34,7 @@
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+-        b = process_orders(catalog, stock, orders, cfg.tax_bps)
++        b = process_orders(catalog, stock, orders, cfg.tax_bps, cfg.low_stock)
+         append_audit(cfg.audit_path, batch_events(orders, b))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -20,13 +20,21 @@
+     return f"REJECT {order_id} {why}"
+ 
+ 
++def low_stock_event(sku: str, left: int) -> str:
++    """The audit line of a SKU that an order took below the low-stock threshold. Pure."""
++    return f"LOW_STOCK {sku} {left}"
++
++
+ def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++    """The batch's audit lines: accepted and rejected orders, in the order they were read. An
++    accepted order's LOW_STOCK lines follow its ORDER line. Pure.
++    """
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+             out.append(receipt_event(r))
++            out.extend(low_stock_event(sku, left) for sku, left in r.low_crossed)
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -6,7 +6,7 @@
+ 
+ from shop.catalog import Product, find_product
+ from shop.discounts import total_discount
+-from shop.inventory import reserve
++from shop.inventory import crossed_low, reserve
+ from shop.orders import Order
+ from shop.pricing import PricedLine, price_line, subtotal, tax
+ 
+@@ -20,6 +20,8 @@
+     discount: int
+     tax: int
+     total: int          # subtotal - discount + tax
++    # SKUs this order took from at or above the low-stock threshold to below it, with the units left
++    low_crossed: list[tuple[str, int]] = field(default_factory=list)
+ 
+ 
+ @dataclass
+@@ -57,8 +59,11 @@
+ 
+ 
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+-                   tax_bps: int) -> Batch:
+-    """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
++                   tax_bps: int, low_threshold: int) -> Batch:
++    """Place every order in turn; rejected orders leave the stock unchanged. Pure.
++
++    Each accepted receipt lists the SKUs its order took below ``low_threshold``.
++    """
+     b = Batch(stock=dict(stock))
+     for o in orders:
+         try:
+@@ -66,6 +71,7 @@
+         except ValueError as e:
+             b.rejected.append((o.id, str(e)))
+             continue
++        r.low_crossed = crossed_low(b.stock, left, low_threshold)
+         b.receipts.append(r)
+         b.stock = left
+     return b
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -40,3 +40,12 @@
+ def low_stock(stock: dict[str, int], threshold: int) -> list[tuple[str, int]]:
+     """SKUs with fewer than ``threshold`` units, sorted by SKU. Pure."""
+     return [(sku, stock[sku]) for sku in sorted(stock) if stock[sku] < threshold]
++
++
++def crossed_low(before: dict[str, int], after: dict[str, int],
++                threshold: int) -> list[tuple[str, int]]:
++    """SKUs that went from at or above ``threshold`` to below it, with the units left after, sorted
++    by SKU. A SKU already below the threshold in ``before`` is not listed. Pure.
++    """
++    return [(sku, after[sku]) for sku in sorted(after)
++            if before.get(sku, 0) >= threshold > after[sku]]
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -18,16 +18,43 @@
+ 
+     def test_a_batch_is_all_or_nothing_per_order(self):
+         os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+-        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        b = process_orders(test_catalog(), test_stock(), os_, 800, 3)
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_low_stock_lines_for_orders_that_cross_the_threshold(self):
++        # Threshold 3. BK-04 starts at 2, so it is already below and never gets a line.
++        os_ = [order("A1", "KB-01x2", ""),                 # KB-01 5 -> 3: not below yet
++               order("A2", "KB-01x1", ""),                 # KB-01 3 -> 2: crosses
++               order("A3", "KB-01x1", ""),                 # KB-01 2 -> 1: already below
++               order("A4", "ST-05x38;CB-02x18", ""),       # ST-05 40 -> 2, CB-02 20 -> 2: both cross
++               order("A5", "KB-01x2", "")]                 # rejected: only 1 left
++        b = process_orders(test_catalog(), test_stock(), os_, 800, 3)
++        self.assertEqual(b.rejected, [("A5", "not enough KB-01: have 1, need 2")])
++        self.assertEqual([r.low_crossed for r in b.receipts],
++                         [[], [("KB-01", 2)], [], [("CB-02", 2), ("ST-05", 2)]])
++        self.assertEqual(batch_events(os_, b), [
++            "ORDER A1 test 10798",
++            "ORDER A2 test 5399", "LOW_STOCK KB-01 2",
++            "ORDER A3 test 5399",
++            "ORDER A4 test 21905", "LOW_STOCK CB-02 2", "LOW_STOCK ST-05 2",
++            "REJECT A5 not enough KB-01: have 1, need 2",
++        ])
++
++    def test_an_order_crossing_a_sku_twice_gets_one_line(self):
++        os_ = [order("A1", "KB-01x2;KB-01x1", "")]     # KB-01 5 -> 2 in one order
++        b = process_orders(test_catalog(), {"KB-01": 5}, os_, 800, 3)
++        self.assertEqual(b.receipts[0].low_crossed, [("KB-01", 2)])
++        lines = batch_events(os_, b)
++        self.assertEqual(len(lines), 2)
++        self.assertEqual(lines[1], "LOW_STOCK KB-01 2")
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+-        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        b = process_orders(test_catalog(), test_stock(), os_, 800, 3)
+         text = render_report(b, 3)
+         self.assertIn("Orders: 1 accepted, 1 rejected\n", text)
+         self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop.catalog import parse_catalog
+-from shop.inventory import low_stock, parse_stock, reserve
++from shop.inventory import crossed_low, low_stock, parse_stock, reserve
+ from shop.orders import Line, parse_orders
+ 
+ 
+@@ -32,6 +32,13 @@
+             reserve(s, "ZZ-99", 1)
+         self.assertEqual(low_stock(s, 3), [("CB-02", 0)])
+ 
++    def test_crossed_low(self):
++        before = {"A": 3, "B": 2, "C": 9, "D": 3}
++        after = {"A": 2, "B": 1, "C": 3, "D": 3}
++        self.assertEqual(crossed_low(before, after, 3), [("A", 2)])
++        self.assertEqual(crossed_low(before, after, 0), [])
++        self.assertEqual(crossed_low({"X": 5, "Y": 4}, {"X": 0, "Y": 1}, 3), [("X", 0), ("Y", 1)])
++
+ 
+ class OrdersTest(unittest.TestCase):
+     def test_order_parsing(self):

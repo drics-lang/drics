@@ -1,0 +1,41 @@
+enum Frame { InArr(List<Int>), Done }
+
+fn main() uses Io {
+    let n = 100000
+    let mut tl = []
+    for i in range(0, n) {
+        let mut t = tl
+        t.push(i)
+        tl = t
+    }
+    let mut f = InArr([])
+    for i in range(0, n) {
+        f = match f {
+            InArr(xs) => {
+                let mut ys = xs
+                ys.push(i)
+                InArr(ys)
+            },
+            Done => Done,
+        }
+    }
+    let mut s = ""
+    for i in range(0, n) {
+        s += "é"
+    }
+    let mut k = 0
+    for i in range(0, s.len()) {
+        if s[i] == "é" {
+            k += 1
+        }
+    }
+    let t = "ab".repeat(n)
+    let mut m = 0
+    for i in range(0, n) {
+        m += t.slice(i, i + 1).len() + t.len()
+    }
+    match f {
+        InArr(xs) => print("${tl.len()} ${xs.len()} ${k} ${m}"),
+        Done => print("done"),
+    }
+}

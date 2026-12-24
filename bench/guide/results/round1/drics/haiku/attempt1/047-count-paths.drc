@@ -1,0 +1,27 @@
+fn ways_of(k: Int, memo: Map<Int, Int>, step: Fn(Int) -> List<Int> uses e) -> Result<(Int, Map<Int, Int>), Str> uses e {
+    if k == 0 { return Ok((1, memo)) }
+    if memo.contains(k) { return Ok((memo.get_or(k, 0), memo)) }
+    let items = step(k)
+    let mut m = memo
+    let mut total = 0
+    for j in items {
+        if j < 0 or j >= k { return Err("bad step from ${k} to ${j}") }
+        let sub = ways_of(j, m, step)?
+        m = sub.1
+        total = (total + sub.0) % 1000000007
+    }
+    m.insert(k, total)
+    Ok((total, m))
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let memo: Map<Int, Int> = Map()
+    let sol = ways_of(n, memo, step)?
+    Ok(sol.0 % 1000000007)
+}
+
+test "sample paths" {
+    expect count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } }) == Ok(8)
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k] }) == Err("bad step from 3 to 3")
+    expect count_paths(0, fn(k: Int) -> List<Int> { [5] }) == Ok(1)
+}

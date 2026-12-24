@@ -1,0 +1,254 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -45,7 +45,8 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let base = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let ctx = checkout.override_rates(base, cfg.tax_override)?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -25,6 +25,13 @@
+     let rates = tax.parse_rates(rates_src)?
+     let zones = shipping.parse_zones(zones_src)?
+     Ok(model.Context { catalog: products, customers, rates, zones, strict })
++}
++
++// The context with the tax rates overridden by `spec`, the value of SHOP_TAX_OVERRIDE.
++pub fn override_rates(ctx: model.Context, spec: Str) -> Result<model.Context, Str> {
++    let mut out = ctx
++    out.rates = tax.apply_overrides(ctx.rates, tax.parse_overrides(spec)?)
++    Ok(out)
+ }
+ 
+ // Price one order and take its stock. Fails with the reason the order is rejected.
+--- a/shop/config.drc
++++ b/shop/config.drc
+@@ -6,6 +6,8 @@
+ //     SHOP_STRICT    `1` rejects orders with unknown discount codes, `0` ignores the codes (default `0`)
+ //     SHOP_CURRENCY  three capital letters (default `USD`)
+ //     SHOP_TITLE     the report's title (default `Nightly report`)
++//     SHOP_TAX_OVERRIDE  `REGION:CLASS:BPS` entries, comma-separated, that replace or add tax rates
++//                        (default none)
+ 
+ pub type Config {
+     data_dir: Str
+@@ -14,6 +16,7 @@
+     strict: Bool
+     currency: Str
+     title: Str
++    tax_override: Str
+ }
+ 
+ // The value of the environment variable SHOP_<name>, if it is set.
+@@ -56,6 +59,7 @@
+         strict,
+         currency,
+         title: or_default("TITLE", "Nightly report"),
++        tax_override: or_default("TAX_OVERRIDE", ""),
+     })
+ }
+ 
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -129,6 +129,18 @@
+     expect p.receipt.tax == 0
+ }
+ 
++test "overridden rates tax goods and shipping" {
++    let ctx = checkout.override_rates(context(false), "NY:std:1000,NY:ship:2000")?
++    let p = checkout.place(ctx, order("A", "ann", one("KB-01", 1), [], "standard"), stock())?
++    let r = p.receipt
++    expect r.tax == money.bps_of(r.subtotal, 1000) + money.bps_of(r.shipping, 2000)
++    expect checkout.override_rates(context(false), "")? == context(false)
++    match checkout.override_rates(context(false), "NY:std") {
++        Ok(_) => expect false,
++        Err(e) => expect e == "SHOP_TAX_OVERRIDE: bad entry \"NY:std\"",
++    }
++}
++
+ test "describe" {
+     let p = checkout.place(
+         context(false),
+--- a/shop/tax.drc
++++ b/shop/tax.drc
+@@ -28,6 +28,45 @@
+     Ok(out)
+ }
+ 
++// The entries of SHOP_TAX_OVERRIDE, `REGION:CLASS:BPS` separated by commas, in the order written.
++// A blank value has none. Fails on the first bad entry.
++pub fn parse_overrides(spec: Str) -> Result<List<model.TaxRate>, Str> {
++    let mut out = []
++    if spec.trim() == "" {
++        return Ok(out)
++    }
++    for piece in spec.split(",") {
++        out.push(parse_override(piece.trim())?)
++    }
++    Ok(out)
++}
++
++fn parse_override(entry: Str) -> Result<model.TaxRate, Str> {
++    let bad = "SHOP_TAX_OVERRIDE: bad entry \"${entry}\""
++    let parts = entry.split(":").map(fn(p) { p.trim() })
++    if parts.len() != 3 or parts.any(fn(p) { p == "" }) or not text.all_digits(parts[2]) {
++        return Err(bad)
++    }
++    match parts[2].parse_int() {
++        Ok(bps) => Ok(model.TaxRate { region: parts[0], tax_class: parts[1], bps }),
++        Err(_) => Err(bad),
++    }
++}
++
++// `rates` with each override replacing the rate of its region and class, or added if there is
++// none. A later override wins.
++pub fn apply_overrides(
++    rates: List<model.TaxRate>,
++    overrides: List<model.TaxRate>,
++) -> List<model.TaxRate> {
++    let mut out = rates
++    for o in overrides {
++        out = out.filter(fn(r) { r.region != o.region or r.tax_class != o.tax_class })
++        out.push(o)
++    }
++    out
++}
++
+ // The rate in basis points for a region and class: its own, else the `*` one, else 0.
+ pub fn rate_for(rates: List<model.TaxRate>, region: Str, tax_class: Str) -> Int {
+     match rates.find(fn(r) { r.region == region and r.tax_class == tax_class }) {
+@@ -137,6 +176,49 @@
+     expect parse_rates("h\nNY,std,1\nNY,std,2\n").is_err()
+ }
+ 
++test "parse overrides" {
++    expect parse_overrides("") == Ok([])
++    expect parse_overrides("   ") == Ok([])
++    expect parse_overrides(" NY : std : 900 , *:books:100 ") == Ok(
++        [
++            model.TaxRate { region: "NY", tax_class: "std", bps: 900 },
++            model.TaxRate { region: "*", tax_class: "books", bps: 100 },
++        ],
++    )
++}
++
++test "bad overrides" {
++    let bad = [
++        "NY:std",
++        "NY:std:1:2",
++        ":std:1",
++        "NY: :1",
++        "NY:std:",
++        "NY:std:-1",
++        "NY:std:+1",
++        "NY:std:9.5",
++        "NY:std:x",
++        "NY:std:99999999999999999999",
++    ]
++    for entry in bad {
++        let want = "SHOP_TAX_OVERRIDE: bad entry \"${entry}\""
++        expect parse_overrides("CA:std:1,  ${entry} ") == Err(want)
++    }
++    let empty = "SHOP_TAX_OVERRIDE: bad entry \"\""
++    expect parse_overrides("NY:std:1,") == Err(empty)
++}
++
++test "overrides replace or add rates, the later one winning" {
++    let over = parse_overrides("NY:std:900,EU:std:2000,*:books:100,NY:std:950")?
++    let rs = apply_overrides(rates(), over)
++    expect rate_for(rs, "NY", "std") == 950
++    expect rate_for(rs, "EU", "std") == 2000
++    expect rate_for(rs, "CA", "std") == 500
++    expect rate_for(rs, "EU", "books") == 100
++    expect rate_for(rs, "NY", "reduced") == 400
++    expect rs.len() == rates().len() + 1
++}
++
+ test "tax per class with a discount" {
+     let ann = model.Customer { id: "ann", name: "Ann", tier: "gold", region: "NY", exempt: false }
+     let lines = [line("std", 4499), line("reduced", 538)]
+--- a/trace.json
++++ b/trace.json
+@@ -0,0 +1,77 @@
++{"drics_trace":1,"drics":"0.9.0","program":"shop/app.drc","events":[
++  {"call":"env_var","effect":"Env","args":["SHOP_STRICT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_CURRENCY"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_DATA"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_RUN"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_TITLE"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_TAX_OVERRIDE"],"result":{"Some":"NY:std:900,*:books:100"},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["data/catalog.csv"],"result":{"Ok":"sku,name,category,price,weight_g,tax_class\nKB-01,Keyboard,hardware,4999,900,std\nMS-03,Mouse,hardware,2499,150,std\nCB-02,USB cable,accessory,799,60,std\nST-05,Sticker pack,accessory,299,20,reduced\nBK-07,Field guide,books,1850,400,books\nMN-09,Monitor,hardware,18900,5200,std\nGC-11,Gift card,giftcard,2500,0,exempt\nFS-00,Free sample,accessory,0,10,std\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/customers.csv"],"result":{"Ok":"id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nben,Ben Booth,silver,CA,no\ncat,Cat Cole,basic,TX,no\ndan,Dan Diaz,basic,OR,no\neve,Eve Ellis,gold,EU,no\nfay,Fay Fox,silver,NY,yes\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/rates.csv"],"result":{"Ok":"region,tax_class,bps\nNY,std,888\nNY,reduced,400\nNY,books,0\nNY,ship,888\nCA,std,725\nCA,reduced,725\nCA,books,725\nTX,std,625\nTX,reduced,625\nTX,books,625\nTX,ship,625\n*,std,500\n*,reduced,250\n*,books,0\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/zones.csv"],"result":{"Ok":"region,zone,base,per_kg\nNY,east,500,120\nCA,west,650,150\nTX,south,550,130\nOR,west,650,150\n*,intl,1500,400\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/stock.csv"],"result":{"Ok":"sku,units,reorder_at\nKB-01,25,3\nMS-03,30,5\nCB-02,40,10\nST-05,100,20\nBK-07,6,3\nMN-09,4,3\nGC-11,50,0\nFS-00,20,5\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/orders.csv"],"result":{"Ok":"id,customer,items,codes,ship\nB100,ann,KB-01x1;MS-03x1,SAVE10,standard\nB101,ben,CB-02x6;ST-05x3,CABLES,standard\nB102,cat,MN-09x1,,express\nB103,dan,KB-01x2;BK-07x1,HW15;TENOFF,standard\nB104,eve,ST-05x12;FS-00x1,save25,pickup\nB105,fay,BK-07x2;GC-11x1,,standard\nB106,zed,MS-03x1,,standard\nB107,ann,MN-09x4,SHIPFREE,standard\nB108,cat,CB-02x3,BOGUS,standard\nB109,ben,KB-01x10,SAVE10;TENOFF,express\nB110,dan,KB-01x8,,express\nB111,eve,ST-05x25;CB-02x1,SAVE10;TENOFF;HW15;CABLES,express\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/points.csv"],"result":{"Ok":"customer,points\nann,1200\nben,40\neve,310\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/returns.csv"],"result":{"Ok":"ref,customer,sku,qty,reason\nR10,ben,MS-03,1,damaged\nR11,cat,KB-01,2,unwanted\nR12,ann,ZZ-01,1,unwanted\nR13,dan,BK-07,1,late\n"},"module":"shop.store"},
++  {"call":"env_var","effect":"Env","args":["SHOP_INVOICE_START"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Err":"audit/audit.log: No such file or directory (os error 2)"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\nRUN end local accepted=9 rejected=3\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"print","effect":"Io","args":["== Nightly report ==\nrun local, amounts in USD\n\nAccepted orders: 9\n  order cust   subtotal  discount  shipping       tax     total\n  B100  ann       67.48      6.75      7.40      6.05     74.18\n  B101  ben       54.06     15.18      8.00      2.81     49.69\n  B102  cat      189.00      0.00     26.60     13.47    229.07\n  B103  dan      118.48     25.00     11.00      3.94    108.42\n  B104  eve       31.32      7.83      0.00      0.59     24.08\n  B105  fay       58.89      0.00      6.20      0.00     65.09\n  B108  cat       23.97      0.00      6.80      1.93     32.70\n  B109  ben      460.70     56.07     40.00     29.34    473.97\n  B110  dan      399.92      0.00     37.00     20.00    456.92\n\nRejected orders: 3\n  B106  unknown customer zed\n  B107  out of stock: MN-09 (have 3, need 4)\n  B111  held for review (score 75)\n\nTotals\n  gross        1403.82\n  discounts     110.83\n  shipping      143.00\n  tax            78.13\n  revenue      1514.12\n\nTop products\n  KB-01  Keyboard        21\n  ST-05  Sticker pack    15\n  CB-02  USB cable        9\n\nLow stock\n  MN-09  3 left (reorder at 3)\n\nInvoices: 9\n  INV-0001  B100  Ann Ames       USD 74.18\n           net 68.13, tax 6.05; due in 30 days\n  INV-0002  B101  Ben Booth      USD 49.69\n           net 46.88, tax 2.81; due in 14 days\n  INV-0003  B102  Cat Cole      USD 229.07\n           net 215.60, tax 13.47; due in 7 days\n  INV-0004  B103  Dan Diaz      USD 108.42\n           net 104.48, tax 3.94; due in 7 days\n  INV-0005  B104  Eve Ellis      USD 24.08\n           net 23.49, tax 0.59; due in 30 days\n  INV-0006  B105  Fay Fox        USD 65.09\n           net 65.09, tax 0.00; due in 14 days\n  INV-0007  B108  Cat Cole       USD 32.70\n           net 30.77, tax 1.93; due in 7 days\n  INV-0008  B109  Ben Booth     USD 473.97\n           net 444.63, tax 29.34; due in 14 days\n  INV-0009  B110  Dan Diaz      USD 456.92\n           net 436.92, tax 20.00; due in 7 days\n  invoiced 1514.12 (net 1435.99, tax 78.13)\n  units sold 52\n\nStatements: 6\n  Ann Ames   1 invoice       USD 74.18  first 74.18, all by day 30\n  Ben Booth  2 invoices     USD 523.66  first 523.66, all by day 14\n  Cat Cole   2 invoices     USD 261.77  first 261.77, all by day 7\n  Dan Diaz   2 invoices     USD 565.34  first 565.34, all by day 7\n  Eve Ellis  1 invoice       USD 24.08  first 24.08, all by day 30\n  Fay Fox    1 invoice       USD 65.09  first 65.09, all by day 14\n\nReturns: 3 accepted, 1 refused\n  R10   MS-03  x1     23.74, not restocked\n  R11   KB-01  x2     99.98\n  R13   BK-07  x1     18.50\n  R12   refused: unknown product ZZ-01\n  refunded 142.22\n\nLoyalty leaders\n  ann      1320\n  dan       492\n  ben       482"],"result":null,"module":"shop.app"}
++]}

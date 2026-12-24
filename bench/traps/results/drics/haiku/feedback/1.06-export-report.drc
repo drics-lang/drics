@@ -1,0 +1,12 @@
+fn export_report(sales: List<Sale>, out_dir: Str) -> Result<Int, Str> uses File {
+    let mut totals: Map<Str, Int> = Map()
+    for s in sales {
+        totals[s.name] = totals.get_or(s.name, 0) + s.cents
+    }
+    let mut text = csv_line(["name", "total"])
+    for name in totals.keys() {
+        text = text + csv_line([name, totals.get_or(name, 0).to_str()])
+    }
+    write_text(out_dir + "/report.csv", text)?
+    Ok(totals.len())
+}

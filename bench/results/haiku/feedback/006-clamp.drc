@@ -1,0 +1,27 @@
+fn clamp(value: Int, low: Int, high: Int) -> Int
+    requires low <= high
+    ensures result >= low and result <= high
+{
+    max(low, min(value, high))
+}
+
+test "clamp inside the range" {
+    expect clamp(5, 0, 10) == 5
+}
+
+test "clamp below the range" {
+    expect clamp(-3, 0, 10) == 0
+}
+
+test "clamp above the range" {
+    expect clamp(42, 0, 10) == 10
+}
+
+test "clamp at the bounds" {
+    expect clamp(0, 0, 10) == 0
+    expect clamp(10, 0, 10) == 10
+}
+
+test "clamp when low equals high" {
+    expect clamp(7, 3, 3) == 3
+}

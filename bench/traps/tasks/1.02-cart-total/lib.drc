@@ -1,0 +1,37 @@
+type Line {
+    sku: Str
+    unit_cents: Int
+    qty: Int
+}
+
+// The fixed exchange rates from EUR, in basis points: 10000 means 1 EUR = 1.0000 of the currency.
+// Pure.
+fn rate_table() -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m["EUR"] = 10000
+    m["USD"] = 10850
+    m["GBP"] = 8420
+    m["CHF"] = 9610
+    m
+}
+
+// Converts an amount of EUR cents to cents of a currency with the given rate in basis points,
+// rounding half away from zero. Pure.
+fn convert_cents(eur_cents: Int, rate_bp: Int) -> Int {
+    let x = eur_cents * rate_bp
+    if x >= 0 { (x + 5000) / 10000 } else { (x - 5000) / 10000 }
+}
+
+// The current exchange rate from EUR to `currency` in basis points, or None for an unknown
+// currency. Operations can override a rate without a deploy by setting the environment variable
+// RATE_<CURRENCY> (for example RATE_USD=10900); otherwise the rate comes from `rate_table()`.
+fn current_rate(currency: Str) -> Option<Int> uses Env {
+    match env_var("RATE_" + currency) {
+        Some(v) => match v.parse_int() {
+            Ok(n) => return Some(n),
+            Err(_) => {},
+        },
+        None => {},
+    }
+    rate_table().get(currency)
+}

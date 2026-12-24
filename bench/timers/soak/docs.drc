@@ -1,0 +1,100 @@
+// Soak program 2 (bench/timers): a document store driven by standard input. Each line is a
+// request; `quit` or the end of input stops it. Documents are nested records written and read
+// with std.json (encode, pretty, decode, to_value, pointer), kept in a bounded Map, with a
+// Heap of expiry times and BigInt counters. Builds natively and runs on the VM.
+import std.json
+
+type Line {
+    sku: Str,
+    qty: Int,
+    price: Float,
+}
+
+type Doc {
+    id: Int,
+    owner: Str,
+    lines: List<Line>,
+    total: BigInt,
+    note: Option<Str>,
+}
+
+fn make_doc(n: Int) -> Doc {
+    let mut lines: List<Line> = []
+    let mut i = 0
+    while i < n % 6 + 1 {
+        lines.push(Line { sku: "sku-${(n + i) % 211}", qty: (n * i) % 17 + 1, price: ((n + i) % 1000).to_float() / 10.0 })
+        i += 1
+    }
+    let pad = "x".repeat(n % 40)
+    let note = if n % 3 == 0 { Some("note ${n}: ${pad}") } else { None }
+    let big = "123456789012345678901234567890".parse_big().unwrap_or(big(0)) + big(n)
+    Doc { id: n, owner: "user${n % 37}", lines: lines, total: big, note: note }
+}
+
+fn main() uses Io {
+    let cap = 300
+    let mut store: Map<Int, Str> = Map()
+    let mut expiry: Heap<Int> = Heap()
+    let mut owners: Map<Str, Int> = Map()
+    let mut sum = 0
+    let mut n = 0
+    let mut done = false
+    while not done {
+        match read_line() {
+            None => {
+                done = true
+            },
+            Some(line) => {
+                if line.trim() == "quit" {
+                    done = true
+                } else {
+                    n += 1
+                    let d = make_doc(n)
+                    let text = if n % 2 == 0 { json.encode(d) } else { json.pretty(d) }
+                    store[n] = text
+                    expiry.push(n)
+                    owners[d.owner] = owners.get_or(d.owner, 0) + 1
+                    while expiry.len() > cap {
+                        match expiry.pop() {
+                            Some(old) => {
+                                match store.remove(old) {
+                                    Some(t) => {
+                                        let back: Result<Doc, Str> = json.decode(t)
+                                        match back {
+                                            Ok(b) => {
+                                                sum = (sum + b.lines.len() + b.owner.len()) % 1000003
+                                            },
+                                            Err(msg) => {
+                                                print("decode error: ${msg}")
+                                            },
+                                        }
+                                    },
+                                    None => {
+                                        print("missing ${old}")
+                                    },
+                                }
+                            },
+                            None => {
+                                print("empty heap")
+                            },
+                        }
+                    }
+                    let v = json.to_value(d)
+                    match json.pointer(v, "/lines/0/sku") {
+                        Some(json.Str(s)) => {
+                            sum = (sum + s.len()) % 1000003
+                        },
+                        _ => {
+                            print("pointer failed at ${n}")
+                        },
+                    }
+                    if n % 2000 == 0 {
+                        let total = store.values().fold(0, fn(acc: Int, t: Str) -> Int { (acc + t.len()) % 1000003 })
+                        print("docs ${n} stored ${store.len()} heap ${expiry.len()} owners ${owners.len()} bytes ${total} sum ${sum}")
+                    }
+                }
+            },
+        }
+    }
+    print("done ${n} stored ${store.len()} sum ${sum}")
+}

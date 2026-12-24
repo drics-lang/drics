@@ -1,0 +1,24 @@
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read file"),
+    }
+    let mut total = 0
+    let mut lineno = 0
+    for line in text.split("\n") {
+        lineno = lineno + 1
+        let t = line.trim()
+        if t.is_empty() {
+            continue
+        }
+        match t.parse_int() {
+            Ok(v) => total = total + v,
+            Err(_) => return Err("line ${lineno}: not a number"),
+        }
+    }
+    Ok(total)
+}
+
+test "missing file is an error" uses File {
+    expect sum_file("no_such_file_for_drics_test.txt").is_err()
+}

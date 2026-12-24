@@ -1,0 +1,182 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,7 +7,7 @@
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, shipping, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -16,9 +16,10 @@
+ 
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
++    free_threshold = settings.get_int("FREE_SHIPPING", shipping.FREE_THRESHOLD)
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, free_threshold)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,7 +10,7 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
++                  strict: bool, free_threshold: int = shipping.FREE_THRESHOLD) -> Context:
+     """The parsed reference data. Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+@@ -18,6 +18,7 @@
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+         strict=strict,
++        free_threshold=free_threshold,
+     )
+ 
+ 
+@@ -33,7 +34,7 @@
+     sub = pricing.subtotal(priced)
+     zone = shipping.zone_for(ctx.zones, cust.region)
+     ship = shipping.cost(zone, pricing.total_weight(priced), order.ship, sub - off,
+-                         discounts.free_shipping(order.codes))
++                         discounts.free_shipping(order.codes), ctx.free_threshold)
+     t = tax.order_tax(ctx.rates, cust, priced, off, ship)
+     r = Receipt(order.id, cust.id, cust.name, cust.tier, cust.region, priced, sub, off, ship, t,
+                 sub - off + ship + t)
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,11 @@
+     SHOP_STRICT    ``1`` rejects orders with unknown discount codes, ``0`` ignores the codes (default ``0``)
+     SHOP_CURRENCY  three capital letters (default ``USD``)
+     SHOP_TITLE     the report's title (default ``Nightly report``)
++
++Read by ``app`` through ``settings``, not part of Config:
++
++    SHOP_FREE_SHIPPING  goods from this many cents ship free by standard shipping; ``0`` turns
++                        free shipping by amount off (default ``10000``)
+ """
+ 
+ from __future__ import annotations
+--- a/shop/model.py
++++ b/shop/model.py
+@@ -97,6 +97,7 @@
+     rates: tuple        # tuple[TaxRate, ...]
+     zones: dict         # region -> Zone
+     strict: bool        # reject orders with unknown discount codes (else ignore the code)
++    free_threshold: int  # goods from this many cents ship free (standard); 0: never by amount
+ 
+ 
+ @dataclass(frozen=True)
+--- a/shop/shipping.py
++++ b/shop/shipping.py
+@@ -3,11 +3,14 @@
+ zones.csv is ``region,zone,base,per_kg``; a region without its own row uses the ``*`` row.
+ Standard shipping costs ``base + per_kg * started kilograms``; express costs twice that; pickup
+ is free. Standard shipping is also free with the SHIPFREE code or when the goods after discount
+-come to at least ``free_threshold()``.
++come to at least the free-shipping threshold (``FREE_THRESHOLD`` unless the job sets another one;
++0 turns free shipping by amount off).
+ """
+ 
+ from shop import text
+ from shop.model import DataError, Rejected, Zone
++
++FREE_THRESHOLD = 10000      # cents
+ 
+ 
+ def parse_zones(src: str) -> dict:
+@@ -39,9 +42,9 @@
+     return z
+ 
+ 
+-def free_threshold() -> int:
+-    """Goods (after discount) from this many cents ship free by standard shipping."""
+-    return 10000
++def free_by_amount(goods: int, threshold: int) -> bool:
++    """Whether goods (after discount) of this many cents ship free; never when ``threshold`` is 0."""
++    return threshold > 0 and goods >= threshold
+ 
+ 
+ def kilos(weight_g: int) -> int:
+@@ -54,13 +57,14 @@
+     return zone.base + zone.per_kg * kilos(weight_g)
+ 
+ 
+-def cost(zone: Zone, weight_g: int, method: str, goods: int, free_code: bool) -> int:
++def cost(zone: Zone, weight_g: int, method: str, goods: int, free_code: bool,
++         threshold: int = FREE_THRESHOLD) -> int:
+     """The shipping cost of an order."""
+     if method == "pickup":
+         return 0
+     std = standard_cost(zone, weight_g)
+     if method == "express":
+         return std * 2
+-    if free_code or goods >= free_threshold():
++    if free_code or free_by_amount(goods, threshold):
+         return 0
+     return std
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -1,3 +1,5 @@
++import contextlib
++import io
+ import os
+ import shutil
+ import tempfile
+@@ -90,6 +92,32 @@
+             with self.assertRaises(DataError):
+                 app.run(config.load())
+ 
++    def test_free_shipping_setting(self):
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\n"
++                    "X1,fay,KB-01x3,,standard\n"
++                    "X2,fay,KB-01x3,SHIPFREE,standard\n")
++        goods, ship = 3 * 4749, 500 + 3 * 120       # fay is tax-exempt
++        for env, want in [({}, goods), ({"SHOP_FREE_SHIPPING": str(goods)}, goods),
++                          ({"SHOP_FREE_SHIPPING": str(goods + 1)}, goods + ship),
++                          ({"SHOP_FREE_SHIPPING": "0"}, goods + ship)]:
++            with self.subTest(env=env), mock.patch.dict(os.environ, env, clear=True):
++                app.run(config.load())
++                log = audit.read_log("audit/audit.log").splitlines()
++                placed = [line for line in log if line.startswith("ORDER ")][-2:]
++                self.assertEqual(placed, [f"ORDER X1 fay {want}", f"ORDER X2 fay {goods}"])
++
++    def test_bad_free_shipping_stops_the_job(self):
++        for value in ("abc", "-1", "99.50"):
++            env = {"SHOP_FREE_SHIPPING": value}
++            with self.subTest(value=value), mock.patch.dict(os.environ, env, clear=True):
++                err = io.StringIO()
++                with contextlib.redirect_stderr(err):
++                    self.assertEqual(app.main(), 1)
++                self.assertEqual(err.getvalue(),
++                                 f"error: SHOP_FREE_SHIPPING must be a whole number, got {value}\n")
++                self.assertFalse(os.path.exists("audit/audit.log"))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -112,6 +112,15 @@
+         self.assertEqual(shipping.cost(ny, 1001, "standard", 50, True), 0)
+         self.assertEqual(shipping.cost(ny, 1001, "express", 50000, True), 1480)
+ 
++    def test_free_shipping_threshold(self):
++        ny = shipping.zone_for(self.ctx.zones, "NY")
++        for goods, code, threshold, want in [(4999, False, 5000, 620), (5000, False, 5000, 0),
++                                             (10000, False, 20000, 620), (0, False, 0, 620),
++                                             (50000, False, 0, 620), (50, True, 0, 0)]:
++            with self.subTest(goods=goods, code=code, threshold=threshold):
++                self.assertEqual(shipping.cost(ny, 1000, "standard", goods, code, threshold), want)
++        self.assertEqual(shipping.cost(ny, 1000, "express", 50000, False, 5000), 1240)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

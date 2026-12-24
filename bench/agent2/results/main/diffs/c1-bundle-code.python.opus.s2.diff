@@ -1,0 +1,73 @@
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -10,6 +10,7 @@
+     CABLES    USB cables (CB-02): buy 2, get 1 free, per line
+     HW15      15% off the hardware lines
+     SHIPFREE  free standard shipping (takes nothing off the goods)
++    BUNDLE    20.00 off an order with at least one Keyboard (KB-01) and one Mouse (MS-03)
+ """
+ 
+ from __future__ import annotations
+@@ -48,6 +49,12 @@
+     pass
+ 
+ 
++@dataclass(frozen=True)
++class Bundle:
++    skus: tuple         # tuple[str, ...], all of them must be in the order
++    cents: int
++
++
+ CODES = {
+     "SAVE10": Percent(10),
+     "SAVE25": Percent(25),
+@@ -55,6 +62,7 @@
+     "CABLES": BuyGet("CB-02", 2, 1),
+     "HW15": CategoryOff("hardware", 15),
+     "SHIPFREE": FreeShipping(),
++    "BUNDLE": Bundle(("KB-01", "MS-03"), 2000),
+ }
+ 
+ 
+@@ -86,6 +94,9 @@
+                 off += (ln.qty // (d.buy + d.free)) * d.free * ln.unit
+     elif isinstance(d, CategoryOff):
+         off = money.pct_of(sum(ln.gross for ln in lines if ln.category == d.category), d.pct)
++    elif isinstance(d, Bundle):
++        skus = [ln.sku for ln in lines]
++        off = d.cents if all(sku in skus for sku in d.skus) else 0
+     else:
+         off = 0
+     return money.clamp(off, 0, remaining)
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -78,6 +78,29 @@
+         lines = self.priced([("ST-05", 1)])
+         self.assertEqual(discounts.apply(helpers.order("A", "cat", [], ["TENOFF"]), lines, False), 299)
+ 
++    def test_bundle(self):
++        both = [("KB-01", 1), ("MS-03", 1)]     # 4999 + 2499 = 7498
++        for items, codes, want in [
++            (both, ["BUNDLE"], 2000),
++            (both, ["bundle"], 2000),
++            (both, ["BUNDLE", "Bundle"], 2000),
++            ([("MS-03", 3), ("CB-02", 1), ("KB-01", 2)], ["BUNDLE"], 2000),
++            ([("KB-01", 2)], ["BUNDLE"], 0),
++            ([("MS-03", 2)], ["BUNDLE"], 0),
++            ([("ST-05", 1)], ["BUNDLE"], 0),
++            (both, ["BUNDLE", "SAVE10"], 2000 + 550),
++            (both, ["SAVE10", "BUNDLE"], 750 + 2000),
++        ]:
++            with self.subTest(items=items, codes=codes):
++                o = helpers.order("A", "cat", items, codes)
++                # strict: BUNDLE is a known code even when it takes nothing off
++                self.assertEqual(discounts.apply(o, self.priced(items), True), want)
++
++    def test_bundle_never_exceeds_what_is_left(self):
++        lines = self.priced([("KB-01", 1), ("MS-03", 1)])
++        self.assertEqual(discounts.amount(discounts.lookup("BUNDLE"), lines, 1500), 1500)
++        self.assertEqual(discounts.amount(discounts.lookup("BUNDLE"), lines, 0), 0)
++
+     def test_free_shipping(self):
+         self.assertTrue(discounts.free_shipping(["shipfree"]))
+         self.assertFalse(discounts.free_shipping(["SAVE10"]))

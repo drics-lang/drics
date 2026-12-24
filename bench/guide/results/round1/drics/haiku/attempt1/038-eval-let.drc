@@ -1,0 +1,63 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn lookup(env: List<(Str, Int)>, name: Str) -> Option<Int> {
+    let mut found: Option<Int> = None
+    for pair in env {
+        if pair.0 == name { found = Some(pair.1) }
+    }
+    found
+}
+
+fn eval_in(e: Expr, env: List<(Str, Int)>) -> Result<Int, Str> {
+    match e {
+        Num(n) => {
+            Ok(n)
+        },
+        Var(name) => {
+            match lookup(env, name) {
+                Some(v) => { Ok(v) },
+                None => { Err("unbound variable: ${name}") },
+            }
+        },
+        Add(a, b) => {
+            let x = eval_in(a, env)?
+            let y = eval_in(b, env)?
+            Ok(x + y)
+        },
+        Sub(a, b) => {
+            let x = eval_in(a, env)?
+            let y = eval_in(b, env)?
+            Ok(x - y)
+        },
+        Mul(a, b) => {
+            let x = eval_in(a, env)?
+            let y = eval_in(b, env)?
+            Ok(x * y)
+        },
+        Div(a, b) => {
+            let x = eval_in(a, env)?
+            let y = eval_in(b, env)?
+            if y == 0 { return Err("division by zero") }
+            Ok(x / y)
+        },
+        Let(name, value, body) => {
+            let v = eval_in(value, env)?
+            let mut inner = env
+            inner.push((name, v))
+            eval_in(body, inner)
+        },
+    }
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    let empty: List<(Str, Int)> = []
+    eval_in(e, empty)
+}

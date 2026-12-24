@@ -1,0 +1,72 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    // 1. Duplicate names
+    let mut names: Map<Str, Bool> = Map()
+    for job in jobs {
+        if names.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        names[job.name] = true
+    }
+
+    // 2. Unknown dependencies, while building the graph
+    // `waiting` holds every unplaced job and its count of unplaced dependencies.
+    let mut waiting: Map<Str, Int> = Map()
+    let mut dependents: Map<Str, List<Str>> = Map()
+    let mut ready: Map<Str, Bool> = Map()
+    for job in jobs {
+        let mut seen: Map<Str, Bool> = Map()
+        for dep in job.deps {
+            if not names.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+            if not seen.contains(dep) {
+                seen[dep] = true
+                let mut list = dependents.get_or(dep, [])
+                list.push(job.name)
+                dependents[dep] = list
+            }
+        }
+        waiting[job.name] = seen.len()
+        if seen.is_empty() {
+            ready[job.name] = true
+        }
+    }
+
+    // 3. Place jobs, always taking the smallest ready name (map keys are sorted)
+    let mut order: List<Str> = []
+    while not ready.is_empty() {
+        let next = ready.keys()[0]
+        ready.remove(next)
+        waiting.remove(next)
+        order.push(next)
+        for user in dependents.get_or(next, []) {
+            let left = waiting[user] - 1
+            waiting[user] = left
+            if left == 0 {
+                ready[user] = true
+            }
+        }
+    }
+
+    if waiting.is_empty() {
+        Ok(order)
+    } else {
+        let stuck = waiting.keys().join(", ")
+        Err("cannot order: ${stuck}")
+    }
+}
+
+test "smallest order" {
+    let jobs = [Job { name: "a", deps: [] }, Job { name: "c", deps: ["a", "a"] }, Job { name: "b", deps: ["a"] }]
+    expect build_order(jobs) == Ok(["a", "b", "c"])
+}
+
+test "cycle" {
+    let jobs = [Job { name: "a", deps: ["b"] }, Job { name: "b", deps: ["a"] }, Job { name: "c", deps: ["a"] }, Job { name: "d", deps: [] }]
+    expect build_order(jobs) == Err("cannot order: a, b, c")
+}

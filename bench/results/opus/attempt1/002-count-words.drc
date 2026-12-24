@@ -1,0 +1,20 @@
+// Counts maximal runs of characters that are not the space character.
+fn count_words(text: Str) -> Int
+    ensures result >= 0
+{
+    text.split(" ").count(fn(piece: Str) -> Bool { not piece.is_empty() })
+}
+
+test "count_words counts words separated by single spaces" {
+    expect count_words("hello world") == 2
+    expect count_words("one") == 1
+}
+
+test "count_words handles empty and blank text" {
+    expect count_words("") == 0
+    expect count_words("   ") == 0
+}
+
+test "count_words ignores extra spaces" {
+    expect count_words("  a  b   c ") == 3
+}

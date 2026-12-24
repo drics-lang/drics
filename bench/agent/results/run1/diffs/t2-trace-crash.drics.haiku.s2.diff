@@ -1,0 +1,246 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -190,19 +190,35 @@
+     text.split(";").map(fn(s) { s.trim() }).filter(fn(s) { not s.is_empty() })
+ }
+ 
+-fn parse_orders(text: Str) -> Result<List<Order>, Str> {
+-    let mut out: List<Order> = []
++// One order from line `n` of the orders file.
++fn parse_order(n: Int, line: Str) -> Result<Order, Str> {
++    let f = fields("orders", n, line, 4)?
++    let mut lines: List<Line> = []
++    for item in split_list(f[2]) {
++        let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
++        lines.push(l)
++    }
++    Ok(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]) })
++}
++
++// The order id written at the start of line `n`, or "line N" when the line has none.
++fn order_id_of(n: Int, line: Str) -> Str {
++    let id = line.split(",").first().unwrap_or("").trim()
++    if id.is_empty() { "line ${n}" } else { id }
++}
++
++// One entry per order line, in file order: the order, or (order id, reason) when the line is bad.
++// A bad line never stops the batch; it is rejected like any other bad order.
++fn parse_orders(text: Str) -> List<Result<Order, (Str, Str)>> {
++    let mut out: List<Result<Order, (Str, Str)>> = []
+     for entry in data_lines(text) {
+         let (n, line) = entry
+-        let f = fields("orders", n, line, 4)?
+-        let mut lines: List<Line> = []
+-        for item in split_list(f[2]) {
+-            let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
+-            lines.push(l)
+-        }
+-        out.push(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]) })
+-    }
+-    Ok(out)
++        match parse_order(n, line) {
++            Ok(o) => { out.push(Ok(o)) },
++            Err(why) => { out.push(Err((order_id_of(n, line), why))) },
++        }
++    }
++    out
+ }
+ 
+ // ===== pricing =====
+@@ -316,26 +332,36 @@
+ type Batch {
+     receipts: List<Receipt>         // accepted orders, in file order
+     rejected: List<(Str, Str)>      // (order id, reason), in file order
++    outcomes: List<Result<Receipt, (Str, Str)>>  // every order in file order: receipt, or rejection
+     stock: Map<Str, Int>            // the stock after the accepted orders
+ }
+ 
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+-// the stock is unchanged.
++// the stock is unchanged. Every check that `reserve`, `price_line`, `tax` and the discounts rely on
++// is made here first, so bad order data is rejected instead of breaking a contract.
+ fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+     -> Result<(Receipt, Map<Str, Int>), Str>
+ {
+     if order.lines.is_empty() { return Err("no items") }
++    if order.lines.len() > 100 { return Err("more than 100 items") }
+     let mut left = stock
+     let mut lines: List<PricedLine> = []
+     for item in order.lines {
++        if item.qty < 1 or item.qty > 1000000 {
++            return Err("bad quantity ${item.qty} for ${item.sku}")
++        }
+         let p = match find_product(catalog, item.sku) {
+             Some(p) => p,
+             None => return Err("unknown SKU ${item.sku}"),
+         }
++        if p.price < 0 or p.price > 1000000000 {
++            return Err("price of ${item.sku} is out of range")
++        }
+         left = reserve(left, item.sku, item.qty)?
+         lines.push(price_line(p, item.qty))
+     }
+     let sub = subtotal(lines)
++    if sub > 1000000000000 { return Err("order total is too high") }
+     let off = total_discount(lines, order.codes)?
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+@@ -345,16 +371,30 @@
+     Ok((r, left))
+ }
+ 
+-fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+-    let mut b = Batch { receipts: [], rejected: [], stock }
+-    for o in orders {
+-        match place_order(catalog, b.stock, o, tax_bps) {
+-            Ok(placed) => {
+-                let (r, left) = placed
+-                b.receipts.push(r)
+-                b.stock = left
++// Each entry is an order, or (order id, reason) for a line that could not be read.
++fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Result<Order, (Str, Str)>>,
++                   tax_bps: Int) -> Batch {
++    let mut b = Batch { receipts: [], rejected: [], outcomes: [], stock }
++    for entry in orders {
++        match entry {
++            Err(rej) => {
++                b.rejected.push(rej)
++                b.outcomes.push(Err(rej))
+             },
+-            Err(why) => b.rejected.push((o.id, why)),
++            Ok(o) => {
++                match place_order(catalog, b.stock, o, tax_bps) {
++                    Ok(placed) => {
++                        let (r, left) = placed
++                        b.receipts.push(r)
++                        b.outcomes.push(Ok(r))
++                        b.stock = left
++                    },
++                    Err(why) => {
++                        b.rejected.push((o.id, why))
++                        b.outcomes.push(Err((o.id, why)))
++                    },
++                }
++            },
+         }
+     }
+     b
+@@ -372,16 +412,13 @@
+ }
+ 
+ // The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+-    let mut out: List<Str> = []
+-    for o in orders {
+-        if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+-            out.push(receipt_event(r))
+-        } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+-            out.push(reject_event(rej.0, rej.1))
+-        }
+-    }
+-    out
++fn batch_events(b: Batch) -> List<Str> {
++    b.outcomes.map(fn(o) {
++        match o {
++            Ok(r) => receipt_event(r),
++            Err(rej) => reject_event(rej.0, rej.1),
++        }
++    })
+ }
+ 
+ // Append `lines` to the audit log at `path`, one per line. The log is created if it is missing.
+@@ -456,9 +493,9 @@
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+-    let orders = parse_orders(read_data(cfg, "orders.csv")?)?
++    let orders = parse_orders(read_data(cfg, "orders.csv")?)
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, batch_events(b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -489,6 +526,11 @@
+         if let Ok(l) = parse_item(i) { lines.push(l) }
+     }
+     Order { id, customer: "test", lines, codes: split_list(codes) }
++}
++
++// The orders as `parse_orders` gives them: all of them readable.
++fn entries(os: List<Order>) -> List<Result<Order, (Str, Str)>> {
++    os.map(fn(o) { Ok(o) })
+ }
+ 
+ test "config defaults and overrides" {
+@@ -519,11 +561,47 @@
+ }
+ 
+ test "order parsing" {
+-    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")?
++    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")
+     expect os.len() == 2
+-    expect os[0].lines == [Line { sku: "KB-01", qty: 2 }, Line { sku: "CB-02", qty: 1 }]
+-    expect os[0].codes == ["SAVE10", "TENOFF"] and os[1].codes.is_empty()
+-    expect parse_orders("h\nA1,ann,KB-01xx,").is_err()
++    let a1 = os[0]?
++    let a2 = os[1]?
++    expect a1.lines == [Line { sku: "KB-01", qty: 2 }, Line { sku: "CB-02", qty: 1 }]
++    expect a1.codes == ["SAVE10", "TENOFF"] and a2.codes.is_empty()
++}
++
++test "a bad order line is rejected with its reason, and the rest is read" {
++    let p = parse_orders("h\nA1,ann,KB-01xx,\nA2,bo\nA3,cy,BK-04x1,\n")
++    expect p.len() == 3
++    expect p[0] == Err(("A1", "orders line 2: bad item 'KB-01xx'"))
++    expect p[1] == Err(("A2", "orders line 3: expected 4 fields, got 2"))
++    expect p[2].is_ok()
++    let b = process_orders(test_catalog(), test_stock(), p, 800)
++    expect b.receipts.len() == 1 and b.rejected.len() == 2
++    expect batch_events(b)[0] == "REJECT A1 orders line 2: bad item 'KB-01xx'"
++}
++
++// The incident: an order line with quantity 0 used to break `reserve`'s contract and stop the job.
++test "an order with a zero, negative or huge quantity is rejected, the batch goes on" {
++    let p = parse_orders("id,customer,items,codes\nJ902,carl,CB-02x1;KB-01x0,\nJ903,dora,BK-04x1,\nJ904,eve,KB-01x-2,\nJ905,fay,KB-01x1000001,\nJ906,gus,KB-01x1;ZZ-01x1,\nJ907,hal,KB-01x1,\n")
++    let b = process_orders(test_catalog(), test_stock(), p, 800)
++    expect b.rejected == [
++        ("J902", "bad quantity 0 for KB-01"),
++        ("J904", "bad quantity -2 for KB-01"),
++        ("J905", "bad quantity 1000001 for KB-01"),
++        ("J906", "unknown SKU ZZ-01"),
++    ]
++    expect b.receipts.len() == 2 and b.receipts[0].order_id == "J903" and b.receipts[1].order_id == "J907"
++    expect b.stock["KB-01"] == 4 and b.stock["CB-02"] == 20 and b.stock["BK-04"] == 1
++}
++
++test "an order too large to price is rejected" {
++    let mut cat = test_catalog()
++    cat.push(Product { sku: "XX-09", name: "Gold bar", category: "promo", price: 2000000000 })
++    let mut s = test_stock()
++    s["XX-09"] = 1000
++    let b = process_orders(cat, s, entries([order("B1", "XX-09x1", ""), order("B2", "KB-01x1", "")]), 800)
++    expect b.rejected == [("B1", "price of XX-09 is out of range")]
++    expect b.receipts.len() == 1
+ }
+ 
+ test "pricing and tax" {
+@@ -555,15 +633,15 @@
+ 
+ test "a batch is all or nothing per order" {
+     let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), entries(os), 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+ }
+ 
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), entries(os), 800)
+     let text = render_report(b, 3)
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")

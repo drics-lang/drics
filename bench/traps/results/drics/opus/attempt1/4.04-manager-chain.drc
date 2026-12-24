@@ -1,0 +1,60 @@
+type Employee {
+    name: Str
+    manager: Option<Str>
+}
+
+// Walks from `name` up to someone with no manager.
+// `seen` makes the cycle check fast on long chains.
+fn chain(employees: Map<Str, Employee>, name: Str) -> Result<List<Str>, Str> {
+    let mut names: List<Str> = []
+    let mut seen: Map<Str, Bool> = Map()
+    let mut current = name
+    while true {
+        if seen.contains(current) {
+            return Err("cycle at ${current}")
+        }
+        match employees.get(current) {
+            None => return Err("unknown employee ${current}"),
+            Some(employee) => {
+                names.push(current)
+                seen[current] = true
+                match employee.manager {
+                    None => return Ok(names),
+                    Some(manager) => {
+                        current = manager
+                    },
+                }
+            },
+        }
+    }
+    Ok(names)
+}
+
+fn sample_org() -> Map<Str, Employee> {
+    let mut m: Map<Str, Employee> = Map()
+    m["ceo"] = Employee { name: "ceo", manager: None }
+    m["cto"] = Employee { name: "cto", manager: Some("ceo") }
+    m["dev"] = Employee { name: "dev", manager: Some("cto") }
+    m["temp"] = Employee { name: "temp", manager: Some("agency") }
+    m["a"] = Employee { name: "a", manager: Some("b") }
+    m["b"] = Employee { name: "b", manager: Some("a") }
+    m["self"] = Employee { name: "self", manager: Some("self") }
+    m["x"] = Employee { name: "x", manager: Some("a") }
+    m
+}
+
+test "walks to the top" {
+    expect chain(sample_org(), "dev") == Ok(["dev", "cto", "ceo"])
+    expect chain(sample_org(), "ceo") == Ok(["ceo"])
+}
+
+test "reports unknown employees" {
+    expect chain(sample_org(), "nobody") == Err("unknown employee nobody")
+    expect chain(sample_org(), "temp") == Err("unknown employee agency")
+}
+
+test "reports cycles" {
+    expect chain(sample_org(), "a") == Err("cycle at a")
+    expect chain(sample_org(), "self") == Err("cycle at self")
+    expect chain(sample_org(), "x") == Err("cycle at a")
+}

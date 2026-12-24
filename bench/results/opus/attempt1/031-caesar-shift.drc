@@ -1,0 +1,44 @@
+// Shifts `code` within the 26 letters starting at `base`; `k` is in 0..25.
+fn shift_code(code: Int, base: Int, k: Int) -> Str {
+    from_code(base + (code - base + k) % 26)
+}
+
+fn shift_char(c: Str, k: Int) -> Str {
+    let n = c.code()
+    if n >= 65 and n <= 90 {
+        return shift_code(n, 65, k)
+    }
+    if n >= 97 and n <= 122 {
+        return shift_code(n, 97, k)
+    }
+    c
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    // `%` rounds toward zero, so normalize negative shifts into 0..25.
+    let k = (shift % 26 + 26) % 26
+    let mut out: List<Str> = []
+    for c in text.chars() {
+        out.push(shift_char(c, k))
+    }
+    out.join("")
+}
+
+test "shifts forward and wraps" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+    expect caesar_shift("XYZ", 3) == "ABC"
+}
+
+test "negative and large shifts" {
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("abc", -27) == "zab"
+    expect caesar_shift("abc", 26) == "abc"
+}
+
+test "other characters are unchanged" {
+    expect caesar_shift("", 5) == ""
+    expect caesar_shift("é 123 [`{", 1) == "é 123 [`{"
+}

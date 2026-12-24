@@ -1,0 +1,49 @@
+fn parse_field(s: Str) -> Result<Int, Str> {
+    let mut n = 0
+    if s.len() == 0 {
+        return Err("empty")
+    }
+    for c in s.chars() {
+        if c < "0" or c > "9" {
+            return Err("bad digit " + c)
+        }
+        n = n * 10 + (c.code() - 48)
+    }
+    Ok(n)
+}
+
+fn parse_line(line: Str) -> Result<Int, Str> {
+    let mut total = 0
+    for f in line.split(" ") {
+        total += parse_field(f)?
+    }
+    Ok(total)
+}
+
+fn main() uses Io {
+    let mut lines: List<Str> = []
+    let mut i = 0
+    while i < 1000 {
+        if i % 10 == 0 {
+            lines.push(i.to_str() + " 12 x" + i.to_str())
+        } else {
+            lines.push(i.to_str() + " 345 6789 " + (i * 7).to_str())
+        }
+        i += 1
+    }
+    let mut good = 0
+    let mut bad = 0
+    let mut total = 0
+    for _ in range(0, 100) {
+        for line in lines {
+            match parse_line(line) {
+                Ok(n) => {
+                    good += 1
+                    total += n
+                },
+                Err(_) => bad += 1,
+            }
+        }
+    }
+    print("${good} ${bad} ${total}")
+}

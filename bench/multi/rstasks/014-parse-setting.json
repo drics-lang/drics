@@ -1,0 +1,100 @@
+{
+  "id": "014-parse-setting",
+  "title": "Parse a key=value setting",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Setting {\n    key: String,\n    value: String,\n}\n\nParse a line of the form key=value. Split at the first \"=\" only, so the value may itself contain \"=\". Remove surrounding spaces from both key and value. The value may be empty. If the line has no \"=\", return Err(\"missing =\"). If the key is empty after removing spaces, return Err(\"empty key\"). Errors are returned as Err(message), with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn parse_setting(line: &str) -> Result<Setting, String>"
+  ],
+  "functions": [
+    {
+      "name": "parse_setting",
+      "nparams": 1,
+      "params": [
+        "line"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"name=drics\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Setting { key: \"name\".to_string(), value: \"drics\".to_string() })"
+      },
+      "display": "parse_setting(\"name=drics\") == Ok(Setting { key: \"name\".to_string(), value: \"drics\".to_string() })"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\" port = 8080 \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Setting { key: \"port\".to_string(), value: \"8080\".to_string() })"
+      },
+      "display": "parse_setting(\" port = 8080 \") == Ok(Setting { key: \"port\".to_string(), value: \"8080\".to_string() })"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"url=a=b\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Setting { key: \"url\".to_string(), value: \"a=b\".to_string() })"
+      },
+      "display": "parse_setting(\"url=a=b\") == Ok(Setting { key: \"url\".to_string(), value: \"a=b\".to_string() })"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"novalue\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"missing =\".to_string())"
+      },
+      "display": "parse_setting(\"novalue\") == Err(\"missing =\".to_string())"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\" =x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"empty key\".to_string())"
+      },
+      "display": "parse_setting(\" =x\") == Err(\"empty key\".to_string())"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"debug=\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Setting { key: \"debug\".to_string(), value: \"\".to_string() })"
+      },
+      "display": "parse_setting(\"debug=\") == Ok(Setting { key: \"debug\".to_string(), value: \"\".to_string() })"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"missing =\".to_string())"
+      },
+      "display": "parse_setting(\"\") == Err(\"missing =\".to_string())"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,340 @@
+// shop/suite.drc: the test suite. `drics test shop/suite.drc` runs the tests of every module it
+// imports (all of them but `app`), then its own: shared test data built in code, and the tests of
+// checkout, billing, report, loyalty, returns and the audit files. Used only by tests.
+import shop.activity
+import shop.audit
+import shop.billing
+import shop.catalog
+import shop.checkout
+import shop.config
+import shop.discounts
+import shop.inventory
+import shop.journal
+import shop.loyalty
+import shop.model
+import shop.money
+import shop.orders
+import shop.pricing
+import shop.report
+import shop.returns
+import shop.risk
+import shop.settings
+import shop.shipping
+import shop.statements
+import shop.store
+import shop.tax
+import shop.text
+
+pub fn catalog_csv() -> Str {
+    "sku,name,category,price,weight_g,tax_class\nKB-01,Keyboard,hardware,4999,900,std\nMS-03,Mouse,hardware,2499,150,std\nCB-02,USB cable,accessory,799,60,std\nST-05,Sticker pack,accessory,299,20,reduced\nBK-07,Field guide,books,1850,400,books\n"
+}
+
+pub fn customers_csv() -> Str {
+    "id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nben,Ben Booth,silver,CA,no\ncat,Cat Cole,basic,TX,no\nfay,Fay Fox,silver,NY,yes\neve,Eve Ellis,gold,EU,no\n"
+}
+
+pub fn rates_csv() -> Str {
+    "region,tax_class,bps\nNY,std,888\nNY,reduced,400\nNY,books,0\nNY,ship,888\nCA,std,725\nTX,std,625\nTX,ship,625\n*,std,500\n*,books,0\n"
+}
+
+pub fn zones_csv() -> Str {
+    "region,zone,base,per_kg\nNY,east,500,120\nCA,west,650,150\n*,intl,1500,400\n"
+}
+
+pub fn stock_csv() -> Str {
+    "sku,units,reorder_at\nKB-01,10,3\nMS-03,5,5\nCB-02,40,10\nST-05,100,20\nBK-07,2,1\n"
+}
+
+pub fn context(strict: Bool) -> model.Context {
+    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones_csv(), strict) {
+        Ok(ctx) => ctx,
+        Err(_) => model.Context {
+            catalog: Map(),
+            customers: Map(),
+            rates: [],
+            zones: Map(),
+            strict,
+        },
+    }
+}
+
+pub fn order(
+    id: Str,
+    customer: Str,
+    items: List<(Str, Int)>,
+    codes: List<Str>,
+    ship: Str,
+) -> model.Order {
+    let lines = items.map(fn(it) { model.Line { sku: it.0, qty: it.1 } })
+    model.Order { id, customer, lines, codes, ship }
+}
+
+// ---------------------------------------------------------------- tests of checkout, billing, report
+
+fn stock() -> Map<Str, model.StockItem> {
+    inventory.parse_stock(stock_csv()).unwrap_or(Map())
+}
+
+fn one(sku: Str, qty: Int) -> List<(Str, Int)> {
+    [(sku, qty)]
+}
+
+test "place one order" {
+    let o = order("A1", "ann", [("KB-01", 1), ("ST-05", 2)], ["TENOFF"], "standard")
+    let p = checkout.place(context(false), o, stock())?
+    let r = p.receipt
+    expect r.subtotal == 4499 + 538
+    expect r.discount == 1000
+    expect r.shipping == 620
+    expect r.total == r.subtotal - r.discount + r.shipping + r.tax
+    expect p.stock["KB-01"].units == 9
+    expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+}
+
+test "rejections" {
+    let ctx = context(false)
+    expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()
+    let cases = [
+        (order("A", "zed", one("KB-01", 1), [], "standard"), "unknown customer zed"),
+        (order("A", "ann", one("NO-1", 1), [], "standard"), "unknown product NO-1"),
+        (
+            order("A", "ann", one("BK-07", 3), [], "standard"),
+            "out of stock: BK-07 (have 2, need 3)",
+        ),
+    ]
+    for (o, why) in cases {
+        match checkout.place(ctx, o, stock()) {
+            Ok(_) => expect false,
+            Err(e) => expect e == why,
+        }
+    }
+    match checkout.place(
+        context(true),
+        order("A", "ann", one("KB-01", 1), ["BOGUS"], "standard"),
+        stock(),
+    ) {
+        Ok(_) => expect false,
+        Err(e) => expect e == "unknown code BOGUS",
+    }
+    expect checkout.reject_event(model.Reject { order_id: "A", reason: "why" }) == "REJECT A why"
+}
+
+test "an unknown region uses the star zone" {
+    let p = checkout.place(
+        context(false),
+        order("A", "eve", one("BK-07", 1), [], "standard"),
+        stock(),
+    )?
+    expect p.receipt.shipping == 1900
+    expect p.receipt.tax == 0
+}
+
+test "describe" {
+    let p = checkout.place(
+        context(false),
+        order("A", "cat", one("CB-02", 1), [], "standard"),
+        stock(),
+    )?
+    expect checkout.describe(p.receipt) == "A for Cat Cole: 1 unit, total ${p.receipt.total}"
+}
+
+fn small() -> model.Receipt {
+    match checkout.place(
+        context(false),
+        order("A1", "cat", one("CB-02", 1), [], "standard"),
+        stock(),
+    ) {
+        Ok(p) => p.receipt,
+        Err(_) => model.Receipt {
+            order_id: "",
+            customer_id: "",
+            customer_name: "",
+            tier: "",
+            region: "",
+            lines: [],
+            subtotal: 0,
+            discount: 0,
+            shipping: 0,
+            tax: 0,
+            total: 0,
+        },
+    }
+}
+
+fn big() -> model.Receipt {
+    match checkout.place(
+        context(false),
+        order("A2", "ann", [("KB-01", 9), ("MS-03", 5)], [], "standard"),
+        stock(),
+    ) {
+        Ok(p) => p.receipt,
+        Err(_) => small(),
+    }
+}
+
+test "invoice numbers and due days" {
+    let invs = billing.invoices([small(), big()], 41)
+    expect invs.map(fn(i) { i.number }) == [41, 42]
+    expect invs.map(fn(i) { i.due_days }) == [7, 30]
+    expect billing.invoice_event(invs[0]) == "INVOICE 41 A1 ${small().total}"
+    expect billing.invoice_label(42) == "INV-0042"
+}
+
+test "installments" {
+    let inv = billing.make_invoice(1, big())
+    expect inv.installments.len() == 3
+    expect inv.installments.sum() == big().total
+    expect billing.make_invoice(1, small()).installments == [small().total]
+}
+
+test "the report mentions everything" {
+    let invs = billing.invoices([small()], 1)
+    let out = report.render(
+        "T",
+        "r1",
+        "USD",
+        [small()],
+        [model.Reject { order_id: "B9", reason: "why" }],
+        invs,
+        [],
+        [],
+        [],
+        [],
+    )
+    expect out.contains("== T ==")
+    expect out.contains("Accepted orders: 1")
+    expect out.contains("  B9    why")
+    expect out.contains("INV-0001")
+    expect out.contains("Low stock\n  (none)")
+}
+
+// ---------------------------------------------------------------- tests of loyalty and returns
+
+test "points earned" {
+    let gold = checkout.place(
+        context(false),
+        order("A", "ann", one("KB-01", 1), ["TENOFF"], "standard"),
+        stock(),
+    )?
+    expect loyalty.earned(gold.receipt) == (4499 - 1000) / 100 * 2
+    expect loyalty.earned(small()) == 7
+}
+
+fn returns_csv() -> Str {
+    "ref,customer,sku,qty,reason\nR1,ann,KB-01,2,unwanted\nR2,ben,MS-03,1,damaged\nR3,zed,MS-03,1,late\nR4,ann,NO-1,1,late\nR5,ann,MS-03,1,bored\n"
+}
+
+test "return checks" {
+    let rets = returns.parse_returns(returns_csv())?
+    let ctx = context(false)
+    let got = rets.map(fn(r) { returns.check(ctx, r) })
+    expect got == [
+        None,
+        None,
+        Some("unknown customer zed"),
+        Some("unknown product NO-1"),
+        Some("unknown reason bored"),
+    ]
+}
+
+test "refund and restock" {
+    let rets = returns.parse_returns(returns_csv())?
+    let ctx = context(false)
+    let rf = returns.refund(ctx, rets[0])
+    expect rf.amount == 2 * 4499
+    expect returns.restock(stock(), rf)["KB-01"].units == 12
+    let dmg = returns.refund(ctx, rets[1])
+    expect not dmg.restock
+    expect returns.restock(stock(), dmg)["MS-03"].units == 5
+    expect returns.refund_event(rf) == "REFUND R1 ann KB-01 2 8998"
+}
+
+// ---------------------------------------------------------------- tests of the files
+
+test "audit appends" uses File {
+    let path = "audit/test-suite.log"
+    write_file(path, "")?
+    audit.append_line(path, "ONE 1")?
+    journal.write(path, "TWO", "2")?
+    journal.write_lines(path, ["TWO 3"])?
+    expect audit.read_log(path) == "ONE 1\nTWO 2\nTWO 3\n"
+    expect journal.count(path, "TWO") == 2
+}
+
+test "read_data" uses File {
+    let src = store.read_data("data", "catalog.csv")?
+    expect src.starts_with("sku,")
+    expect store.read_data("data", "nope.csv") == Err("cannot read data/nope.csv")
+    expect store.read_optional("data", "nope.csv").is_none()
+}
+
+test "the configured audit log" uses Env {
+    expect activity.log_path() == settings.get("AUDIT", "audit/audit.log")
+    expect config.parse_strict("0") == Ok(false)
+}
+
+test "parsers agree with the sample data" uses File {
+    let cat = catalog.parse_catalog(store.read_data("data", "catalog.csv")?)?
+    expect cat.contains("KB-01")
+    expect discounts.lookup("save10").is_some()
+    expect money.fmt(text.checksum("a")) == "0.97"
+    let zs = shipping.parse_zones(store.read_data("data", "zones.csv")?)?
+    expect shipping.zone_for(zs, "XX")?.zone == "intl"
+    expect tax.parse_rates(store.read_data("data", "rates.csv")?)?.len() == 14
+    expect orders.parse_orders(store.read_data("data", "orders.csv")?)?.len() == 12
+    expect pricing.bulk_min() == 10
+}
+
+// ---------------------------------------------------------------- tests of risk and statements
+
+test "no risk rules" {
+    let o = order("A", "ann", one("KB-01", 1), [], "standard")
+    let r = checkout.place(context(false), o, stock())?.receipt
+    expect risk.score(context(false), o, r) == 0
+    expect risk.held(context(false), o, r).is_none()
+    expect risk.explain(context(false), o, r) == "no risk rules met"
+}
+
+test "risk rules add up" {
+    let ctx = context(false)
+    let o = order("A", "eve", one("ST-05", 20), ["SAVE10", "TENOFF", "HW15", "CABLES"], "express")
+    let r = checkout.place(ctx, o, stock())?.receipt
+    expect risk.score(ctx, o, r) == 75
+    expect risk.held(ctx, o, r) == Some("held for review (score 75)")
+    expect risk.explain(ctx, o, r) == "express abroad +30, many codes +20, bulk line +25"
+    expect risk.risk_event("A", 75) == "HOLD A 75"
+}
+
+test "a large basic order" {
+    let ctx = context(false)
+    let o = order("A", "cat", one("KB-01", 7), [], "standard")
+    let r = checkout.place(ctx, o, stock())?.receipt
+    expect risk.rules(ctx, o, r) == [(40, "large basic order")]
+    expect risk.held(ctx, o, r).is_none()
+}
+
+test "zone names" {
+    expect risk.zone_name(context(false), "NY") == "east"
+    expect risk.zone_name(context(false), "XX") == "intl"
+}
+
+test "statements" {
+    let ctx = context(false)
+    let mut rs = []
+    for c in ["cat", "ann", "cat"] {
+        rs.push(
+            checkout.place(
+                ctx,
+                order("A${rs.len()}", c, one("CB-02", 1), [], "standard"),
+                stock(),
+            )?.receipt,
+        )
+    }
+    let sts = statements.statements(billing.invoices(rs, 1))
+    expect sts.map(fn(s) { (s.customer_name, s.invoices) }) == [("Ann Ames", 1), ("Cat Cole", 2)]
+    expect sts[1].total == 2 * rs[0].total
+    expect sts[0].latest_day == 30
+    let out = statements.section(billing.invoices(rs, 1), "USD")
+    expect out[0] == "Statements: 2"
+    expect out[2].starts_with("  Cat Cole   2 invoices ")
+}

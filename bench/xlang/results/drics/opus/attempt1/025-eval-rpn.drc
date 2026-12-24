@@ -1,0 +1,76 @@
+fn is_operator(t: Str) -> Bool {
+    t == "+" or t == "-" or t == "*" or t == "/"
+}
+
+fn is_integer(t: Str) -> Bool {
+    let mut digits = t
+    if t.starts_with("+") or t.starts_with("-") {
+        digits = t.slice(1, t.len())
+    }
+    if digits.is_empty() {
+        return false
+    }
+    digits.chars().all(fn(c) { "0123456789".contains(c) })
+}
+
+fn apply_op(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    if op == "+" {
+        return Ok(a + b)
+    }
+    if op == "-" {
+        return Ok(a - b)
+    }
+    if op == "*" {
+        return Ok(a * b)
+    }
+    if b == 0 {
+        return Err("division by zero")
+    }
+    Ok(a / b)
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.split(" ").filter(fn(t) { not t.is_empty() })
+    if tokens.is_empty() {
+        return Err("empty expression")
+    }
+    let mut stack: List<Int> = []
+    for t in tokens {
+        if is_operator(t) {
+            if stack.len() < 2 {
+                return Err("stack underflow")
+            }
+            let n = stack.len()
+            let a = stack[n - 2]
+            let b = stack[n - 1]
+            let value = apply_op(t, a, b)?
+            stack = stack.slice(0, n - 2)
+            stack.push(value)
+        } else {
+            if not is_integer(t) {
+                return Err("invalid token: ${t}")
+            }
+            let parsed = t.parse_int().map_err(fn(e) { "invalid token: ${t}" })?
+            stack.push(parsed)
+        }
+    }
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    Ok(stack[0])
+}
+
+test "evaluates expressions" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+    expect eval_rpn("  -7   2 / ") == Ok(-3)
+}
+
+test "reports errors" {
+    expect eval_rpn("   ") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 x +") == Err("invalid token: x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

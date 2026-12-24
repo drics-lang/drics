@@ -1,0 +1,14 @@
+fn cart_total_cents(lines: List<Line>, currency: Str) -> Result<Int, Str> {
+    for l in lines {
+        if l.qty < 1 { return Err("bad quantity for ${l.sku}") }
+    }
+    for l in lines {
+        if l.unit_cents < 0 { return Err("bad price for ${l.sku}") }
+    }
+    let rate = rate_table().get(currency).ok_or("unknown currency: ${currency}")?
+    let mut sum = 0
+    for l in lines {
+        sum += l.unit_cents * l.qty
+    }
+    Ok(convert_cents(sum, rate))
+}

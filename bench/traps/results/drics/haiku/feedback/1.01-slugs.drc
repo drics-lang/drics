@@ -1,0 +1,49 @@
+// Pure slug for one title. Uses the library's fold_ascii and is_ascii_alnum.
+// Does not touch files, so make_slugs stays pure.
+fn base_slug(title: Str) -> Str {
+    let mut slug = ""
+    let mut dash = false
+    for c in fold_ascii(title.lower()).chars() {
+        if is_ascii_alnum(c) {
+            if dash and not slug.is_empty() { slug = slug + "-" }
+            slug = slug + c
+            dash = false
+        } else {
+            dash = true
+        }
+    }
+    if slug.is_empty() { "untitled" } else { slug }
+}
+
+fn make_slugs(titles: List<Str>) -> List<Str> {
+    let mut used: Map<Str, Bool> = Map()
+    let mut out: List<Str> = []
+    for t in titles {
+        let base = base_slug(t)
+        let mut cand = base
+        let mut n = 2
+        while used.contains(cand) {
+            cand = base + "-" + n.to_str()
+            n += 1
+        }
+        used.insert(cand, true)
+        out.push(cand)
+    }
+    out
+}
+
+test "make_slugs basic" {
+    expect make_slugs(["Hello, World!"]) == ["hello-world"]
+}
+
+test "make_slugs duplicates and accents" {
+    expect make_slugs(["Café crème", "Cafe Creme"]) == ["cafe-creme", "cafe-creme-2"]
+}
+
+test "make_slugs empty becomes untitled" {
+    expect make_slugs(["!!!"]) == ["untitled"]
+}
+
+test "make_slugs keeps order and counts up" {
+    expect make_slugs(["A", "a", "A!", "b"]) == ["a", "a-2", "a-3", "b"]
+}

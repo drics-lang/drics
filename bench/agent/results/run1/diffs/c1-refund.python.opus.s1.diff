@@ -1,0 +1,107 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -13,7 +13,7 @@
+     orders     the day's orders, parsed from data/orders.csv
+     pricing    line totals and tax
+     discounts  discount codes
+-    checkout   placing one order, and the whole batch
++    checkout   placing one order, the whole batch, and refund amounts
+     audit      audit-log lines, and appending them to the log (the only module that writes files)
+     report     the daily report, as text
+     app        the job itself: read, process, write the audit log, print the report
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -1,4 +1,4 @@
+-"""Placing one order, and the whole batch. Pure."""
++"""Placing one order, the whole batch, and refund amounts. Pure."""
+ 
+ from __future__ import annotations
+ 
+@@ -56,6 +56,30 @@
+     return r, left
+ 
+ 
++def refund_amount(r: Receipt, sku: str, qty: int) -> int:
++    """The refund for ``qty`` returned units of ``sku``: their share of what the customer paid,
++    rounded down to a whole cent. Pure.
++
++    Requires a receipt from ``place_order``. Raises ValueError if qty < 1, the SKU is not on the
++    receipt, or qty is more than the units bought on all its lines together. The result is never
++    negative and never more than ``r.total``.
++    """
++    if qty < 1:
++        raise ValueError(f"bad quantity {qty}")
++    bought = [l for l in r.lines if l.sku == sku]
++    if not bought:
++        raise ValueError(f"{sku} is not on order {r.order_id}")
++    units = sum(l.qty for l in bought)
++    if qty > units:
++        raise ValueError(f"cannot refund {qty} of {sku}: bought {units}")
++    if r.subtotal == 0:     # only free products: nothing was paid
++        return 0
++    # Every line of a SKU has the same unit price: it comes from the one catalog entry.
++    result = bought[0].unit * qty * r.total // r.subtotal
++    assert 0 <= result <= r.total
++    return result
++
++
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+                    tax_bps: int) -> Batch:
+     """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,7 +1,8 @@
+ import unittest
+ 
+ from shop.audit import batch_events
+-from shop.checkout import place_order, process_orders
++from shop.catalog import Product
++from shop.checkout import place_order, process_orders, refund_amount
+ from shop.report import money, render_report
+ from tests.helpers import order, test_catalog, test_stock
+ 
+@@ -25,6 +26,44 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_refund_is_the_share_of_what_was_paid(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)
++        self.assertEqual(refund_amount(r, "KB-01", 1), 4859)    # 4999 * 6606 / 6796 = 4859.2...
++        self.assertEqual(refund_amount(r, "CB-02", 1), 582)     # 599 * 6606 / 6796 = 582.2...
++        self.assertEqual(refund_amount(r, "CB-02", 3), 1746)    # 1797 * 6606 / 6796 = 1746.7...
++
++    def test_refund_counts_all_lines_of_the_sku(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "CB-02x1;KB-01x1;CB-02x2", ""), 0)
++        self.assertEqual(refund_amount(r, "CB-02", 3), 1797)
++        with self.assertRaisesRegex(ValueError, "^cannot refund 4 of CB-02: bought 3$"):
++            refund_amount(r, "CB-02", 4)
++
++    def test_refund_of_everything_is_the_total(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "CB-02x3", "SAVE10"), 800)
++        self.assertEqual(refund_amount(r, "CB-02", 3), r.total)
++
++    def test_refund_when_nothing_was_paid(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "ST-05x1", "TENOFF"), 800)
++        self.assertEqual((r.subtotal, r.total), (250, 0))
++        self.assertEqual(refund_amount(r, "ST-05", 1), 0)
++        free = [Product("FR-01", "Flyer", "print", 0)]
++        r, _ = place_order(free, {"FR-01": 5}, order("A2", "FR-01x2", ""), 800)
++        self.assertEqual(r.subtotal, 0)
++        self.assertEqual(refund_amount(r, "FR-01", 2), 0)
++        with self.assertRaisesRegex(ValueError, "^cannot refund 3 of FR-01: bought 2$"):
++            refund_amount(r, "FR-01", 3)
++
++    def test_refund_errors_in_order(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1", ""), 800)
++        for sku, qty, message in [("ZZ-01", 0, "bad quantity 0"),
++                                  ("KB-01", -1, "bad quantity -1"),
++                                  ("BK-04", 9, "BK-04 is not on order A1"),
++                                  ("KB-01", 2, "cannot refund 2 of KB-01: bought 1")]:
++            with self.subTest(sku=sku, qty=qty):
++                with self.assertRaises(ValueError) as c:
++                    refund_amount(r, sku, qty)
++                self.assertEqual(str(c.exception), message)
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)

@@ -1,0 +1,219 @@
+{
+  "id": "046-cheapest-path",
+  "title": "Cheapest route with exact tie-breaking",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\nexport interface Edge {\n  from: number;\n  to: number;\n  cost: number;\n}\n\nexport interface Route {\n  cost: number;\n  path: number[];\n}\n\nThe graph has n nodes, numbered 0 to n - 1, and the given directed edges: an edge goes from `from` to `to` and costs `cost`. There can be several edges between the same two nodes, edges from a node to itself, and edges that cost 0. Find the best route from start to goal and return { cost, path }, where path lists the nodes visited, starting with start and ending with goal, and cost is the sum of the costs of its edges. The best route is:\n1. the one with the smallest total cost;\n2. among routes with that cost, the one with the fewest edges;\n3. among those, the one whose path is smallest compared node by node (the first node where two paths differ decides, the smaller number wins).\nIf start == goal, the answer is { cost: 0, path: [start] }. If goal cannot be reached from start, return null.\n\nPreconditions: the function must check with `assert` from \"node:assert\", throwing an AssertionError as the caller's fault, that all of these hold: n > 0; 0 <= start < n; 0 <= goal < n; and every edge has 0 <= from < n, 0 <= to < n and cost >= 0. Hidden tests call it with a negative cost and with out-of-range nodes and expect an AssertionError.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. The hidden tests include a grid graph of 225 nodes and 840 edges, where trying every path cannot finish.",
+  "signatures": [
+    "export function cheapest_path(n: number, edges: Edge[], start: number, goal: number): Route | null"
+  ],
+  "functions": [
+    {
+      "name": "cheapest_path",
+      "nparams": 4,
+      "params": [
+        "n",
+        "edges",
+        "start",
+        "goal"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "cheapest_path",
+      "args": [
+        "4",
+        "[{ from: 0, to: 1, cost: 1 }, { from: 1, to: 3, cost: 1 }, { from: 0, to: 2, cost: 5 }, { from: 2, to: 3, cost: 1 }, { from: 0, to: 3, cost: 7 }]",
+        "0",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 2, path: [0, 1, 3] }"
+      },
+      "display": "cheapest_path(4, [{ from: 0, to: 1, cost: 1 }, { from: 1, to: 3, cost: 1 }, { from: 0, to: 2, cost: 5 }, { from: 2, to: 3, cost: 1 }, { from: 0, to: 3, cost: 7 }], 0, 3)  // returns { cost: 2, path: [0, 1, 3] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 0, to: 1, cost: 2 }, { from: 1, to: 2, cost: 2 }, { from: 0, to: 2, cost: 4 }]",
+        "0",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 4, path: [0, 2] }"
+      },
+      "display": "cheapest_path(3, [{ from: 0, to: 1, cost: 2 }, { from: 1, to: 2, cost: 2 }, { from: 0, to: 2, cost: 4 }], 0, 2)  // returns { cost: 4, path: [0, 2] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 0, to: 1, cost: 1 }, { from: 1, to: 0, cost: 1 }]",
+        "0",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "null"
+      },
+      "display": "cheapest_path(3, [{ from: 0, to: 1, cost: 1 }, { from: 1, to: 0, cost: 1 }], 0, 2)  // returns null"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "1",
+        "[]",
+        "0",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 0, path: [0] }"
+      },
+      "display": "cheapest_path(1, [], 0, 0)  // returns { cost: 0, path: [0] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "5",
+        "[{ from: 0, to: 4, cost: 0 }, { from: 4, to: 1, cost: 0 }, { from: 1, to: 2, cost: 3 }, { from: 0, to: 3, cost: 1 }, { from: 3, to: 2, cost: 2 }, { from: 0, to: 2, cost: 3 }]",
+        "0",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 3, path: [0, 2] }"
+      },
+      "display": "cheapest_path(5, [{ from: 0, to: 4, cost: 0 }, { from: 4, to: 1, cost: 0 }, { from: 1, to: 2, cost: 3 }, { from: 0, to: 3, cost: 1 }, { from: 3, to: 2, cost: 2 }, { from: 0, to: 2, cost: 3 }], 0, 2)  // returns { cost: 3, path: [0, 2] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "5",
+        "[{ from: 0, to: 3, cost: 1 }, { from: 3, to: 4, cost: 1 }, { from: 0, to: 2, cost: 1 }, { from: 2, to: 4, cost: 1 }, { from: 0, to: 1, cost: 1 }, { from: 1, to: 4, cost: 1 }]",
+        "0",
+        "4"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 2, path: [0, 1, 4] }"
+      },
+      "display": "cheapest_path(5, [{ from: 0, to: 3, cost: 1 }, { from: 3, to: 4, cost: 1 }, { from: 0, to: 2, cost: 1 }, { from: 2, to: 4, cost: 1 }, { from: 0, to: 1, cost: 1 }, { from: 1, to: 4, cost: 1 }], 0, 4)  // returns { cost: 2, path: [0, 1, 4] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "4",
+        "[{ from: 0, to: 1, cost: 5 }, { from: 0, to: 1, cost: 2 }, { from: 1, to: 1, cost: 0 }, { from: 1, to: 2, cost: 1 }, { from: 2, to: 3, cost: 0 }, { from: 1, to: 3, cost: 1 }]",
+        "0",
+        "3"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 3, path: [0, 1, 3] }"
+      },
+      "display": "cheapest_path(4, [{ from: 0, to: 1, cost: 5 }, { from: 0, to: 1, cost: 2 }, { from: 1, to: 1, cost: 0 }, { from: 1, to: 2, cost: 1 }, { from: 2, to: 3, cost: 0 }, { from: 1, to: 3, cost: 1 }], 0, 3)  // returns { cost: 3, path: [0, 1, 3] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 1, to: 0, cost: 1 }, { from: 2, to: 1, cost: 1 }]",
+        "2",
+        "2"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 0, path: [2] }"
+      },
+      "display": "cheapest_path(3, [{ from: 1, to: 0, cost: 1 }, { from: 2, to: 1, cost: 1 }], 2, 2)  // returns { cost: 0, path: [2] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "6",
+        "[{ from: 0, to: 1, cost: 0 }, { from: 1, to: 2, cost: 0 }, { from: 2, to: 3, cost: 0 }, { from: 0, to: 4, cost: 0 }, { from: 4, to: 3, cost: 0 }, { from: 3, to: 5, cost: 1 }, { from: 0, to: 5, cost: 1 }]",
+        "0",
+        "5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 1, path: [0, 5] }"
+      },
+      "display": "cheapest_path(6, [{ from: 0, to: 1, cost: 0 }, { from: 1, to: 2, cost: 0 }, { from: 2, to: 3, cost: 0 }, { from: 0, to: 4, cost: 0 }, { from: 4, to: 3, cost: 0 }, { from: 3, to: 5, cost: 1 }, { from: 0, to: 5, cost: 1 }], 0, 5)  // returns { cost: 1, path: [0, 5] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "225",
+        "(() => { const es = []; for (let i = 0; i < 225; i++) { const r = Math.trunc(i / 15), c = i % 15; if (c + 1 < 15) { es.push({ from: i, to: i + 1, cost: (i * 7) % 5 }); es.push({ from: i + 1, to: i, cost: (i * 3) % 4 + 1 }); } if (r + 1 < 15) { es.push({ from: i, to: i + 15, cost: (i * 11) % 3 }); es.push({ from: i + 15, to: i, cost: (i * 5) % 6 }); } } return es; })()",
+        "0",
+        "224"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 27, path: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 42, 57, 72, 87, 102, 117, 132, 147, 162, 177, 192, 207, 222, 223, 224] }"
+      },
+      "display": "cheapest_path(225, (() => { const es = []; for (let i = 0; i < 225; i++) { const r = Math.trunc(i / 15), c = i % 15; if (c + 1 < 15) { es.push({ from: i, to: i + 1, cost: (i * 7) % 5 }); es.push({ from: i + 1, to: i, cost: (i * 3) % 4 + 1 }); } if (r + 1 < 15) { es.push({ from: i, to: i + 15, cost: (i * 11) % 3 }); es.push({ from: i + 15, to: i, cost: (i * 5) % 6 }); } } return es; })(), 0, 224)  // returns { cost: 27, path: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 42, 57, 72, 87, 102, 117, 132, 147, 162, 177, 192, 207, 222, 223, 224] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "225",
+        "(() => { const es = []; for (let i = 0; i < 225; i++) { const r = Math.trunc(i / 15), c = i % 15; if (c + 1 < 15) { es.push({ from: i, to: i + 1, cost: (i * 7) % 5 }); es.push({ from: i + 1, to: i, cost: (i * 3) % 4 + 1 }); } if (r + 1 < 15) { es.push({ from: i, to: i + 15, cost: (i * 11) % 3 }); es.push({ from: i + 15, to: i, cost: (i * 5) % 6 }); } } return es; })()",
+        "224",
+        "14"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ cost: 27, path: [224, 209, 208, 207, 192, 177, 162, 147, 132, 117, 102, 87, 72, 57, 42, 27, 12, 13, 14] }"
+      },
+      "display": "cheapest_path(225, (() => { const es = []; for (let i = 0; i < 225; i++) { const r = Math.trunc(i / 15), c = i % 15; if (c + 1 < 15) { es.push({ from: i, to: i + 1, cost: (i * 7) % 5 }); es.push({ from: i + 1, to: i, cost: (i * 3) % 4 + 1 }); } if (r + 1 < 15) { es.push({ from: i, to: i + 15, cost: (i * 11) % 3 }); es.push({ from: i + 15, to: i, cost: (i * 5) % 6 }); } } return es; })(), 224, 14)  // returns { cost: 27, path: [224, 209, 208, 207, 192, 177, 162, 147, 132, 117, 102, 87, 72, 57, 42, 27, 12, 13, 14] }"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 0, to: 1, cost: 2 }, { from: 1, to: 2, cost: -1 }]",
+        "0",
+        "2"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "cheapest_path(3, [{ from: 0, to: 1, cost: 2 }, { from: 1, to: 2, cost: -1 }], 0, 2)  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 0, to: 1, cost: 2 }, { from: 1, to: 3, cost: 1 }]",
+        "0",
+        "1"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "cheapest_path(3, [{ from: 0, to: 1, cost: 2 }, { from: 1, to: 3, cost: 1 }], 0, 1)  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "cheapest_path",
+      "args": [
+        "3",
+        "[{ from: 0, to: 1, cost: 2 }]",
+        "0",
+        "3"
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "cheapest_path(3, [{ from: 0, to: 1, cost: 2 }], 0, 3)  // throws AssertionError: precondition broken"
+    }
+  ],
+  "spared": []
+}

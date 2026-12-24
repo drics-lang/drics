@@ -1,0 +1,77 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// `pending` is sorted so that the next event to take is the last element:
+// times descend, and among equal times the event scheduled first is last.
+// Gives the index at which a newly scheduled event with time `t` belongs.
+fn insert_position(pending: List<Event>, t: Int) -> Int {
+    let mut lo = 0
+    let mut hi = pending.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if pending[mid].time > t {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = start.sort_by(fn(x: Event) { x.time }).reverse()
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while taken < limit {
+        match pending.pop() {
+            None => return Ok(log),
+            Some(ev) => {
+                taken += 1
+                log.push("${ev.time} ${ev.name}")
+                let follow_ups = handler(ev)
+                for f in follow_ups {
+                    if f.time < ev.time {
+                        return Err("${ev.name} at ${ev.time} schedules ${f.name} at ${f.time} in the past")
+                    }
+                    let pos = insert_position(pending, f.time)
+                    pending.insert(pos, f)
+                }
+            },
+        }
+    }
+    if pending.is_empty() {
+        Ok(log)
+    } else {
+        Err("stopped after ${limit} events")
+    }
+}
+
+test "follow-ups run after events already scheduled at the same time" {
+    let handler = fn(ev: Event) -> List<Event> {
+        if ev.name == "a" {
+            [Event { time: ev.time, name: "c" }, Event { time: ev.time, name: "d" }]
+        } else {
+            []
+        }
+    }
+    let start = [Event { time: 0, name: "a" }, Event { time: 0, name: "b" }]
+    expect simulate(start, handler, 10) == Ok(["0 a", "0 b", "0 c", "0 d"])
+    expect simulate(start, handler, 4) == Ok(["0 a", "0 b", "0 c", "0 d"])
+    expect simulate(start, handler, 3) == Err("stopped after 3 events")
+}
+
+test "scheduling in the past is an error" {
+    let handler = fn(ev: Event) -> List<Event> {
+        if ev.name == "late" {
+            [Event { time: ev.time - 1, name: "oops" }]
+        } else {
+            []
+        }
+    }
+    let start = [Event { time: 2, name: "ok" }, Event { time: 4, name: "late" }]
+    expect simulate(start, handler, 10) == Err("late at 4 schedules oops at 3 in the past")
+}

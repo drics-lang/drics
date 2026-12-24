@@ -1,0 +1,118 @@
+{
+  "id": "053-regex-match",
+  "title": "Match a small regular-expression language",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Decide whether the whole of text matches pattern, a small regular-expression language. Return Ok(true) or Ok(false), or Err with the first error in the pattern.\n\nPattern syntax. A pattern is a sequence of atoms, each optionally followed by one quantifier:\n- `.` matches any one character.\n- `\\` followed by any character matches exactly that character (so `\\.`, `\\*`, `\\[`, `\\\\` match a literal . * [ \\).\n- `[...]` is a class, matching one character that is in it, or with `[^...]` one character that is not in it. Inside the brackets each member is one character, or `\\` and any character (an escaped character; use `\\]` for a `]` and `\\\\` for a backslash). Two members joined by `-`, as in `a-z` or `\\[-\\]`, form a range: every character whose code is from the first's code to the second's, both included. A `-` is an ordinary member when it comes first or when it is followed by the closing `]` (`[-a]` and `[a-]` both contain `-` and `a`). The `^` is special only directly after `[`. The class ends at the first `]` that is not escaped.\n- Every other character, including `]`, `(`, `)`, `|`, `{`, `^` and `$` outside a class, is a literal that matches itself. There are no groups, alternatives or anchors.\n- A quantifier applies to the atom just before it: `*` means zero or more, `+` one or more, `?` zero or one.\nThe examples are written as Drics string literals, so the source \"colou?r\\\\.\" is the pattern colou?r\\. (one backslash). The match must cover the whole text (text \"ab\" does not match pattern \"a\"). Characters are compared exactly, case included. The empty pattern matches only the empty text.\n\nErrors. Read the pattern from left to right and return the first error met, where P is a 0-based character position in the pattern:\n- a quantifier at the start of the pattern or directly after another quantifier: Err(\"bad pattern: nothing to repeat at P\"), P being the quantifier's position (\"a**\" gives position 2);\n- a `\\` that is the last character of the pattern, inside a class or not: Err(\"bad pattern: trailing \\\\ at P\"), P being that backslash's position (the message contains one backslash);\n- a range whose second character has a smaller code than its first: Err(\"bad pattern: bad range at P\"), P being the position where the range starts;\n- a class with no closing `]`: Err(\"bad pattern: unclosed [ at P\"), P being the position of its `[`;\n- a class with no members, `[]` or `[^]`: Err(\"bad pattern: empty class at P\"), P being the position of its `[`.\n\nThe hidden tests include patterns with many quantifiers, such as 15 copies of `a*` followed by `c` against 40 a's, so trying every way to split the text is far too slow: remember which (atom, text position) pairs you have already decided, or compute a table. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "matches",
+    "params": [
+      {
+        "name": "pattern",
+        "type": "Str"
+      },
+      {
+        "name": "text",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Bool, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"[a-z_][a-z0-9_]*\"",
+        "\"max_value2\""
+      ],
+      "expected": "Ok(true)"
+    },
+    {
+      "args": [
+        "\"colou?r\\\\.\"",
+        "\"color.\""
+      ],
+      "expected": "Ok(true)"
+    },
+    {
+      "args": [
+        "\"a**\"",
+        "\"aa\""
+      ],
+      "expected": "Err(\"bad pattern: nothing to repeat at 2\")"
+    },
+    {
+      "args": [
+        "\"[^0-9]+-.\"",
+        "\"ab-x\""
+      ],
+      "expected": "Ok(true)"
+    },
+    {
+      "args": [
+        "\"[]\"",
+        "\"\""
+      ],
+      "expected": "Err(\"bad pattern: empty class at 0\")"
+    },
+    {
+      "args": [
+        "\"ab[c-a]\"",
+        "\"abc\""
+      ],
+      "expected": "Err(\"bad pattern: bad range at 3\")"
+    },
+    {
+      "args": [
+        "\"x[a-\"",
+        "\"x\""
+      ],
+      "expected": "Err(\"bad pattern: unclosed [ at 1\")"
+    },
+    {
+      "args": [
+        "\"\\\\[[\\\\]\\\\\\\\]+\\\\]\"",
+        "\"[]\\\\]]\""
+      ],
+      "expected": "Ok(true)"
+    },
+    {
+      "args": [
+        "\"a.c\\\\\"",
+        "\"abc\""
+      ],
+      "expected": "Err(\"bad pattern: trailing \\\\ at 3\")"
+    },
+    {
+      "args": [
+        "\"[-a-c]+(\"",
+        "\"-ba-(\""
+      ],
+      "expected": "Ok(true)"
+    },
+    {
+      "args": [
+        "\"a*\".repeat(15) + \"c\"",
+        "\"a\".repeat(40)"
+      ],
+      "expected": "Ok(false)"
+    },
+    {
+      "args": [
+        "\"a?\".repeat(30) + \"a\".repeat(30)",
+        "\"a\".repeat(30)"
+      ],
+      "expected": "Ok(true)"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "dynamic-programming",
+    "strings",
+    "result",
+    "enum"
+  ]
+}

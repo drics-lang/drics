@@ -1,0 +1,58 @@
+// True when `text` is an optional sign followed by one or more digits.
+fn is_integer(text: Str) -> Bool {
+    let mut digits = text
+    if text.starts_with("+") or text.starts_with("-") {
+        digits = text.slice(1, text.len())
+    }
+    if digits.is_empty() { return false }
+    for c in digits.chars() {
+        if not "0123456789".contains(c) { return false }
+    }
+    true
+}
+
+fn parse_port(raw: Str) -> Result<Int, Str> {
+    let text = raw.trim()
+    if not is_integer(text) { return Err("invalid port") }
+    match text.parse_int() {
+        Ok(n) => {
+            if n < 1 or n > 65535 { return Err("port out of range") }
+            Ok(n)
+        },
+        // The text is a well-formed integer, so it is too large for an Int.
+        Err(_) => Err("port out of range"),
+    }
+}
+
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        Some(value) => parse_port(value),
+        None => Ok(8080),
+    }
+}
+
+test "parse_port accepts valid ports" {
+    expect parse_port("3000") == Ok(3000)
+    expect parse_port("  443 ") == Ok(443)
+    expect parse_port("+80") == Ok(80)
+    expect parse_port("1") == Ok(1)
+    expect parse_port("65535") == Ok(65535)
+}
+
+test "parse_port rejects text that is not an integer" {
+    expect parse_port("abc") == Err("invalid port")
+    expect parse_port("") == Err("invalid port")
+    expect parse_port("-") == Err("invalid port")
+    expect parse_port("80.5") == Err("invalid port")
+}
+
+test "parse_port rejects ports out of range" {
+    expect parse_port("0") == Err("port out of range")
+    expect parse_port("-1") == Err("port out of range")
+    expect parse_port("65536") == Err("port out of range")
+    expect parse_port("99999999999999999999999") == Err("port out of range")
+}
+
+test "port_from_env uses the default when unset" uses Env {
+    expect port_from_env("DRICS_SURELY_UNSET_VARIABLE") == Ok(8080)
+}

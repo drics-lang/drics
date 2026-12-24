@@ -1,0 +1,108 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+fn needs(ins: Instr) -> Int {
+    match ins {
+        Pop => 1,
+        Dup => 1,
+        JumpIfZero(_) => 1,
+        Add => 2,
+        Sub => 2,
+        Mul => 2,
+        Div => 2,
+        Mod => 2,
+        Swap => 2,
+        Over => 2,
+        _ => 0,
+    }
+}
+
+fn arith(ins: Instr, a: Int, b: Int, at: Int) -> Result<Int, Str> {
+    match ins {
+        Add => Ok(a + b),
+        Sub => Ok(a - b),
+        Mul => Ok(a * b),
+        Div => if b == 0 { Err("division by zero at ${at}") } else { Ok(a / b) },
+        Mod => if b == 0 { Err("division by zero at ${at}") } else { Ok(a % b) },
+        _ => Err("not arithmetic"),
+    }
+}
+
+fn check_target(t: Int, size: Int, at: Int) -> Result<Int, Str> {
+    if t < 0 or t > size {
+        return Err("bad jump target ${t} at ${at}")
+    }
+    Ok(t)
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let size = program.len()
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+    while pc < size {
+        if steps == 100000 {
+            return Err("step limit exceeded")
+        }
+        steps = steps + 1
+        let ins = program[pc]
+        if stack.len() < needs(ins) {
+            return Err("stack underflow at ${pc}")
+        }
+        let mut next = pc + 1
+        match ins {
+            Push(n) => stack.push(n),
+            Pop => {
+                stack.pop()
+            },
+            Dup => stack.push(stack[stack.len() - 1]),
+            Swap => {
+                let b = stack.remove(stack.len() - 1)
+                let a = stack.remove(stack.len() - 1)
+                stack.push(b)
+                stack.push(a)
+            },
+            Over => stack.push(stack[stack.len() - 2]),
+            Jump(t) => next = check_target(t, size, pc)?,
+            JumpIfZero(t) => {
+                let v = stack.remove(stack.len() - 1)
+                let target = check_target(t, size, pc)?
+                if v == 0 {
+                    next = target
+                }
+            },
+            Call(t) => {
+                next = check_target(t, size, pc)?
+                calls.push(pc + 1)
+            },
+            Ret => match calls.pop() {
+                Some(r) => next = r,
+                None => return Err("return without call at ${pc}"),
+            },
+            Halt => return Ok(stack),
+            _ => {
+                let b = stack.remove(stack.len() - 1)
+                let a = stack.remove(stack.len() - 1)
+                stack.push(arith(ins, a, b, pc)?)
+            },
+        }
+        pc = next
+    }
+    Ok(stack)
+}

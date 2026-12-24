@@ -1,0 +1,226 @@
+type Item {
+    atom: Atom,
+    rep: Int,
+}
+
+// rep: 0 = exactly once, 1 = zero or more, 2 = zero or one.
+// `x+` is stored as `x` (once) followed by `x*`.
+enum Atom {
+    AnyChar,
+    Lit(Str),
+    Class(Bool, List<Int>),
+}
+
+fn fresh_row(m: Int) -> List<Bool> {
+    let mut row: List<Bool> = []
+    let mut k = 0
+    while k <= m {
+        row.push(false)
+        k += 1
+    }
+    row
+}
+
+fn in_ranges(ranges: List<Int>, code: Int) -> Bool {
+    let mut k = 0
+    while k < ranges.len() {
+        if code >= ranges[k] and code <= ranges[k + 1] {
+            return true
+        }
+        k += 2
+    }
+    false
+}
+
+fn atom_matches(a: Atom, c: Str) -> Bool {
+    match a {
+        AnyChar => true,
+        Lit(x) => x == c,
+        Class(neg, ranges) => {
+            let inside = in_ranges(ranges, c.code())
+            if neg { not inside } else { inside }
+        }
+    }
+}
+
+// Parses the class that starts at `start` (a `[`). Returns the atom and the
+// position just after its closing `]`.
+fn parse_class(p: Str, start: Int) -> Result<(Atom, Int), Str> {
+    let n = p.len()
+    let mut k = start + 1
+    let mut neg = false
+    if k < n {
+        if p[k] == "^" {
+            neg = true
+            k += 1
+        }
+    }
+    let mut ranges: List<Int> = []
+    let mut count = 0
+    let mut closed = false
+    while k < n {
+        if p[k] == "]" {
+            closed = true
+            break
+        }
+        let mut lo_s = p[k]
+        let mut after = k + 1
+        if lo_s == "\\" {
+            if k + 1 >= n {
+                return Err("bad pattern: trailing \\ at " + k.to_str())
+            }
+            lo_s = p[k + 1]
+            after = k + 2
+        }
+        let mut is_range = false
+        if after + 1 < n {
+            if p[after] == "-" {
+                if p[after + 1] != "]" {
+                    is_range = true
+                }
+            }
+        }
+        let mut hi_s = lo_s
+        if is_range {
+            let r = after + 1
+            if p[r] == "\\" {
+                if r + 1 >= n {
+                    return Err("bad pattern: trailing \\ at " + r.to_str())
+                }
+                hi_s = p[r + 1]
+                after = r + 2
+            } else {
+                hi_s = p[r]
+                after = r + 1
+            }
+            if lo_s.code() > hi_s.code() {
+                return Err("bad pattern: bad range at " + k.to_str())
+            }
+        }
+        ranges.push(lo_s.code())
+        ranges.push(hi_s.code())
+        count += 1
+        k = after
+    }
+    if not closed {
+        return Err("bad pattern: unclosed [ at " + start.to_str())
+    }
+    if count == 0 {
+        return Err("bad pattern: empty class at " + start.to_str())
+    }
+    Ok((Class(neg, ranges), k + 1))
+}
+
+fn parse_pattern(p: Str) -> Result<List<Item>, Str> {
+    let n = p.len()
+    let mut items: List<Item> = []
+    let mut i = 0
+    while i < n {
+        let c = p[i]
+        if c == "*" or c == "+" or c == "?" {
+            return Err("bad pattern: nothing to repeat at " + i.to_str())
+        }
+        let mut atom = Lit(c)
+        let mut pos = i + 1
+        if c == "." {
+            atom = AnyChar
+        }
+        if c == "\\" {
+            if i + 1 >= n {
+                return Err("bad pattern: trailing \\ at " + i.to_str())
+            }
+            atom = Lit(p[i + 1])
+            pos = i + 2
+        }
+        if c == "[" {
+            let (a, after) = parse_class(p, i)?
+            atom = a
+            pos = after
+        }
+        let mut rep = 0
+        if pos < n {
+            let q = p[pos]
+            if q == "*" {
+                rep = 1
+                pos += 1
+            }
+            if q == "?" {
+                rep = 2
+                pos += 1
+            }
+            if q == "+" {
+                items.push(Item { atom: atom, rep: 0 })
+                rep = 1
+                pos += 1
+            }
+        }
+        items.push(Item { atom: atom, rep: rep })
+        i = pos
+    }
+    Ok(items)
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let items = parse_pattern(pattern)?
+    let n = items.len()
+    let m = text.len()
+    // next_row[j] = the items after the current one can match text[j..]
+    let mut next_row = fresh_row(m)
+    next_row[m] = true
+    let mut idx = n
+    while idx > 0 {
+        let i = idx - 1
+        let item = items[i]
+        let mut cur = fresh_row(m)
+        let mut j = m
+        while j >= 0 {
+            let mut hit = false
+            if item.rep == 0 {
+                if j < m {
+                    if atom_matches(item.atom, text[j]) {
+                        if next_row[j + 1] {
+                            hit = true
+                        }
+                    }
+                }
+            }
+            if item.rep == 1 {
+                if next_row[j] {
+                    hit = true
+                }
+                if j < m {
+                    if atom_matches(item.atom, text[j]) {
+                        if cur[j + 1] {
+                            hit = true
+                        }
+                    }
+                }
+            }
+            if item.rep == 2 {
+                if next_row[j] {
+                    hit = true
+                }
+                if j < m {
+                    if atom_matches(item.atom, text[j]) {
+                        if next_row[j + 1] {
+                            hit = true
+                        }
+                    }
+                }
+            }
+            cur[j] = hit
+            j -= 1
+        }
+        next_row = cur
+        idx -= 1
+    }
+    Ok(next_row[0])
+}
+
+test "examples from the task" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2") == Ok(true)
+    expect matches("colou?r\\.", "color.") == Ok(true)
+    expect matches("a**", "aa") == Err("bad pattern: nothing to repeat at 2")
+    expect matches("a", "ab") == Ok(false)
+    expect matches("", "") == Ok(true)
+}

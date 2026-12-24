@@ -1,0 +1,150 @@
+{
+  "category": 4,
+  "title": "Close tickets without touching the caller's list",
+  "description": "Write `close(tickets, ids)`, which returns a new list of tickets in which every ticket whose id is in `ids` is closed: its status becomes `closed` and its assignee becomes absent. Other tickets are unchanged, and the order is kept. `ids` may name a ticket more than once, or a ticket that is already closed.\n\nIf any id in `ids` is not the id of a ticket, fail with the error `no ticket ID` for the first such id in `ids`, and close nothing. The caller's `tickets` must never change: the result is a new list.",
+  "types": {
+    "drics": "type Ticket {\n    id: Str\n    status: Str\n    assignee: Option<Str>\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Ticket:\n    id: str\n    status: str\n    assignee: str | None"
+  },
+  "signatures": {
+    "drics": [
+      "fn close(tickets: List<Ticket>, ids: List<Str>) -> Result<List<Ticket>, Str>"
+    ],
+    "python": [
+      "def close(tickets: list[Ticket], ids: list[str]) -> list[Ticket]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t1\"]) == Ok([Ticket { id: \"t1\", status: \"closed\", assignee: None }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }])",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "close(ts, [\"t1\"]) == [Ticket(\"t1\", \"closed\", None), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t9\"]) == Err(\"no ticket t9\")",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "raises(lambda: close(ts, [\"t9\"]), \"no ticket t9\")"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, []) == Ok([Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }])",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "close(ts, []) == [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t4\", \"t2\", \"t4\"]) == Ok([Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"closed\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"closed\", assignee: None }])",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "close(ts, [\"t4\", \"t2\", \"t4\"]) == [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"closed\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"closed\", None)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t3\"]) == Ok([Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }])",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "close(ts, [\"t3\"]) == [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t1\", \"t9\"]) == Err(\"no ticket t9\")",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "raises(lambda: close(ts, [\"t1\", \"t9\"]), \"no ticket t9\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ts: List<Ticket> = []"
+      ],
+      "drics": "close(ts, []) == Ok([])",
+      "python_pre": [
+        "ts = []"
+      ],
+      "python": "close(ts, []) == []"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]"
+      ],
+      "drics": "close(ts, [\"t1\", \"t2\", \"t3\", \"t4\"]) == Ok([Ticket { id: \"t1\", status: \"closed\", assignee: None }, Ticket { id: \"t2\", status: \"closed\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"closed\", assignee: None }])",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+      ],
+      "python": "close(ts, [\"t1\", \"t2\", \"t3\", \"t4\"]) == [Ticket(\"t1\", \"closed\", None), Ticket(\"t2\", \"closed\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"closed\", None)]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]",
+        "let r = close(ts, [\"t1\", \"t4\"])"
+      ],
+      "drics": "ts == [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]",
+        "try:\n    close(ts, [\"t1\", \"t4\"])\nexcept ValueError:\n    pass"
+      ],
+      "python": "ts == [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let ts: List<Ticket> = [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]",
+        "let r = close(ts, [\"t2\", \"nope\"])"
+      ],
+      "drics": "ts == [Ticket { id: \"t1\", status: \"open\", assignee: Some(\"ann\") }, Ticket { id: \"t2\", status: \"open\", assignee: None }, Ticket { id: \"t3\", status: \"closed\", assignee: None }, Ticket { id: \"t4\", status: \"in progress\", assignee: Some(\"bob\") }]",
+      "python_pre": [
+        "ts = [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]",
+        "try:\n    close(ts, [\"t2\", \"nope\"])\nexcept ValueError:\n    pass"
+      ],
+      "python": "ts == [Ticket(\"t1\", \"open\", \"ann\"), Ticket(\"t2\", \"open\", None), Ticket(\"t3\", \"closed\", None), Ticket(\"t4\", \"in progress\", \"bob\")]"
+    }
+  ],
+  "trap": {
+    "what": "Both directions. Python: setting `t.status` on the caller's `Ticket` objects (even in a new list) changes the caller's tickets, and closing before validating all ids leaves a partial change. Drics: changing a copy (`let mut t = out[i]` without `out[i] = t`) loses the change silently; changing the loop variable is E004.",
+    "catches": "Drics checker for a changed loop variable (E004); a lost copy is caught by neither; Python: hidden tests only",
+    "drics_flag": [
+      "E004"
+    ],
+    "python_flag": []
+  }
+}

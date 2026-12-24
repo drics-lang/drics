@@ -1,0 +1,177 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,7 +1,7 @@
+ """The order, inventory and billing service: a nightly batch job.
+ 
+ It reads the catalog, the customers, the stock, the tax rates, the shipping zones and the day's
+-orders from the data folder, prices each order (tier prices, bulk breaks, discount codes,
++orders from the data folder (and, if there is one, overrides.csv with flash prices), prices each order (tier prices, bulk breaks, discount codes,
+ shipping, tax per tax class), reserves stock all-or-nothing, writes one audit line per order and
+ per invoice, numbers the invoices and prints a daily report.
+ 
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -4,6 +4,7 @@
+ Exit status 0, or 1 with a message on stderr when a setting or a data file is bad.
+ """
+ 
++import os
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+@@ -17,8 +18,12 @@
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
++    # Optional file: only its absence is ignored; one that is there but unreadable stops the job.
++    overrides = None
++    if os.path.lexists(os.path.join(cfg.data_dir, "overrides.csv")):
++        overrides = store.read_data(cfg.data_dir, "overrides.csv")
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, overrides)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/catalog.py
++++ b/shop/catalog.py
+@@ -1,7 +1,9 @@
+-"""Products and customers: parsing ``catalog.csv`` and ``customers.csv``, and lookups.
++"""Products and customers: parsing ``catalog.csv``, ``overrides.csv`` and ``customers.csv``, and lookups.
+ 
+ Pure functions only: the texts are read by ``store`` and passed in.
+ """
++
++from dataclasses import replace
+ 
+ from shop import text
+ from shop.model import Customer, DataError, Product
+@@ -26,6 +28,22 @@
+         if p.sku in out:
+             raise DataError(f"catalog: duplicate sku {p.sku}")
+         out[p.sku] = p
++    return out
++
++
++def apply_overrides(catalog: dict, src: str) -> dict:
++    """A copy of the catalog with the list prices of overrides.csv (``sku,price``). Raises DataError on a
++    bad line, an unknown sku or a duplicate."""
++    out = dict(catalog)
++    seen = set()
++    for line in text.data_lines(src):
++        sku, price = text.fields(line, 2, "overrides")
++        if sku not in out:
++            raise DataError(f"overrides: unknown sku {sku}")
++        if sku in seen:
++            raise DataError(f"overrides: duplicate sku {sku}")
++        seen.add(sku)
++        out[sku] = replace(out[sku], price=text.nat(price, f"overrides {sku} price"))
+     return out
+ 
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,10 +10,13 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++                  strict: bool, overrides_src: str | None = None) -> Context:
++    """The parsed reference data, with any price overrides applied. Raises DataError on any bad file."""
++    products = catalog.parse_catalog(catalog_src)
++    if overrides_src is not None:
++        products = catalog.apply_overrides(products, overrides_src)
+     return Context(
+-        catalog=catalog.parse_catalog(catalog_src),
++        catalog=products,
+         customers=catalog.parse_customers(customers_src),
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+--- a/tests/test_overrides.py
++++ b/tests/test_overrides.py
+@@ -0,0 +1,84 @@
++import os
++import shutil
++import tempfile
++import unittest
++from unittest import mock
++
++from shop import app, catalog, checkout, config, returns
++from shop.model import DataError, StockItem
++from tests import helpers
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++DATA = os.path.join(os.path.dirname(HERE), "data")
++
++
++class OverrideParsingTest(unittest.TestCase):
++    def setUp(self):
++        self.cat = catalog.parse_catalog(helpers.CATALOG)
++
++    def test_replaces_listed_prices_only(self):
++        out = catalog.apply_overrides(self.cat, "sku,price\n# flash\n\n KB-01 , 1000 \n")
++        self.assertEqual((out["KB-01"].price, out["MS-03"].price), (1000, 2499))
++        self.assertEqual(self.cat["KB-01"].price, 4999)
++
++    def test_bad_files(self):
++        for body, want in [
++            ("NO-1,5", "overrides: unknown sku NO-1"),
++            ("KB-01,9.99", 'overrides KB-01 price: not a whole number: "9.99"'),
++            ("KB-01,-1", 'overrides KB-01 price: not a whole number: "-1"'),
++            ("KB-01", "overrides: expected 2 fields, got 1: KB-01"),
++            ("KB-01,1,2", "overrides: expected 2 fields, got 3: KB-01,1,2"),
++            ("KB-01,1\nKB-01,2", "overrides: duplicate sku KB-01"),
++        ]:
++            with self.subTest(body=body):
++                with self.assertRaises(DataError) as e:
++                    catalog.apply_overrides(self.cat, f"sku,price\n{body}\n")
++                self.assertEqual(str(e.exception), want)
++
++    def test_orders_and_refunds_use_the_new_price(self):
++        ctx = checkout.build_context(helpers.CATALOG, helpers.CUSTOMERS, helpers.RATES, helpers.ZONES,
++                                     False, "sku,price\nKB-01,1000\n")
++        placed = checkout.place(ctx, helpers.order("A1", "ann", [("KB-01", 10)]),
++                                {"KB-01": StockItem("KB-01", 10, 0)})
++        # gold: 1000 - 100, then bulk 3%: 900 - 27
++        self.assertEqual(placed.receipt.subtotal, 8730)
++        refund = returns.refund(ctx, returns.Return("R1", "ann", "KB-01", 2, "late"))
++        self.assertEqual(refund.amount, 1800)
++
++
++class OverrideJobTest(unittest.TestCase):
++    def setUp(self):
++        self.dir = tempfile.mkdtemp()
++        shutil.copytree(DATA, os.path.join(self.dir, "data"))
++        os.mkdir(os.path.join(self.dir, "audit"))
++        self.cwd = os.getcwd()
++        os.chdir(self.dir)
++        if os.path.exists("data/overrides.csv"):
++            os.remove("data/overrides.csv")
++
++    def tearDown(self):
++        os.chdir(self.cwd)
++        shutil.rmtree(self.dir)
++
++    def load(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            return app.load(config.load())[0]
++
++    def test_no_file_keeps_list_prices(self):
++        with open("data/catalog.csv", encoding="utf-8") as f:
++            self.assertEqual(self.load().catalog, catalog.parse_catalog(f.read()))
++
++    def test_file_is_applied(self):
++        sku = next(iter(self.load().catalog))
++        with open("data/overrides.csv", "w", encoding="utf-8") as f:
++            f.write(f"sku,price\n{sku},1\n")
++        self.assertEqual(self.load().catalog[sku].price, 1)
++
++    def test_unreadable_file_stops_the_job(self):
++        os.mkdir("data/overrides.csv")
++        with self.assertRaises(DataError):
++            self.load()
++
++
++if __name__ == "__main__":
++    unittest.main()

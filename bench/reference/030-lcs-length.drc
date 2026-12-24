@@ -1,0 +1,21 @@
+// Two-row dynamic programming: prev[j] is the LCS of a[..i] and b[..j].
+fn lcs_length(a: List<Str>, b: List<Str>) -> Int
+    ensures result <= min(a.len(), b.len())
+{
+    let mut prev = []
+    for _ in range(0, b.len() + 1) {
+        prev.push(0)
+    }
+    for x in a {
+        let mut cur = [0]
+        for j in range(1, b.len() + 1) {
+            if x == b[j - 1] {
+                cur.push(prev[j - 1] + 1)
+            } else {
+                cur.push(max(prev[j], cur[j - 1]))
+            }
+        }
+        prev = cur
+    }
+    prev[b.len()]
+}

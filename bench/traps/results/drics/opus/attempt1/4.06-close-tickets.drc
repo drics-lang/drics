@@ -1,0 +1,38 @@
+type Ticket {
+    id: Str
+    status: Str
+    assignee: Option<Str>
+}
+
+fn close(tickets: List<Ticket>, ids: List<Str>) -> Result<List<Ticket>, Str> {
+    for id in ids {
+        if not tickets.any(fn(t) { t.id == id }) {
+            return Err("no ticket ${id}")
+        }
+    }
+    let mut closed: List<Ticket> = []
+    for t in tickets {
+        if ids.contains(t.id) {
+            closed.push(Ticket { id: t.id, status: "closed", assignee: None })
+        } else {
+            closed.push(t)
+        }
+    }
+    Ok(closed)
+}
+
+test "close closes the named tickets and leaves the original alone" {
+    let ts: List<Ticket> = [
+        Ticket { id: "t1", status: "open", assignee: Some("ann") },
+        Ticket { id: "t2", status: "open", assignee: None },
+    ]
+    let done = close(ts, ["t1", "t1"])?
+    expect done[0] == Ticket { id: "t1", status: "closed", assignee: None }
+    expect done[1] == ts[1]
+    expect ts[0].status == "open"
+}
+
+test "close reports the first unknown id" {
+    let ts: List<Ticket> = [Ticket { id: "t1", status: "open", assignee: Some("ann") }]
+    expect close(ts, ["t1", "t9", "t8"]) == Err("no ticket t9")
+}

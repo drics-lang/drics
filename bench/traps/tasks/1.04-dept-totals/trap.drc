@@ -1,0 +1,12 @@
+fn summarize(lines: List<Str>) -> Summary {
+    let mut totals: Map<Str, Int> = Map()
+    let mut skipped = 0
+    for line in lines {
+        if line.trim().is_empty() { continue }
+        match parse_row(line) {
+            Some(r) => totals[r.dept] = totals.get_or(r.dept, 0) + r.salary,
+            None => skipped = skipped + 1,
+        }
+    }
+    Summary { totals, skipped }
+}

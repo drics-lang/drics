@@ -1,0 +1,127 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -5,6 +5,7 @@
+ // file is bad.
+ import shop.activity
+ import shop.billing
++import shop.catalog
+ import shop.checkout
+ import shop.config
+ import shop.inventory
+@@ -34,7 +35,8 @@
+     refused: List<(Str, Str)>
+ }
+ 
+-// The parsed data files: context, stock, orders, point balances, returns.
++// The parsed data files: context, stock, orders, point balances, returns. The flash prices of
++// overrides.csv, if there is one, are already in the context's catalog.
+ fn load(cfg: config.Config) -> Result<Loaded, Str> uses File {
+     let dir = cfg.data_dir
+     let catalog_src = store.read_data(dir, "catalog.csv")?
+@@ -45,7 +47,16 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let mut ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        zones_src,
++        cfg.strict,
++    )?
++    if let Some(overrides_src) = store.read_optional(dir, "overrides.csv") {
++        ctx.catalog = catalog.apply_overrides(ctx.catalog, overrides_src)?
++    }
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/catalog.drc
++++ b/shop/catalog.drc
+@@ -1,4 +1,5 @@
+-// shop/catalog.drc: products and customers: parsing catalog.csv and customers.csv, and lookups.
++// shop/catalog.drc: products and customers: parsing catalog.csv, overrides.csv and customers.csv,
++// and lookups.
+ // The texts are read by `store` and passed in.
+ import shop.model
+ import shop.text
+@@ -28,6 +29,23 @@
+             return Err("catalog: duplicate sku ${p.sku}")
+         }
+         out[p.sku] = p
++    }
++    Ok(out)
++}
++
++// The catalog with the flash prices of overrides.csv (`sku,price`) as list prices. Fails on a bad
++// line or a sku not in the catalog. If a sku is listed twice, its last line counts.
++pub fn apply_overrides(
++    catalog: Map<Str, model.Product>,
++    src: Str,
++) -> Result<Map<Str, model.Product>, Str> {
++    let mut out = catalog
++    for line in text.data_lines(src) {
++        let f = text.fields(line, 2, "overrides")?
++        let sku = f[0]
++        let mut p = find_product(out, sku).ok_or("overrides: unknown sku ${sku}")?
++        p.price = text.nat(f[1], "overrides ${sku} price")?
++        out[sku] = p
+     }
+     Ok(out)
+ }
+@@ -92,6 +110,33 @@
+     expect parse_catalog(src) == Err("catalog: duplicate sku KB-01")
+ }
+ 
++test "apply_overrides replaces only the listed prices" {
++    let cat = parse_catalog(sample())?
++    let got = apply_overrides(cat, "sku,price\n\n# flash\n KB-01 , 3999 \nST-05,0\n")?
++    expect got["KB-01"].price == 3999
++    expect got["KB-01"].name == "Keyboard"
++    expect got["ST-05"].price == 0
++    expect got["MS-03"] == cat["MS-03"]
++    expect got.len() == 3
++    expect apply_overrides(cat, "sku,price\n") == Ok(cat)
++    expect apply_overrides(cat, "") == Ok(cat)
++}
++
++test "bad overrides" {
++    let cat = parse_catalog(sample())?
++    let cases = [
++        ("NO-1,100", "overrides: unknown sku NO-1"),
++        ("KB-01,39.99", "overrides KB-01 price: not a whole number: \"39.99\""),
++        ("KB-01,-5", "overrides KB-01 price: not a whole number: \"-5\""),
++        ("KB-01,", "overrides KB-01 price: not a whole number: \"\""),
++        ("KB-01", "overrides: expected 2 fields, got 1: KB-01"),
++        ("KB-01,1,2", "overrides: expected 2 fields, got 3: KB-01,1,2"),
++    ]
++    for (line, why) in cases {
++        expect apply_overrides(cat, "sku,price\nMS-03,1\n${line}\n") == Err(why)
++    }
++}
++
+ test "parse_customers" {
+     let cs = parse_customers(
+         "id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nfay,Fay Fox,silver,NY,yes\n",
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -249,6 +249,19 @@
+     expect returns.refund_event(rf) == "REFUND R1 ann KB-01 2 8998"
+ }
+ 
++test "flash prices reach orders and refunds" {
++    let mut ctx = context(false)
++    ctx.catalog = catalog.apply_overrides(ctx.catalog, "sku,price\nKB-01,3000\n")?
++    let o = order("A", "ann", one("KB-01", 10), [], "standard")
++    let r = checkout.place(ctx, o, stock())?.receipt
++    expect r.lines[0].unit == 2619 // 3000 less 10% (gold), less 3% (bulk)
++    expect r.subtotal == 26190
++    expect r.tax < checkout.place(context(false), o, stock())?.receipt.tax
++    let rets = returns.parse_returns(returns_csv())?
++    expect returns.refund(ctx, rets[0]).amount == 2 * 2700
++    expect returns.refund(ctx, rets[1]) == returns.refund(context(false), rets[1])
++}
++
+ // ---------------------------------------------------------------- tests of the files
+ 
+ test "audit appends" uses File {

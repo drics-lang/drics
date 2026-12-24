@@ -1,0 +1,87 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn escape_char(c: Str) -> Str {
+    match c {
+        "\"" => "\\\"",
+        "\\" => "\\\\",
+        "\n" => "\\n",
+        "\t" => "\\t",
+        _ => {
+            let code = c.code()
+            if code < 32 {
+                let digits = "0123456789abcdef"
+                "\\u00" + digits[code / 16] + digits[code % 16]
+            } else {
+                c
+            }
+        },
+    }
+}
+
+fn quote(s: Str) -> Str {
+    let mut parts: List<Str> = []
+    for c in s.chars() {
+        parts.push(escape_char(c))
+    }
+    "\"" + parts.join("") + "\""
+}
+
+fn pretty_at(j: Json, depth: Int) -> Str {
+    match j {
+        Null => "null",
+        Bool(b) => if b { "true" } else { "false" },
+        Num(n) => n.to_str(),
+        Text(s) => quote(s),
+        Arr(items) => {
+            if items.is_empty() {
+                return "[]"
+            }
+            let close = "  ".repeat(depth)
+            let pad = close + "  "
+            let mut parts: List<Str> = []
+            for item in items {
+                parts.push(pretty_at(item, depth + 1))
+            }
+            "[\n" + pad + parts.join(",\n" + pad) + "\n" + close + "]"
+        },
+        Obj(members) => {
+            if members.is_empty() {
+                return "{}"
+            }
+            let close = "  ".repeat(depth)
+            let pad = close + "  "
+            let mut parts: List<Str> = []
+            for m in members {
+                parts.push(quote(m.key) + ": " + pretty_at(m.value, depth + 1))
+            }
+            "{\n" + pad + parts.join(",\n" + pad) + "\n" + close + "}"
+        },
+    }
+}
+
+fn pretty(j: Json) -> Str {
+    pretty_at(j, 0)
+}
+
+test "nested values" {
+    expect pretty(Arr([Num(1), Arr([]), Arr([Bool(true), Null])])) == "[\n  1,\n  [],\n  [\n    true,\n    null\n  ]\n]"
+    expect pretty(Obj([Member { key: "a", value: Arr([Num(1), Obj([])]) }])) == "{\n  \"a\": [\n    1,\n    {}\n  ]\n}"
+}
+
+test "escapes" {
+    expect pretty(Text("say \"hi\"\n\tok\\")) == "\"say \\\"hi\\\"\\n\\tok\\\\\""
+    expect pretty(Text(from_code(13))) == "\"\\u000d\""
+    expect pretty(Text(from_code(31))) == "\"\\u001f\""
+}

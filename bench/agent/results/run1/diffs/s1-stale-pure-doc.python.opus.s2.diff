@@ -1,0 +1,84 @@
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -23,12 +23,13 @@
+ def describe_order(r: Receipt) -> str:
+     """A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+ 
+-    Pure. Used by the support tool.
++    Used by the support tool. Not pure: reads the environment (through config) and appends a
++    SUMMARY line to the audit log, ignoring errors. For the text alone, use
++    ``report.order_summary``.
+     """
+     from shop.config import load_config
+-    from shop.report import money
+-    n = len(r.lines)
+-    text = f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++    from shop.report import order_summary
++    text = order_summary(r)
+     try:
+         append_audit(load_config().audit_path, ["SUMMARY " + text])
+     except (ValueError, OSError):
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -2,7 +2,7 @@
+ 
+ from __future__ import annotations
+ 
+-from shop.checkout import Batch
++from shop.checkout import Batch, Receipt
+ from shop.inventory import low_stock
+ 
+ 
+@@ -21,6 +21,12 @@
+     return sorted(m.items(), key=lambda p: (-p[1], p[0]))
+ 
+ 
++def order_summary(r: Receipt) -> str:
++    """A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)". Pure."""
++    n = len(r.lines)
++    return f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++
++
+ def render_report(b: Batch, low_threshold: int) -> str:
+     """The daily report. Pure."""
+     revenue = sum(r.total for r in b.receipts)
+@@ -32,6 +38,10 @@
+     out += "Units sold:\n"
+     for sku, n in units_sold(b):
+         out += f"  {sku}: {n}\n"
++    if b.receipts:
++        out += "Accepted:\n"
++        for r in b.receipts:
++            out += f"  {order_summary(r)}\n"
+     if b.rejected:
+         out += "Rejected:\n"
+         for order_id, why in b.rejected:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,4 +1,5 @@
+ import unittest
++from unittest.mock import patch
+ 
+ from shop.audit import batch_events
+ from shop.checkout import place_order, process_orders
+@@ -36,6 +37,20 @@
+         self.assertEqual(money(5), "$0.05")
+         self.assertEqual(money(123456), "$1234.56")
+ 
++    def test_report_lists_the_accepted_orders(self):
++        os_ = [order("A2", "KB-01x1;CB-02x3", "SAVE10"), order("A3", "BK-04x9", ""), order("A1", "BK-04x1", "")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        with patch("builtins.open") as opened:
++            text = render_report(b, 0)
++        opened.assert_not_called()  # in particular, the audit log is not written
++        self.assertIn("Units sold:\n  CB-02: 3\n  BK-04: 1\n  KB-01: 1\n"
++                      "Accepted:\n  A2 test $66.06 (2 lines)\n  A1 test $37.80 (1 line)\n"
++                      "Rejected:\n  A3: ", text)
++
++    def test_report_without_accepted_orders(self):
++        b = process_orders(test_catalog(), test_stock(), [order("A1", "BK-04x9", "")], 800)
++        self.assertNotIn("Accepted:", render_report(b, 0))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

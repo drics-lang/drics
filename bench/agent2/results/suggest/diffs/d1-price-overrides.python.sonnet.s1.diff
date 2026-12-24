@@ -1,0 +1,127 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -18,7 +18,7 @@
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, store.read_optional(cfg.data_dir, "overrides.csv"))
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/catalog.py
++++ b/shop/catalog.py
+@@ -1,7 +1,9 @@
+-"""Products and customers: parsing ``catalog.csv`` and ``customers.csv``, and lookups.
++"""Products and customers: parsing ``catalog.csv``, ``overrides.csv`` and ``customers.csv``, and lookups.
+ 
+ Pure functions only: the texts are read by ``store`` and passed in.
+ """
++
++from dataclasses import replace
+ 
+ from shop import text
+ from shop.model import Customer, DataError, Product
+@@ -26,6 +28,18 @@
+         if p.sku in out:
+             raise DataError(f"catalog: duplicate sku {p.sku}")
+         out[p.sku] = p
++    return out
++
++
++def apply_overrides(catalog: dict, src: str) -> dict:
++    """A copy of the catalog with the list prices of overrides.csv (``sku,price``). Raises DataError on a
++    bad line or an unknown sku."""
++    out = dict(catalog)
++    for line in text.data_lines(src):
++        sku, price = text.fields(line, 2, "overrides")
++        if sku not in out:
++            raise DataError(f"overrides: unknown sku {sku}")
++        out[sku] = replace(out[sku], price=text.nat(price, f"overrides {sku} price"))
+     return out
+ 
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,10 +10,13 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++                  strict: bool, overrides_src: str | None = None) -> Context:
++    """The parsed reference data, with any price overrides applied. Raises DataError on any bad file."""
++    products = catalog.parse_catalog(catalog_src)
++    if overrides_src is not None:
++        products = catalog.apply_overrides(products, overrides_src)
+     return Context(
+-        catalog=catalog.parse_catalog(catalog_src),
++        catalog=products,
+         customers=catalog.parse_customers(customers_src),
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,24 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_price_overrides(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            cfg = config.load()
++            plain = app.load(cfg)[0]
++            with open("data/overrides.csv", "w") as f:
++                f.write("sku,price\n# flash\nKB-01,100\n")
++            flash = app.load(cfg)[0]
++        self.assertNotEqual(plain.catalog["KB-01"].price, 100)
++        self.assertEqual(flash.catalog["KB-01"].price, 100)
++
++    def test_bad_overrides_stop_the_job(self):
++        with open("data/overrides.csv", "w") as f:
++            f.write("sku,price\nZZ-99,100\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with self.assertRaises(DataError) as e:
++                app.run(config.load())
++        self.assertEqual(str(e.exception), "overrides: unknown sku ZZ-99")
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_overrides.py
++++ b/tests/test_overrides.py
+@@ -0,0 +1,35 @@
++import unittest
++
++from shop import checkout, inventory, returns
++from shop.model import DataError
++from tests import helpers
++
++
++def context(overrides):
++    return checkout.build_context(helpers.CATALOG, helpers.CUSTOMERS, helpers.RATES, helpers.ZONES,
++                                  False, overrides)
++
++
++class OverridesTest(unittest.TestCase):
++    def test_orders_and_refunds_use_the_new_price(self):
++        ctx = context("sku,price\n# flash\n\nKB-01, 1000\n")
++        stock = inventory.parse_stock(helpers.STOCK)
++        r = checkout.place(ctx, helpers.order("A1", "ann", [("KB-01", 1)]), stock).receipt
++        self.assertEqual(r.subtotal, 900)
++        ret = returns.parse_returns("ref,customer,sku,qty,reason\nR1,ann,KB-01,1,unwanted\n")[0]
++        self.assertEqual(returns.refund(ctx, ret).amount, 900)
++        self.assertEqual(ctx.catalog["MS-03"], helpers.context().catalog["MS-03"])
++
++    def test_bad_files(self):
++        cases = [
++            ("ZZ-99,100", "overrides: unknown sku ZZ-99"),
++            ("KB-01,1.50", 'overrides KB-01 price: not a whole number: "1.50"'),
++            ("KB-01,-1", 'overrides KB-01 price: not a whole number: "-1"'),
++            ("KB-01", "overrides: expected 2 fields, got 1: KB-01"),
++            ("KB-01,1,2", "overrides: expected 2 fields, got 3: KB-01,1,2"),
++        ]
++        for line, want in cases:
++            with self.subTest(line=line):
++                with self.assertRaises(DataError) as e:
++                    context(f"sku,price\n{line}\n")
++                self.assertEqual(str(e.exception), want)

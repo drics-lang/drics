@@ -1,0 +1,373 @@
+--- a/incident-before.json
++++ b/incident-before.json
+@@ -0,0 +1,76 @@
++{"drics_trace":1,"drics":"0.9.0","program":"shop/app.drc","events":[
++  {"call":"env_var","effect":"Env","args":["SHOP_STRICT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_CURRENCY"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_DATA"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_RUN"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_TITLE"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["data/catalog.csv"],"result":{"Ok":"sku,name,category,price,weight_g,tax_class\nKB-01,Keyboard,hardware,4999,900,std\nMS-03,Mouse,hardware,2499,150,std\nCB-02,USB cable,accessory,799,60,std\nST-05,Sticker pack,accessory,299,20,reduced\nBK-07,Field guide,books,1850,400,books\nMN-09,Monitor,hardware,18900,5200,std\nGC-11,Gift card,giftcard,2500,0,exempt\nFS-00,Free sample,accessory,0,10,std\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/customers.csv"],"result":{"Ok":"id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nben,Ben Booth,silver,CA,no\ncat,Cat Cole,basic,TX,no\ndan,Dan Diaz,basic,OR,no\neve,Eve Ellis,gold,EU,no\nfay,Fay Fox,silver,NY,yes\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/rates.csv"],"result":{"Ok":"region,tax_class,bps\nNY,std,888\nNY,reduced,400\nNY,books,0\nNY,ship,888\nCA,std,725\nCA,reduced,725\nCA,books,725\nTX,std,625\nTX,reduced,625\nTX,books,625\nTX,ship,625\n*,std,500\n*,reduced,250\n*,books,0\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/zones.csv"],"result":{"Ok":"region,zone,base,per_kg\nNY,east,500,120\nCA,west,650,150\nTX,south,550,130\nOR,west,650,150\n*,intl,1500,400\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/stock.csv"],"result":{"Ok":"sku,units,reorder_at\nKB-01,25,3\nMS-03,30,5\nCB-02,40,10\nST-05,100,20\nBK-07,6,3\nMN-09,4,3\nGC-11,50,0\nFS-00,20,5\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/orders.csv"],"result":{"Ok":"id,customer,items,codes,ship\nB100,ann,KB-01x1;MS-03x1,SAVE10,standard\nB101,ben,CB-02x6;ST-05x3,CABLES,standard\nB102,cat,MN-09x1,,express\nB103,dan,KB-01x2;BK-07x1,HW15;TENOFF,standard\nB104,eve,ST-05x12;FS-00x1,save25,pickup\nB105,fay,BK-07x2;GC-11x1,,standard\nB106,zed,MS-03x1,,standard\nB107,ann,MN-09x4,SHIPFREE,standard\nB108,cat,CB-02x3,BOGUS,standard\nB109,ben,KB-01x10,SAVE10;TENOFF,express\nB110,dan,KB-01x8,,express\nB111,eve,ST-05x25;CB-02x1,SAVE10;TENOFF;HW15;CABLES,express\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/points.csv"],"result":{"Ok":"customer,points\nann,1200\nben,40\neve,310\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/returns.csv"],"result":{"Ok":"ref,customer,sku,qty,reason\nR10,ben,MS-03,1,damaged\nR11,cat,KB-01,2,unwanted\nR12,ann,ZZ-01,1,unwanted\nR13,dan,BK-07,1,late\n"},"module":"shop.store"},
++  {"call":"env_var","effect":"Env","args":["SHOP_INVOICE_START"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Err":"audit/audit.log: No such file or directory (os error 2)"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\nRUN end local accepted=9 rejected=3\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"print","effect":"Io","args":["== Nightly report ==\nrun local, amounts in USD\n\nAccepted orders: 9\n  order cust   subtotal  discount  shipping       tax     total\n  B100  ann       67.48      6.75      7.40      6.05     74.18\n  B101  ben       54.06     15.18      8.00      2.81     49.69\n  B102  cat      189.00      0.00     26.60     13.47    229.07\n  B103  dan      118.48     25.00     11.00      3.94    108.42\n  B104  eve       31.32      7.83      0.00      0.59     24.08\n  B105  fay       58.89      0.00      6.20      0.00     65.09\n  B108  cat       23.97      0.00      6.80      1.93     32.70\n  B109  ben      460.70     56.07     40.00     29.34    473.97\n  B110  dan      399.92      0.00     37.00     20.00    456.92\n\nRejected orders: 3\n  B106  unknown customer zed\n  B107  out of stock: MN-09 (have 3, need 4)\n  B111  held for review (score 75)\n\nTotals\n  gross        1403.82\n  discounts     110.83\n  shipping      143.00\n  tax            78.13\n  revenue      1514.12\n\nTop products\n  KB-01  Keyboard        21\n  ST-05  Sticker pack    15\n  CB-02  USB cable        9\n\nLow stock\n  MN-09  3 left (reorder at 3)\n\nInvoices: 9\n  INV-0001  B100  Ann Ames       USD 74.18\n           net 68.13, tax 6.05; due in 30 days\n  INV-0002  B101  Ben Booth      USD 49.69\n           net 46.88, tax 2.81; due in 14 days\n  INV-0003  B102  Cat Cole      USD 229.07\n           net 215.60, tax 13.47; due in 7 days\n  INV-0004  B103  Dan Diaz      USD 108.42\n           net 104.48, tax 3.94; due in 7 days\n  INV-0005  B104  Eve Ellis      USD 24.08\n           net 23.49, tax 0.59; due in 30 days\n  INV-0006  B105  Fay Fox        USD 65.09\n           net 65.09, tax 0.00; due in 14 days\n  INV-0007  B108  Cat Cole       USD 32.70\n           net 30.77, tax 1.93; due in 7 days\n  INV-0008  B109  Ben Booth     USD 473.97\n           net 444.63, tax 29.34; due in 14 days\n  INV-0009  B110  Dan Diaz      USD 456.92\n           net 436.92, tax 20.00; due in 7 days\n  invoiced 1514.12 (net 1435.99, tax 78.13)\n  units sold 52\n\nStatements: 6\n  Ann Ames   1 invoice       USD 74.18  first 74.18, all by day 30\n  Ben Booth  2 invoices     USD 523.66  first 523.66, all by day 14\n  Cat Cole   2 invoices     USD 261.77  first 261.77, all by day 7\n  Dan Diaz   2 invoices     USD 565.34  first 565.34, all by day 7\n  Eve Ellis  1 invoice       USD 24.08  first 24.08, all by day 30\n  Fay Fox    1 invoice       USD 65.09  first 65.09, all by day 14\n\nReturns: 3 accepted, 1 refused\n  R10   MS-03  x1     23.74, not restocked\n  R11   KB-01  x2     99.98\n  R13   BK-07  x1     18.50\n  R12   refused: unknown product ZZ-01\n  refunded 142.22\n\nLoyalty leaders\n  ann      1320\n  dan       492\n  ben       482"],"result":null,"module":"shop.app"}
++]}
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -2,7 +2,7 @@
+ // file order, writes the audit log and prints the report.
+ //
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+-// file is bad.
++// file is bad. An order line that cannot be parsed only rejects that order.
+ import shop.activity
+ import shop.billing
+ import shop.checkout
+@@ -22,9 +22,17 @@
+ type Loaded {
+     ctx: model.Context
+     stock: Map<Str, model.StockItem>
+-    orders: List<model.Order>
++    orders: List<orders.Entry>
+     points: Map<Str, Int>
+     returns: List<returns.Return>
++}
++
++// What placing the orders leaves.
++type Booked {
++    stock: Map<Str, model.StockItem>
++    points: Map<Str, Int>
++    receipts: List<model.Receipt>
++    rejects: List<model.Reject>
+ }
+ 
+ // What taking the returns leaves.
+@@ -82,47 +90,69 @@
+     Ok(Taken { stock: left, refunds, refused })
+ }
+ 
+-// Place every order, write the audit log, return the report.
++// Place or reject each order in turn, writing its audit lines.
++fn place_orders(
++    audit_path: Str,
++    ctx: model.Context,
++    stock_before: Map<Str, model.StockItem>,
++    points_before: Map<Str, Int>,
++    todo: List<orders.Entry>,
++) -> Result<Booked, Str> uses File {
++    let mut stock = stock_before
++    let mut points = points_before
++    let mut receipts = []
++    let mut rejects = []
++    for entry in todo {
++        let order = match entry {
++            orders.Parsed(o) => o,
++            orders.Unparsed(rj) => {
++                rejects.push(rj)
++                journal.write_lines(audit_path, [checkout.reject_event(rj)])?
++                continue
++            },
++        }
++        match checkout.place(ctx, order, stock) {
++            Err(why) => {
++                let rj = model.Reject { order_id: order.id, reason: why }
++                rejects.push(rj)
++                journal.write_lines(audit_path, [checkout.reject_event(rj)])?
++            },
++            Ok(placed) => match risk.held(ctx, order, placed.receipt) {
++                Some(why) => {
++                    let rj = model.Reject { order_id: order.id, reason: why }
++                    rejects.push(rj)
++                    let held = risk.risk_event(order.id, risk.score(ctx, order, placed.receipt))
++                    journal.write_lines(audit_path, [held, checkout.reject_event(rj)])?
++                },
++                None => {
++                    stock = placed.stock
++                    receipts.push(placed.receipt)
++                    journal.write_lines(audit_path, [checkout.receipt_event(placed.receipt)])?
++                    let got = loyalty.earned(placed.receipt)
++                    if got > 0 {
++                        points = loyalty.add(points, order.customer, got)
++                        journal.write_lines(
++                            audit_path,
++                            [loyalty.points_event(order.customer, got, points[order.customer])],
++                        )?
++                    }
++                },
++            },
++        }
++    }
++    Ok(Booked { stock, points, receipts, rejects })
++}
++
++// Take the returns, place every order, write the audit log, return the report.
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+     let ctx = data.ctx
+     let first_invoice = settings.get_int("INVOICE_START", 1)?
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+-    let mut stock = taken.stock
+-    let mut points = data.points
+-    let mut receipts = []
+-    let mut rejects = []
+-    for order in data.orders {
+-        match checkout.place(ctx, order, stock) {
+-            Err(why) => {
+-                let rj = model.Reject { order_id: order.id, reason: why }
+-                rejects.push(rj)
+-                journal.write_lines(cfg.audit_path, [checkout.reject_event(rj)])?
+-            },
+-            Ok(placed) => match risk.held(ctx, order, placed.receipt) {
+-                Some(why) => {
+-                    let rj = model.Reject { order_id: order.id, reason: why }
+-                    rejects.push(rj)
+-                    let held = risk.risk_event(order.id, risk.score(ctx, order, placed.receipt))
+-                    journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+-                },
+-                None => {
+-                    stock = placed.stock
+-                    receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
+-                    let got = loyalty.earned(placed.receipt)
+-                    if got > 0 {
+-                        points = loyalty.add(points, order.customer, got)
+-                        journal.write_lines(
+-                            cfg.audit_path,
+-                            [loyalty.points_event(order.customer, got, points[order.customer])],
+-                        )?
+-                    }
+-                },
+-            },
+-        }
+-    }
++    let booked = place_orders(cfg.audit_path, ctx, taken.stock, data.points, data.orders)?
++    let receipts = booked.receipts
++    let rejects = booked.rejects
+     let invs = billing.invoices(receipts, first_invoice)
+     journal.write_lines(cfg.audit_path, invs.map(fn(i) { billing.invoice_event(i) }))?
+     activity.record(
+@@ -137,10 +167,10 @@
+             receipts,
+             rejects,
+             invs,
+-            inventory.low_stock(stock),
++            inventory.low_stock(booked.stock),
+             taken.refunds,
+             taken.refused,
+-            loyalty.leaders(points, 3),
++            loyalty.leaders(booked.points, 3),
+         ),
+     )
+ }
+@@ -151,3 +181,35 @@
+     print(out)
+     Ok(())
+ }
++
++// The orders of the 2026-12-22 incident, with an order for an unknown customer before the bad line.
++test "a bad order line does not stop the others" uses File {
++    let path = "audit/test-app.log"
++    write_file(path, "")?
++    let ctx = checkout.build_context(
++        "h\nST-05,Sticker pack,accessory,299,20,reduced\n",
++        "h\ncat,Cat Cole,basic,TX,no\n",
++        "h\n*,std,500\n",
++        "h\n*,intl,1500,400\n",
++        false,
++    )?
++    let stock = inventory.parse_stock("h\nST-05,100,20\n")?
++    let todo = orders.parse_orders(
++        "h\nB200,cat,ST-05x1,,pickup\nB201,zed,ST-05x1,,pickup\nB205,cat,ST-05x2;,,standard\nB206,cat,ST-05x3,,pickup\n",
++    )?
++    let booked = place_orders(path, ctx, stock, Map(), todo)?
++    expect booked.receipts.map(fn(r) { r.order_id }) == ["B200", "B206"]
++    expect booked.rejects.map(fn(rj) { (rj.order_id, rj.reason) }) == [
++        ("B201", "unknown customer zed"),
++        ("B205", "order B205: bad item \"\""),
++    ]
++    expect booked.stock["ST-05"].units == 96
++    let log = read_file(path)?.lines().filter(fn(l) { not l.starts_with("POINTS") })
++    expect log.map(fn(l) { l.words().slice(0, 2) }) == [
++        ["ORDER", "B200"],
++        ["REJECT", "B201"],
++        ["REJECT", "B205"],
++        ["ORDER", "B206"],
++    ]
++    expect log[2] == "REJECT B205 order B205: bad item \"\""
++}
+--- a/shop/model.drc
++++ b/shop/model.drc
+@@ -2,7 +2,8 @@
+ //
+ // Values are never changed in place: a changed copy is made. Amounts are whole cents (Int);
+ // weights are grams. Errors are `Str` values in `Result`s: a bad data file or setting stops the
+-// job, a rejected order carries its reason and the job goes on with the next order.
++// job, a rejected order (an order line that cannot be parsed is one) carries its reason and the job
++// goes on with the next order.
+ 
+ pub type Product {
+     sku: Str
+--- a/shop/orders.drc
++++ b/shop/orders.drc
+@@ -56,17 +56,29 @@
+     Ok(model.Order { id, customer: f[1], lines, codes: text.split_list(f[3], ";"), ship })
+ }
+ 
+-// orders.csv as a list of Orders, in file order. Fails on any bad line.
+-pub fn parse_orders(src: Str) -> Result<List<model.Order>, Str> {
++// A line of orders.csv: an order, or the rejection of a line that cannot be parsed.
++pub enum Entry {
++    Parsed(model.Order),
++    Unparsed(model.Reject),
++}
++
++// orders.csv as a list of entries, in file order. A line that cannot be parsed becomes a
++// rejection with the parse error as its reason; its order id is the first field. Fails only on a
++// duplicate id, whether or not the lines sharing it can be parsed. Lines without an id are never
++// duplicates of each other.
++pub fn parse_orders(src: Str) -> Result<List<Entry>, Str> {
+     let mut out = []
+     let mut seen = Map()
+     for line in text.data_lines(src) {
+-        let o = parse_order(line)?
+-        if seen.contains(o.id) {
+-            return Err("orders: duplicate id ${o.id}")
++        let id = line.split(",")[0].trim()
++        if id != "" and seen.contains(id) {
++            return Err("orders: duplicate id ${id}")
+         }
+-        seen[o.id] = true
+-        out.push(o)
++        seen[id] = true
++        match parse_order(line) {
++            Ok(o) => out.push(Parsed(o)),
++            Err(why) => out.push(Unparsed(model.Reject { order_id: id, reason: why })),
++        }
+     }
+     Ok(out)
+ }
+@@ -98,10 +110,20 @@
+     model.Line { sku, qty }
+ }
+ 
++fn rejected(id: Str, why: Str) -> Entry {
++    Unparsed(model.Reject { order_id: id, reason: why })
++}
++
+ test "parse_orders" {
+-    let os = parse_orders(
++    let mut os = []
++    for entry in parse_orders(
+         "h\nA1,ann,KB-01x2;CB-02x1,save10; TENOFF,standard\nA2,ben,BK-07x1,,pickup\n",
+-    )?
++    )? {
++        match entry {
++            Parsed(o) => os.push(o),
++            Unparsed(_) => expect false,
++        }
++    }
+     expect os.map(fn(o) { o.id }) == ["A1", "A2"]
+     expect os[0].lines == [line("KB-01", 2), line("CB-02", 1)]
+     expect os[0].codes == ["save10", "TENOFF"]
+@@ -112,13 +134,31 @@
+     for bad in ["KB-01", "KB-01x0", "x2", "KB-01x-1"] {
+         let src = "h\nA1,ann,${bad},,standard\n"
+         let want = "order A1: bad item \"${bad}\""
+-        expect parse_orders(src) == Err(want)
++        expect parse_orders(src) == Ok([rejected("A1", want)])
+     }
+ }
+ 
+-test "bad shipping and duplicates" {
+-    expect parse_orders("h\nA1,ann,KB-01x1,,drone\n").is_err()
+-    expect parse_orders("h\nA1,ann,KB-01x1,,pickup\nA1,ann,KB-01x1,,pickup\n").is_err()
++test "a bad line is rejected alone, at its place" {
++    let good = "A1,ann,KB-01x1,,pickup"
++    let last = "A5,ben,KB-01x1,,pickup"
++    let bad = " A2 ,cat,ST-05x2;,,standard\nA3,ann,KB-01x1,,drone\nA4,ann\n,ann,KB-01x1,,pickup\n,x"
++    expect parse_orders("h\n${good}\n${bad}\n${last}\n")? == [
++        Parsed(parse_order(good)?),
++        rejected("A2", "order A2: bad item \"\""),
++        rejected("A3", "order A3: unknown shipping drone"),
++        rejected("A4", "orders: expected 5 fields, got 2: A4,ann"),
++        rejected("", "orders: empty id: ,ann,KB-01x1,,pickup"),
++        rejected("", "orders: expected 5 fields, got 2: ,x"),
++        Parsed(parse_order(last)?),
++    ]
++}
++
++test "duplicate ids fail, on bad lines too" {
++    let good = "A1,ann,KB-01x1,,pickup"
++    let bad = "A1,ann,KB-01x1;,,pickup"
++    for (a, b) in [(good, good), (good, bad), (bad, good), (bad, bad)] {
++        expect parse_orders("h\n${a}\n${b}\n") == Err("orders: duplicate id A1")
++    }
+ }
+ 
+ test "merge_lines" {

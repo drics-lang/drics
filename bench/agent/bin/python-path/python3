@@ -1,0 +1,5 @@
+#!/bin/sh
+# Agent-bench wrapper: system Python, with no network and writes confined to the current
+# directory (the run copy). Everything else is mounted read-only.
+exec /usr/bin/bwrap --unshare-net --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+  --tmpfs /tmp --bind "$PWD" "$PWD" --chdir "$PWD" /usr/bin/python3 "$@"

@@ -1,0 +1,131 @@
+// mdlint/check.drc: the links between files. Given every scanned file and which other paths
+// exist, it reports links to missing files and anchors that no heading makes. drics.toml keeps
+// this module pure: the crawler in `mdlint` does the reading.
+import paths
+import scan
+
+pub type Target {
+    file: Str
+    anchor: Str
+}
+
+pub type Report {
+    issues: List<scan.Issue>
+    files: Int
+    links: Int
+    external: Int
+    outside: Int
+}
+
+fn external(t: Str) -> Bool {
+    t.contains("://") or t.starts_with("mailto:")
+}
+
+// Where a link in `from` points, or None for a web link. `#a` is `from` itself.
+pub fn resolve(from: Str, target: Str) -> Option<Target> {
+    if external(target) {
+        return None
+    }
+    let (file, anchor) = match target.split_once("#") {
+        Some((f, a)) => (f, a),
+        None => (target, ""),
+    }
+    if file.is_empty() {
+        return Some(Target { file: from, anchor })
+    }
+    Some(Target { file: paths.join(paths.parent(from), file.replace("%20", " ")), anchor })
+}
+
+// The paths a file's links need read: Markdown files to scan, and other files to find.
+pub fn wanted(d: scan.Doc, root: Str) -> List<Str> {
+    let mut out = []
+    for l in d.links {
+        if let Some(t) = resolve(d.path, l.target) {
+            if paths.inside(t.file, root) and t.file != d.path and not out.contains(t.file) {
+                out.push(t.file)
+            }
+        }
+    }
+    out
+}
+
+pub fn check(docs: Map<Str, scan.Doc>, exists: Map<Str, Bool>, root: Str) -> Report
+    ensures result.files == docs.len()
+{
+    let mut issues = []
+    let mut links = 0
+    let mut ext = 0
+    let mut outside = 0
+    for path in docs {
+        let d = docs[path]
+        issues = issues + d.issues
+        for l in d.links {
+            links += 1
+            let t = match resolve(path, l.target) {
+                Some(t) => t,
+                None => {
+                    ext += 1
+                    continue
+                },
+            }
+            if not paths.inside(t.file, root) {
+                outside += 1
+                continue
+            }
+            let issue = fn(kind: scan.Kind, message: Str) -> scan.Issue {
+                scan.Issue { file: path, line: l.line, column: l.column, kind, message }
+            }
+            if let Some(target) = docs.get(t.file) {
+                if not t.anchor.is_empty() and not target.anchors.contains(t.anchor.lower()) {
+                    issues.push(
+                        issue(
+                            scan.BrokenAnchor,
+                            "no heading in ${t.file} makes the anchor #${t.anchor}",
+                        ),
+                    )
+                }
+            } else if not exists.get_or(t.file, false) {
+                issues.push(issue(scan.BrokenLink, "`${l.target}`: ${t.file} does not exist"))
+            }
+        }
+    }
+    issues = issues.sort_by(fn(i: scan.Issue) -> (Str, Int, Int) { (i.file, i.line, i.column) })
+    Report { issues, files: docs.len(), links, external: ext, outside }
+}
+
+// ---------------------------------------------------------------- tests
+
+fn two_docs() -> Map<Str, scan.Doc> {
+    let mut docs = Map()
+    docs["d/a.md"] = scan.scan(
+        "d/a.md",
+        "# A\n## Part one\n[b](b.md#intro) [bad](b.md#nope) [web](https://x.y)\n[self](#part-one) [img](pic.png) [gone](gone.md) [up](../README.md)\n",
+    )
+    docs["d/b.md"] = scan.scan("d/b.md", "# B\n## Intro\n")
+    docs
+}
+
+test "resolve" {
+    expect resolve("docs/a.md", "https://example.com") == None
+    expect resolve("docs/a.md", "#x") == Some(Target { file: "docs/a.md", anchor: "x" })
+    expect resolve("docs/g/a.md", "../r/b.md#y") == Some(Target {
+        file: "docs/r/b.md",
+        anchor: "y",
+    })
+}
+
+test "wanted stays inside the root" {
+    let docs = two_docs()
+    expect wanted(docs["d/a.md"], "d") == ["d/b.md", "d/pic.png", "d/gone.md"]
+}
+
+test "check finds broken links and anchors" {
+    let mut exists = Map()
+    exists["d/pic.png"] = true
+    let r = check(two_docs(), exists, "d")
+    expect r.links == 7
+    expect r.external == 1
+    expect r.outside == 1
+    expect r.issues.map(fn(i: scan.Issue) -> Str { scan.code(i.kind) }) == ["M007", "M006"]
+    expect r.issues[0].message == "no heading in d/b.md makes the anchor #nope"
+}

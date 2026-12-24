@@ -1,0 +1,107 @@
+// shop/catalog.drc: products and customers: parsing catalog.csv and customers.csv, and lookups.
+// The texts are read by `store` and passed in.
+import shop.model
+import shop.text
+
+pub fn tiers() -> List<Str> {
+    ["basic", "silver", "gold"]
+}
+
+// One line of catalog.csv: `sku,name,category,price,weight_g,tax_class`.
+pub fn parse_product(line: Str) -> Result<model.Product, Str> {
+    let f = text.fields(line, 6, "catalog")?
+    let sku = f[0]
+    if sku == "" {
+        return Err("catalog: empty sku: ${line}")
+    }
+    let price = text.nat(f[3], "catalog ${sku} price")?
+    let weight_g = text.nat(f[4], "catalog ${sku} weight_g")?
+    Ok(model.Product { sku, name: f[1], category: f[2], price, weight_g, tax_class: f[5] })
+}
+
+// catalog.csv as a map from sku to Product. Fails on a bad line or a duplicate.
+pub fn parse_catalog(src: Str) -> Result<Map<Str, model.Product>, Str> {
+    let mut out = Map()
+    for line in text.data_lines(src) {
+        let p = parse_product(line)?
+        if out.contains(p.sku) {
+            return Err("catalog: duplicate sku ${p.sku}")
+        }
+        out[p.sku] = p
+    }
+    Ok(out)
+}
+
+// One line of customers.csv: `id,name,tier,region,exempt`.
+pub fn parse_customer(line: Str) -> Result<model.Customer, Str> {
+    let f = text.fields(line, 5, "customers")?
+    let id = f[0]
+    let tier = f[2]
+    if not tiers().contains(tier) {
+        return Err("customers: unknown tier ${tier} for ${id}")
+    }
+    if f[3] == "" {
+        return Err("customers: no region for ${id}")
+    }
+    let exempt = text.yes_no(f[4], "customers ${id} exempt")?
+    Ok(model.Customer { id, name: f[1], tier, region: f[3], exempt })
+}
+
+// customers.csv as a map from id to Customer. Fails on a bad line or a duplicate.
+pub fn parse_customers(src: Str) -> Result<Map<Str, model.Customer>, Str> {
+    let mut out = Map()
+    for line in text.data_lines(src) {
+        let c = parse_customer(line)?
+        if out.contains(c.id) {
+            return Err("customers: duplicate id ${c.id}")
+        }
+        out[c.id] = c
+    }
+    Ok(out)
+}
+
+// The product with this sku, if any.
+pub fn find_product(catalog: Map<Str, model.Product>, sku: Str) -> Option<model.Product> {
+    catalog.get(sku)
+}
+
+// The customer with this id, if any.
+pub fn find_customer(customers: Map<Str, model.Customer>, id: Str) -> Option<model.Customer> {
+    customers.get(id)
+}
+
+// The skus of one category, sorted.
+pub fn skus_in(catalog: Map<Str, model.Product>, category: Str) -> List<Str> {
+    catalog.keys().filter(fn(sku) { catalog[sku].category == category })
+}
+
+fn sample() -> Str {
+    "sku,name,category,price,weight_g,tax_class\nKB-01,Keyboard,hardware,4999,900,std\nMS-03,Mouse,hardware,2499,150,std\nST-05,Sticker pack,accessory,299,20,reduced\n"
+}
+
+test "parse_catalog" {
+    let cat = parse_catalog(sample())?
+    expect cat.len() == 3
+    expect cat["KB-01"].price == 4999
+    expect cat["ST-05"].tax_class == "reduced"
+    expect skus_in(cat, "hardware") == ["KB-01", "MS-03"]
+}
+
+test "duplicate sku" {
+    let src = sample() + "KB-01,Again,hardware,1,1,std\n"
+    expect parse_catalog(src) == Err("catalog: duplicate sku KB-01")
+}
+
+test "parse_customers" {
+    let cs = parse_customers(
+        "id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nfay,Fay Fox,silver,NY,yes\n",
+    )?
+    expect cs["ann"].tier == "gold"
+    expect cs["fay"].exempt
+    expect find_customer(cs, "zed").is_none()
+}
+
+test "bad tier" {
+    expect parse_customers("h\nx,X,platinum,NY,no\n")
+        == Err("customers: unknown tier platinum for x")
+}

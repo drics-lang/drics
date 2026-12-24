@@ -1,0 +1,45 @@
+fn symbol_value(c: Str) -> Int {
+    match c {
+        "I" => 1,
+        "V" => 5,
+        "X" => 10,
+        "L" => 50,
+        "C" => 100,
+        "D" => 500,
+        "M" => 1000,
+        _ => 0,
+    }
+}
+
+fn roman_to_int(s: Str) -> Result<Int, Str> {
+    if s.is_empty() { return Err("empty numeral") }
+    let mut vals: List<Int> = []
+    for c in s {
+        let v = symbol_value(c)
+        if v == 0 { return Err("invalid character: ${c}") }
+        vals.push(v)
+    }
+    let mut total = 0
+    for i in range(0, vals.len()) {
+        if i + 1 < vals.len() and vals[i] < vals[i + 1] {
+            total = total - vals[i]
+        } else {
+            total = total + vals[i]
+        }
+    }
+    Ok(total)
+}
+
+test "roman_to_int examples" {
+    expect roman_to_int("III") == Ok(3)
+    expect roman_to_int("IV") == Ok(4)
+    expect roman_to_int("MCMXCIV") == Ok(1994)
+    expect roman_to_int("IM") == Ok(999)
+    expect roman_to_int("IIII") == Ok(4)
+}
+
+test "roman_to_int errors" {
+    expect roman_to_int("") == Err("empty numeral")
+    expect roman_to_int("abc") == Err("invalid character: a")
+    expect roman_to_int("XIZ") == Err("invalid character: Z")
+}

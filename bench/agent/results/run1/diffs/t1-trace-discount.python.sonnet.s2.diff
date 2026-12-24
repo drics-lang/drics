@@ -1,0 +1,38 @@
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -58,8 +58,8 @@
+             units = 0
+             unit = 0
+             for l in lines:
+-                units += l.qty
+                 if l.sku == sku:
++                    units += l.qty
+                     unit = l.unit
+             off = units // (x + y) * y * unit
+     result = max(0, min(off, remaining))
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -23,6 +23,23 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_buy_x_get_y_counts_only_its_own_sku(self):
++        keyboard, cable, stickers = test_catalog()[:3]
++        # One cable and two keyboards is not "buy 2 cables, get 1 free".
++        lines = [price_line(cable, 1), price_line(keyboard, 2)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 0)
++        # Three sticker packs are not enough for "buy 3, get 1 free", whatever else is ordered.
++        lines = [price_line(keyboard, 1), price_line(stickers, 3)]
++        self.assertEqual(total_discount(lines, ["STICKERS"]), 0)
++        # Other items do not add free units to a qualifying order.
++        lines = [price_line(cable, 3), price_line(keyboard, 3)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 599)
++
++    def test_buy_x_get_y_adds_up_lines_of_its_sku(self):
++        keyboard, cable = test_catalog()[:2]
++        lines = [price_line(cable, 2), price_line(keyboard, 1), price_line(cable, 1)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 599)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

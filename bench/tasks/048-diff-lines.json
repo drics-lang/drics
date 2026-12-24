@@ -1,0 +1,110 @@
+{
+  "id": "048-diff-lines",
+  "title": "Line diff from a longest common subsequence",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Compare two lists of lines and return an edit script that turns a into b. Each output line is one input line with a two-character prefix: \"  \" (two spaces) for a line kept from both, \"- \" for a line deleted from a, \"+ \" for a line inserted from b. The kept lines are a longest common subsequence of a and b, so the script has as few \"- \" and \"+ \" lines as possible.\n\nMany scripts are that short, so build exactly this one. Let L(i, j) be the length of the longest common subsequence of a[i..] and b[j..] (the lists from index i and j to their ends; L is 0 when either is empty). Start with i = 0 and j = 0 and repeat while i < a.len() and j < b.len():\n- if a[i] == b[j], output \"  \" + a[i] and advance both i and j;\n- otherwise, if L(i + 1, j) >= L(i, j + 1), output \"- \" + a[i] and advance i;\n- otherwise output \"+ \" + b[j] and advance j.\nThen output \"- \" + each remaining line of a, then \"+ \" + each remaining line of b, in order. Lines are compared exactly (case and spaces matter; empty lines are lines too).\n\nThe function must be pure: it must not declare or use any effects. The hidden tests include lists of dozens of lines that differ in many places, where a recursive LCS without a table takes exponential time; compute L for all i and j once, as a table.",
+  "function": {
+    "name": "diff",
+    "params": [
+      {
+        "name": "a",
+        "type": "List<Str>"
+      },
+      {
+        "name": "b",
+        "type": "List<Str>"
+      }
+    ],
+    "returns": "List<Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "[\"a\", \"b\", \"c\", \"d\"]",
+        "[\"a\", \"c\", \"d\", \"e\"]"
+      ],
+      "expected": "[\"  a\", \"- b\", \"  c\", \"  d\", \"+ e\"]"
+    },
+    {
+      "args": [
+        "[\"x\", \"y\"]",
+        "[\"y\", \"x\"]"
+      ],
+      "expected": "[\"- x\", \"  y\", \"+ x\"]"
+    },
+    {
+      "args": [
+        "[]",
+        "[\"new\"]"
+      ],
+      "expected": "[\"+ new\"]"
+    },
+    {
+      "args": [
+        "[\"same\"]",
+        "[\"same\"]"
+      ],
+      "expected": "[\"  same\"]"
+    },
+    {
+      "args": [
+        "[\"only\"]",
+        "[]"
+      ],
+      "expected": "[\"- only\"]"
+    },
+    {
+      "args": [
+        "[]",
+        "[]"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "[\"a\", \"b\"]",
+        "[\"c\", \"d\"]"
+      ],
+      "expected": "[\"- a\", \"- b\", \"+ c\", \"+ d\"]"
+    },
+    {
+      "args": [
+        "[\"a\", \"x\", \"b\", \"x\", \"c\"]",
+        "[\"x\", \"a\", \"b\", \"c\", \"x\"]"
+      ],
+      "expected": "[\"- a\", \"  x\", \"+ a\", \"  b\", \"- x\", \"  c\", \"+ x\"]"
+    },
+    {
+      "args": [
+        "[\"\", \"a\", \"\"]",
+        "[\"a\", \"\", \" a\"]"
+      ],
+      "expected": "[\"- \", \"  a\", \"  \", \"+  a\"]"
+    },
+    {
+      "args": [
+        "[\"p\", \"q\", \"r\", \"p\", \"q\"]",
+        "[\"q\", \"p\", \"r\", \"q\", \"p\"]"
+      ],
+      "expected": "[\"- p\", \"  q\", \"- r\", \"  p\", \"+ r\", \"  q\", \"+ p\"]"
+    },
+    {
+      "args": [
+        "{ let mut xs: List<Str> = []; for i in range(0, 70) { xs.push(\"l${(i * 7) % 10}\") }; xs }",
+        "{ let mut xs: List<Str> = []; for i in range(0, 70) { xs.push(\"l${(i * 3) % 10}\") }; xs }"
+      ],
+      "expected": "[\"  l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"  l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"- l9\", \"  l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"- l2\", \"  l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"- l5\", \"  l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"- l8\", \"  l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"- l1\", \"  l8\", \"- l5\", \"- l2\", \"- l9\", \"- l6\", \"- l3\", \"- l0\", \"- l7\", \"- l4\", \"  l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"  l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"  l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"+ l9\", \"  l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"+ l6\", \"  l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"+ l3\", \"  l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\", \"+ l0\", \"  l3\", \"+ l6\", \"+ l9\", \"+ l2\", \"+ l5\", \"+ l8\", \"+ l1\", \"+ l4\", \"+ l7\"]"
+    }
+  ],
+  "tags": [
+    "dynamic-programming",
+    "lcs",
+    "lists",
+    "strings"
+  ]
+}

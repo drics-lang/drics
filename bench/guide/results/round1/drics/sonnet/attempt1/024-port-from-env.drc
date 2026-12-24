@@ -1,0 +1,45 @@
+fn parse_port(text: Str) -> Result<Int, Str> {
+    let mut digits = text
+    let mut negative = false
+    if text.starts_with("-") {
+        negative = true
+        digits = text.slice(1, text.len())
+    } else if text.starts_with("+") {
+        digits = text.slice(1, text.len())
+    }
+
+    if digits.is_empty() { return Err("invalid port") }
+    for c in digits {
+        if c < "0" or c > "9" { return Err("invalid port") }
+    }
+
+    // Stop as soon as the value is too large, so long inputs cannot overflow.
+    let mut n = 0
+    for c in digits {
+        n = n * 10 + (c.code() - "0".code())
+        if n > 65535 { return Err("port out of range") }
+    }
+
+    if negative or n < 1 { return Err("port out of range") }
+    Ok(n)
+}
+
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        Some(value) => parse_port(value.trim()),
+        None => Ok(8080),
+    }
+}
+
+test "parse_port" {
+    expect parse_port("3000") == Ok(3000)
+    expect parse_port("+443") == Ok(443)
+    expect parse_port("abc") == Err("invalid port")
+    expect parse_port("") == Err("invalid port")
+    expect parse_port("-") == Err("invalid port")
+    expect parse_port("0") == Err("port out of range")
+    expect parse_port("-1") == Err("port out of range")
+    expect parse_port("65535") == Ok(65535)
+    expect parse_port("65536") == Err("port out of range")
+    expect parse_port("99999999999999999999") == Err("port out of range")
+}

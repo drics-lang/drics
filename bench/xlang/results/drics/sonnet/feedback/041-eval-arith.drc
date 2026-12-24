@@ -1,0 +1,168 @@
+enum Tok {
+    Num(Int, Int),
+    Sym(Str, Int),
+}
+
+enum Step {
+    Push(Int),
+    Apply(Str),
+}
+
+fn tokenize(chars: List<Str>) -> List<Tok> {
+    let mut toks: List<Tok> = []
+    let mut i = 0
+    let n = chars.len()
+    while i < n {
+        let c = chars[i]
+        if c.is_digit() {
+            let start = i
+            let mut value = 0
+            let mut more = true
+            while more {
+                value = value * 10 + (chars[i].code() - 48)
+                i += 1
+                more = false
+                if i < n {
+                    more = chars[i].is_digit()
+                }
+            }
+            toks.push(Num(value, start))
+        } else {
+            if c != " " {
+                toks.push(Sym(c, i))
+            }
+            i += 1
+        }
+    }
+    toks
+}
+
+// Precedence of an operator on the stack; "~" is negation.
+fn prec(op: Str) -> Int {
+    match op {
+        "~" => 3,
+        "*" | "/" | "%" => 2,
+        "+" | "-" => 1,
+        _ => 0,
+    }
+}
+
+// Iterative (shunting-yard) parser, so deep nesting cannot exhaust recursion.
+fn parse(toks: List<Tok>) -> Result<List<Step>, Str> {
+    let mut out: List<Step> = []
+    let mut ops: List<Str> = []
+    let mut depth = 0
+    let mut need_operand = true
+    for tok in toks {
+        if need_operand {
+            match tok {
+                Num(v, _) => {
+                    out.push(Push(v))
+                    need_operand = false
+                },
+                Sym(s, p) => {
+                    if s == "-" {
+                        ops.push("~")
+                    } else if s == "(" {
+                        ops.push("(")
+                        depth += 1
+                    } else {
+                        return Err("expected a number at ${p}")
+                    }
+                },
+            }
+        } else {
+            match tok {
+                Num(_, p) => {
+                    if depth > 0 {
+                        return Err("expected ')' at ${p}")
+                    }
+                    return Err("unexpected token at ${p}")
+                },
+                Sym(s, p) => {
+                    let level = prec(s)
+                    if level == 1 or level == 2 {
+                        while prec(ops.last().unwrap_or("(")) >= level {
+                            out.push(Apply(ops.pop().unwrap_or("(")))
+                        }
+                        ops.push(s)
+                        need_operand = true
+                    } else if s == ")" and depth > 0 {
+                        while ops.last().unwrap_or("(") != "(" {
+                            out.push(Apply(ops.pop().unwrap_or("(")))
+                        }
+                        let _ = ops.pop()
+                        depth -= 1
+                    } else {
+                        if depth > 0 {
+                            return Err("expected ')' at ${p}")
+                        }
+                        return Err("unexpected token at ${p}")
+                    }
+                },
+            }
+        }
+    }
+    if need_operand or depth > 0 {
+        return Err("unexpected end of input")
+    }
+    while not ops.is_empty() {
+        out.push(Apply(ops.pop().unwrap_or("(")))
+    }
+    Ok(out)
+}
+
+fn run_steps(steps: List<Step>) -> Result<Int, Str> {
+    let mut stack: List<Int> = []
+    for step in steps {
+        match step {
+            Push(v) => stack.push(v),
+            Apply(op) => {
+                let b = stack.pop().unwrap_or(0)
+                if op == "~" {
+                    stack.push(0 - b)
+                } else {
+                    let a = stack.pop().unwrap_or(0)
+                    if b == 0 and (op == "/" or op == "%") {
+                        return Err("division by zero")
+                    }
+                    let value = match op {
+                        "+" => a + b,
+                        "-" => a - b,
+                        "*" => a * b,
+                        "/" => a / b,
+                        _ => a % b,
+                    }
+                    stack.push(value)
+                }
+            },
+        }
+    }
+    Ok(stack.pop().unwrap_or(0))
+}
+
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    let chars = src.chars()
+    let allowed = "0123456789 +-*/%()"
+    let mut pos = 0
+    for c in chars {
+        if not allowed.contains(c) {
+            return Err("unexpected character '${c}' at ${pos}")
+        }
+        pos += 1
+    }
+    let steps = parse(tokenize(chars))?
+    run_steps(steps)
+}
+
+test "examples" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("1 2") == Err("unexpected token at 2")
+    expect eval_arith("(1 2)") == Err("expected ')' at 3")
+    expect eval_arith("1/0 +") == Err("unexpected end of input")
+    expect eval_arith("+ a") == Err("unexpected character 'a' at 2")
+}

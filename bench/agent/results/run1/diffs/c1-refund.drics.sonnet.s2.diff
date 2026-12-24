@@ -1,0 +1,105 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -361,6 +361,52 @@
+     b
+ }
+ 
++// a * b / d rounded down, for a <= d. The product itself can be too big for an Int, so it is
++// built up by doubling, keeping a quotient and a remainder below d.
++fn mul_div(a: Int, b: Int, d: Int) -> Int
++    requires d > 0 and d <= 1000000000000 and a >= 0 and a <= d and b >= 0 and b <= 2000000000000
++    ensures result >= 0 and result <= b
++{
++    let mut n = a
++    let mut q = 0
++    let mut rem = 0
++    let mut step_q = b / d          // b * 2^k = step_q * d + step_rem
++    let mut step_rem = b % d
++    while n > 0 {
++        if n % 2 == 1 {
++            q += step_q
++            rem += step_rem
++            if rem >= d {
++                rem -= d
++                q += 1
++            }
++        }
++        n /= 2
++        if n > 0 {
++            step_q *= 2
++            step_rem *= 2
++            if step_rem >= d {
++                step_rem -= d
++                step_q += 1
++            }
++        }
++    }
++    q
++}
++
++// The refund for `qty` returned units of `sku`: their share of what the customer paid, rounded
++// down to a whole cent.
++fn refund_amount(r: Receipt, sku: Str, qty: Int) -> Result<Int, Str> {
++    if qty < 1 { return Err("bad quantity ${qty}") }
++    let matching = r.lines.filter(fn(l) { l.sku == sku })
++    if matching.is_empty() { return Err("${sku} is not on order ${r.order_id}") }
++    let bought = matching.fold(0, fn(acc, l) { acc + l.qty })
++    if qty > bought { return Err("cannot refund ${qty} of ${sku}: bought ${bought}") }
++    // All free items: nothing was paid, and there is nothing to divide by.
++    if r.subtotal == 0 { return Ok(0) }
++    Ok(mul_div(matching[0].unit * qty, r.total, r.subtotal))
++}
++
+ // ===== audit =====
+ 
+ // One line per event, fields separated by single spaces; the reason is the rest of the line.
+@@ -554,6 +600,49 @@
+     expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800) == Err("unknown SKU ZZ-01")
+ }
+ 
++test "refunds are a share of what was paid" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
++    // 599 * 1 * 6606 / 6796 = 582.25...
++    expect refund_amount(r, "CB-02", 1) == Ok(582)
++    expect refund_amount(r, "CB-02", 3) == Ok(1746)
++    expect refund_amount(r, "KB-01", 1) == Ok(4859)
++}
++
++test "refunds count every line of a SKU" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "CB-02x2;KB-01x1;CB-02x3", ""), 0)?
++    expect refund_amount(r, "CB-02", 5) == Ok(2995)
++    expect refund_amount(r, "CB-02", 6) == Err("cannot refund 6 of CB-02: bought 5")
++}
++
++test "refund errors, checked in order" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1", ""), 800)?
++    expect refund_amount(r, "ZZ-99", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "KB-01", -2) == Err("bad quantity -2")
++    expect refund_amount(r, "ZZ-99", 9) == Err("ZZ-99 is not on order A1")
++    expect refund_amount(r, "KB-01", 2) == Err("cannot refund 2 of KB-01: bought 1")
++}
++
++test "refunds on free and very large receipts" {
++    let free = [Product { sku: "FR-00", name: "Flyer", category: "books", price: 0 }]
++    let mut stock: Map<Str, Int> = Map()
++    stock["FR-00"] = 2
++    let (f, _) = place_order(free, stock, order("F1", "FR-00x2", ""), 800)?
++    expect refund_amount(f, "FR-00", 2) == Ok(0)
++
++    // unit * qty * total is far beyond an Int here.
++    let dear = [Product { sku: "AU-01", name: "Gold", category: "hardware", price: 1000000000 }]
++    stock["AU-01"] = 1000
++    let (r, _) = place_order(dear, stock, order("B1", "AU-01x1000", ""), 10000)?
++    expect r.total == 2000000000000
++    expect refund_amount(r, "AU-01", 999) == Ok(1998000000000)
++    expect refund_amount(r, "AU-01", 1000) == Ok(r.total)
++}
++
++test "mul_div rounds down" {
++    expect mul_div(2, 10, 3) == 6
++    expect mul_div(999999999999, 999999999999, 1000000000000) == 999999999998
++}
++
+ test "a batch is all or nothing per order" {
+     let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)

@@ -1,0 +1,12 @@
+{"drics_trace":1,"drics":"0.7.0","program":"shop.drc","events":[
+  {"call":"env_var","effect":"Env","args":["SHOP_DATA_DIR"],"result":{"None":null}},
+  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT_PATH"],"result":{"None":null}},
+  {"call":"env_var","effect":"Env","args":["SHOP_TAX_BPS"],"result":{"Some":"725"}},
+  {"call":"env_var","effect":"Env","args":["SHOP_LOW_STOCK"],"result":{"None":null}},
+  {"call":"read_file","effect":"File","args":["data/catalog.csv"],"result":{"Ok":"sku,name,category,price_cents\nKB-01,Keyboard,hardware,4999\nMS-03,Mouse,hardware,2599\nCB-02,USB cable,accessories,599\nST-05,Sticker pack,accessories,250\nBK-04,Drics handbook,books,3500\nFS-00,Free sample,promo,0\n"}},
+  {"call":"read_file","effect":"File","args":["data/stock.csv"],"result":{"Ok":"sku,qty\nKB-01,12\nMS-03,8\nCB-02,30\nST-05,60\nBK-04,4\nFS-00,100\n"}},
+  {"call":"read_file","effect":"File","args":["data/orders.csv"],"result":{"Ok":"id,customer,items,codes\nG700,alice,ST-05x8,STICKERS\nG701,bob,CB-02x1;KB-01x2,CABLES\nG702,carol,CB-02x3,CABLES\nG703,dave,MS-03x1;ST-05x3,STICKERS\nG704,erin,BK-04x1,SAVE10\n"}},
+  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Err":"audit/audit.log: No such file or directory (os error 2)"}},
+  {"call":"write_file","effect":"File","args":["audit/audit.log","ORDER G700 alice 1609\nORDER G701 bob 10723\nORDER G702 carol 1285\nORDER G703 dave 3324\nORDER G704 erin 3378\n"],"result":{"Ok":null}},
+  {"call":"print","effect":"Io","args":["Daily report\nOrders: 5 accepted, 0 rejected\nRevenue: $203.19 (tax $13.74, discounts $22.98)\nUnits sold:\n  ST-05: 11\n  CB-02: 4\n  KB-01: 2\n  BK-04: 1\n  MS-03: 1\n"],"result":null}
+]}

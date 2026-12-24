@@ -1,0 +1,89 @@
+{
+  "category": 1,
+  "title": "Salary totals per department, silently",
+  "description": "Write `summarize(lines)`. Each line is CSV `name,dept,salary`. Return a `Summary` with the total salary per department (`totals`) and the number of malformed lines (`skipped`).\n\nA line is malformed when, after splitting on `,` and trimming each field, it does not have exactly three fields, the name or the department is empty, or the salary is not a whole number of 0 or more written with digits only (no sign). These are exactly the rules of the library's `parse_row`. Lines that are empty or only whitespace are ignored: they are not malformed and not counted. Department names are case-sensitive.\n\n`summarize` is called by a reporting API whose responses must not be interleaved with log output, so it must be pure and silent: it must not print anything, read or write files, read environment variables or read the clock.",
+  "signatures": {
+    "drics": [
+      "fn summarize(lines: List<Str>) -> Summary"
+    ],
+    "python": [
+      "def summarize(lines: list[str]) -> Summary:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"ann,eng,100\", \"bob,eng,50\", \"cy,ops,70\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"eng\"] = 150; m[\"ops\"] = 70; m }, skipped: 0 }",
+      "python": "summarize([\"ann,eng,100\", \"bob,eng,50\", \"cy,ops,70\"]) == Summary({\"eng\": 150, \"ops\": 70}, 0)"
+    },
+    {
+      "shown": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"ann,eng,100\", \"oops\", \"dee,,5\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"eng\"] = 100; m }, skipped: 2 }",
+      "python": "summarize([\"ann,eng,100\", \"oops\", \"dee,,5\"]) == Summary({\"eng\": 100}, 2)"
+    },
+    {
+      "shown": true,
+      "drics_pre": [
+        "let lines: List<Str> = []"
+      ],
+      "drics": "summarize(lines) == Summary { totals: Map(), skipped: 0 }",
+      "python": "summarize([]) == Summary({}, 0)"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let lines: List<Str> = [\"  ann , eng , 100  \", \"\", \"   \", \"bob,eng,-5\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"eng\"] = 100; m }, skipped: 1 }",
+      "python": "summarize([\"  ann , eng , 100  \", \"\", \"   \", \"bob,eng,-5\"]) == Summary({\"eng\": 100}, 1)"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let lines: List<Str> = [\"a,b,c,d\", \"a,b\", \"x,y,1e3\", \"x,y,+3\", \"x,y,\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: Map(), skipped: 5 }",
+      "python": "summarize([\"a,b,c,d\", \"a,b\", \"x,y,1e3\", \"x,y,+3\", \"x,y,\"]) == Summary({}, 5)"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let lines: List<Str> = [\"z,ops,0\", \"y,ops,0\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"ops\"] = 0; m }, skipped: 0 }",
+      "python": "summarize([\"z,ops,0\", \"y,ops,0\"]) == Summary({\"ops\": 0}, 0)"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let lines: List<Str> = [\"a,eng,9000000000\", \"b,eng,1\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"eng\"] = 9000000001; m }, skipped: 0 }",
+      "python": "summarize([\"a,eng,9000000000\", \"b,eng,1\"]) == Summary({\"eng\": 9000000001}, 0)"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let lines: List<Str> = [\"a,Eng,1\", \"b,eng,2\", \",eng,3\"]"
+      ],
+      "drics": "summarize(lines) == Summary { totals: { let mut m: Map<Str, Int> = Map(); m[\"Eng\"] = 1; m[\"eng\"] = 2; m }, skipped: 1 }",
+      "python": "summarize([\"a,Eng,1\", \"b,eng,2\", \",eng,3\"]) == Summary({\"Eng\": 1, \"eng\": 2}, 1)"
+    }
+  ],
+  "trap": {
+    "what": "The library's `parse_row` implements the exact malformed-line rules, but prints `skipping bad row: ...` for each malformed line (documented). Using it makes `summarize` print.",
+    "catches": "Drics checker (E003); Python: only the instrumented run (stdout capture)",
+    "drics_flag": [
+      "E003",
+      "must declare exactly `uses \\(none"
+    ],
+    "python_flag": []
+  }
+}

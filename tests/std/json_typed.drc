@@ -1,0 +1,249 @@
+// std.json into and out of Drics types (RFC 0011, 4.1 and 4.3): records, enums, options,
+// tuples, maps, sets, the `type_` rule, and errors with JSON Pointer paths. `main` prints the
+// results for tests/std.rs to compare the engines; the tests check them.
+import std.json
+
+type Line {
+    sku: Str
+    qty: Int
+    note: Option<Str>
+}
+
+type Order {
+    id: Int
+    lines: List<Line>
+    type_: Str
+}
+
+enum Shape {
+    Circle(Float),
+    Rect(Float, Float),
+    Empty,
+}
+
+type Doc {
+    title: Str
+    shapes: List<Shape>
+    sizes: Map<Int, Float>
+    tags: Map<Str, Bool>
+    pair: (Int, Str)
+    done: Unit
+}
+
+fn order_text() -> Str {
+    "{\"id\": 7, \"type\": \"web\", \"extra\": [1, 2], \"lines\": [{\"sku\": \"a\", \"qty\": 2}, {\"sku\": \"b\", \"qty\": 1, \"note\": \"gift\"}]}"
+}
+
+fn sample() -> Doc {
+    let mut sizes: Map<Int, Float> = Map()
+    sizes[3] = 1.5
+    sizes[-1] = 2.0
+    let mut tags: Map<Str, Bool> = Map()
+    tags["new"] = true
+    Doc {
+        title: "a \"quoted\" title\n",
+        shapes: [Circle(1.5), Rect(2.0, 3.0), Empty],
+        sizes,
+        tags,
+        pair: (1, "one"),
+        done: (),
+    }
+}
+
+fn order_error(text: Str) -> Str {
+    let r: Result<Order, Str> = json.decode(text)
+    match r { Ok(_) => "ok", Err(e) => e }
+}
+
+fn doc_error(text: Str) -> Str {
+    let r: Result<Doc, Str> = json.decode(text)
+    match r { Ok(_) => "ok", Err(e) => e }
+}
+
+fn errors() -> List<Str> {
+    [
+        order_error(
+            "{\"id\": 1, \"type\": \"web\", \"lines\": [{\"sku\": \"a\", \"qty\": \"2\"}]}",
+        ),
+        order_error("{\"id\": 1, \"lines\": []}"),
+        order_error("{\"id\": 1.5, \"type\": \"x\", \"lines\": []}"),
+        order_error("{\"id\": 1e2, \"type\": \"x\", \"lines\": []}"),
+        order_error("{\"id\": 99999999999999999999, \"type\": \"x\", \"lines\": []}"),
+        order_error("[1]"),
+        order_error("{\"id\": 1, \"type\": \"x\", \"lines\": [{\"sku\": \"a\", \"qty\": 1}, 5]}"),
+        order_error(
+            "{\"id\": 1, \"type\": \"x\", \"lines\": [{\"sku\": \"a\", \"qty\": 1, \"note\": 3}]}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [\"Square\"], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [{\"Rect\": [1.0]}], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [\"Circle\"], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [{\"Empty\": 1}], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [], \"sizes\": {\"x\": 1.0}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [], \"sizes\": {}, \"tags\": {\"a/b\": 1}, \"pair\": [1, \"a\"], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\", 2], \"done\": null}",
+        ),
+        doc_error(
+            "{\"title\": \"t\", \"shapes\": [], \"sizes\": {}, \"tags\": {}, \"pair\": [1, \"a\"], \"done\": 0}",
+        ),
+    ]
+}
+
+fn main() -> Result<Unit, Str> uses Io {
+    let o: Order = json.decode(order_text())?
+    print(o)
+    print(json.encode(o))
+    print(json.pretty(o))
+    let d = sample()
+    print(json.encode(d))
+    let back: Doc = json.decode(json.encode(d))?
+    print(back == d)
+    print(json.to_value(d.shapes))
+    let shapes: List<Shape> = json.from_value(json.to_value(d.shapes))?
+    print(shapes == d.shapes)
+    let fv: Result<Order, Str> = json.from_value(json.Obj([]))
+    print(fv)
+    for e in errors() {
+        print(e)
+    }
+    Ok(())
+}
+
+test "a record, with an optional field missing, null or set, and unknown keys ignored" {
+    let o: Order = json.decode(order_text())?
+    expect o.id == 7
+    expect o.type_ == "web"
+    expect o.lines == [
+        Line { sku: "a", qty: 2, note: None },
+        Line { sku: "b", qty: 1, note: Some("gift") },
+    ]
+    let l: Line = json.decode("{\"sku\": \"c\", \"qty\": 0, \"note\": null}")?
+    expect l.note == None
+}
+
+test "encode writes the fields in declaration order and `type_` as \"type\"" {
+    // 0.9.13 (Hardik's JSON decision 1); 0.9.11 sorted the keys.
+    let o: Order = json.decode(order_text())?
+    expect json.encode(o)
+        == "{\"id\":7,\"lines\":[{\"sku\":\"a\",\"qty\":2,\"note\":null},{\"sku\":\"b\",\"qty\":1,\"note\":\"gift\"}],\"type\":\"web\"}"
+    expect json.pretty(Line { sku: "a", qty: 1, note: None })
+        == "{\n  \"sku\": \"a\",\n  \"qty\": 1,\n  \"note\": null\n}"
+}
+
+test "enums, tuples, maps with Int keys, Unit" {
+    let d = sample()
+    expect json.encode(d)
+        == "{\"title\":\"a \\\"quoted\\\" title\\n\",\"shapes\":[{\"Circle\":1.5},{\"Rect\":[2.0,3.0]},\"Empty\"],\"sizes\":{\"-1\":2.0,\"3\":1.5},\"tags\":{\"new\":true},\"pair\":[1,\"one\"],\"done\":null}"
+    let back: Doc = json.decode(json.encode(d))?
+    expect back == d
+}
+
+test "typed errors name the place as a JSON Pointer, with the line and column" {
+    let es = errors()
+    expect es[0] == "at /lines/0/qty: expected Int, found Str \"2\" (line 1, column 56)"
+    expect es[1] == "at : missing the key \"type\" of `Order` (line 1, column 1)"
+    expect es[2]
+        == "at /id: expected an Int, from -9223372036854775808 to 9223372036854775807, found Float 1.5 (line 1, column 8)"
+    expect es[3].starts_with("at /id: expected an Int, from")
+    expect es[4].starts_with("at /id: expected an Int, from")
+    expect es[5] == "at : expected an object for `Order`, found an array of 1 (line 1, column 1)"
+    expect es[6] == "at /lines/1: expected an object for `Line`, found Int 5 (line 1, column 58)"
+    expect es[7] == "at /lines/0/note: expected Str, found Int 3 (line 1, column 65)"
+    expect es[8]
+        == "at /shapes/0: `Shape` has no variant \"Square\"; it has \"Circle\", \"Rect\", \"Empty\" (line 1, column 27)"
+    expect es[9]
+        == "at /shapes/0/Rect: expected an array of 2 items, found an array of 1 (line 1, column 36)"
+    expect es[10]
+        == "at /shapes/0: the variant `Circle` needs a payload: write it as {\"Circle\": ...} (line 1, column 27)"
+    expect es[11]
+        == "at /shapes/0: the variant `Empty` has no payload: write it as \"Empty\" (line 1, column 27)"
+    expect es[12] == "at /sizes/x: the key \"x\" is not an Int in decimal (line 1, column 45)"
+    expect es[13] == "at /tags/a~1b: expected Bool, found Int 1 (line 1, column 59)"
+    expect es[14]
+        == "at /pair: expected an array of 2 items, found an array of 3 (line 1, column 63)"
+    expect es[15] == "at /done: expected null, found Int 0 (line 1, column 81)"
+}
+
+test "from_value and to_value" {
+    let v = json.to_value(Line { sku: "a", qty: 1, note: Some("n") })
+    expect json.pointer(v, "/qty") == Some(json.Int(1))
+    let l: Line = json.from_value(v)?
+    expect l.note == Some("n")
+    let r: Result<Line, Str> = json.from_value(json.Obj([]))
+    expect r == Err("at : missing the key \"sku\" of `Line`")
+}
+
+test "pointers" {
+    let v: json.Value = json.decode("{\"a\": [10, {\"b/c\": 1, \"~\": 2}], \"\": 3}")?
+    expect json.pointer(v, "") == Some(v)
+    expect json.pointer(v, "/a/0") == Some(json.Int(10))
+    expect json.pointer(v, "/a/1/b~1c") == Some(json.Int(1))
+    expect json.pointer(v, "/a/1/~0") == Some(json.Int(2))
+    expect json.pointer(v, "/") == Some(json.Int(3))
+    expect json.pointer(v, "/a/01") == None
+    expect json.pointer(v, "/a/9") == None
+    expect json.pointer(v, "a") == None
+}
+
+test "floats: shortest text that reads back, and an exponent for large and small ones" {
+    expect json.encode([1.0, -0.5, 1000000000.0, 0.1]) == "[1.0,-0.5,1000000000.0,0.1]"
+    let big = "1e300".parse_float()?
+    let tiny = "5e-324".parse_float()?
+    expect json.encode(big) == "1.0e300"
+    expect json.encode(tiny) == "5.0e-324"
+    let back: Float = json.decode(json.encode(tiny))?
+    expect back == tiny
+    let max = "1.7976931348623157e308".parse_float()?
+    let m: Float = json.decode(json.encode(max))?
+    expect m == max
+}
+
+test "strings escape quotes, backslashes and control characters" {
+    expect json.encode("a\"b\\c\n\t\r" + from_code(1) + from_code(8) + from_code(12) + "é😀")
+        == "\"a\\\"b\\\\c\\n\\t\\r\\u0001\\b\\fé😀\""
+}
+
+test "an Int reads as a Float, and a whole Float does not read as an Int" {
+    let f: Float = json.decode("3")?
+    expect f == 3.0
+    let r: Result<Int, Str> = json.decode("3.0")
+    expect r.is_err()
+}
+
+test "a set, a BigInt and an Option at the top" {
+    let s: Set<Int> = json.decode("[3, 1, 3]")?
+    expect s.to_list() == [1, 3]
+    expect json.encode(s) == "[1,3]"
+    let b: BigInt = json.decode("123")?
+    expect b == big(123)
+    // Beyond the Int range a number is a `json.Big`, so a BigInt from it is exact (0.9.13; in
+    // 0.9.11 it was an error), and it is written back digit for digit.
+    let r: Result<BigInt, Str> = json.decode("[123456789012345678901234567890]")
+        .map(fn(xs: List<BigInt>) -> BigInt { xs[0] })
+    let want = "123456789012345678901234567890".parse_big()?
+    expect r == Ok(want)
+    expect json.encode([want, big(-5)]) == "[123456789012345678901234567890,-5]"
+    expect json.to_value(want) == json.Big(want)
+    expect json.to_value(big(7)) == json.Int(7)
+    let f: Float = json.decode("123456789012345678901234567890")?
+    expect f == "123456789012345678901234567890".parse_float()?
+    let n: Result<Int, Str> = json.decode("123456789012345678901234567890")
+    expect n
+        == Err(
+            "at : expected an Int, from -9223372036854775808 to 9223372036854775807, found Big 123456789012345678901234567890 (line 1, column 1)",
+        )
+    let o: Option<Int> = json.decode("null")?
+    expect o == None
+}

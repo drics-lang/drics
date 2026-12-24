@@ -1,0 +1,82 @@
+fn is_name_char(c: Str) -> Bool {
+    (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c == "_"
+}
+
+fn is_name(name: Str) -> Bool {
+    if name.is_empty() { return false }
+    let cs = name.chars()
+    if (cs[0] >= "0") and (cs[0] <= "9") { return false }
+    cs.all(fn(c) { is_name_char(c) })
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let cs = text.chars()
+    let n = cs.len()
+    let mut out = ""
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        let nxt = if i + 1 < n { cs[i + 1] } else { "" }
+        if c == "\$" and nxt == "\$" {
+            out = out + "\$"
+            i += 2
+        } else if c == "\$" and nxt == "{" {
+            let mut j = i + 2
+            while j < n {
+                if cs[j] == "}" { break }
+                j += 1
+            }
+            if j >= n {
+                return Err("unclosed \${ at " + i.to_str())
+            }
+            let name = cs.slice(i + 2, j).join("")
+            if not is_name(name) {
+                return Err("bad variable name: \"" + name + "\"")
+            }
+            match lookup(name) {
+                Some(v) => { out = out + v },
+                None => { return Err("undefined variable: " + name) },
+            }
+            i = j + 1
+        } else {
+            out = out + c
+            i += 1
+        }
+    }
+    Ok(out)
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => { return Err("cannot read " + path) },
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let lines = text.lines()
+    for i in range(0, lines.len()) {
+        let no = (i + 1).to_str()
+        let line = lines[i].trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        if not line.contains("=") { return Err("line " + no + ": missing =") }
+        let parts = line.split("=")
+        let key = parts[0].trim()
+        let value = parts.slice(1, parts.len()).join("=").trim()
+        if not is_name(key) { return Err("line " + no + ": bad key: \"" + key + "\"") }
+        let look = fn(n: Str) -> Option<Str> {
+            match settings.get(n) {
+                Some(v) => Some(v),
+                None => env_var(n),
+            }
+        }
+        let expanded = match expand_vars(value, look) {
+            Ok(v) => v,
+            Err(msg) => { return Err("line " + no + ": " + msg) },
+        }
+        settings[key] = expanded
+    }
+    Ok(settings)
+}
+
+test "expand_vars escapes" {
+    expect expand_vars("a$$b", fn(n: Str) -> Option<Str> { None }) == Ok("a$b")
+}

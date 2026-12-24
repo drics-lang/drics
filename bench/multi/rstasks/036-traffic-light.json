@@ -1,0 +1,132 @@
+{
+  "id": "036-traffic-light",
+  "title": "Traffic light state machine",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Light {\n    Red,\n    Green,\n    Yellow,\n    Off,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nenum Event {\n    Tick,\n    Fault,\n    Repair,\n}\n\nA traffic light starts in the state start and handles the events in order; return its final state. Tick moves Red to Green, Green to Yellow and Yellow to Red, and leaves Off as Off. Fault turns any light Off. Repair turns Off into Red and leaves any other state unchanged. An empty event list leaves the light in start. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn run_light(start: Light, events: &[Event]) -> Light"
+  ],
+  "functions": [
+    {
+      "name": "run_light",
+      "nparams": 2,
+      "params": [
+        "start",
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Red",
+        "&[Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Green"
+      },
+      "display": "run_light(Light::Red, &[Event::Tick]) == Light::Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Red",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Red"
+      },
+      "display": "run_light(Light::Red, &[]) == Light::Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Green",
+        "&[Event::Tick, Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Red"
+      },
+      "display": "run_light(Light::Green, &[Event::Tick, Event::Tick]) == Light::Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Yellow",
+        "&[Event::Fault, Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Off"
+      },
+      "display": "run_light(Light::Yellow, &[Event::Fault, Event::Tick]) == Light::Off"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Off",
+        "&[Event::Repair, Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Green"
+      },
+      "display": "run_light(Light::Off, &[Event::Repair, Event::Tick]) == Light::Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Green",
+        "&[Event::Repair]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Green"
+      },
+      "display": "run_light(Light::Green, &[Event::Repair]) == Light::Green"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Red",
+        "&[Event::Tick, Event::Fault, Event::Repair, Event::Tick, Event::Tick, Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Red"
+      },
+      "display": "run_light(Light::Red, &[Event::Tick, Event::Fault, Event::Repair, Event::Tick, Event::Tick, Event::Tick]) == Light::Red"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Off",
+        "&[Event::Tick]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Off"
+      },
+      "display": "run_light(Light::Off, &[Event::Tick]) == Light::Off"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light::Off",
+        "&[Event::Fault]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light::Off"
+      },
+      "display": "run_light(Light::Off, &[Event::Fault]) == Light::Off"
+    }
+  ],
+  "spared": []
+}

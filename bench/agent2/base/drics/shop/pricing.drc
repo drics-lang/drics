@@ -1,0 +1,111 @@
+// shop/pricing.drc: tier prices, bulk breaks and priced lines.
+//
+// The unit price of a line is the list price, less the customer's tier reduction (gold 10%,
+// silver 5%), less the bulk reduction (3%) when the line has at least `bulk_min()` units. Each
+// reduction is rounded half up to the cent and taken from what the one before it left.
+import shop.model
+import shop.money
+
+// The tier reduction in percent.
+pub fn tier_pct(tier: Str) -> Int {
+    if tier == "gold" { 10 } else if tier == "silver" { 5 } else { 0 }
+}
+
+// The quantity from which a line gets the bulk reduction.
+pub fn bulk_min() -> Int {
+    10
+}
+
+// The bulk reduction in percent.
+pub fn bulk_pct() -> Int {
+    3
+}
+
+// The price of one unit for this tier and quantity.
+pub fn unit_price(product: model.Product, tier: Str, qty: Int) -> Int
+    requires product.price >= 0
+{
+    let mut p = product.price
+    p -= money.pct_of(p, tier_pct(tier))
+    if qty >= bulk_min() {
+        p -= money.pct_of(p, bulk_pct())
+    }
+    p
+}
+
+// One priced line.
+pub fn price_line(product: model.Product, qty: Int, tier: Str) -> model.PricedLine
+    requires product.price >= 0
+{
+    let unit = unit_price(product, tier, qty)
+    model.PricedLine {
+        sku: product.sku,
+        name: product.name,
+        category: product.category,
+        qty,
+        unit,
+        gross: unit * qty,
+        tax_class: product.tax_class,
+        weight_g: product.weight_g * qty,
+    }
+}
+
+// Every line priced. Fails with "unknown product SKU" for a sku not in the catalog.
+pub fn price_lines(
+    catalog: Map<Str, model.Product>,
+    lines: List<model.Line>,
+    tier: Str,
+) -> Result<List<model.PricedLine>, Str> {
+    let mut out = []
+    for ln in lines {
+        match catalog.get(ln.sku) {
+            Some(p) => out.push(price_line(p, ln.qty, tier)),
+            None => return Err("unknown product ${ln.sku}"),
+        }
+    }
+    Ok(out)
+}
+
+// The sum of the lines' gross amounts.
+pub fn subtotal(lines: List<model.PricedLine>) -> Int {
+    lines.fold(0, fn(acc, ln) { acc + ln.gross })
+}
+
+// The weight of all lines, grams.
+pub fn total_weight(lines: List<model.PricedLine>) -> Int {
+    lines.fold(0, fn(acc, ln) { acc + ln.weight_g })
+}
+
+// Units in the priced lines.
+pub fn units(lines: List<model.PricedLine>) -> Int {
+    lines.fold(0, fn(acc, ln) { acc + ln.qty })
+}
+
+fn keyboard() -> model.Product {
+    model.Product {
+        sku: "KB-01",
+        name: "Keyboard",
+        category: "hardware",
+        price: 4999,
+        weight_g: 900,
+        tax_class: "std",
+    }
+}
+
+test "tier and bulk" {
+    let kb = keyboard()
+    expect unit_price(kb, "basic", 1) == 4999
+    expect unit_price(kb, "gold", 1) == 4499
+    expect unit_price(kb, "silver", 1) == 4749
+    expect unit_price(kb, "gold", 10) == 4364
+}
+
+test "price_lines" {
+    let mut cat = Map()
+    cat["KB-01"] = keyboard()
+    let lines = price_lines(cat, [model.Line { sku: "KB-01", qty: 2 }], "basic")?
+    expect subtotal(lines) == 9998
+    expect total_weight(lines) == 1800
+    expect price_lines(cat, [model.Line { sku: "NO-1", qty: 1 }], "basic")
+        == Err("unknown product NO-1")
+}

@@ -1,0 +1,48 @@
+// Splits a line on commas and removes the spaces around each cell.
+fn split_cells(line: Str) -> List<Str> {
+    line.split(",").map(fn(cell: Str) -> Str { cell.trim() })
+}
+
+fn column_total(csv: Str, column: Str) -> Result<Int, Str> {
+    if csv.trim().is_empty() {
+        return Err("empty input")
+    }
+    let lines = csv.split("\n")
+    let header = split_cells(lines[0])
+    let col = match header.index_of(column) {
+        Some(i) => i,
+        None => return Err("no column " + column),
+    }
+    let mut total = 0
+    let mut row = 0
+    for line in lines.slice(1, lines.len()) {
+        if line.trim().is_empty() {
+            continue
+        }
+        row = row + 1
+        match split_cells(line).get(col) {
+            None => return Err("row {row}: missing value"),
+            Some(cell) => {
+                match cell.parse_int() {
+                    Ok(n) => total = total + n,
+                    Err(_) => return Err("row {row}: not a number"),
+                }
+            },
+        }
+    }
+    Ok(total)
+}
+
+test "sums a column" {
+    expect column_total("name,qty\napple,3\npear,4", "qty") == Ok(7)
+    expect column_total("name,qty\n", "qty") == Ok(0)
+    expect column_total("name, qty\napple, 3\n\npear ,  10 \n", "qty") == Ok(13)
+}
+
+test "reports errors" {
+    expect column_total("  ", "qty") == Err("empty input")
+    expect column_total("name,qty\na,1", "price") == Err("no column price")
+    expect column_total("name,qty\na,1\n\nb", "qty") == Err("row 2: missing value")
+    expect column_total("name,qty\na,x\nb", "qty") == Err("row 1: not a number")
+    expect column_total("name,qty\na,", "qty") == Err("row 1: not a number")
+}

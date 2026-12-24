@@ -1,0 +1,43 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    eval_in(e, Map())
+}
+
+fn eval_in(e: Expr, env: Map<Str, Int>) -> Result<Int, Str> {
+    match e {
+        Num(n) => Ok(n),
+        Var(name) => env.get(name).ok_or("unbound variable: ${name}"),
+        Add(a, b) => Ok(eval_in(a, env)? + eval_in(b, env)?),
+        Sub(a, b) => Ok(eval_in(a, env)? - eval_in(b, env)?),
+        Mul(a, b) => Ok(eval_in(a, env)? * eval_in(b, env)?),
+        Div(a, b) => divide(eval_in(a, env)?, eval_in(b, env)?),
+        Let(name, value, body) => eval_bound(name, eval_in(value, env)?, body, env),
+    }
+}
+
+fn divide(x: Int, y: Int) -> Result<Int, Str> {
+    if y == 0 { return Err("division by zero") }
+    Ok(x / y)
+}
+
+fn eval_bound(name: Str, value: Int, body: Expr, env: Map<Str, Int>) -> Result<Int, Str> {
+    let mut inner = env
+    inner[name] = value
+    eval_in(body, inner)
+}
+
+test "examples" {
+    expect eval_expr(Add(Num(2), Mul(Num(3), Num(4)))) == Ok(14)
+    expect eval_expr(Div(Num(1), Num(0))) == Err("division by zero")
+    expect eval_expr(Let("x", Num(5), Add(Var("x"), Var("x")))) == Ok(10)
+    expect eval_expr(Var("y")) == Err("unbound variable: y")
+}

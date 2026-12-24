@@ -1,0 +1,102 @@
+{
+  "id": "055-big-rpn",
+  "title": "Big-number RPN calculator",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Evaluate an expression in reverse Polish notation whose numbers can have hundreds of digits, far beyond the range of Int (whose arithmetic stops the program on overflow), and return the exact result as decimal text.\n\nSplit `src` into tokens with `words()`. A token that is an optional `-` followed by one or more digits 0-9 and nothing else is a number (leading zeros are allowed: `007` is 7, and `-0` is 0). The tokens `+`, `-` and `*` are operators: each pops b (the top of the stack), then a, and pushes a + b, a - b or a * b. Any other token is an error.\n\nProcess the tokens from left to right and return the first error met, numbering tokens from 1: Err(\"token N: bad token: TEXT\") for a token that is neither a number nor an operator, and Err(\"token N: stack underflow\") for an operator with fewer than two numbers on the stack. After the last token: no numbers gives Err(\"empty expression\"), and more than one gives Err(\"leftover values: K\") where K is how many there are. Otherwise return Ok with the one remaining number in canonical form: no leading zeros, `-` only before a nonzero number, so zero is \"0\".\n\nUse `BigInt` for the numbers (`tok.parse_big()`, `+ - *`, `to_str()`); they do not fit in Int. The hidden tests multiply 200-digit numbers and run expressions of thousands of tokens. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "rpn_big",
+    "params": [
+      {
+        "name": "src",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"12345678901234567890 98765432109876543210 *\""
+      ],
+      "expected": "Ok(\"1219326311370217952237463801111263526900\")"
+    },
+    {
+      "args": [
+        "\"3 10 -\""
+      ],
+      "expected": "Ok(\"-7\")"
+    },
+    {
+      "args": [
+        "\"1 2 + *\""
+      ],
+      "expected": "Err(\"token 4: stack underflow\")"
+    },
+    {
+      "args": [
+        "\"   \""
+      ],
+      "expected": "Err(\"empty expression\")"
+    },
+    {
+      "args": [
+        "\"1 2 3 +\""
+      ],
+      "expected": "Err(\"leftover values: 2\")"
+    },
+    {
+      "args": [
+        "\"5 -0 * 007 +\""
+      ],
+      "expected": "Ok(\"7\")"
+    },
+    {
+      "args": [
+        "\"100000000000000000000 1 - -99999999999999999999 +\""
+      ],
+      "expected": "Ok(\"0\")"
+    },
+    {
+      "args": [
+        "\"2 x +\""
+      ],
+      "expected": "Err(\"token 2: bad token: x\")"
+    },
+    {
+      "args": [
+        "\"4 - 5\""
+      ],
+      "expected": "Err(\"token 2: stack underflow\")"
+    },
+    {
+      "args": [
+        "\"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 * 99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 - -88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888887 *\""
+      ],
+      "expected": "Ok(\"-790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456739753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086419753086420723456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790123456790118\")"
+    },
+    {
+      "args": [
+        "{ let mut s = \"1\"; for i in range(0, 1500) { s = s + \" 7 +\" }; s + \" 3 *\" }"
+      ],
+      "expected": "Ok(\"31503\")"
+    },
+    {
+      "args": [
+        "{ let mut s = \"2\"; for i in range(0, 300) { s = s + \" 2 *\" }; s + \" -1 *\" }"
+      ],
+      "expected": "Ok(\"-4074071952668972172536891376818756322102936787331872501272280898708762599526673412366794752\")"
+    }
+  ],
+  "tags": [
+    "big-numbers",
+    "parsing",
+    "result",
+    "stack",
+    "arithmetic"
+  ]
+}

@@ -1,0 +1,35 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -283,8 +283,10 @@
+             let mut units = 0
+             let mut unit = 0
+             for l in lines {
+-                units += l.qty
+-                if l.sku == sku { unit = l.unit }
++                if l.sku == sku {
++                    units += l.qty
++                    unit = l.unit
++                }
+             }
+             units / (x + y) * y * unit
+         },
+@@ -547,6 +549,19 @@
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+ }
+ 
++test "buy X get Y counts only the units of its SKU" {
++    // Order G701: one cable and two keyboards do not make three cables.
++    let mixed = [price_line(test_catalog()[1], 1), price_line(test_catalog()[0], 2)]
++    expect total_discount(mixed, ["CABLES"]) == Ok(0)
++    // Other products do not complete a set of stickers either.
++    let short = [price_line(test_catalog()[0], 1), price_line(test_catalog()[2], 3)]
++    expect total_discount(short, ["STICKERS"]) == Ok(0)
++    // Units of the SKU add up across lines, whatever else is in the order.
++    let split = [price_line(test_catalog()[1], 2), price_line(test_catalog()[0], 3),
++                 price_line(test_catalog()[1], 1)]
++    expect total_discount(split, ["CABLES"]) == Ok(599)
++}
++
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606

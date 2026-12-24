@@ -1,0 +1,82 @@
+// Returns a table t where t[p][q] is the length of the longest common
+// subsequence of the last p lines of a and the last q lines of b.
+fn lcs_table(a: List<Str>, b: List<Str>) -> List<List<Int>> {
+    let n = a.len()
+    let m = b.len()
+    let mut prev: List<Int> = []
+    for q in range(0, m + 1) {
+        prev.push(0)
+    }
+    let mut table: List<List<Int>> = []
+    table.push(prev)
+    for p in range(1, n + 1) {
+        let line = a[n - p]
+        let mut row: List<Int> = [0]
+        let mut left = 0
+        for q in range(1, m + 1) {
+            if line == b[m - q] {
+                left = prev[q - 1] + 1
+            } else {
+                left = max(prev[q], left)
+            }
+            row.push(left)
+        }
+        table.push(row)
+        prev = row
+    }
+    table
+}
+
+fn diff(a: List<Str>, b: List<Str>) -> List<Str> {
+    let n = a.len()
+    let m = b.len()
+    let table = lcs_table(a, b)
+    let mut out: List<Str> = []
+    let mut i = 0
+    let mut j = 0
+    while i < n and j < m {
+        if a[i] == b[j] {
+            out.push("  " + a[i])
+            i = i + 1
+            j = j + 1
+        } else {
+            // L(i, j) is table[n - i][m - j]
+            let skip_a = table[n - i - 1][m - j]
+            let skip_b = table[n - i][m - j - 1]
+            if skip_a >= skip_b {
+                out.push("- " + a[i])
+                i = i + 1
+            } else {
+                out.push("+ " + b[j])
+                j = j + 1
+            }
+        }
+    }
+    while i < n {
+        out.push("- " + a[i])
+        i = i + 1
+    }
+    while j < m {
+        out.push("+ " + b[j])
+        j = j + 1
+    }
+    out
+}
+
+test "keeps, deletes and inserts" {
+    expect diff(["a", "b", "c", "d"], ["a", "c", "d", "e"]) == ["  a", "- b", "  c", "  d", "+ e"]
+}
+
+test "ties delete first" {
+    expect diff(["x", "y"], ["y", "x"]) == ["- x", "  y", "+ x"]
+}
+
+test "empty sides" {
+    expect diff([], ["new"]) == ["+ new"]
+    expect diff(["old"], []) == ["- old"]
+    expect diff([], []).is_empty()
+}
+
+test "empty lines are lines" {
+    expect diff([""], ["", ""]) == ["  ", "+ "]
+}

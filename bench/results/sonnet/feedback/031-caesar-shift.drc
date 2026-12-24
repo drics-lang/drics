@@ -1,0 +1,30 @@
+fn rotate(code: Int, base: Int, k: Int) -> Int {
+    base + (code - base + k) % 26
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    // Normalize to 0..25; `%` rounds toward zero, so it can be negative.
+    let k = (shift % 26 + 26) % 26
+    let mut shifted = ""
+    for c in text.chars() {
+        let code = c.code()
+        let mut new_code = code
+        if code >= 65 and code <= 90 {
+            new_code = rotate(code, 65, k)
+        }
+        if code >= 97 and code <= 122 {
+            new_code = rotate(code, 97, k)
+        }
+        shifted = shifted + from_code(new_code)
+    }
+    shifted
+}
+
+test "caesar_shift examples" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+    expect caesar_shift("bcd", -1) == "abc"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("é 123", 5) == "é 123"
+}

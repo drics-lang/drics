@@ -1,0 +1,85 @@
+// Shipping labels, prices and the daily manifest for the warehouse.
+
+type Parcel {
+    id: Str
+    grams: Int          // weight in grams
+    country: Str        // ISO code, such as "DE" or "US"
+    value_cents: Int    // declared value, for customs
+}
+
+fn is_eu(country: Str) -> Bool {
+    ["AT", "BE", "DE", "ES", "FR", "IT", "NL", "PL"].contains(country)
+}
+
+// Price in cents: 450 for the first kg, 120 for each further started kg; twice that outside the EU.
+// Parcels heavier than 20,000 g cost 1500 cents more (not doubled).
+fn price_cents(p: Parcel) -> Int
+    requires p.grams > 0
+    ensures result >= 450
+{
+    let kg = (p.grams + 999) / 1000
+    let base = 450 + max(0, kg - 1) * 120
+    let shipping = if is_eu(p.country) { base } else { base * 2 }
+    let surcharge = if p.grams > 20000 { 1500 } else { 0 }
+    shipping + surcharge
+}
+
+fn pad2(n: Int) -> Str {
+    if n < 10 { "0${n}" } else { n.to_str() }
+}
+
+// Grams as kilograms with one decimal, rounded down: 1250 is "1.2 kg".
+fn kg_text(grams: Int) -> Str {
+    "${grams / 1000}.${grams % 1000 / 100} kg"
+}
+
+fn money(cents: Int) -> Str {
+    "${cents / 100}.${pad2(cents % 100)}"
+}
+
+// The customs declaration, needed only for parcels leaving the EU.
+fn customs_line(p: Parcel) -> Option<Str> {
+    if is_eu(p.country) { return None }
+    let net = kg_text(p.grams)
+    Some("CUSTOMS ${p.id}: ${net}, value ${money(p.value_cents)} EUR")
+}
+
+fn label(p: Parcel) -> List<Str> {
+    let mut lines = ["PARCEL ${p.id} to ${p.country}", "WEIGHT " + kg_text(p.grams), "PRICE " + money(price_cents(p))]
+    match customs_line(p) {
+        Some(c) => lines.push(c),
+        None => {},
+    }
+    lines
+}
+
+// One line per parcel, heaviest first; parcels of equal weight by id.
+fn manifest(parcels: List<Parcel>) -> List<Str> {
+    let sorted = parcels.sort_by(fn(p) { (0 - p.grams, p.id) })
+    sorted.map(fn(p) { "${p.id} ${p.grams}g ${p.country}" })
+}
+
+fn sample() -> Parcel {
+    Parcel { id: "p1", grams: 1250, country: "DE", value_cents: 2599 }
+}
+
+test "label inside the EU" {
+    expect label(sample()) == ["PARCEL p1 to DE", "WEIGHT 1.2 kg", "PRICE 5.70"]
+}
+
+test "price per started kg" {
+    expect price_cents(sample()) == 570
+    expect price_cents(Parcel { id: "p2", grams: 1000, country: "FR", value_cents: 0 }) == 450
+}
+
+test "heavy parcels pay a surcharge" {
+    expect price_cents(Parcel { id: "h1", grams: 20000, country: "DE", value_cents: 0 }) == 2730
+    expect price_cents(Parcel { id: "h2", grams: 20001, country: "DE", value_cents: 0 }) == 4350
+    expect price_cents(Parcel { id: "h3", grams: 20001, country: "US", value_cents: 0 }) == 7200
+}
+
+test "manifest is heaviest first" {
+    let a = Parcel { id: "a", grams: 500, country: "DE", value_cents: 0 }
+    let b = Parcel { id: "b", grams: 900, country: "DE", value_cents: 0 }
+    expect manifest([a, b]) == ["b 900g DE", "a 500g DE"]
+}

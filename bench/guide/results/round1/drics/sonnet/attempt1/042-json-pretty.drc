@@ -1,0 +1,87 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn pretty(j: Json) -> Str {
+    render(j, "")
+}
+
+fn render(j: Json, indent: Str) -> Str {
+    match j {
+        Null => "null",
+        Bool(b) => {
+            if b { "true" } else { "false" }
+        },
+        Num(n) => n.to_str(),
+        Text(s) => quote(s),
+        Arr(items) => {
+            if items.is_empty() {
+                "[]"
+            } else {
+                let inner = indent + "  "
+                let mut lines: List<Str> = []
+                for item in items {
+                    lines.push(inner + render(item, inner))
+                }
+                let sep = ",\n"
+                let body = lines.join(sep)
+                "[\n" + body + "\n" + indent + "]"
+            }
+        },
+        Obj(members) => {
+            if members.is_empty() {
+                "{}"
+            } else {
+                let inner = indent + "  "
+                let mut lines: List<Str> = []
+                for m in members {
+                    lines.push(inner + quote(m.key) + ": " + render(m.value, inner))
+                }
+                let sep = ",\n"
+                let body = lines.join(sep)
+                "{\n" + body + "\n" + indent + "}"
+            }
+        },
+    }
+}
+
+fn quote(s: Str) -> Str {
+    let mut parts: List<Str> = ["\""]
+    for c in s {
+        parts.push(escape(c))
+    }
+    parts.push("\"")
+    parts.join("")
+}
+
+fn escape(c: Str) -> Str {
+    if c == "\"" { return "\\\"" }
+    if c == "\\" { return "\\\\" }
+    if c == "\n" { return "\\n" }
+    if c == "\t" { return "\\t" }
+    let code = c.code()
+    if code < 32 {
+        let hex = "0123456789abcdef"
+        return "\\u00" + hex[code / 16] + hex[code % 16]
+    }
+    c
+}
+
+test "nested" {
+    let member = Member { key: "a", value: Arr([Num(1), Obj([])]) }
+    expect pretty(Obj([member])) == "{\n  \"a\": [\n    1,\n    {}\n  ]\n}"
+}
+
+test "escapes" {
+    expect pretty(Text("say \"hi\"\n\tok\\")) == "\"say \\\"hi\\\"\\n\\tok\\\\\""
+}

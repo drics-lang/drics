@@ -1,0 +1,236 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -45,7 +45,14 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        zones_src,
++        cfg.strict,
++        cfg.free_shipping,
++    )?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -19,12 +19,13 @@
+     rates_src: Str,
+     zones_src: Str,
+     strict: Bool,
++    free_shipping: Int,
+ ) -> Result<model.Context, Str> {
+     let products = catalog.parse_catalog(catalog_src)?
+     let customers = catalog.parse_customers(customers_src)?
+     let rates = tax.parse_rates(rates_src)?
+     let zones = shipping.parse_zones(zones_src)?
+-    Ok(model.Context { catalog: products, customers, rates, zones, strict })
++    Ok(model.Context { catalog: products, customers, rates, zones, strict, free_shipping })
+ }
+ 
+ // Price one order and take its stock. Fails with the reason the order is rejected.
+@@ -47,6 +48,7 @@
+         order.ship,
+         sub - off,
+         discounts.free_shipping(order.codes),
++        ctx.free_shipping,
+     )
+     let t = tax.order_tax(ctx.rates, cust, priced, max(0, off), max(0, ship))
+     let r = model.Receipt {
+--- a/shop/config.drc
++++ b/shop/config.drc
+@@ -6,6 +6,10 @@
+ //     SHOP_STRICT    `1` rejects orders with unknown discount codes, `0` ignores the codes (default `0`)
+ //     SHOP_CURRENCY  three capital letters (default `USD`)
+ //     SHOP_TITLE     the report's title (default `Nightly report`)
++//     SHOP_FREE_SHIPPING
++//                    goods (after discount) from this many cents ship free by standard shipping;
++//                    `0` turns this off (default `10000`)
++import shop.text
+ 
+ pub type Config {
+     data_dir: Str
+@@ -14,6 +18,7 @@
+     strict: Bool
+     currency: Str
+     title: Str
++    free_shipping: Int // cents; 0: no free shipping by amount
+ }
+ 
+ // The value of the environment variable SHOP_<name>, if it is set.
+@@ -45,8 +50,16 @@
+     Ok(v)
+ }
+ 
++// A whole number of cents.
++pub fn parse_free_shipping(v: Str) -> Result<Int, Str> {
++    text.nat(v, "SHOP_FREE_SHIPPING").map_err(fn(e) {
++        "SHOP_FREE_SHIPPING must be a whole number, got ${v}"
++    })
++}
++
+ // The settings of this run. Fails on a bad value.
+ pub fn load() -> Result<Config, Str> uses Env {
++    let free_shipping = parse_free_shipping(or_default("FREE_SHIPPING", "10000"))?
+     let strict = parse_strict(or_default("STRICT", "0"))?
+     let currency = parse_currency(or_default("CURRENCY", "USD"))?
+     Ok(Config {
+@@ -56,7 +69,17 @@
+         strict,
+         currency,
+         title: or_default("TITLE", "Nightly report"),
++        free_shipping,
+     })
++}
++
++test "free shipping setting" {
++    expect parse_free_shipping("2500") == Ok(2500)
++    expect parse_free_shipping("0") == Ok(0)
++    for bad in ["abc", "-1", "99.50", "99999999999999999999"] {
++        expect parse_free_shipping(bad)
++            == Err("SHOP_FREE_SHIPPING must be a whole number, got ${bad}")
++    }
+ }
+ 
+ test "bad values" {
+--- a/shop/model.drc
++++ b/shop/model.drc
+@@ -70,7 +70,8 @@
+     customers: Map<Str, Customer>
+     rates: List<TaxRate>
+     zones: Map<Str, Zone>
+-    strict: Bool // reject orders with unknown discount codes (else ignore the code)
++    strict: Bool       // reject orders with unknown discount codes (else ignore the code)
++    free_shipping: Int // goods from this many cents ship free by standard shipping; 0: never
+ }
+ 
+ pub type Receipt {
+--- a/shop/shipping.drc
++++ b/shop/shipping.drc
+@@ -3,7 +3,7 @@
+ // zones.csv is `region,zone,base,per_kg`; a region without its own row uses the `*` row.
+ // Standard shipping costs `base + per_kg * started kilograms`; express costs twice that; pickup
+ // is free. Standard shipping is also free with the SHIPFREE code or when the goods after discount
+-// come to at least `free_threshold()`.
++// come to at least the free-shipping threshold (the setting SHOP_FREE_SHIPPING; 0 turns it off).
+ import shop.model
+ import shop.text
+ 
+@@ -42,9 +42,10 @@
+     }
+ }
+ 
+-// Goods (after discount) from this many cents ship free by standard shipping.
+-pub fn free_threshold() -> Int {
+-    10000
++// Whether goods (after discount) of this many cents ship free by standard shipping. A threshold
++// of 0 means never.
++pub fn free_by_amount(goods: Int, threshold: Int) -> Bool {
++    threshold > 0 and goods >= threshold
+ }
+ 
+ // Started kilograms: 1 g to 1000 g is 1.
+@@ -61,8 +62,15 @@
+     zone.base + zone.per_kg * kilos(weight_g)
+ }
+ 
+-// The shipping cost of an order.
+-pub fn cost(zone: model.Zone, weight_g: Int, method: Str, goods: Int, free_code: Bool) -> Int
++// The shipping cost of an order. `threshold` is the free-shipping threshold, 0 for none.
++pub fn cost(
++    zone: model.Zone,
++    weight_g: Int,
++    method: Str,
++    goods: Int,
++    free_code: Bool,
++    threshold: Int,
++) -> Int
+     requires weight_g >= 0
+ {
+     if method == "pickup" {
+@@ -72,7 +80,7 @@
+     if method == "express" {
+         return std * 2
+     }
+-    if free_code or goods >= free_threshold() { 0 } else { std }
++    if free_code or free_by_amount(goods, threshold) { 0 } else { std }
+ }
+ 
+ fn zones() -> Map<Str, model.Zone> {
+@@ -90,11 +98,20 @@
+ 
+ test "shipping costs" {
+     let ny = zone_for(zones(), "NY")?
+-    expect cost(ny, 1000, "standard", 5000, false) == 620
+-    expect cost(ny, 1001, "standard", 5000, false) == 740
+-    expect cost(ny, 1001, "express", 5000, false) == 1480
+-    expect cost(ny, 1001, "pickup", 5000, false) == 0
+-    expect cost(ny, 1001, "standard", 10000, false) == 0
+-    expect cost(ny, 1001, "standard", 50, true) == 0
+-    expect cost(ny, 1001, "express", 50000, true) == 1480
++    expect cost(ny, 1000, "standard", 5000, false, 10000) == 620
++    expect cost(ny, 1001, "standard", 5000, false, 10000) == 740
++    expect cost(ny, 1001, "express", 5000, false, 10000) == 1480
++    expect cost(ny, 1001, "pickup", 5000, false, 10000) == 0
++    expect cost(ny, 1001, "standard", 10000, false, 10000) == 0
++    expect cost(ny, 1001, "standard", 50, true, 10000) == 0
++    expect cost(ny, 1001, "express", 50000, true, 10000) == 1480
+ }
++
++test "free-shipping threshold" {
++    let ny = zone_for(zones(), "NY")?
++    expect cost(ny, 1000, "standard", 2499, false, 2500) == 620
++    expect cost(ny, 1000, "standard", 2500, false, 2500) == 0
++    expect cost(ny, 1000, "standard", 0, false, 0) == 620
++    expect cost(ny, 1000, "standard", 50000, false, 0) == 620
++    expect cost(ny, 1000, "standard", 50000, true, 0) == 0
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -46,7 +46,14 @@
+ }
+ 
+ pub fn context(strict: Bool) -> model.Context {
+-    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones_csv(), strict) {
++    match checkout.build_context(
++        catalog_csv(),
++        customers_csv(),
++        rates_csv(),
++        zones_csv(),
++        strict,
++        10000,
++    ) {
+         Ok(ctx) => ctx,
+         Err(_) => model.Context {
+             catalog: Map(),
+@@ -54,6 +61,7 @@
+             rates: [],
+             zones: Map(),
+             strict,
++            free_shipping: 10000,
+         },
+     }
+ }
+@@ -127,6 +135,18 @@
+     )?
+     expect p.receipt.shipping == 1900
+     expect p.receipt.tax == 0
++}
++
++test "the free-shipping threshold is a setting" {
++    let mut ctx = context(false)
++    let plain = order("A", "ann", one("KB-01", 1), [], "standard")
++    let coded = order("A", "ann", one("KB-01", 1), ["SHIPFREE"], "standard")
++    // the goods come to 4499
++    for (threshold, ship) in [(10000, 620), (4500, 620), (4499, 0), (0, 620)] {
++        ctx.free_shipping = threshold
++        expect checkout.place(ctx, plain, stock())?.receipt.shipping == ship
++        expect checkout.place(ctx, coded, stock())?.receipt.shipping == 0
++    }
+ }
+ 
+ test "describe" {

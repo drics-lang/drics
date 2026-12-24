@@ -1,0 +1,77 @@
+type Person {
+    first: Str
+    last: Str
+}
+
+type Company {
+    legal_name: Str
+    department: Option<Str>
+}
+
+enum Recipient {
+    ToPerson(Person),
+    ToCompany(Company),
+}
+
+type Address {
+    street: Str
+    city: Str
+    postcode: Str
+    country: Str
+}
+
+type Parcel {
+    to: Recipient
+    address: Address
+}
+
+fn company_lines(company: Company) -> List<Str> {
+    let mut lines = [company.legal_name]
+    if let Some(department) = company.department {
+        lines.push("Attn: ${department}")
+    }
+    lines
+}
+
+fn recipient_lines(recipient: Recipient) -> List<Str> {
+    match recipient {
+        ToPerson(person) => ["${person.first} ${person.last}"],
+        ToCompany(company) => company_lines(company),
+    }
+}
+
+fn label_lines(parcel: Parcel) -> List<Str> {
+    let address = parcel.address
+    let mut lines = recipient_lines(parcel.to)
+    lines.push(address.street)
+
+    if address.country == "GB" {
+        lines.push(address.city.upper())
+        lines.push(address.postcode)
+    } else if address.country == "US" {
+        lines.push("${address.city} ${address.postcode}")
+    } else {
+        lines.push("${address.postcode} ${address.city}")
+    }
+
+    if address.country != "DE" {
+        lines.push(address.country)
+    }
+    lines
+}
+
+test "US company with a department" {
+    let parcel = Parcel {
+        to: ToCompany(Company { legal_name: "Acme Inc.", department: Some("Sales") }),
+        address: Address { street: "5 Elm St", city: "Boston", postcode: "02110", country: "US" },
+    }
+    expect label_lines(parcel) == ["Acme Inc.", "Attn: Sales", "5 Elm St", "Boston 02110", "US"]
+}
+
+test "German company without a department" {
+    let parcel = Parcel {
+        to: ToCompany(Company { legal_name: "Muster GmbH", department: None }),
+        address: Address { street: "Weg 2", city: "Bonn", postcode: "53111", country: "DE" },
+    }
+    expect label_lines(parcel) == ["Muster GmbH", "Weg 2", "53111 Bonn"]
+}

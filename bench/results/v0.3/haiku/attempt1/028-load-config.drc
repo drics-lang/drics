@@ -1,0 +1,67 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read file"),
+    }
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut n = 0
+    for line in text.split("\n") {
+        n = n + 1
+        let t = line.trim()
+        if t.is_empty() or t.starts_with("#") {
+            continue
+        }
+        let eq = match t.index_of("=") {
+            Some(pos) => pos,
+            None => return Err("line ${n}: expected key = value"),
+        }
+        let key = t.slice(0, eq).trim()
+        let value = t.slice(eq + 1, t.len()).trim()
+        if key.is_empty() {
+            return Err("line ${n}: expected key = value")
+        }
+        if key == "name" {
+            name = Some(value)
+        } else if key == "port" {
+            let p = match value.parse_int() {
+                Ok(v) => v,
+                Err(_) => return Err("line ${n}: invalid port"),
+            }
+            if p < 1 or p > 65535 {
+                return Err("line ${n}: invalid port")
+            }
+            port = Some(p)
+        } else if key == "debug" {
+            if value == "true" {
+                debug = Some(true)
+            } else if value == "false" {
+                debug = Some(false)
+            } else {
+                return Err("line ${n}: invalid bool")
+            }
+        } else {
+            return Err("line ${n}: unknown key ${key}")
+        }
+    }
+    let final_name = match name {
+        Some(v) => v,
+        None => return Err("missing key name"),
+    }
+    let final_port = match port {
+        Some(v) => v,
+        None => return Err("missing key port"),
+    }
+    let final_debug = match debug {
+        Some(v) => v,
+        None => return Err("missing key debug"),
+    }
+    Ok(Config { name: final_name, port: final_port, debug: final_debug })
+}

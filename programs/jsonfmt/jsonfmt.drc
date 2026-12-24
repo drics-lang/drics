@@ -1,0 +1,147 @@
+// jsonfmt: a JSON pretty-printer and validator, written in Drics 0.9.6 for dogfooding; since 0.9.11
+// it reads and writes JSON with std.json (RFC 0011, 4), so a key twice in one object is an error,
+// and errors give a JSON Pointer, a line and a column. Since 0.9.13 keys keep the order of the
+// input and integers beyond the Int range keep their digits.
+//
+//   drics run programs/jsonfmt/jsonfmt.drc --allow Io,File:.,Env -- [--compact | --check] \
+//       [--indent N] [FILE]
+//
+// Modes: pretty (the default; `--indent N` spaces, default 2), `--compact`, and `--check`, which
+// prints only problems: a syntax error or a duplicate key, with its pointer, line and column.
+// With no FILE, or `-`, it reads standard input. Since 0.9.10 the options are arguments and
+// standard input (`args()` and `read_stdin()`, RFC 0011, 9.1; they came from environment
+// variables before), and invalid JSON or a duplicate key ends the run with status 1 (`exit`),
+// a bad command line with 2, so `--check` can fail CI. Only this module has effects.
+import shape
+
+pub enum Mode {
+    Pretty(Int),
+    Compact,
+    Check,
+}
+
+pub fn mode(name: Str, indent: Str) -> Result<Mode, Str> {
+    match name {
+        "pretty" => match indent.parse_int() {
+            Ok(n) => if n >= 0 and n <= 8 { Ok(Pretty(n)) } else { Err("--indent must be 0 to 8") },
+            Err(_) => Err("--indent must be a number, not `${indent}`"),
+        },
+        "compact" => Ok(Compact),
+        "check" => Ok(Check),
+        other => Err("unknown mode `${other}`: use pretty, compact or check"),
+    }
+}
+
+pub fn usage() -> Str {
+    "usage: jsonfmt [--compact | --check] [--indent N] [FILE]  (no FILE, or `-`: standard input)"
+}
+
+// The command line, read: the mode, and the file (`-` for standard input). Pure, so the
+// tests use it.
+pub fn options(words: List<Str>) -> Result<(Mode, Str), Str> {
+    let mut name = "pretty"
+    let mut indent = "2"
+    let mut file = "-"
+    let mut files = 0
+    let mut i = 0
+    while i < words.len() {
+        let w = words[i]
+        i += 1
+        if w == "--compact" or w == "--check" {
+            name = w.slice_from(2)
+        } else if w == "--indent" {
+            if i == words.len() {
+                return Err("--indent needs a number")
+            }
+            indent = words[i]
+            i += 1
+        } else if w.starts_with("--") {
+            return Err("unknown option `${w}`")
+        } else {
+            file = w
+            files += 1
+        }
+    }
+    if files > 1 {
+        return Err("give one file, not ${files}")
+    }
+    Ok((mode(name, indent)?, file))
+}
+
+// What to print for `source`, and whether it is valid. Pure, so the tests use it.
+pub fn run(source: Str, m: Mode, name: Str) -> (List<Str>, Bool) {
+    let v = match shape.read(source) {
+        Ok(v) => v,
+        Err(e) => return (["${name}: ${e}"], false),
+    }
+    match m {
+        Pretty(n) => ([shape.pretty(v, n)], true),
+        Compact => ([shape.compact(v)], true),
+        Check => (["${name}: valid JSON, depth ${shape.depth(v)}"], true),
+    }
+}
+
+fn main() uses Io, File, Env {
+    let (m, path) = match options(args()) {
+        Ok(o) => o,
+        Err(e) => {
+            eprint("jsonfmt: ${e}")
+            eprint(usage())
+            exit(2)
+        },
+    }
+    let read = if path == "-" { read_stdin() } else { read_file(path) }
+    let name = if path == "-" { "<stdin>" } else { path }
+    match read {
+        Ok(text) => {
+            let (lines, ok) = run(text, m, name)
+            for l in lines {
+                if ok { print(l) } else { eprint(l) }
+            }
+            if not ok {
+                exit(1)
+            }
+        },
+        Err(why) => {
+            eprint("jsonfmt: cannot read ${name}: ${why}")
+            exit(1)
+        },
+    }
+}
+
+test "modes" {
+    expect mode("pretty", "4") == Ok(Pretty(4))
+    expect mode("check", "") == Ok(Check)
+    expect mode("pretty", "x").is_err()
+    expect mode("tidy", "2").is_err()
+}
+
+test "run" {
+    expect run("[1,2]", Compact, "a") == (["[1,2]"], true)
+    expect run("{\"a\":1,\"a\":2}", Check, "a")
+        == (["a: at /a: the key \"a\" appears twice in this object (line 1, column 8)"], false)
+    expect run("[1,", Check, "a")
+        == (["a: at /1: expected a value, found the end of the text (line 1, column 4)"], false)
+    expect run("{\"b\": [1, {}], \"a\": 2}", Check, "a") == (["a: valid JSON, depth 3"], true)
+    // Keys keep their order, and integers their digits (0.9.13; 0.9.11 sorted the keys and
+    // wrote 12345678901234567890 as 12345678901234567168.0).
+    expect run("{\"b\": 1, \"a\": 2}", Pretty(2), "a") == (["{\n  \"b\": 1,\n  \"a\": 2\n}"], true)
+    expect run("[12345678901234567890, 2e10]", Compact, "a")
+        == (["[12345678901234567890,20000000000.0]"], true)
+}
+
+test "the sample file" uses File {
+    let text = read_file("programs/jsonfmt/sample.json")?
+    let (out, ok) = run(text, Pretty(2), "s")
+    expect ok
+    expect shape.reformat(out[0])? == out[0]
+}
+
+test "the command line" {
+    expect options([]) == Ok((Pretty(2), "-"))
+    expect options(["--check", "a.json"]) == Ok((Check, "a.json"))
+    expect options(["--indent", "4", "-"]) == Ok((Pretty(4), "-"))
+    expect options(["--indent"]) == Err("--indent needs a number")
+    expect options(["--tidy"]) == Err("unknown option `--tidy`")
+    expect options(["a", "b"]) == Err("give one file, not 2")
+}

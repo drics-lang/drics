@@ -1,0 +1,73 @@
+type Txn {
+    kind: Str
+    src: Str
+    dst: Str
+    cents: Int
+}
+
+// Applies one transaction, or says why it is rejected (without the "txn K: " prefix).
+fn apply_one(balances: Map<Str, Int>, t: Txn) -> Result<Map<Str, Int>, Str> {
+    let takes = t.kind == "withdraw" or t.kind == "transfer"
+    let gives = t.kind == "deposit" or t.kind == "transfer"
+    if not (takes or gives) {
+        return Err("unknown kind ${t.kind}")
+    }
+    if t.cents <= 0 {
+        return Err("amount must be positive")
+    }
+    if takes and not balances.contains(t.src) {
+        return Err("unknown account ${t.src}")
+    }
+    if gives and not balances.contains(t.dst) {
+        return Err("unknown account ${t.dst}")
+    }
+    if takes and gives and t.src == t.dst {
+        return Err("same account")
+    }
+    let mut next = balances
+    if takes {
+        let held = next.get_or(t.src, 0)
+        if held < t.cents {
+            return Err("insufficient funds in ${t.src}")
+        }
+        next[t.src] = held - t.cents
+    }
+    if gives {
+        next[t.dst] = next.get_or(t.dst, 0) + t.cents
+    }
+    Ok(next)
+}
+
+fn apply_txns(balances: Map<Str, Int>, txns: List<Txn>) -> Result<Map<Str, Int>, Str> {
+    let mut current = balances
+    let mut k = 0
+    for t in txns {
+        k += 1
+        let num = k
+        current = apply_one(current, t).map_err(fn(why: Str) -> Str { "txn ${num}: ${why}" })?
+    }
+    Ok(current)
+}
+
+test "transfer then withdraw" {
+    let mut b: Map<Str, Int> = Map()
+    b["a"] = 100
+    b["b"] = 0
+    let txns = [
+        Txn { kind: "transfer", src: "a", dst: "b", cents: 30 },
+        Txn { kind: "withdraw", src: "b", dst: "", cents: 10 },
+    ]
+    let after = apply_txns(b, txns)?
+    expect after["a"] == 70
+    expect after["b"] == 20
+    expect b["a"] == 100
+}
+
+test "rejections" {
+    let mut b: Map<Str, Int> = Map()
+    b["a"] = 5
+    expect apply_txns(b, [Txn { kind: "withdraw", src: "a", dst: "", cents: 6 }]) == Err("txn 1: insufficient funds in a")
+    expect apply_txns(b, [Txn { kind: "deposit", src: "", dst: "a", cents: 0 }]) == Err("txn 1: amount must be positive")
+    expect apply_txns(b, [Txn { kind: "transfer", src: "a", dst: "a", cents: 9 }]) == Err("txn 1: same account")
+    expect apply_txns(b, [Txn { kind: "steal", src: "a", dst: "a", cents: 0 }]) == Err("txn 1: unknown kind steal")
+}

@@ -1,0 +1,59 @@
+fn split_cents(total: Int, weights: List<Int>) -> Result<List<Int>, Str> {
+    if total < 0 { return Err("negative total") }
+    let mut sum_w = 0
+    for w in weights {
+        if w < 0 { return Err("negative weight") }
+        sum_w += w
+    }
+    if sum_w == 0 { return Err("no weights") }
+    let mut shares: List<Int> = []
+    let mut rems: List<Int> = []
+    let mut given = 0
+    for w in weights {
+        let p = total * w
+        shares.push(p / sum_w)
+        rems.push(p % sum_w)
+        given += p / sum_w
+    }
+    let rem_list = rems
+    let n = weights.len()
+    let order = range(0, n).sort_by(fn(i) { 0 - rem_list[i] })
+    let leftover = total - given
+    let mut k = 0
+    while k < leftover {
+        let idx = order[k]
+        shares[idx] = shares[idx] + 1
+        k += 1
+    }
+    Ok(shares)
+}
+
+test "split_cents even split with remainder" {
+    let ws: List<Int> = [1, 1, 1]
+    expect split_cents(100, ws) == Ok([34, 33, 33])
+}
+
+test "split_cents weighted" {
+    let ws: List<Int> = [3, 1]
+    expect split_cents(10, ws) == Ok([8, 2])
+}
+
+test "split_cents empty weights" {
+    let ws: List<Int> = []
+    expect split_cents(5, ws) == Err("no weights")
+}
+
+test "split_cents negative total" {
+    let ws: List<Int> = [1]
+    expect split_cents(-1, ws) == Err("negative total")
+}
+
+test "split_cents negative weight" {
+    let ws: List<Int> = [1, -1]
+    expect split_cents(5, ws) == Err("negative weight")
+}
+
+test "split_cents zero weights" {
+    let ws: List<Int> = [0, 0]
+    expect split_cents(5, ws) == Err("no weights")
+}

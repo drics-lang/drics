@@ -1,0 +1,148 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -11,7 +11,7 @@
+     catalog    products, parsed from data/catalog.csv
+     inventory  the stock snapshot from data/stock.csv, and reservations
+     orders     the day's orders, parsed from data/orders.csv
+-    pricing    line totals and tax
++    pricing    line totals, tax and charm prices
+     discounts  discount codes
+     checkout   placing one order, and the whole batch
+     audit      audit-log lines, and appending them to the log (the only module that writes files)
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -8,7 +8,7 @@
+ from shop.discounts import total_discount
+ from shop.inventory import reserve
+ from shop.orders import Order
+-from shop.pricing import PricedLine, price_line, subtotal, tax
++from shop.pricing import PricedLine, charm, price_line, subtotal, tax
+ 
+ 
+ @dataclass
+@@ -19,7 +19,7 @@
+     subtotal: int
+     discount: int
+     tax: int
+-    total: int          # subtotal - discount + tax
++    total: int          # subtotal - discount + tax, lowered to a charm price
+ 
+ 
+ @dataclass
+@@ -50,9 +50,10 @@
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+     off = total_discount(lines, order.codes)
+-    t = tax(sub - off, tax_bps)
++    net = sub - off
++    t = tax(net, tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+-                discount=off, tax=t, total=sub - off + t)
++                discount=off, tax=t, total=charm(net + t, net))
+     return r, left
+ 
+ 
+--- a/shop/pricing.py
++++ b/shop/pricing.py
+@@ -1,4 +1,4 @@
+-"""Line totals and tax. Pure."""
++"""Line totals, tax and charm prices. Pure."""
+ 
+ from __future__ import annotations
+ 
+@@ -38,3 +38,17 @@
+     result = (amount * bps + 5000) // 10000
+     assert 0 <= result <= amount
+     return result
++
++
++def charm(total: int, floor: int) -> int:
++    """The largest amount ending in 99 cents from ``floor`` to ``total``, or ``total`` if there is
++    none. Pure.
++
++    ``floor`` is the pre-tax amount. Requires 0 <= floor <= total; the result is from ``floor`` to
++    ``total``.
++    """
++    assert 0 <= floor <= total, "charm requires 0 <= floor <= total"
++    charmed = (total + 1) // 100 * 100 - 1      # -1, so below the floor, when total < 99
++    result = charmed if charmed >= floor else total
++    assert floor <= result <= total
++    return result
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -9,12 +9,20 @@
+ class CheckoutTest(unittest.TestCase):
+     def test_placing_an_order(self):
+         r, left = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)
+-        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6606))
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6599))
+         self.assertEqual((left["KB-01"], left["CB-02"]), (4, 17))
+         with self.assertRaisesRegex(ValueError, "^not enough BK-04: have 2, need 3$"):
+             place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+         with self.assertRaisesRegex(ValueError, "^unknown SKU ZZ-01$"):
+             place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800)
++
++    def test_a_total_without_a_charm_price_is_unchanged(self):
++        # 250 + 20 tax: 199 is below the pre-tax amount
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "ST-05x1", ""), 800)
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (250, 0, 20, 270))
++        # a fully discounted order stays free
++        r, _ = place_order(test_catalog(), test_stock(), order("A2", "ST-05x1", "TENOFF"), 800)
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (250, 250, 0, 0))
+ 
+     def test_a_batch_is_all_or_nothing_per_order(self):
+         os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+@@ -22,15 +30,15 @@
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3699","REJECT A2 not enough BK-04: have 1, need 5",
++                                                "ORDER A3 test 3699"])
+ 
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+         text = render_report(b, 3)
+         self.assertIn("Orders: 1 accepted, 1 rejected\n", text)
+-        self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
++        self.assertIn("Revenue: $65.99 (tax $4.89, discounts $6.79)\n", text)
+         self.assertIn("Units sold:\n  CB-02: 3\n  KB-01: 1\n", text)
+         self.assertIn("Low stock:\n  BK-04: 2\n", text)
+         self.assertEqual(money(5), "$0.05")
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop.discounts import total_discount
+-from shop.pricing import price_line, subtotal, tax
++from shop.pricing import charm, price_line, subtotal, tax
+ from tests.helpers import test_catalog
+ 
+ 
+@@ -12,6 +12,23 @@
+         self.assertEqual(tax(10000, 800), 800)
+         self.assertEqual(tax(1, 5000), 1)
+         self.assertEqual(tax(1, 4999), 0)
++
++    def test_charm(self):
++        self.assertEqual(charm(6606, 6117), 6599)
++        self.assertEqual(charm(6599, 6117), 6599)   # already a charm price
++        self.assertEqual(charm(6598, 6117), 6499)
++        self.assertEqual(charm(6606, 6599), 6599)   # exactly the floor
++        self.assertEqual(charm(6606, 6600), 6606)   # below the floor
++        self.assertEqual(charm(100, 0), 99)
++        self.assertEqual(charm(99, 0), 99)
++        self.assertEqual(charm(98, 0), 98)          # never negative
++        self.assertEqual(charm(0, 0), 0)
++
++    def test_charm_is_the_largest_amount_that_qualifies(self):
++        for total in range(320):
++            for floor in range(total + 1):
++                fits = [a for a in range(floor, total + 1) if a % 100 == 99]
++                self.assertEqual(charm(total, floor), max(fits, default=total), (total, floor))
+ 
+     def test_discounts(self):
+         lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]

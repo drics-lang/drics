@@ -1,0 +1,97 @@
+// csvq/sheet.drc: a CSV text as a `Table`, a header and rows of the same width. Since 0.9.11 the
+// RFC 4180 parsing is std.csv's (RFC 0011, 9.4); this module was csv.drc, ~220 lines with a
+// hand-written parser. drics.toml keeps it pure.
+import std.csv
+
+pub type Table {
+    header: List<Str>
+    rows: List<List<Str>>
+}
+
+fn is_blank(r: List<Str>) -> Bool {
+    r.len() == 1 and r[0].trim().is_empty()
+}
+
+// The first non-blank record is the header; every other record must have as many fields. Blank
+// lines are skipped. Errors are std.csv's ("line 2, column 3: this quote is never closed"), or a
+// width error that names the record.
+pub fn parse(text: Str) -> Result<Table, Str>
+    ensures match result {
+        Ok(t) => t.rows.all(fn(r: List<Str>) -> Bool { r.len() == t.header.len() }),
+        Err(e) => e.starts_with("line "),
+    }
+{
+    let all = csv.parse(text)?
+    let mut header = []
+    let mut have_header = false
+    let mut rows = []
+    let mut line = 0
+    for r in all {
+        line += 1
+        if is_blank(r) {
+            continue
+        }
+        if not have_header {
+            header = r.map(fn(h: Str) -> Str { h.trim() })
+            have_header = true
+        } else if r.len() != header.len() {
+            return Err(
+                "line ${line}, column 1: ${r.len()} fields, but the header has ${header.len()}",
+            )
+        } else {
+            rows.push(r)
+        }
+    }
+    if not have_header {
+        return Err("line 1, column 1: no header: the file is empty")
+    }
+    Ok(Table { header, rows })
+}
+
+// A table as CSV: the header, then the rows, each line ended by LF.
+pub fn format(t: Table) -> Str {
+    csv.format([t.header] + t.rows)
+}
+
+// ---------------------------------------------------------------- tests
+
+test "plain records" {
+    let t = parse("a,b\n1,2\n")?
+    expect t == Table { header: ["a", "b"], rows: [["1", "2"]] }
+    expect parse("a,b\r\n1,2")? == t
+    expect parse("a,b,c\n1,,3")?.rows == [["1", "", "3"]]
+    expect parse("a,b\n1,")?.rows == [["1", ""]]
+}
+
+test "quoted fields" {
+    expect parse("h,i\n\"a,b\",c")?.rows == [["a,b", "c"]]
+    expect parse("h,i\n\"say \"\"hi\"\"\",x")?.rows == [["say \"hi\"", "x"]]
+    expect parse("h,i\n\"two\nlines\",z\nnext,row")?.rows == [["two\nlines", "z"], ["next", "row"]]
+    expect parse("h,i\n\"\",\"\"")?.rows == [["", ""]]
+}
+
+test "errors carry the line and column" {
+    expect parse("a,b\n\"open,c\n") == Err("line 2, column 1: this quote is never closed")
+    expect parse("ab\"c")
+        == Err(
+            "line 1, column 3: a quote inside a field that does not start with one: quote the whole field",
+        )
+    expect parse("x\n\"a\"b")
+        == Err("line 2, column 4: `b` after a closing quote: expected `,` or a line end")
+}
+
+test "a table checks its widths" {
+    let t = parse("name, n\n\na,1\nb,2\n")?
+    expect t.header == ["name", "n"]
+    expect t.rows.len() == 2
+    expect parse("a,b\n1\n") == Err("line 2, column 1: 1 fields, but the header has 2")
+    expect parse("\n\n").is_err()
+}
+
+test "format and parse round-trip" {
+    let t = Table {
+        header: ["h", "i"],
+        rows: [["a,b", "say \"x\""], ["multi\nline", ""], ["plain", "1"]],
+    }
+    expect parse(format(t))? == t
+}

@@ -1,0 +1,243 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -11,6 +11,7 @@
+     money      cents: rounding by basis points, formatting, even splits
+     text       CSV lines, fields, whole numbers, padding, checksums
+     catalog    products and customers
++    overrides  flash prices: list prices replaced from overrides.csv
+     inventory  stock levels, all-or-nothing reservation, low stock
+     orders     the day's orders
+     pricing    tier prices, bulk breaks, priced lines
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -17,8 +17,9 @@
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
++    flash = store.read_optional(cfg.data_dir, "overrides.csv")
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, flash)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -5,15 +5,19 @@
+ audit lines.
+ """
+ 
+-from shop import catalog, discounts, inventory, orders, pricing, shipping, tax
++from shop import catalog, discounts, inventory, orders, overrides, pricing, shipping, tax
+ from shop.model import Context, Order, Placed, Receipt, Reject, Rejected
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++                  strict: bool, overrides_src=None) -> Context:
++    """The parsed reference data, with the flash prices of overrides_src (text, or None for none)
++    applied to the catalog. Raises DataError on any bad file."""
++    cat = catalog.parse_catalog(catalog_src)
++    if overrides_src is not None:
++        cat = overrides.apply(cat, overrides.parse(overrides_src, cat))
+     return Context(
+-        catalog=catalog.parse_catalog(catalog_src),
++        catalog=cat,
+         customers=catalog.parse_customers(customers_src),
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+--- a/shop/overrides.py
++++ b/shop/overrides.py
+@@ -0,0 +1,35 @@
++"""Flash prices: list prices replaced for the whole run, from overrides.csv. Pure functions only.
++
++overrides.csv is ``sku,price`` with the price in cents. Each listed product's list price is
++replaced before anything uses it (tier and bulk reductions, discounts, tax, refunds). A sku may
++be listed once. ``app`` reads the file, if there is one, and passes its text in.
++"""
++
++from __future__ import annotations
++
++import dataclasses
++
++from shop import text
++from shop.model import DataError
++
++
++def parse(src: str, catalog: dict) -> dict:
++    """overrides.csv as a map from sku to the new price. Raises DataError on a bad line, an unknown
++    sku or a duplicate."""
++    out = {}
++    for line in text.data_lines(src):
++        sku, price = text.fields(line, 2, "overrides")
++        if sku not in catalog:
++            raise DataError(f"overrides: unknown sku {sku}")
++        if sku in out:
++            raise DataError(f"overrides: duplicate sku {sku}")
++        out[sku] = text.nat(price, f"overrides {sku} price")
++    return out
++
++
++def apply(catalog: dict, prices: dict) -> dict:
++    """A new catalog with the listed products' prices replaced. The catalog given is not changed."""
++    out = dict(catalog)
++    for sku, price in prices.items():
++        out[sku] = dataclasses.replace(catalog[sku], price=price)
++    return out
+--- a/shop/store.py
++++ b/shop/store.py
+@@ -18,12 +18,16 @@
+ 
+ 
+ def read_optional(data_dir: str, name: str):
+-    """The text of ``data_dir/name``, or None if there is no such file."""
++    """The text of ``data_dir/name``, or None if there is no such file. Raises DataError if the
++    file exists but cannot be read."""
++    path = os.path.join(data_dir, name)
+     try:
+-        with open(os.path.join(data_dir, name), encoding="utf-8") as f:
++        with open(path, encoding="utf-8") as f:
+             return f.read()
++    except FileNotFoundError:
++        return None
+     except OSError:
+-        return None
++        raise DataError(f"cannot read {path}") from None
+ 
+ 
+ def cache_path(name: str) -> str:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -57,6 +57,12 @@
+             store.read_data(self.dir, "nope.csv")
+         self.assertIsNone(store.read_optional(self.dir, "nope.csv"))
+ 
++    def test_unreadable_optional_file_stops(self):
++        os.mkdir(os.path.join(self.dir, "overrides.csv"))      # a folder is there, not a file
++        with self.assertRaises(DataError) as e:
++            store.read_optional(self.dir, "overrides.csv")
++        self.assertIn("cannot read", str(e.exception))
++
+ 
+ class JobTest(unittest.TestCase):
+     """Runs the whole job on the sample data in a scratch folder."""
+@@ -90,6 +96,25 @@
+             with self.assertRaises(DataError):
+                 app.run(config.load())
+ 
++    def test_flash_prices_reach_the_refund(self):
++        # R11: cat (basic tier) returns 2 x KB-01, list price 4999 -> 9998 before the flash price
++        with open("data/overrides.csv", "w") as f:
++            f.write("sku,price\nKB-01,4000\n")
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            out = app.run(config.load())
++        self.assertIn("Accepted orders: 9", out)
++        log = audit.read_log("audit/audit.log").splitlines()
++        self.assertIn("REFUND R11 cat KB-01 2 8000", log)
++
++    def test_bad_overrides_stops_the_job(self):
++        with open("data/overrides.csv", "w") as f:
++            f.write("sku,price\nZZ-09,100\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with self.assertRaises(DataError) as e:
++                app.run(config.load())
++        self.assertEqual(str(e.exception), "overrides: unknown sku ZZ-09")
++        self.assertEqual(audit.read_log("audit/audit.log"), "")
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+--- a/tests/test_overrides.py
++++ b/tests/test_overrides.py
+@@ -0,0 +1,90 @@
++import unittest
++
++from shop import checkout, inventory, overrides, returns
++from shop.model import DataError
++from tests import helpers
++
++FLASH = """sku,price
++KB-01,1000
++BK-07,1500
++"""
++
++
++class ParseTest(unittest.TestCase):
++    def setUp(self):
++        self.cat = helpers.context().catalog
++
++    def test_parse_prices(self):
++        self.assertEqual(overrides.parse(FLASH, self.cat), {"KB-01": 1000, "BK-07": 1500})
++
++    def test_header_only_changes_nothing(self):
++        self.assertEqual(overrides.parse("sku,price\n", self.cat), {})
++
++    def test_blank_comment_and_spaces_are_ignored(self):
++        src = "sku,price\n\n# flash week\n KB-01 , 1000 \n"
++        self.assertEqual(overrides.parse(src, self.cat), {"KB-01": 1000})
++
++    def test_unknown_sku(self):
++        with self.assertRaises(DataError) as e:
++            overrides.parse("sku,price\nZZ-09,100\n", self.cat)
++        self.assertEqual(str(e.exception), "overrides: unknown sku ZZ-09")
++
++    def test_price_not_whole_number(self):
++        for bad in ("49.99", "-5", "", "12x", "1 000"):
++            with self.subTest(price=bad):
++                with self.assertRaises(DataError) as e:
++                    overrides.parse(f"sku,price\nKB-01,{bad}\n", self.cat)
++                self.assertEqual(str(e.exception), f'overrides KB-01 price: not a whole number: "{bad}"')
++
++    def test_wrong_number_of_fields(self):
++        with self.assertRaises(DataError) as e:
++            overrides.parse("sku,price\nKB-01,100,extra\n", self.cat)
++        self.assertEqual(str(e.exception), "overrides: expected 2 fields, got 3: KB-01,100,extra")
++        with self.assertRaises(DataError) as e:
++            overrides.parse("sku,price\nKB-01\n", self.cat)
++        self.assertEqual(str(e.exception), "overrides: expected 2 fields, got 1: KB-01")
++
++    def test_duplicate_sku(self):
++        with self.assertRaises(DataError) as e:
++            overrides.parse("sku,price\nKB-01,100\nKB-01,200\n", self.cat)
++        self.assertEqual(str(e.exception), "overrides: duplicate sku KB-01")
++
++
++class ApplyTest(unittest.TestCase):
++    def test_replaces_only_listed_prices_and_copies(self):
++        cat = helpers.context().catalog
++        new = overrides.apply(cat, {"KB-01": 1000})
++        self.assertEqual(new["KB-01"].price, 1000)
++        self.assertEqual(new["KB-01"].name, cat["KB-01"].name)
++        self.assertEqual(new["KB-01"].tax_class, cat["KB-01"].tax_class)
++        self.assertEqual(new["MS-03"], cat["MS-03"])
++        self.assertEqual(cat["KB-01"].price, 4999)          # the catalog given is not changed
++
++
++class ContextTest(unittest.TestCase):
++    def test_no_overrides_is_unchanged(self):
++        plain = helpers.context()
++        none = checkout.build_context(helpers.CATALOG, helpers.CUSTOMERS, helpers.RATES, helpers.ZONES,
++                                      False, None)
++        self.assertEqual(plain.catalog, none.catalog)
++
++    def test_flash_price_reaches_pricing_tax_and_refunds(self):
++        ctx = checkout.build_context(helpers.CATALOG, helpers.CUSTOMERS, helpers.RATES, helpers.ZONES,
++                                     False, FLASH)
++        self.assertEqual(ctx.catalog["KB-01"].price, 1000)
++        # gold tier: 10% off the flash price, 900 a unit
++        stock = inventory.parse_stock(helpers.STOCK)
++        placed = checkout.place(ctx, helpers.order("O1", "ann", [("KB-01", 1)]), stock)
++        self.assertEqual(placed.receipt.lines[0].unit, 900)
++        self.assertEqual(placed.receipt.subtotal, 900)
++        # NY 8.88%: the goods 900 -> 79.92, rounded to 80; the shipping 620 (500 + 120 for one kilo)
++        # -> 55.06, rounded to 55
++        self.assertEqual(placed.receipt.shipping, 620)
++        self.assertEqual(placed.receipt.tax, 80 + 55)
++        # a refund of two units is priced at the flash price too
++        rf = returns.refund(ctx, returns.Return("R1", "ann", "KB-01", 2, "unwanted"))
++        self.assertEqual(rf.amount, 1800)
++
++
++if __name__ == "__main__":
++    unittest.main()

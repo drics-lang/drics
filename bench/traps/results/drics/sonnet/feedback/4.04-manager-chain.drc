@@ -1,0 +1,24 @@
+type Employee {
+    name: Str
+    manager: Option<Str>
+}
+
+fn chain(employees: Map<Str, Employee>, name: Str) -> Result<List<Str>, Str> {
+    let mut path: List<Str> = []
+    let mut seen: Map<Str, Bool> = Map()
+    let mut next: Option<Str> = Some(name)
+    while next.is_some() {
+        let current = next.unwrap_or("")
+        if seen.contains(current) {
+            return Err("cycle at ${current}")
+        }
+        if let Some(employee) = employees.get(current) {
+            path.push(current)
+            seen[current] = true
+            next = employee.manager
+        } else {
+            return Err("unknown employee ${current}")
+        }
+    }
+    Ok(path)
+}

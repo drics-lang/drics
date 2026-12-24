@@ -1,0 +1,60 @@
+fn parse_num(word: Str, n: Int) -> Result<Int, Str> {
+    match word.parse_int() {
+        Ok(v) => Ok(v),
+        Err(_) => Err("op ${n}: bad number: ${word}"),
+    }
+}
+
+fn move_to_end(order: List<Int>, k: Int) -> List<Int> {
+    let mut out = order
+    let pos = order.index_of(k).unwrap_or(-1)
+    if pos >= 0 {
+        out.remove(pos);
+    }
+    out.push(k)
+    out
+}
+
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut vals: Map<Int, Int> = Map()
+    let mut order: List<Int> = range(0, 0)
+    let mut results: List<Int> = range(0, 0)
+    let mut n = 0
+    for op in ops {
+        n = n + 1
+        let ws = op.words()
+        if ws.is_empty() {
+            return Err("op ${n}: empty op")
+        }
+        let cmd = ws[0]
+        if cmd == "put" {
+            if ws.len() != 3 {
+                return Err("op ${n}: wrong number of arguments")
+            }
+            let k = parse_num(ws[1], n)?
+            let v = parse_num(ws[2], n)?
+            vals[k] = v
+            order = move_to_end(order, k)
+            if vals.len() > capacity {
+                let old = order.remove(0)
+                vals.remove(old);
+            }
+        } else if cmd == "get" {
+            if ws.len() != 2 {
+                return Err("op ${n}: wrong number of arguments")
+            }
+            let k = parse_num(ws[1], n)?
+            if vals.contains(k) {
+                results.push(vals.get(k).unwrap_or(-1))
+                order = move_to_end(order, k)
+            } else {
+                results.push(-1)
+            }
+        } else {
+            return Err("op ${n}: unknown command: ${cmd}")
+        }
+    }
+    Ok(results)
+}

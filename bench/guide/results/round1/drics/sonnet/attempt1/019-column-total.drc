@@ -1,0 +1,57 @@
+fn strip_spaces(s: Str) -> Str {
+    let mut start = 0
+    let mut stop = s.len()
+    while start < stop and s[start] == " " { start += 1 }
+    while stop > start and s[stop - 1] == " " { stop -= 1 }
+    s.slice(start, stop)
+}
+
+fn is_integer(s: Str) -> Bool {
+    let mut digits = s
+    if s.starts_with("+") or s.starts_with("-") { digits = s.slice(1, s.len()) }
+    if digits.is_empty() { return false }
+    for c in digits {
+        if c < "0" or c > "9" { return false }
+    }
+    true
+}
+
+fn parse_cell(cell: Str) -> Option<Int> {
+    if not is_integer(cell) { return None }
+    let mut text = cell
+    if cell.starts_with("+") { text = cell.slice(1, cell.len()) }
+    text.parse_int().ok()
+}
+
+fn column_total(csv: Str, column: Str) -> Result<Int, Str> {
+    if strip_spaces(csv).is_empty() { return Err("empty input") }
+    let lines = csv.split("\n")
+    let names = lines[0].split(",").map(fn(name) { strip_spaces(name) })
+    let col = match names.index_of(column) {
+        Some(i) => i,
+        None => return Err("no column " + column),
+    }
+    let mut total = 0
+    let mut row = 0
+    for i in range(1, lines.len()) {
+        let line = lines[i]
+        if strip_spaces(line).is_empty() { continue }
+        row += 1
+        let cells = line.split(",")
+        if col >= cells.len() { return Err("row ${row}: missing value") }
+        match parse_cell(strip_spaces(cells[col])) {
+            Some(n) => { total += n },
+            None => return Err("row ${row}: not a number"),
+        }
+    }
+    Ok(total)
+}
+
+test "column_total" {
+    expect column_total("name,qty\napple,3\npear,4", "qty") == Ok(7)
+    expect column_total("name,qty\n", "qty") == Ok(0)
+    expect column_total("name, qty\napple, 3\n\npear ,  10 \n", "qty") == Ok(13)
+    expect column_total("  ", "qty") == Err("empty input")
+    expect column_total("a,b\n1", "b") == Err("row 1: missing value")
+    expect column_total("a\n+5\n-2\nx", "a") == Err("row 3: not a number")
+}

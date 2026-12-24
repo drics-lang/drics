@@ -1,0 +1,22 @@
+// Works on negative numbers without taking abs(n) first, which would
+// overflow for the smallest Int. Each remainder is made non-negative instead.
+fn digit_sum(n: Int) -> Int
+    ensures result >= 0
+{
+    if n == 0 { return 0 }
+    let digit = (n % 10).abs()
+    digit + digit_sum(n / 10)
+}
+
+test "digit_sum examples" {
+    expect digit_sum(0) == 0
+    expect digit_sum(123) == 6
+    expect digit_sum(-45) == 9
+}
+
+test "digit_sum edge cases" {
+    expect digit_sum(1000) == 1
+    expect digit_sum(-9) == 9
+    expect digit_sum(9223372036854775807) == 88
+    expect digit_sum(-9223372036854775807 - 1) == 89
+}

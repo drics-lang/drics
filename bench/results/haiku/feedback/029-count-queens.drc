@@ -1,0 +1,61 @@
+// Returns true if a queen in column `col` on row `cols.len()` is not attacked
+// by any queen already placed in rows 0 .. cols.len() - 1.
+fn is_safe(cols: List<Int>, col: Int) -> Bool {
+    let row = cols.len()
+    let mut ok = true
+    for r in range(0, row) {
+        let c = cols[r]
+        let d = c - col
+        if c == col or d.abs() == row - r {
+            ok = false
+        }
+    }
+    ok
+}
+
+// Places one queen per row by backtracking. `cols[r]` is the column of the
+// queen in row r. Returns the number of complete placements that extend `cols`.
+fn place_queens(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n {
+        return 1
+    }
+    let mut total = 0
+    for col in range(0, n) {
+        if is_safe(cols, col) {
+            let mut next = cols
+            next.push(col)
+            total = total + place_queens(n, next)
+        }
+    }
+    total
+}
+
+fn count_queens(n: Int) -> Int
+    requires 0 <= n and n <= 8
+{
+    place_queens(n, range(0, 0))
+}
+
+test "zero queens has one placement" {
+    expect count_queens(0) == 1
+}
+
+test "one queen has one placement" {
+    expect count_queens(1) == 1
+}
+
+test "two queens have no placement" {
+    expect count_queens(2) == 0
+}
+
+test "three queens have no placement" {
+    expect count_queens(3) == 0
+}
+
+test "four queens have two placements" {
+    expect count_queens(4) == 2
+}
+
+test "eight queens have 92 placements" {
+    expect count_queens(8) == 92
+}

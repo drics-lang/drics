@@ -1,0 +1,61 @@
+fn numerals() -> List<(Int, Str)> {
+    [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I")
+    ]
+}
+
+fn to_roman(n: Int) -> Result<Str, Str> {
+    if n < 1 or n > 3999 { return Err("out of range") }
+    let mut rest = n
+    let mut out = ""
+    for p in numerals() {
+        while rest >= p.0 {
+            out = out + p.1
+            rest = rest - p.0
+        }
+    }
+    Ok(out)
+}
+
+test "single symbols" {
+    expect to_roman(1) == Ok("I")
+    expect to_roman(5) == Ok("V")
+    expect to_roman(10) == Ok("X")
+    expect to_roman(50) == Ok("L")
+    expect to_roman(100) == Ok("C")
+    expect to_roman(500) == Ok("D")
+    expect to_roman(1000) == Ok("M")
+}
+
+test "subtractive forms" {
+    expect to_roman(4) == Ok("IV")
+    expect to_roman(9) == Ok("IX")
+    expect to_roman(40) == Ok("XL")
+    expect to_roman(90) == Ok("XC")
+    expect to_roman(400) == Ok("CD")
+    expect to_roman(900) == Ok("CM")
+}
+
+test "mixed values" {
+    expect to_roman(58) == Ok("LVIII")
+    expect to_roman(1994) == Ok("MCMXCIV")
+    expect to_roman(3999) == Ok("MMMCMXCIX")
+}
+
+test "out of range" {
+    expect to_roman(0) == Err("out of range")
+    expect to_roman(-5) == Err("out of range")
+    expect to_roman(4000) == Err("out of range")
+}

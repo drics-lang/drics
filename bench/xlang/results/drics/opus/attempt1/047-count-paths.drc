@@ -1,0 +1,66 @@
+// Evaluates the definition depth-first with an explicit stack of frames.
+// Frame t is: the value ks[t], its moves items[t], the next move index pos[t],
+// and the partial sum sums[t]. `memo` remembers every finished value.
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    if n == 0 {
+        return Ok(1)
+    }
+    let modulus = 1000000007
+    let mut memo: Map<Int, Int> = Map()
+    memo[0] = 1
+
+    let mut ks: List<Int> = [n]
+    let mut items: List<List<Int>> = [step(n)]
+    let mut pos: List<Int> = [0]
+    let mut sums: List<Int> = [0]
+
+    while ks.len() > 0 {
+        let top = ks.len() - 1
+        let k = ks[top]
+        let i = pos[top]
+        let moves = items[top]
+        if i >= moves.len() {
+            let total = sums[top]
+            ks.pop();
+            items.pop();
+            pos.pop();
+            sums.pop();
+            memo[k] = total
+        } else {
+            let j = moves[i]
+            if j < 0 or j >= k {
+                return Err("bad step from ${k} to ${j}")
+            }
+            match memo.get(j) {
+                Some(w) => {
+                    sums[top] = (sums[top] + w) % modulus
+                    pos[top] = i + 1
+                },
+                None => {
+                    // Compute ways(j) first; this move is then read again from memo.
+                    ks.push(j)
+                    items.push(step(j))
+                    pos.push(0)
+                    sums.push(0)
+                },
+            }
+        }
+    }
+    Ok(memo[n])
+}
+
+test "count_paths counts one and two steps" {
+    expect count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } }) == Ok(8)
+}
+
+test "count_paths reports a bad step" {
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k] }) == Err("bad step from 3 to 3")
+}
+
+test "count_paths never calls step for zero" {
+    expect count_paths(0, fn(k: Int) -> List<Int> { [5] }) == Ok(1)
+}
+
+test "count_paths counts repeated items twice" {
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k - 1, k - 1] }) == Ok(8)
+}

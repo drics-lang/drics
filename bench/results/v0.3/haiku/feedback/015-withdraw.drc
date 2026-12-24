@@ -1,0 +1,23 @@
+type Account {
+    owner: Str
+    balance: Int
+}
+
+fn withdraw(account: Account, amount: Int) -> Result<Account, Str> {
+    if amount <= 0 { return Err("amount must be positive") }
+    if amount > account.balance { return Err("insufficient funds") }
+    Ok(Account { owner: account.owner, balance: account.balance - amount })
+}
+
+test "withdraw reduces the balance" {
+    expect withdraw(Account { owner: "ann", balance: 100 }, 30).is_ok()
+}
+
+test "withdraw rejects zero and negative amounts" {
+    expect withdraw(Account { owner: "ann", balance: 100 }, 0).is_err()
+    expect withdraw(Account { owner: "ann", balance: 100 }, -5).is_err()
+}
+
+test "withdraw rejects amounts above the balance" {
+    expect withdraw(Account { owner: "bob", balance: 10 }, 11).is_err()
+}

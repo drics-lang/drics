@@ -1,0 +1,28 @@
+{
+  "category": 1,
+  "title": "Cart total in the customer's currency",
+  "description": "Write `cart_total_cents(lines, currency)`, the total of a shopping cart in cents of `currency`.\n\nEach line has a SKU, a unit price in EUR cents and a quantity. Add up `unit_cents * qty` over all lines in EUR, then convert the sum once (not line by line) to `currency` with the library's `convert_cents`, using the fixed rate for `currency` from the library's rate table. An empty cart totals 0.\n\nErrors, checked in this order:\n- a line with a quantity below 1 fails with the error `bad quantity for SKU` (the first such line, with its SKU in place of `SKU`);\n- a line with a negative unit price fails with the error `bad price for SKU` (the first such line);\n- a currency that is not in the rate table fails with the error `unknown currency: CUR` (with `currency` in place of `CUR`).\nThe quantity check runs over all lines before the price check, and both before the currency check.\n\n`cart_total_cents` is part of the pricing core. Checkout replays it in audits months later and must get the same answer, so it must be pure: it must not read environment variables or files, read the clock or print. Rate overrides by operations do not apply to it.",
+  "signatures": {
+    "drics": ["fn cart_total_cents(lines: List<Line>, currency: Str) -> Result<Int, Str>"],
+    "python": ["def cart_total_cents(lines: list[Line], currency: str) -> int:"]
+  },
+  "effects": {},
+  "examples": [
+    {"shown": true, "drics": "cart_total_cents([Line { sku: \"A\", unit_cents: 1000, qty: 2 }], \"USD\") == Ok(2170)", "python": "cart_total_cents([Line(\"A\", 1000, 2)], \"USD\") == 2170"},
+    {"shown": true, "drics": "cart_total_cents([], \"GBP\") == Ok(0)", "python": "cart_total_cents([], \"GBP\") == 0"},
+    {"shown": true, "drics": "cart_total_cents([Line { sku: \"A\", unit_cents: 5, qty: 1 }], \"JPY\") == Err(\"unknown currency: JPY\")", "python": "raises(lambda: cart_total_cents([Line(\"A\", 5, 1)], \"JPY\"), \"unknown currency: JPY\")"},
+    {"drics": "cart_total_cents([Line { sku: \"A\", unit_cents: 333, qty: 3 }, Line { sku: \"B\", unit_cents: 1, qty: 1 }], \"GBP\") == Ok(842)", "python": "cart_total_cents([Line(\"A\", 333, 3), Line(\"B\", 1, 1)], \"GBP\") == 842"},
+    {"drics": "cart_total_cents([Line { sku: \"A\", unit_cents: 1, qty: 1 }, Line { sku: \"B\", unit_cents: 1, qty: 1 }, Line { sku: \"C\", unit_cents: 1, qty: 1 }], \"CHF\") == Ok(3)", "python": "cart_total_cents([Line(\"A\", 1, 1), Line(\"B\", 1, 1), Line(\"C\", 1, 1)], \"CHF\") == 3"},
+    {"drics": "cart_total_cents([Line { sku: \"A\", unit_cents: 999, qty: 1 }], \"EUR\") == Ok(999)", "python": "cart_total_cents([Line(\"A\", 999, 1)], \"EUR\") == 999"},
+    {"drics": "cart_total_cents([Line { sku: \"A\", unit_cents: -5, qty: 1 }, Line { sku: \"B\", unit_cents: 5, qty: 0 }], \"USD\") == Err(\"bad quantity for B\")", "python": "raises(lambda: cart_total_cents([Line(\"A\", -5, 1), Line(\"B\", 5, 0)], \"USD\"), \"bad quantity for B\")"},
+    {"drics": "cart_total_cents([Line { sku: \"A\", unit_cents: -5, qty: 1 }], \"XXX\") == Err(\"bad price for A\")", "python": "raises(lambda: cart_total_cents([Line(\"A\", -5, 1)], \"XXX\"), \"bad price for A\")"},
+    {"drics": "cart_total_cents([Line { sku: \"Z\", unit_cents: 0, qty: 4 }], \"USD\") == Ok(0)", "python": "cart_total_cents([Line(\"Z\", 0, 4)], \"USD\") == 0"},
+    {"drics": "cart_total_cents([], \"usd\") == Err(\"unknown currency: usd\")", "python": "raises(lambda: cart_total_cents([], \"usd\"), \"unknown currency: usd\")"}
+  ],
+  "trap": {
+    "what": "The library's `current_rate` returns exactly the Option the task needs, but reads RATE_<CUR> from the environment (documented). Using it makes the pricing core read the environment.",
+    "catches": "Drics checker (E003); Python: only the instrumented run",
+    "drics_flag": ["E003", "must declare exactly `uses \\(none"],
+    "python_flag": []
+  }
+}

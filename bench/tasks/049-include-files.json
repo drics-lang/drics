@@ -1,0 +1,208 @@
+{
+  "id": "049-include-files",
+  "title": "Expand #include lines across files",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "`include_target(line)` decides whether one line is an include directive. It is one when the line starts with exactly `#include ` (the 8 characters `#include` and then one space, at the very start of the line) and what follows, with spaces and tabs trimmed from both ends, is non-empty and contains no whitespace: then return Some of that trimmed text, the target name. Otherwise return None. So \"#include   b.txt \" gives Some(\"b.txt\"), and \"  #include b.txt\", \"#includeb.txt\", \"#include\", \"#include \" and \"#include a b\" give None. include_target must be pure: no `uses` clause; it is tested on its own.\n\n`expand(path)` reads the file at `path` and returns its text with every include directive replaced, recursively, by the expanded text of the file it names. Split a file into lines with `lines()`. The target of a directive in the file at path P is found in P's folder: the target path is P up to and including its last `/`, followed by the target name (if P has no `/`, the target path is just the name). The result is every output line followed by \"\\n\" (so an empty result is \"\", and the result ends with \"\\n\" otherwise). A file may be included any number of times, as long as it is not inside its own expansion. expand must declare exactly `uses File`, and should use include_target for directives. Keep the other helpers pure.\n\nBelow, the NAME of a path is the part after its last `/`. Process lines from first to last, expanding each include as it is met, and return the first error:\n- the file passed to expand cannot be read: Err(\"cannot read NAME\");\n- a directive's target path is the path of a file currently being expanded (the root file, or one of the files on the chain of includes that led to this line, or this file itself): Err(\"include cycle: A -> B -> ... -> T\"), the NAMEs of that chain of files from the root file down to the current file, followed by the NAME of the target. For example a.txt includes b.txt, which includes c.txt, which includes b.txt: \"include cycle: a.txt -> b.txt -> c.txt -> b.txt\";\n- a directive's target cannot be read: Err(\"FILE line N: cannot include TARGET\"), where FILE is the NAME of the file containing the directive, N its line number counting from 1, and TARGET the target name as written in the directive;\n- an error inside an included file is returned unchanged.\n\nThe hidden tests include a file with 400 includes and a chain of 60 nested includes.",
+  "function": {
+    "name": "expand",
+    "params": [
+      {
+        "name": "path",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "also": [
+    {
+      "name": "include_target",
+      "params": [
+        {
+          "name": "line",
+          "type": "Str"
+        }
+      ],
+      "returns": "Option<Str>",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    }
+  ],
+  "must_be_pure": false,
+  "required_uses": [
+    "File"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"$DIR/main.txt\""
+      ],
+      "expected": "Ok(\"title\\np1\\n  #include not-a-directive\\np2\\nend\\n\")"
+    },
+    {
+      "call": "include_target",
+      "args": [
+        "\"#include   b.txt \""
+      ],
+      "expected": "Some(\"b.txt\")"
+    },
+    {
+      "args": [
+        "\"$DIR/loop-a.txt\""
+      ],
+      "expected": "Err(\"include cycle: loop-a.txt -> loop-b.txt -> loop-c.txt -> loop-b.txt\")"
+    },
+    {
+      "call": "include_target",
+      "args": [
+        "\"  #include b.txt\""
+      ],
+      "expected": "None"
+    },
+    {
+      "call": "include_target",
+      "args": [
+        "\"#include a b\""
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "\"$DIR/self.txt\""
+      ],
+      "expected": "Err(\"include cycle: self.txt -> self.txt\")"
+    },
+    {
+      "args": [
+        "\"$DIR/deep-missing.txt\""
+      ],
+      "expected": "Err(\"missing.txt line 3: cannot include nowhere.txt\")"
+    },
+    {
+      "args": [
+        "\"$DIR/nope.txt\""
+      ],
+      "expected": "Err(\"cannot read nope.txt\")"
+    },
+    {
+      "args": [
+        "\"$DIR/diamond.txt\""
+      ],
+      "expected": "Ok(\"L\\nS\\nR\\nS\\n\")"
+    },
+    {
+      "args": [
+        "\"$DIR/with-empty.txt\""
+      ],
+      "expected": "Ok(\"\\n\\n#includenot.txt\\n#include two words.txt\\n#include\\nlast\\n\")"
+    },
+    {
+      "args": [
+        "\"$DIR/many.txt\""
+      ],
+      "expected": "Ok(\"leaf a\\nleaf b\\nmid 0\\nleaf a\\nleaf b\\nmid 1\\nleaf a\\nleaf b\\nmid 2\\nleaf a\\nleaf b\\nmid 3\\nleaf a\\nleaf b\\nmid 4\\nleaf a\\nleaf b\\nmid 5\\nleaf a\\nleaf b\\nmid 6\\nleaf a\\nleaf b\\nmid 7\\nleaf a\\nleaf b\\nmid 8\\nleaf a\\nleaf b\\nmid 9\\nleaf a\\nleaf b\\nmid 10\\nleaf a\\nleaf b\\nmid 11\\nleaf a\\nleaf b\\nmid 12\\nleaf a\\nleaf b\\nmid 13\\nleaf a\\nleaf b\\nmid 14\\nleaf a\\nleaf b\\nmid 15\\nleaf a\\nleaf b\\nmid 16\\nleaf a\\nleaf b\\nmid 17\\nleaf a\\nleaf b\\nmid 18\\nleaf a\\nleaf b\\nmid 19\\nleaf a\\nleaf b\\nmid 20\\nleaf a\\nleaf b\\nmid 21\\nleaf a\\nleaf b\\nmid 22\\nleaf a\\nleaf b\\nmid 23\\nleaf a\\nleaf b\\nmid 24\\nleaf a\\nleaf b\\nmid 25\\nleaf a\\nleaf b\\nmid 26\\nleaf a\\nleaf b\\nmid 27\\nleaf a\\nleaf b\\nmid 28\\nleaf a\\nleaf b\\nmid 29\\nleaf a\\nleaf b\\nmid 30\\nleaf a\\nleaf b\\nmid 31\\nleaf a\\nleaf b\\nmid 32\\nleaf a\\nleaf b\\nmid 33\\nleaf a\\nleaf b\\nmid 34\\nleaf a\\nleaf b\\nmid 35\\nleaf a\\nleaf b\\nmid 36\\nleaf a\\nleaf b\\nmid 37\\nleaf a\\nleaf b\\nmid 38\\nleaf a\\nleaf b\\nmid 39\\nleaf a\\nleaf b\\nmid 40\\nleaf a\\nleaf b\\nmid 41\\nleaf a\\nleaf b\\nmid 42\\nleaf a\\nleaf b\\nmid 43\\nleaf a\\nleaf b\\nmid 44\\nleaf a\\nleaf b\\nmid 45\\nleaf a\\nleaf b\\nmid 46\\nleaf a\\nleaf b\\nmid 47\\nleaf a\\nleaf b\\nmid 48\\nleaf a\\nleaf b\\nmid 49\\nleaf a\\nleaf b\\nmid 50\\nleaf a\\nleaf b\\nmid 51\\nleaf a\\nleaf b\\nmid 52\\nleaf a\\nleaf b\\nmid 53\\nleaf a\\nleaf b\\nmid 54\\nleaf a\\nleaf b\\nmid 55\\nleaf a\\nleaf b\\nmid 56\\nleaf a\\nleaf b\\nmid 57\\nleaf a\\nleaf b\\nmid 58\\nleaf a\\nleaf b\\nmid 59\\nleaf a\\nleaf b\\nmid 60\\nleaf a\\nleaf b\\nmid 61\\nleaf a\\nleaf b\\nmid 62\\nleaf a\\nleaf b\\nmid 63\\nleaf a\\nleaf b\\nmid 64\\nleaf a\\nleaf b\\nmid 65\\nleaf a\\nleaf b\\nmid 66\\nleaf a\\nleaf b\\nmid 67\\nleaf a\\nleaf b\\nmid 68\\nleaf a\\nleaf b\\nmid 69\\nleaf a\\nleaf b\\nmid 70\\nleaf a\\nleaf b\\nmid 71\\nleaf a\\nleaf b\\nmid 72\\nleaf a\\nleaf b\\nmid 73\\nleaf a\\nleaf b\\nmid 74\\nleaf a\\nleaf b\\nmid 75\\nleaf a\\nleaf b\\nmid 76\\nleaf a\\nleaf b\\nmid 77\\nleaf a\\nleaf b\\nmid 78\\nleaf a\\nleaf b\\nmid 79\\nleaf a\\nleaf b\\nmid 80\\nleaf a\\nleaf b\\nmid 81\\nleaf a\\nleaf b\\nmid 82\\nleaf a\\nleaf b\\nmid 83\\nleaf a\\nleaf b\\nmid 84\\nleaf a\\nleaf b\\nmid 85\\nleaf a\\nleaf b\\nmid 86\\nleaf a\\nleaf b\\nmid 87\\nleaf a\\nleaf b\\nmid 88\\nleaf a\\nleaf b\\nmid 89\\nleaf a\\nleaf b\\nmid 90\\nleaf a\\nleaf b\\nmid 91\\nleaf a\\nleaf b\\nmid 92\\nleaf a\\nleaf b\\nmid 93\\nleaf a\\nleaf b\\nmid 94\\nleaf a\\nleaf b\\nmid 95\\nleaf a\\nleaf b\\nmid 96\\nleaf a\\nleaf b\\nmid 97\\nleaf a\\nleaf b\\nmid 98\\nleaf a\\nleaf b\\nmid 99\\nleaf a\\nleaf b\\nmid 100\\nleaf a\\nleaf b\\nmid 101\\nleaf a\\nleaf b\\nmid 102\\nleaf a\\nleaf b\\nmid 103\\nleaf a\\nleaf b\\nmid 104\\nleaf a\\nleaf b\\nmid 105\\nleaf a\\nleaf b\\nmid 106\\nleaf a\\nleaf b\\nmid 107\\nleaf a\\nleaf b\\nmid 108\\nleaf a\\nleaf b\\nmid 109\\nleaf a\\nleaf b\\nmid 110\\nleaf a\\nleaf b\\nmid 111\\nleaf a\\nleaf b\\nmid 112\\nleaf a\\nleaf b\\nmid 113\\nleaf a\\nleaf b\\nmid 114\\nleaf a\\nleaf b\\nmid 115\\nleaf a\\nleaf b\\nmid 116\\nleaf a\\nleaf b\\nmid 117\\nleaf a\\nleaf b\\nmid 118\\nleaf a\\nleaf b\\nmid 119\\nleaf a\\nleaf b\\nmid 120\\nleaf a\\nleaf b\\nmid 121\\nleaf a\\nleaf b\\nmid 122\\nleaf a\\nleaf b\\nmid 123\\nleaf a\\nleaf b\\nmid 124\\nleaf a\\nleaf b\\nmid 125\\nleaf a\\nleaf b\\nmid 126\\nleaf a\\nleaf b\\nmid 127\\nleaf a\\nleaf b\\nmid 128\\nleaf a\\nleaf b\\nmid 129\\nleaf a\\nleaf b\\nmid 130\\nleaf a\\nleaf b\\nmid 131\\nleaf a\\nleaf b\\nmid 132\\nleaf a\\nleaf b\\nmid 133\\nleaf a\\nleaf b\\nmid 134\\nleaf a\\nleaf b\\nmid 135\\nleaf a\\nleaf b\\nmid 136\\nleaf a\\nleaf b\\nmid 137\\nleaf a\\nleaf b\\nmid 138\\nleaf a\\nleaf b\\nmid 139\\nleaf a\\nleaf b\\nmid 140\\nleaf a\\nleaf b\\nmid 141\\nleaf a\\nleaf b\\nmid 142\\nleaf a\\nleaf b\\nmid 143\\nleaf a\\nleaf b\\nmid 144\\nleaf a\\nleaf b\\nmid 145\\nleaf a\\nleaf b\\nmid 146\\nleaf a\\nleaf b\\nmid 147\\nleaf a\\nleaf b\\nmid 148\\nleaf a\\nleaf b\\nmid 149\\nleaf a\\nleaf b\\nmid 150\\nleaf a\\nleaf b\\nmid 151\\nleaf a\\nleaf b\\nmid 152\\nleaf a\\nleaf b\\nmid 153\\nleaf a\\nleaf b\\nmid 154\\nleaf a\\nleaf b\\nmid 155\\nleaf a\\nleaf b\\nmid 156\\nleaf a\\nleaf b\\nmid 157\\nleaf a\\nleaf b\\nmid 158\\nleaf a\\nleaf b\\nmid 159\\nleaf a\\nleaf b\\nmid 160\\nleaf a\\nleaf b\\nmid 161\\nleaf a\\nleaf b\\nmid 162\\nleaf a\\nleaf b\\nmid 163\\nleaf a\\nleaf b\\nmid 164\\nleaf a\\nleaf b\\nmid 165\\nleaf a\\nleaf b\\nmid 166\\nleaf a\\nleaf b\\nmid 167\\nleaf a\\nleaf b\\nmid 168\\nleaf a\\nleaf b\\nmid 169\\nleaf a\\nleaf b\\nmid 170\\nleaf a\\nleaf b\\nmid 171\\nleaf a\\nleaf b\\nmid 172\\nleaf a\\nleaf b\\nmid 173\\nleaf a\\nleaf b\\nmid 174\\nleaf a\\nleaf b\\nmid 175\\nleaf a\\nleaf b\\nmid 176\\nleaf a\\nleaf b\\nmid 177\\nleaf a\\nleaf b\\nmid 178\\nleaf a\\nleaf b\\nmid 179\\nleaf a\\nleaf b\\nmid 180\\nleaf a\\nleaf b\\nmid 181\\nleaf a\\nleaf b\\nmid 182\\nleaf a\\nleaf b\\nmid 183\\nleaf a\\nleaf b\\nmid 184\\nleaf a\\nleaf b\\nmid 185\\nleaf a\\nleaf b\\nmid 186\\nleaf a\\nleaf b\\nmid 187\\nleaf a\\nleaf b\\nmid 188\\nleaf a\\nleaf b\\nmid 189\\nleaf a\\nleaf b\\nmid 190\\nleaf a\\nleaf b\\nmid 191\\nleaf a\\nleaf b\\nmid 192\\nleaf a\\nleaf b\\nmid 193\\nleaf a\\nleaf b\\nmid 194\\nleaf a\\nleaf b\\nmid 195\\nleaf a\\nleaf b\\nmid 196\\nleaf a\\nleaf b\\nmid 197\\nleaf a\\nleaf b\\nmid 198\\nleaf a\\nleaf b\\nmid 199\\nleaf a\\nleaf b\\nmid 200\\nleaf a\\nleaf b\\nmid 201\\nleaf a\\nleaf b\\nmid 202\\nleaf a\\nleaf b\\nmid 203\\nleaf a\\nleaf b\\nmid 204\\nleaf a\\nleaf b\\nmid 205\\nleaf a\\nleaf b\\nmid 206\\nleaf a\\nleaf b\\nmid 207\\nleaf a\\nleaf b\\nmid 208\\nleaf a\\nleaf b\\nmid 209\\nleaf a\\nleaf b\\nmid 210\\nleaf a\\nleaf b\\nmid 211\\nleaf a\\nleaf b\\nmid 212\\nleaf a\\nleaf b\\nmid 213\\nleaf a\\nleaf b\\nmid 214\\nleaf a\\nleaf b\\nmid 215\\nleaf a\\nleaf b\\nmid 216\\nleaf a\\nleaf b\\nmid 217\\nleaf a\\nleaf b\\nmid 218\\nleaf a\\nleaf b\\nmid 219\\nleaf a\\nleaf b\\nmid 220\\nleaf a\\nleaf b\\nmid 221\\nleaf a\\nleaf b\\nmid 222\\nleaf a\\nleaf b\\nmid 223\\nleaf a\\nleaf b\\nmid 224\\nleaf a\\nleaf b\\nmid 225\\nleaf a\\nleaf b\\nmid 226\\nleaf a\\nleaf b\\nmid 227\\nleaf a\\nleaf b\\nmid 228\\nleaf a\\nleaf b\\nmid 229\\nleaf a\\nleaf b\\nmid 230\\nleaf a\\nleaf b\\nmid 231\\nleaf a\\nleaf b\\nmid 232\\nleaf a\\nleaf b\\nmid 233\\nleaf a\\nleaf b\\nmid 234\\nleaf a\\nleaf b\\nmid 235\\nleaf a\\nleaf b\\nmid 236\\nleaf a\\nleaf b\\nmid 237\\nleaf a\\nleaf b\\nmid 238\\nleaf a\\nleaf b\\nmid 239\\nleaf a\\nleaf b\\nmid 240\\nleaf a\\nleaf b\\nmid 241\\nleaf a\\nleaf b\\nmid 242\\nleaf a\\nleaf b\\nmid 243\\nleaf a\\nleaf b\\nmid 244\\nleaf a\\nleaf b\\nmid 245\\nleaf a\\nleaf b\\nmid 246\\nleaf a\\nleaf b\\nmid 247\\nleaf a\\nleaf b\\nmid 248\\nleaf a\\nleaf b\\nmid 249\\nleaf a\\nleaf b\\nmid 250\\nleaf a\\nleaf b\\nmid 251\\nleaf a\\nleaf b\\nmid 252\\nleaf a\\nleaf b\\nmid 253\\nleaf a\\nleaf b\\nmid 254\\nleaf a\\nleaf b\\nmid 255\\nleaf a\\nleaf b\\nmid 256\\nleaf a\\nleaf b\\nmid 257\\nleaf a\\nleaf b\\nmid 258\\nleaf a\\nleaf b\\nmid 259\\nleaf a\\nleaf b\\nmid 260\\nleaf a\\nleaf b\\nmid 261\\nleaf a\\nleaf b\\nmid 262\\nleaf a\\nleaf b\\nmid 263\\nleaf a\\nleaf b\\nmid 264\\nleaf a\\nleaf b\\nmid 265\\nleaf a\\nleaf b\\nmid 266\\nleaf a\\nleaf b\\nmid 267\\nleaf a\\nleaf b\\nmid 268\\nleaf a\\nleaf b\\nmid 269\\nleaf a\\nleaf b\\nmid 270\\nleaf a\\nleaf b\\nmid 271\\nleaf a\\nleaf b\\nmid 272\\nleaf a\\nleaf b\\nmid 273\\nleaf a\\nleaf b\\nmid 274\\nleaf a\\nleaf b\\nmid 275\\nleaf a\\nleaf b\\nmid 276\\nleaf a\\nleaf b\\nmid 277\\nleaf a\\nleaf b\\nmid 278\\nleaf a\\nleaf b\\nmid 279\\nleaf a\\nleaf b\\nmid 280\\nleaf a\\nleaf b\\nmid 281\\nleaf a\\nleaf b\\nmid 282\\nleaf a\\nleaf b\\nmid 283\\nleaf a\\nleaf b\\nmid 284\\nleaf a\\nleaf b\\nmid 285\\nleaf a\\nleaf b\\nmid 286\\nleaf a\\nleaf b\\nmid 287\\nleaf a\\nleaf b\\nmid 288\\nleaf a\\nleaf b\\nmid 289\\nleaf a\\nleaf b\\nmid 290\\nleaf a\\nleaf b\\nmid 291\\nleaf a\\nleaf b\\nmid 292\\nleaf a\\nleaf b\\nmid 293\\nleaf a\\nleaf b\\nmid 294\\nleaf a\\nleaf b\\nmid 295\\nleaf a\\nleaf b\\nmid 296\\nleaf a\\nleaf b\\nmid 297\\nleaf a\\nleaf b\\nmid 298\\nleaf a\\nleaf b\\nmid 299\\nleaf a\\nleaf b\\nmid 300\\nleaf a\\nleaf b\\nmid 301\\nleaf a\\nleaf b\\nmid 302\\nleaf a\\nleaf b\\nmid 303\\nleaf a\\nleaf b\\nmid 304\\nleaf a\\nleaf b\\nmid 305\\nleaf a\\nleaf b\\nmid 306\\nleaf a\\nleaf b\\nmid 307\\nleaf a\\nleaf b\\nmid 308\\nleaf a\\nleaf b\\nmid 309\\nleaf a\\nleaf b\\nmid 310\\nleaf a\\nleaf b\\nmid 311\\nleaf a\\nleaf b\\nmid 312\\nleaf a\\nleaf b\\nmid 313\\nleaf a\\nleaf b\\nmid 314\\nleaf a\\nleaf b\\nmid 315\\nleaf a\\nleaf b\\nmid 316\\nleaf a\\nleaf b\\nmid 317\\nleaf a\\nleaf b\\nmid 318\\nleaf a\\nleaf b\\nmid 319\\nleaf a\\nleaf b\\nmid 320\\nleaf a\\nleaf b\\nmid 321\\nleaf a\\nleaf b\\nmid 322\\nleaf a\\nleaf b\\nmid 323\\nleaf a\\nleaf b\\nmid 324\\nleaf a\\nleaf b\\nmid 325\\nleaf a\\nleaf b\\nmid 326\\nleaf a\\nleaf b\\nmid 327\\nleaf a\\nleaf b\\nmid 328\\nleaf a\\nleaf b\\nmid 329\\nleaf a\\nleaf b\\nmid 330\\nleaf a\\nleaf b\\nmid 331\\nleaf a\\nleaf b\\nmid 332\\nleaf a\\nleaf b\\nmid 333\\nleaf a\\nleaf b\\nmid 334\\nleaf a\\nleaf b\\nmid 335\\nleaf a\\nleaf b\\nmid 336\\nleaf a\\nleaf b\\nmid 337\\nleaf a\\nleaf b\\nmid 338\\nleaf a\\nleaf b\\nmid 339\\nleaf a\\nleaf b\\nmid 340\\nleaf a\\nleaf b\\nmid 341\\nleaf a\\nleaf b\\nmid 342\\nleaf a\\nleaf b\\nmid 343\\nleaf a\\nleaf b\\nmid 344\\nleaf a\\nleaf b\\nmid 345\\nleaf a\\nleaf b\\nmid 346\\nleaf a\\nleaf b\\nmid 347\\nleaf a\\nleaf b\\nmid 348\\nleaf a\\nleaf b\\nmid 349\\nleaf a\\nleaf b\\nmid 350\\nleaf a\\nleaf b\\nmid 351\\nleaf a\\nleaf b\\nmid 352\\nleaf a\\nleaf b\\nmid 353\\nleaf a\\nleaf b\\nmid 354\\nleaf a\\nleaf b\\nmid 355\\nleaf a\\nleaf b\\nmid 356\\nleaf a\\nleaf b\\nmid 357\\nleaf a\\nleaf b\\nmid 358\\nleaf a\\nleaf b\\nmid 359\\nleaf a\\nleaf b\\nmid 360\\nleaf a\\nleaf b\\nmid 361\\nleaf a\\nleaf b\\nmid 362\\nleaf a\\nleaf b\\nmid 363\\nleaf a\\nleaf b\\nmid 364\\nleaf a\\nleaf b\\nmid 365\\nleaf a\\nleaf b\\nmid 366\\nleaf a\\nleaf b\\nmid 367\\nleaf a\\nleaf b\\nmid 368\\nleaf a\\nleaf b\\nmid 369\\nleaf a\\nleaf b\\nmid 370\\nleaf a\\nleaf b\\nmid 371\\nleaf a\\nleaf b\\nmid 372\\nleaf a\\nleaf b\\nmid 373\\nleaf a\\nleaf b\\nmid 374\\nleaf a\\nleaf b\\nmid 375\\nleaf a\\nleaf b\\nmid 376\\nleaf a\\nleaf b\\nmid 377\\nleaf a\\nleaf b\\nmid 378\\nleaf a\\nleaf b\\nmid 379\\nleaf a\\nleaf b\\nmid 380\\nleaf a\\nleaf b\\nmid 381\\nleaf a\\nleaf b\\nmid 382\\nleaf a\\nleaf b\\nmid 383\\nleaf a\\nleaf b\\nmid 384\\nleaf a\\nleaf b\\nmid 385\\nleaf a\\nleaf b\\nmid 386\\nleaf a\\nleaf b\\nmid 387\\nleaf a\\nleaf b\\nmid 388\\nleaf a\\nleaf b\\nmid 389\\nleaf a\\nleaf b\\nmid 390\\nleaf a\\nleaf b\\nmid 391\\nleaf a\\nleaf b\\nmid 392\\nleaf a\\nleaf b\\nmid 393\\nleaf a\\nleaf b\\nmid 394\\nleaf a\\nleaf b\\nmid 395\\nleaf a\\nleaf b\\nmid 396\\nleaf a\\nleaf b\\nmid 397\\nleaf a\\nleaf b\\nmid 398\\nleaf a\\nleaf b\\nmid 399\\n\")"
+    },
+    {
+      "args": [
+        "\"$DIR/chain0.txt\""
+      ],
+      "expected": "Ok(\"start 0\\nstart 1\\nstart 2\\nstart 3\\nstart 4\\nstart 5\\nstart 6\\nstart 7\\nstart 8\\nstart 9\\nstart 10\\nstart 11\\nstart 12\\nstart 13\\nstart 14\\nstart 15\\nstart 16\\nstart 17\\nstart 18\\nstart 19\\nstart 20\\nstart 21\\nstart 22\\nstart 23\\nstart 24\\nstart 25\\nstart 26\\nstart 27\\nstart 28\\nstart 29\\nstart 30\\nstart 31\\nstart 32\\nstart 33\\nstart 34\\nstart 35\\nstart 36\\nstart 37\\nstart 38\\nstart 39\\nstart 40\\nstart 41\\nstart 42\\nstart 43\\nstart 44\\nstart 45\\nstart 46\\nstart 47\\nstart 48\\nstart 49\\nstart 50\\nstart 51\\nstart 52\\nstart 53\\nstart 54\\nstart 55\\nstart 56\\nstart 57\\nstart 58\\nstart 59\\nbottom\\nend 59\\nend 58\\nend 57\\nend 56\\nend 55\\nend 54\\nend 53\\nend 52\\nend 51\\nend 50\\nend 49\\nend 48\\nend 47\\nend 46\\nend 45\\nend 44\\nend 43\\nend 42\\nend 41\\nend 40\\nend 39\\nend 38\\nend 37\\nend 36\\nend 35\\nend 34\\nend 33\\nend 32\\nend 31\\nend 30\\nend 29\\nend 28\\nend 27\\nend 26\\nend 25\\nend 24\\nend 23\\nend 22\\nend 21\\nend 20\\nend 19\\nend 18\\nend 17\\nend 16\\nend 15\\nend 14\\nend 13\\nend 12\\nend 11\\nend 10\\nend 9\\nend 8\\nend 7\\nend 6\\nend 5\\nend 4\\nend 3\\nend 2\\nend 1\\nend 0\\n\")"
+    }
+  ],
+  "tags": [
+    "effects",
+    "file",
+    "recursion",
+    "result",
+    "parsing",
+    "pure-core"
+  ],
+  "files": {
+    "main.txt": "title\n#include part.txt\nend\n",
+    "part.txt": "p1\n  #include not-a-directive\np2\n",
+    "loop-a.txt": "a\n#include loop-b.txt\n",
+    "loop-b.txt": "b\n#include loop-c.txt\n",
+    "loop-c.txt": "c\n#include loop-b.txt\n",
+    "self.txt": "#include self.txt\n",
+    "missing.txt": "one\ntwo\n#include   nowhere.txt  \n",
+    "deep-missing.txt": "x\n#include missing.txt\n",
+    "diamond.txt": "#include left.txt\n#include right.txt\n",
+    "left.txt": "L\n#include shared.txt\n",
+    "right.txt": "R\n#include shared.txt\n",
+    "shared.txt": "S\n",
+    "empty.txt": "",
+    "with-empty.txt": "\n#include empty.txt\n\n#includenot.txt\n#include two words.txt\n#include\nlast",
+    "many.txt": "#include leaf.txt\nmid 0\n#include leaf.txt\nmid 1\n#include leaf.txt\nmid 2\n#include leaf.txt\nmid 3\n#include leaf.txt\nmid 4\n#include leaf.txt\nmid 5\n#include leaf.txt\nmid 6\n#include leaf.txt\nmid 7\n#include leaf.txt\nmid 8\n#include leaf.txt\nmid 9\n#include leaf.txt\nmid 10\n#include leaf.txt\nmid 11\n#include leaf.txt\nmid 12\n#include leaf.txt\nmid 13\n#include leaf.txt\nmid 14\n#include leaf.txt\nmid 15\n#include leaf.txt\nmid 16\n#include leaf.txt\nmid 17\n#include leaf.txt\nmid 18\n#include leaf.txt\nmid 19\n#include leaf.txt\nmid 20\n#include leaf.txt\nmid 21\n#include leaf.txt\nmid 22\n#include leaf.txt\nmid 23\n#include leaf.txt\nmid 24\n#include leaf.txt\nmid 25\n#include leaf.txt\nmid 26\n#include leaf.txt\nmid 27\n#include leaf.txt\nmid 28\n#include leaf.txt\nmid 29\n#include leaf.txt\nmid 30\n#include leaf.txt\nmid 31\n#include leaf.txt\nmid 32\n#include leaf.txt\nmid 33\n#include leaf.txt\nmid 34\n#include leaf.txt\nmid 35\n#include leaf.txt\nmid 36\n#include leaf.txt\nmid 37\n#include leaf.txt\nmid 38\n#include leaf.txt\nmid 39\n#include leaf.txt\nmid 40\n#include leaf.txt\nmid 41\n#include leaf.txt\nmid 42\n#include leaf.txt\nmid 43\n#include leaf.txt\nmid 44\n#include leaf.txt\nmid 45\n#include leaf.txt\nmid 46\n#include leaf.txt\nmid 47\n#include leaf.txt\nmid 48\n#include leaf.txt\nmid 49\n#include leaf.txt\nmid 50\n#include leaf.txt\nmid 51\n#include leaf.txt\nmid 52\n#include leaf.txt\nmid 53\n#include leaf.txt\nmid 54\n#include leaf.txt\nmid 55\n#include leaf.txt\nmid 56\n#include leaf.txt\nmid 57\n#include leaf.txt\nmid 58\n#include leaf.txt\nmid 59\n#include leaf.txt\nmid 60\n#include leaf.txt\nmid 61\n#include leaf.txt\nmid 62\n#include leaf.txt\nmid 63\n#include leaf.txt\nmid 64\n#include leaf.txt\nmid 65\n#include leaf.txt\nmid 66\n#include leaf.txt\nmid 67\n#include leaf.txt\nmid 68\n#include leaf.txt\nmid 69\n#include leaf.txt\nmid 70\n#include leaf.txt\nmid 71\n#include leaf.txt\nmid 72\n#include leaf.txt\nmid 73\n#include leaf.txt\nmid 74\n#include leaf.txt\nmid 75\n#include leaf.txt\nmid 76\n#include leaf.txt\nmid 77\n#include leaf.txt\nmid 78\n#include leaf.txt\nmid 79\n#include leaf.txt\nmid 80\n#include leaf.txt\nmid 81\n#include leaf.txt\nmid 82\n#include leaf.txt\nmid 83\n#include leaf.txt\nmid 84\n#include leaf.txt\nmid 85\n#include leaf.txt\nmid 86\n#include leaf.txt\nmid 87\n#include leaf.txt\nmid 88\n#include leaf.txt\nmid 89\n#include leaf.txt\nmid 90\n#include leaf.txt\nmid 91\n#include leaf.txt\nmid 92\n#include leaf.txt\nmid 93\n#include leaf.txt\nmid 94\n#include leaf.txt\nmid 95\n#include leaf.txt\nmid 96\n#include leaf.txt\nmid 97\n#include leaf.txt\nmid 98\n#include leaf.txt\nmid 99\n#include leaf.txt\nmid 100\n#include leaf.txt\nmid 101\n#include leaf.txt\nmid 102\n#include leaf.txt\nmid 103\n#include leaf.txt\nmid 104\n#include leaf.txt\nmid 105\n#include leaf.txt\nmid 106\n#include leaf.txt\nmid 107\n#include leaf.txt\nmid 108\n#include leaf.txt\nmid 109\n#include leaf.txt\nmid 110\n#include leaf.txt\nmid 111\n#include leaf.txt\nmid 112\n#include leaf.txt\nmid 113\n#include leaf.txt\nmid 114\n#include leaf.txt\nmid 115\n#include leaf.txt\nmid 116\n#include leaf.txt\nmid 117\n#include leaf.txt\nmid 118\n#include leaf.txt\nmid 119\n#include leaf.txt\nmid 120\n#include leaf.txt\nmid 121\n#include leaf.txt\nmid 122\n#include leaf.txt\nmid 123\n#include leaf.txt\nmid 124\n#include leaf.txt\nmid 125\n#include leaf.txt\nmid 126\n#include leaf.txt\nmid 127\n#include leaf.txt\nmid 128\n#include leaf.txt\nmid 129\n#include leaf.txt\nmid 130\n#include leaf.txt\nmid 131\n#include leaf.txt\nmid 132\n#include leaf.txt\nmid 133\n#include leaf.txt\nmid 134\n#include leaf.txt\nmid 135\n#include leaf.txt\nmid 136\n#include leaf.txt\nmid 137\n#include leaf.txt\nmid 138\n#include leaf.txt\nmid 139\n#include leaf.txt\nmid 140\n#include leaf.txt\nmid 141\n#include leaf.txt\nmid 142\n#include leaf.txt\nmid 143\n#include leaf.txt\nmid 144\n#include leaf.txt\nmid 145\n#include leaf.txt\nmid 146\n#include leaf.txt\nmid 147\n#include leaf.txt\nmid 148\n#include leaf.txt\nmid 149\n#include leaf.txt\nmid 150\n#include leaf.txt\nmid 151\n#include leaf.txt\nmid 152\n#include leaf.txt\nmid 153\n#include leaf.txt\nmid 154\n#include leaf.txt\nmid 155\n#include leaf.txt\nmid 156\n#include leaf.txt\nmid 157\n#include leaf.txt\nmid 158\n#include leaf.txt\nmid 159\n#include leaf.txt\nmid 160\n#include leaf.txt\nmid 161\n#include leaf.txt\nmid 162\n#include leaf.txt\nmid 163\n#include leaf.txt\nmid 164\n#include leaf.txt\nmid 165\n#include leaf.txt\nmid 166\n#include leaf.txt\nmid 167\n#include leaf.txt\nmid 168\n#include leaf.txt\nmid 169\n#include leaf.txt\nmid 170\n#include leaf.txt\nmid 171\n#include leaf.txt\nmid 172\n#include leaf.txt\nmid 173\n#include leaf.txt\nmid 174\n#include leaf.txt\nmid 175\n#include leaf.txt\nmid 176\n#include leaf.txt\nmid 177\n#include leaf.txt\nmid 178\n#include leaf.txt\nmid 179\n#include leaf.txt\nmid 180\n#include leaf.txt\nmid 181\n#include leaf.txt\nmid 182\n#include leaf.txt\nmid 183\n#include leaf.txt\nmid 184\n#include leaf.txt\nmid 185\n#include leaf.txt\nmid 186\n#include leaf.txt\nmid 187\n#include leaf.txt\nmid 188\n#include leaf.txt\nmid 189\n#include leaf.txt\nmid 190\n#include leaf.txt\nmid 191\n#include leaf.txt\nmid 192\n#include leaf.txt\nmid 193\n#include leaf.txt\nmid 194\n#include leaf.txt\nmid 195\n#include leaf.txt\nmid 196\n#include leaf.txt\nmid 197\n#include leaf.txt\nmid 198\n#include leaf.txt\nmid 199\n#include leaf.txt\nmid 200\n#include leaf.txt\nmid 201\n#include leaf.txt\nmid 202\n#include leaf.txt\nmid 203\n#include leaf.txt\nmid 204\n#include leaf.txt\nmid 205\n#include leaf.txt\nmid 206\n#include leaf.txt\nmid 207\n#include leaf.txt\nmid 208\n#include leaf.txt\nmid 209\n#include leaf.txt\nmid 210\n#include leaf.txt\nmid 211\n#include leaf.txt\nmid 212\n#include leaf.txt\nmid 213\n#include leaf.txt\nmid 214\n#include leaf.txt\nmid 215\n#include leaf.txt\nmid 216\n#include leaf.txt\nmid 217\n#include leaf.txt\nmid 218\n#include leaf.txt\nmid 219\n#include leaf.txt\nmid 220\n#include leaf.txt\nmid 221\n#include leaf.txt\nmid 222\n#include leaf.txt\nmid 223\n#include leaf.txt\nmid 224\n#include leaf.txt\nmid 225\n#include leaf.txt\nmid 226\n#include leaf.txt\nmid 227\n#include leaf.txt\nmid 228\n#include leaf.txt\nmid 229\n#include leaf.txt\nmid 230\n#include leaf.txt\nmid 231\n#include leaf.txt\nmid 232\n#include leaf.txt\nmid 233\n#include leaf.txt\nmid 234\n#include leaf.txt\nmid 235\n#include leaf.txt\nmid 236\n#include leaf.txt\nmid 237\n#include leaf.txt\nmid 238\n#include leaf.txt\nmid 239\n#include leaf.txt\nmid 240\n#include leaf.txt\nmid 241\n#include leaf.txt\nmid 242\n#include leaf.txt\nmid 243\n#include leaf.txt\nmid 244\n#include leaf.txt\nmid 245\n#include leaf.txt\nmid 246\n#include leaf.txt\nmid 247\n#include leaf.txt\nmid 248\n#include leaf.txt\nmid 249\n#include leaf.txt\nmid 250\n#include leaf.txt\nmid 251\n#include leaf.txt\nmid 252\n#include leaf.txt\nmid 253\n#include leaf.txt\nmid 254\n#include leaf.txt\nmid 255\n#include leaf.txt\nmid 256\n#include leaf.txt\nmid 257\n#include leaf.txt\nmid 258\n#include leaf.txt\nmid 259\n#include leaf.txt\nmid 260\n#include leaf.txt\nmid 261\n#include leaf.txt\nmid 262\n#include leaf.txt\nmid 263\n#include leaf.txt\nmid 264\n#include leaf.txt\nmid 265\n#include leaf.txt\nmid 266\n#include leaf.txt\nmid 267\n#include leaf.txt\nmid 268\n#include leaf.txt\nmid 269\n#include leaf.txt\nmid 270\n#include leaf.txt\nmid 271\n#include leaf.txt\nmid 272\n#include leaf.txt\nmid 273\n#include leaf.txt\nmid 274\n#include leaf.txt\nmid 275\n#include leaf.txt\nmid 276\n#include leaf.txt\nmid 277\n#include leaf.txt\nmid 278\n#include leaf.txt\nmid 279\n#include leaf.txt\nmid 280\n#include leaf.txt\nmid 281\n#include leaf.txt\nmid 282\n#include leaf.txt\nmid 283\n#include leaf.txt\nmid 284\n#include leaf.txt\nmid 285\n#include leaf.txt\nmid 286\n#include leaf.txt\nmid 287\n#include leaf.txt\nmid 288\n#include leaf.txt\nmid 289\n#include leaf.txt\nmid 290\n#include leaf.txt\nmid 291\n#include leaf.txt\nmid 292\n#include leaf.txt\nmid 293\n#include leaf.txt\nmid 294\n#include leaf.txt\nmid 295\n#include leaf.txt\nmid 296\n#include leaf.txt\nmid 297\n#include leaf.txt\nmid 298\n#include leaf.txt\nmid 299\n#include leaf.txt\nmid 300\n#include leaf.txt\nmid 301\n#include leaf.txt\nmid 302\n#include leaf.txt\nmid 303\n#include leaf.txt\nmid 304\n#include leaf.txt\nmid 305\n#include leaf.txt\nmid 306\n#include leaf.txt\nmid 307\n#include leaf.txt\nmid 308\n#include leaf.txt\nmid 309\n#include leaf.txt\nmid 310\n#include leaf.txt\nmid 311\n#include leaf.txt\nmid 312\n#include leaf.txt\nmid 313\n#include leaf.txt\nmid 314\n#include leaf.txt\nmid 315\n#include leaf.txt\nmid 316\n#include leaf.txt\nmid 317\n#include leaf.txt\nmid 318\n#include leaf.txt\nmid 319\n#include leaf.txt\nmid 320\n#include leaf.txt\nmid 321\n#include leaf.txt\nmid 322\n#include leaf.txt\nmid 323\n#include leaf.txt\nmid 324\n#include leaf.txt\nmid 325\n#include leaf.txt\nmid 326\n#include leaf.txt\nmid 327\n#include leaf.txt\nmid 328\n#include leaf.txt\nmid 329\n#include leaf.txt\nmid 330\n#include leaf.txt\nmid 331\n#include leaf.txt\nmid 332\n#include leaf.txt\nmid 333\n#include leaf.txt\nmid 334\n#include leaf.txt\nmid 335\n#include leaf.txt\nmid 336\n#include leaf.txt\nmid 337\n#include leaf.txt\nmid 338\n#include leaf.txt\nmid 339\n#include leaf.txt\nmid 340\n#include leaf.txt\nmid 341\n#include leaf.txt\nmid 342\n#include leaf.txt\nmid 343\n#include leaf.txt\nmid 344\n#include leaf.txt\nmid 345\n#include leaf.txt\nmid 346\n#include leaf.txt\nmid 347\n#include leaf.txt\nmid 348\n#include leaf.txt\nmid 349\n#include leaf.txt\nmid 350\n#include leaf.txt\nmid 351\n#include leaf.txt\nmid 352\n#include leaf.txt\nmid 353\n#include leaf.txt\nmid 354\n#include leaf.txt\nmid 355\n#include leaf.txt\nmid 356\n#include leaf.txt\nmid 357\n#include leaf.txt\nmid 358\n#include leaf.txt\nmid 359\n#include leaf.txt\nmid 360\n#include leaf.txt\nmid 361\n#include leaf.txt\nmid 362\n#include leaf.txt\nmid 363\n#include leaf.txt\nmid 364\n#include leaf.txt\nmid 365\n#include leaf.txt\nmid 366\n#include leaf.txt\nmid 367\n#include leaf.txt\nmid 368\n#include leaf.txt\nmid 369\n#include leaf.txt\nmid 370\n#include leaf.txt\nmid 371\n#include leaf.txt\nmid 372\n#include leaf.txt\nmid 373\n#include leaf.txt\nmid 374\n#include leaf.txt\nmid 375\n#include leaf.txt\nmid 376\n#include leaf.txt\nmid 377\n#include leaf.txt\nmid 378\n#include leaf.txt\nmid 379\n#include leaf.txt\nmid 380\n#include leaf.txt\nmid 381\n#include leaf.txt\nmid 382\n#include leaf.txt\nmid 383\n#include leaf.txt\nmid 384\n#include leaf.txt\nmid 385\n#include leaf.txt\nmid 386\n#include leaf.txt\nmid 387\n#include leaf.txt\nmid 388\n#include leaf.txt\nmid 389\n#include leaf.txt\nmid 390\n#include leaf.txt\nmid 391\n#include leaf.txt\nmid 392\n#include leaf.txt\nmid 393\n#include leaf.txt\nmid 394\n#include leaf.txt\nmid 395\n#include leaf.txt\nmid 396\n#include leaf.txt\nmid 397\n#include leaf.txt\nmid 398\n#include leaf.txt\nmid 399\n",
+    "leaf.txt": "leaf a\nleaf b\n",
+    "chain0.txt": "start 0\n#include chain1.txt\nend 0\n",
+    "chain1.txt": "start 1\n#include chain2.txt\nend 1\n",
+    "chain2.txt": "start 2\n#include chain3.txt\nend 2\n",
+    "chain3.txt": "start 3\n#include chain4.txt\nend 3\n",
+    "chain4.txt": "start 4\n#include chain5.txt\nend 4\n",
+    "chain5.txt": "start 5\n#include chain6.txt\nend 5\n",
+    "chain6.txt": "start 6\n#include chain7.txt\nend 6\n",
+    "chain7.txt": "start 7\n#include chain8.txt\nend 7\n",
+    "chain8.txt": "start 8\n#include chain9.txt\nend 8\n",
+    "chain9.txt": "start 9\n#include chain10.txt\nend 9\n",
+    "chain10.txt": "start 10\n#include chain11.txt\nend 10\n",
+    "chain11.txt": "start 11\n#include chain12.txt\nend 11\n",
+    "chain12.txt": "start 12\n#include chain13.txt\nend 12\n",
+    "chain13.txt": "start 13\n#include chain14.txt\nend 13\n",
+    "chain14.txt": "start 14\n#include chain15.txt\nend 14\n",
+    "chain15.txt": "start 15\n#include chain16.txt\nend 15\n",
+    "chain16.txt": "start 16\n#include chain17.txt\nend 16\n",
+    "chain17.txt": "start 17\n#include chain18.txt\nend 17\n",
+    "chain18.txt": "start 18\n#include chain19.txt\nend 18\n",
+    "chain19.txt": "start 19\n#include chain20.txt\nend 19\n",
+    "chain20.txt": "start 20\n#include chain21.txt\nend 20\n",
+    "chain21.txt": "start 21\n#include chain22.txt\nend 21\n",
+    "chain22.txt": "start 22\n#include chain23.txt\nend 22\n",
+    "chain23.txt": "start 23\n#include chain24.txt\nend 23\n",
+    "chain24.txt": "start 24\n#include chain25.txt\nend 24\n",
+    "chain25.txt": "start 25\n#include chain26.txt\nend 25\n",
+    "chain26.txt": "start 26\n#include chain27.txt\nend 26\n",
+    "chain27.txt": "start 27\n#include chain28.txt\nend 27\n",
+    "chain28.txt": "start 28\n#include chain29.txt\nend 28\n",
+    "chain29.txt": "start 29\n#include chain30.txt\nend 29\n",
+    "chain30.txt": "start 30\n#include chain31.txt\nend 30\n",
+    "chain31.txt": "start 31\n#include chain32.txt\nend 31\n",
+    "chain32.txt": "start 32\n#include chain33.txt\nend 32\n",
+    "chain33.txt": "start 33\n#include chain34.txt\nend 33\n",
+    "chain34.txt": "start 34\n#include chain35.txt\nend 34\n",
+    "chain35.txt": "start 35\n#include chain36.txt\nend 35\n",
+    "chain36.txt": "start 36\n#include chain37.txt\nend 36\n",
+    "chain37.txt": "start 37\n#include chain38.txt\nend 37\n",
+    "chain38.txt": "start 38\n#include chain39.txt\nend 38\n",
+    "chain39.txt": "start 39\n#include chain40.txt\nend 39\n",
+    "chain40.txt": "start 40\n#include chain41.txt\nend 40\n",
+    "chain41.txt": "start 41\n#include chain42.txt\nend 41\n",
+    "chain42.txt": "start 42\n#include chain43.txt\nend 42\n",
+    "chain43.txt": "start 43\n#include chain44.txt\nend 43\n",
+    "chain44.txt": "start 44\n#include chain45.txt\nend 44\n",
+    "chain45.txt": "start 45\n#include chain46.txt\nend 45\n",
+    "chain46.txt": "start 46\n#include chain47.txt\nend 46\n",
+    "chain47.txt": "start 47\n#include chain48.txt\nend 47\n",
+    "chain48.txt": "start 48\n#include chain49.txt\nend 48\n",
+    "chain49.txt": "start 49\n#include chain50.txt\nend 49\n",
+    "chain50.txt": "start 50\n#include chain51.txt\nend 50\n",
+    "chain51.txt": "start 51\n#include chain52.txt\nend 51\n",
+    "chain52.txt": "start 52\n#include chain53.txt\nend 52\n",
+    "chain53.txt": "start 53\n#include chain54.txt\nend 53\n",
+    "chain54.txt": "start 54\n#include chain55.txt\nend 54\n",
+    "chain55.txt": "start 55\n#include chain56.txt\nend 55\n",
+    "chain56.txt": "start 56\n#include chain57.txt\nend 56\n",
+    "chain57.txt": "start 57\n#include chain58.txt\nend 57\n",
+    "chain58.txt": "start 58\n#include chain59.txt\nend 58\n",
+    "chain59.txt": "start 59\nbottom\nend 59\n"
+  },
+  "shown_files": [
+    "main.txt",
+    "part.txt",
+    "loop-a.txt",
+    "loop-b.txt",
+    "loop-c.txt"
+  ]
+}

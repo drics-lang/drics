@@ -1,0 +1,149 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+// A priority queue entry: the cost and edge count from `node` to the goal.
+type Entry {
+    cost: Int
+    hops: Int
+    node: Int
+}
+
+fn before(a: Entry, b: Entry) -> Bool {
+    a.cost < b.cost or (a.cost == b.cost and a.hops < b.hops)
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0
+    requires start >= 0 and start < n
+    requires goal >= 0 and goal < n
+    requires edges.all(fn(e: Edge) -> Bool {
+        e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0
+    })
+{
+    // Linked adjacency lists of edge indexes, for incoming and outgoing edges.
+    let mut in_head: List<Int> = []
+    let mut out_head: List<Int> = []
+    let mut dist: List<Int> = []
+    let mut hops: List<Int> = []
+    for i in range(0, n) {
+        in_head.push(-1)
+        out_head.push(-1)
+        dist.push(-1)
+        hops.push(-1)
+    }
+    let mut in_next: List<Int> = []
+    let mut out_next: List<Int> = []
+    for i in range(0, edges.len()) {
+        let e = edges[i]
+        in_next.push(in_head[e.to])
+        in_head[e.to] = i
+        out_next.push(out_head[e.from])
+        out_head[e.from] = i
+    }
+
+    // Dijkstra backwards from the goal, ordered by (cost, hops).
+    dist[goal] = 0
+    hops[goal] = 0
+    let mut heap: List<Entry> = [Entry { cost: 0, hops: 0, node: goal }]
+    while heap.len() > 0 {
+        let top = heap[0]
+        let last = heap.pop().unwrap_or(top)
+        let size = heap.len()
+        if size > 0 {
+            // Sift the last entry down from the root.
+            let mut pos = 0
+            while 2 * pos + 1 < size {
+                let mut child = 2 * pos + 1
+                if child + 1 < size {
+                    if before(heap[child + 1], heap[child]) {
+                        child = child + 1
+                    }
+                }
+                if not before(heap[child], last) {
+                    break
+                }
+                heap[pos] = heap[child]
+                pos = child
+            }
+            heap[pos] = last
+        }
+
+        let u = top.node
+        if top.cost == dist[u] and top.hops == hops[u] {
+            let mut i = in_head[u]
+            while i >= 0 {
+                let e = edges[i]
+                i = in_next[i]
+                // A sum that would overflow is skipped.
+                if e.cost <= 9223372036854775807 - top.cost {
+                    let v = e.from
+                    let cost = top.cost + e.cost
+                    let count = top.hops + 1
+                    if dist[v] < 0 or cost < dist[v] or (cost == dist[v] and count < hops[v]) {
+                        dist[v] = cost
+                        hops[v] = count
+                        let item = Entry { cost: cost, hops: count, node: v }
+                        heap.push(item)
+                        let mut pos = heap.len() - 1
+                        while pos > 0 {
+                            let parent = (pos - 1) / 2
+                            if not before(item, heap[parent]) {
+                                break
+                            }
+                            heap[pos] = heap[parent]
+                            pos = parent
+                        }
+                        heap[pos] = item
+                    }
+                }
+            }
+        }
+    }
+
+    if dist[start] < 0 {
+        return None
+    }
+
+    // Walk forward, always taking the smallest next node on a best route.
+    let mut path: List<Int> = [start]
+    let mut u = start
+    while u != goal {
+        let mut best = -1
+        let mut i = out_head[u]
+        while i >= 0 {
+            let e = edges[i]
+            i = out_next[i]
+            let v = e.to
+            if dist[v] >= 0 and hops[v] == hops[u] - 1 and dist[v] == dist[u] - e.cost {
+                if best < 0 or v < best {
+                    best = v
+                }
+            }
+        }
+        u = best
+        path.push(u)
+    }
+    Some(Route { cost: dist[start], path: path })
+}
+
+test "cheapest with fewest edges" {
+    let edges = [
+        Edge { from: 0, to: 1, cost: 2 },
+        Edge { from: 1, to: 2, cost: 2 },
+        Edge { from: 0, to: 2, cost: 4 },
+    ]
+    expect cheapest_path(3, edges, 0, 2) == Some(Route { cost: 4, path: [0, 2] })
+}
+
+test "unreachable goal" {
+    let edges = [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }]
+    expect cheapest_path(3, edges, 0, 2) == None
+}

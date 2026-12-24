@@ -1,0 +1,78 @@
+// Returns the target name if the line is an include directive.
+fn include_target(line: Str) -> Option<Str> {
+    if not line.starts_with("#include ") { return None }
+    let rest = line.slice(9, line.len()).trim()
+    if rest.is_empty() { return None }
+    if rest.words().len() != 1 { return None }
+    Some(rest)
+}
+
+// The NAME of a path: the part after its last "/".
+fn name_of(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+// The folder of a path, up to and including its last "/" (empty if none).
+fn parent_of(path: Str) -> Str {
+    let parts = path.split("/")
+    if parts.len() == 1 { return "" }
+    parts.slice(0, parts.len() - 1).join("/") + "/"
+}
+
+// The NAMEs of a chain of paths, joined with " -> ".
+fn chain_names(chain: List<Str>) -> Str {
+    let mut names: List<Str> = []
+    for p in chain {
+        names.push(name_of(p))
+    }
+    names.join(" -> ")
+}
+
+// Expands the lines of one file whose text is already read.
+// `chain` holds the paths from the root file down to `path`.
+fn expand_text(path: Str, text: Str, chain: List<Str>) -> Result<Str, Str> uses File {
+    let mut out = ""
+    let mut n = 0
+    for line in text.lines() {
+        n += 1
+        if let Some(target) = include_target(line) {
+            let next = parent_of(path) + target
+            if chain.contains(next) {
+                return Err("include cycle: " + chain_names(chain) + " -> " + name_of(next))
+            }
+            let sub = match read_file(next) {
+                Ok(s) => s,
+                Err(_) => return Err(name_of(path) + " line " + n.to_str() + ": cannot include " + target),
+            }
+            let mut deeper = chain
+            deeper.push(next)
+            let expanded = expand_text(next, sub, deeper)?
+            out = out + expanded
+        } else {
+            out = out + line + "\n"
+        }
+    }
+    Ok(out)
+}
+
+// Reads a file and replaces every include directive, recursively.
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read " + name_of(path)),
+    }
+    let chain: List<Str> = [path]
+    expand_text(path, text, chain)
+}
+
+test "include_target accepts a directive" {
+    expect include_target("#include   b.txt ") == Some("b.txt")
+}
+
+test "include_target rejects non-directives" {
+    expect include_target("  #include b.txt") == None
+    expect include_target("#includeb.txt") == None
+    expect include_target("#include") == None
+    expect include_target("#include ") == None
+    expect include_target("#include a b") == None
+}

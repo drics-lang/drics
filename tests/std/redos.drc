@@ -1,0 +1,42 @@
+// The ReDoS corpus of RFC 0011's 0.9.13 exit check: patterns that take exponential time in a
+// backtracking engine, on texts of 100 KB and 200 KB. tests/regex.rs checks that each one
+// takes time linear in the text. Prints `pattern size is_match find_ms`, one line each.
+import std.regex
+
+fn corpus() -> List<(Str, Str, Str)> {
+    [
+        ("(a+)+$", "a", "!"),
+        ("(a|aa)+$", "a", "!"),
+        ("(a|a?)+$", "a", "!"),
+        ("(.*a){12}$", "a", "!"),
+        ("(x+x+)+y", "x", ""),
+        ("^(\\w+\\s?)*$", "word ", "!"),
+        (".*(?:.*=.*)", "x=", ""),
+        ("^(([a-z])+.)+[A-Z]([a-z])+$", "a", "!"),
+        (
+            "^([a-zA-Z0-9])(([\\-.]|[_]+)?([a-zA-Z0-9]+))*(@){1}[a-z0-9]+[.]{1}(([a-z]{2,3})|([a-z]{2,3}[.]{1}[a-z]{2,3}))$",
+            "a",
+            "!",
+        ),
+    ]
+}
+
+fn main() uses Io, Clock {
+    for (p, unit, tail) in corpus() {
+        let re = match regex.new(p) {
+            Ok(r) => r,
+            Err(e) => {
+                print(e)
+                continue
+            },
+        }
+        for size in [100000, 200000] {
+            let text = unit.repeat(size / unit.len()) + tail
+            let t0 = now_ms()
+            let hit = regex.is_match(re, text)
+            let found = regex.find(re, text).is_some()
+            let ms = now_ms() - t0
+            print("${p} ${size} ${hit} ${found} ${ms}")
+        }
+    }
+}

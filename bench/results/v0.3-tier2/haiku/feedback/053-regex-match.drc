@@ -1,0 +1,244 @@
+type Atom {
+    kind: Str        // "any", "char" or "class"
+    ch: Int          // code of the character, for "char"
+    neg: Bool        // true for [^...]
+    lo: List<Int>    // range starts, for "class"
+    hi: List<Int>    // range ends, for "class"
+    quant: Str       // "one", "opt", "star" or "plus"
+}
+
+type Piece {
+    atom: Atom
+    after: Int       // index just past the atom
+}
+
+fn codes(s: Str) -> List<Int> {
+    let mut out: List<Int> = []
+    for c in s.chars() {
+        out.push(c.code())
+    }
+    out
+}
+
+fn plain(kind: Str, code: Int) -> Atom {
+    Atom { kind: kind, ch: code, neg: false, lo: range(0, 0), hi: range(0, 0), quant: "one" }
+}
+
+fn with_quant(a: Atom, q: Str) -> Atom {
+    Atom { kind: a.kind, ch: a.ch, neg: a.neg, lo: a.lo, hi: a.hi, quant: q }
+}
+
+fn parse_class(pc: List<Int>, i: Int) -> Result<Piece, Str> {
+    let n = pc.len()
+    let mut j = i + 1
+    let mut neg = false
+    if j < n {
+        if pc[j] == 94 {                       // '^' directly after '['
+            neg = true
+            j = j + 1
+        }
+    }
+    if j < n {
+        if pc[j] == 93 {                       // ']' with no members
+            return Err("bad pattern: empty class at " + i.to_str())
+        }
+    }
+    let mut lo: List<Int> = []
+    let mut hi: List<Int> = []
+    let mut closed = false
+    while j < n {
+        if pc[j] == 93 {
+            closed = true
+            j = j + 1
+            break
+        }
+        let start = j
+        let mut first = pc[j]
+        if first == 92 {                       // escaped member
+            if j + 1 >= n {
+                return Err("bad pattern: trailing \\ at " + j.to_str())
+            }
+            first = pc[j + 1]
+            j = j + 2
+        } else {
+            j = j + 1
+        }
+        let mut is_range = false
+        if j + 1 < n {
+            if pc[j] == 45 {                   // '-'
+                if pc[j + 1] != 93 {
+                    is_range = true
+                }
+            }
+        }
+        if is_range {
+            j = j + 1                          // skip '-'
+            let mut second = pc[j]
+            if second == 92 {
+                if j + 1 >= n {
+                    return Err("bad pattern: trailing \\ at " + j.to_str())
+                }
+                second = pc[j + 1]
+                j = j + 2
+            } else {
+                j = j + 1
+            }
+            if second < first {
+                return Err("bad pattern: bad range at " + start.to_str())
+            }
+            lo.push(first)
+            hi.push(second)
+        } else {
+            lo.push(first)
+            hi.push(first)
+        }
+    }
+    if not closed {
+        return Err("bad pattern: unclosed [ at " + i.to_str())
+    }
+    let atom = Atom { kind: "class", ch: 0, neg: neg, lo: lo, hi: hi, quant: "one" }
+    Ok(Piece { atom: atom, after: j })
+}
+
+fn parse_atom(pc: List<Int>, i: Int) -> Result<Piece, Str> {
+    let n = pc.len()
+    let c = pc[i]
+    if c == 46 {                               // '.'
+        return Ok(Piece { atom: plain("any", 0), after: i + 1 })
+    }
+    if c == 92 {                               // '\' escape
+        if i + 1 >= n {
+            return Err("bad pattern: trailing \\ at " + i.to_str())
+        }
+        return Ok(Piece { atom: plain("char", pc[i + 1]), after: i + 2 })
+    }
+    if c == 91 {                               // '['
+        return parse_class(pc, i)
+    }
+    Ok(Piece { atom: plain("char", c), after: i + 1 })
+}
+
+fn parse_pattern(pc: List<Int>) -> Result<List<Atom>, Str> {
+    let n = pc.len()
+    let mut atoms: List<Atom> = []
+    let mut i = 0
+    while i < n {
+        let c = pc[i]
+        // Reaching a quantifier here means it is at the start or right after
+        // another quantifier, because quantifiers are consumed with their atom.
+        if c == 42 or c == 43 or c == 63 {
+            return Err("bad pattern: nothing to repeat at " + i.to_str())
+        }
+        let piece = parse_atom(pc, i)?
+        i = piece.after
+        let mut quant = "one"
+        if i < n {
+            let q = pc[i]
+            if q == 42 {
+                quant = "star"
+                i = i + 1
+            } else if q == 43 {
+                quant = "plus"
+                i = i + 1
+            } else if q == 63 {
+                quant = "opt"
+                i = i + 1
+            }
+        }
+        atoms.push(with_quant(piece.atom, quant))
+    }
+    Ok(atoms)
+}
+
+fn atom_matches(a: Atom, c: Int) -> Bool {
+    if a.kind == "any" {
+        return true
+    }
+    if a.kind == "char" {
+        return c == a.ch
+    }
+    let mut inside = false
+    for r in range(0, a.lo.len()) {
+        if a.lo[r] <= c and c <= a.hi[r] {
+            inside = true
+        }
+    }
+    if a.neg {
+        return not inside
+    }
+    inside
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let pc = codes(pattern)
+    let tc = codes(text)
+    let atoms = parse_pattern(pc)?
+    let t = tc.len()
+
+    // nxt[p] says whether the atoms after the current one match tc[p..] exactly.
+    let mut nxt: List<Bool> = []
+    for z in range(0, t + 1) {
+        nxt.push(z == t)
+    }
+
+    let mut k = atoms.len()
+    while k > 0 {
+        k = k - 1
+        let a = atoms[k]
+        let mut stars: List<Bool> = []         // stars[p]: a* matches tc[p..] then continues with nxt
+        let mut cur: List<Bool> = []
+        for z in range(0, t + 1) {
+            stars.push(false)
+            cur.push(false)
+        }
+        let mut p = t + 1
+        while p > 0 {
+            p = p - 1
+            let mut hit = false
+            if p < t {
+                hit = atom_matches(a, tc[p])
+            }
+            let mut tail = false
+            if hit {
+                tail = stars[p + 1]
+            }
+            let mut one_next = false
+            if hit {
+                one_next = nxt[p + 1]
+            }
+            stars[p] = nxt[p] or tail
+            let mut res = one_next
+            if a.quant == "opt" {
+                res = nxt[p] or one_next
+            }
+            if a.quant == "star" {
+                res = stars[p]
+            }
+            if a.quant == "plus" {
+                res = tail
+            }
+            cur[p] = res
+        }
+        nxt = cur
+    }
+    Ok(nxt[0])
+}
+
+test "simple classes and quantifiers" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2").unwrap_or(false)
+    expect matches("colou?r\\.", "color.").unwrap_or(false)
+    expect not matches("a", "ab").unwrap_or(true)
+}
+
+test "many quantifiers stay fast" {
+    expect matches("a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*c", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap_or(true) == false
+}
+
+test "pattern errors" {
+    expect matches("a**", "aa").is_err()
+    expect matches("*a", "a").is_err()
+    expect matches("a\\", "a").is_err()
+    expect matches("[z-a]", "m").is_err()
+    expect matches("[abc", "a").is_err()
+    expect matches("[]", "a").is_err()
+}

@@ -1,0 +1,110 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -108,9 +108,13 @@
+                     journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+                 },
+                 None => {
++                    // The REORDER lines of the products this order takes to their level, then ORDER.
++                    let low = inventory.reordered(stock, placed.stock, order.lines)
++                    let mut lines = low.map(fn(item) { checkout.reorder_event(item) })
++                    lines.push(checkout.receipt_event(placed.receipt))
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(cfg.audit_path, lines)?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -70,6 +70,11 @@
+     "ORDER ${r.order_id} ${r.customer_id} ${r.total}"
+ }
+ 
++// The audit line of a product that an accepted order takes down to its reorder level.
++pub fn reorder_event(item: model.StockItem) -> Str {
++    "REORDER ${item.sku} ${item.units}"
++}
++
+ // The audit line of a rejected order.
+ pub fn reject_event(rj: model.Reject) -> Str {
+     "REJECT ${rj.order_id} ${rj.reason}"
+--- a/shop/inventory.drc
++++ b/shop/inventory.drc
+@@ -72,6 +72,26 @@
+     stock.values().filter(fn(item) { item.units <= item.reorder_at })
+ }
+ 
++// The items that taking `lines` from `before` leaves at or below their reorder level in `after`
++// while they were above it in `before`: one per sku, in the order the skus first appear in `lines`.
++pub fn reordered(
++    before: Map<Str, model.StockItem>,
++    after: Map<Str, model.StockItem>,
++    lines: List<model.Line>,
++) -> List<model.StockItem> {
++    let mut out = []
++    for ln in needed(lines) {
++        if let Some(now) = after.get(ln.sku) {
++            if let Some(prev) = before.get(ln.sku) {
++                if prev.units > prev.reorder_at and now.units <= now.reorder_at {
++                    out.push(now)
++                }
++            }
++        }
++    }
++    out
++}
++
+ // All units in stock.
+ pub fn total_units(stock: Map<Str, model.StockItem>) -> Int {
+     stock.values().fold(0, fn(acc, item) { acc + item.units })
+@@ -107,3 +127,28 @@
+     expect low_stock(stock).map(fn(i) { i.sku }) == ["MS-03"]
+     expect total_units(stock) == 157
+ }
++
++test "reordered: products the order takes down to their level" {
++    let stock = sample()
++    // BK-07 and KB-01 cross their levels; CB-02 lands exactly on its level; MS-03 was already at
++    // its level and ST-05 stays well above its own.
++    let lines = [
++        line("BK-07", 1),
++        line("MS-03", 1),
++        line("CB-02", 30),
++        line("KB-01", 5),
++        line("KB-01", 2),
++        line("ST-05", 1),
++    ]
++    let left = reserve(stock, lines)?
++    let hit = reordered(stock, left, lines)
++    expect hit.map(fn(i) { i.sku }) == ["BK-07", "CB-02", "KB-01"]
++    expect hit.map(fn(i) { i.units }) == [1, 10, 3]
++}
++
++test "reordered: nothing when no product crosses" {
++    let stock = sample()
++    let lines = [line("MS-03", 1), line("ST-05", 1)]
++    expect reordered(stock, reserve(stock, lines)?, lines) == []
++    expect reordered(stock, stock, []) == []
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -129,6 +129,18 @@
+     expect p.receipt.tax == 0
+ }
+ 
++test "reorder lines of an accepted order" {
++    let ctx = context(false)
++    let before = stock()
++    // KB-01 goes from 10 to 3, its reorder level: one REORDER line. MS-03 was at its level already.
++    let o = order("A", "ann", [("MS-03", 1), ("KB-01", 7)], [], "standard")
++    let placed = checkout.place(ctx, o, before)?
++    let hit = inventory.reordered(before, placed.stock, o.lines)
++    expect hit.map(fn(i) { checkout.reorder_event(i) }) == ["REORDER KB-01 3"]
++    expect checkout.reorder_event(model.StockItem { sku: "BK-07", units: 1, reorder_at: 1 })
++        == "REORDER BK-07 1"
++}
++
+ test "describe" {
+     let p = checkout.place(
+         context(false),

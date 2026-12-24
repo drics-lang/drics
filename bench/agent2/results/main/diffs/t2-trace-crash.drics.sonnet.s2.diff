@@ -1,0 +1,188 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -22,7 +22,7 @@
+ type Loaded {
+     ctx: model.Context
+     stock: Map<Str, model.StockItem>
+-    orders: List<model.Order>
++    orders: List<Result<model.Order, model.Reject>> // Err: a line that cannot be parsed
+     points: Map<Str, Int>
+     returns: List<returns.Return>
+ }
+@@ -93,7 +93,15 @@
+     let mut points = data.points
+     let mut receipts = []
+     let mut rejects = []
+-    for order in data.orders {
++    for entry in data.orders {
++        let order = match entry {
++            Ok(o) => o,
++            Err(rj) => {
++                rejects.push(rj)
++                journal.write_lines(cfg.audit_path, [checkout.reject_event(rj)])?
++                continue
++            },
++        }
+         match checkout.place(ctx, order, stock) {
+             Err(why) => {
+                 let rj = model.Reject { order_id: order.id, reason: why }
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -36,8 +36,14 @@
+     let cust = catalog.find_customer(ctx.customers, order.customer)
+         .ok_or("unknown customer ${order.customer}")?
+     let lines = orders.merge_lines(order.lines)
++    for ln in lines {
++        if not ctx.catalog.contains(ln.sku) {
++            return Err("unknown product ${ln.sku}")
++        }
++    }
++    // Stock is taken before pricing: pricing a huge quantity would overflow and stop the job.
++    let left = inventory.reserve(stock, lines)?
+     let priced = pricing.price_lines(ctx.catalog, lines, cust.tier)?
+-    let left = inventory.reserve(stock, lines)?
+     let off = discounts.apply(order, priced, ctx.strict)?
+     let sub = pricing.subtotal(priced)
+     let zone = shipping.zone_for(ctx.zones, cust.region)?
+--- a/shop/orders.drc
++++ b/shop/orders.drc
+@@ -56,29 +56,39 @@
+     Ok(model.Order { id, customer: f[1], lines, codes: text.split_list(f[3], ";"), ship })
+ }
+ 
+-// orders.csv as a list of Orders, in file order. Fails on any bad line.
+-pub fn parse_orders(src: Str) -> Result<List<model.Order>, Str> {
++// orders.csv in file order: each line is an Order, or the Reject of a line that cannot be parsed.
++// Fails only on a duplicate id, whether or not the lines that share it parse.
++pub fn parse_orders(src: Str) -> Result<List<Result<model.Order, model.Reject>>, Str> {
+     let mut out = []
+     let mut seen = Map()
+     for line in text.data_lines(src) {
+-        let o = parse_order(line)?
+-        if seen.contains(o.id) {
+-            return Err("orders: duplicate id ${o.id}")
++        let id = line.split(",")[0].trim()
++        // An empty id names no order, so two such lines are not duplicates.
++        if id != "" {
++            if seen.contains(id) {
++                return Err("orders: duplicate id ${id}")
++            }
++            seen[id] = true
+         }
+-        seen[o.id] = true
+-        out.push(o)
++        out.push(parse_order(line).map_err(fn(why) { model.Reject { order_id: id, reason: why } }))
+     }
+     Ok(out)
+ }
+ 
+-// Lines with the same sku added up, in the order each sku first appears.
++// The largest Int.
++fn max_qty() -> Int {
++    9223372036854775807
++}
++
++// Lines with the same sku added up, in the order each sku first appears. A sum stops at the
++// largest Int (no stock covers it) instead of overflowing, which would stop the job.
+ pub fn merge_lines(lines: List<model.Line>) -> List<model.Line> {
+     let mut out: List<model.Line> = []
+     for ln in lines {
+         let mut found = false
+         for i in range(0, out.len()) {
+             if out[i].sku == ln.sku {
+-                out[i].qty += ln.qty
++                out[i].qty += min(ln.qty, max_qty() - out[i].qty)
+                 found = true
+             }
+         }
+@@ -98,10 +108,21 @@
+     model.Line { sku, qty }
+ }
+ 
++// The orders of a file in which every line parses.
++fn good(src: Str) -> Result<List<model.Order>, Str> {
++    let mut out = []
++    for entry in parse_orders(src)? {
++        out.push(entry.map_err(fn(rj) { rj.reason })?)
++    }
++    Ok(out)
++}
++
++fn rejected(id: Str, why: Str) -> Result<model.Order, model.Reject> {
++    Err(model.Reject { order_id: id, reason: why })
++}
++
+ test "parse_orders" {
+-    let os = parse_orders(
+-        "h\nA1,ann,KB-01x2;CB-02x1,save10; TENOFF,standard\nA2,ben,BK-07x1,,pickup\n",
+-    )?
++    let os = good("h\nA1,ann,KB-01x2;CB-02x1,save10; TENOFF,standard\nA2,ben,BK-07x1,,pickup\n")?
+     expect os.map(fn(o) { o.id }) == ["A1", "A2"]
+     expect os[0].lines == [line("KB-01", 2), line("CB-02", 1)]
+     expect os[0].codes == ["save10", "TENOFF"]
+@@ -112,15 +133,45 @@
+     for bad in ["KB-01", "KB-01x0", "x2", "KB-01x-1"] {
+         let src = "h\nA1,ann,${bad},,standard\n"
+         let want = "order A1: bad item \"${bad}\""
+-        expect parse_orders(src) == Err(want)
++        expect parse_orders(src)? == [rejected("A1", want)]
+     }
+ }
+ 
+-test "bad shipping and duplicates" {
+-    expect parse_orders("h\nA1,ann,KB-01x1,,drone\n").is_err()
+-    expect parse_orders("h\nA1,ann,KB-01x1,,pickup\nA1,ann,KB-01x1,,pickup\n").is_err()
++// The line that stopped the nightly job: a trailing `;` leaves an empty item.
++test "a bad line is rejected on its own, in file order" {
++    let os = parse_orders(
++        "h\nB201,ben,CB-02x3,,standard\nB205,cat,ST-05x2;,,standard\nB206,dan,BK-07x1,,pickup\n",
++    )?
++    expect os.len() == 3
++    expect os[0].is_ok()
++    expect os[1] == rejected("B205", "order B205: bad item \"\"")
++    expect os[2].is_ok()
++}
++
++test "bad shipping, field counts and empty ids" {
++    let os = parse_orders(
++        "h\nA1,ann,KB-01x1,,drone\n A2 ,ann\n,ann,KB-01x1,,pickup\n,ben,KB-01x1,,pickup\n",
++    )?
++    let no_id = "orders: empty id: "
++    expect os == [
++        rejected("A1", "order A1: unknown shipping drone"),
++        rejected("A2", "orders: expected 5 fields, got 2: A2 ,ann"),
++        rejected("", no_id + ",ann,KB-01x1,,pickup"),
++        rejected("", no_id + ",ben,KB-01x1,,pickup"),
++    ]
++}
++
++test "duplicate ids stop the job" {
++    let want = "orders: duplicate id A1"
++    let ok = "A1,ann,KB-01x1,,pickup\n"
++    let bad = "A1,ann,,,pickup\n"
++    for src in [ok + ok, ok + bad, bad + ok, bad + bad] {
++        expect parse_orders("h\n" + src) == Err(want)
++    }
+ }
+ 
+ test "merge_lines" {
+     expect merge_lines([line("B", 1), line("A", 2), line("B", 3)]) == [line("B", 4), line("A", 2)]
++    let huge = line("B", max_qty())
++    expect merge_lines([huge, huge]) == [huge]
+ }
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -119,6 +119,13 @@
+     expect checkout.reject_event(model.Reject { order_id: "A", reason: "why" }) == "REJECT A why"
+ }
+ 
++test "a huge quantity is rejected, not an overflow" {
++    let huge = 9223372036854775807
++    let o = order("A", "ann", [("KB-01", huge), ("KB-01", huge)], [], "standard")
++    expect checkout.place(context(false), o, stock())
++        == Err("out of stock: KB-01 (have 10, need ${huge})")
++}
++
+ test "an unknown region uses the star zone" {
+     let p = checkout.place(
+         context(false),

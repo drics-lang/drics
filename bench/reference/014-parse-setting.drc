@@ -1,0 +1,22 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    let parts = line.split("=")
+    if parts.len() < 2 {
+        return Err("missing =")
+    }
+    let key = parts[0].trim()
+    if key.is_empty() {
+        return Err("empty key")
+    }
+    let mut rest = []
+    let mut i = 1
+    while i < parts.len() {
+        rest.push(parts[i])
+        i = i + 1
+    }
+    Ok(Setting { key: key, value: rest.join("=").trim() })
+}

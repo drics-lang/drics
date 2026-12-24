@@ -1,0 +1,46 @@
+fn numerals() -> List<(Int, Str)> {
+    [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ]
+}
+
+fn to_roman(n: Int) -> Result<Str, Str> {
+    if n < 1 or n > 3999 { return Err("out of range") }
+    let mut rest = n
+    let mut out = ""
+    for entry in numerals() {
+        let (value, symbol) = entry
+        while rest >= value {
+            out += symbol
+            rest -= value
+        }
+    }
+    Ok(out)
+}
+
+test "basic numerals" {
+    expect to_roman(1) == Ok("I")
+    expect to_roman(4) == Ok("IV")
+    expect to_roman(9) == Ok("IX")
+    expect to_roman(58) == Ok("LVIII")
+    expect to_roman(1994) == Ok("MCMXCIV")
+    expect to_roman(3999) == Ok("MMMCMXCIX")
+}
+
+test "out of range" {
+    expect to_roman(0) == Err("out of range")
+    expect to_roman(-1) == Err("out of range")
+    expect to_roman(4000) == Err("out of range")
+}

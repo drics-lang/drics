@@ -1,0 +1,34 @@
+type Txn {
+    kind: Str
+    amount: Int
+}
+
+fn apply_ledger(balance: Int, txns: List<Txn>) -> Result<Int, Str> {
+    let mut current = balance
+    let mut n = 0
+    for t in txns {
+        n += 1
+        if t.kind != "deposit" and t.kind != "withdraw" {
+            return Err("txn ${n}: unknown kind ${t.kind}")
+        }
+        if t.amount <= 0 {
+            return Err("txn ${n}: bad amount")
+        }
+        if t.kind == "withdraw" {
+            if t.amount > current {
+                return Err("txn ${n}: insufficient funds")
+            }
+            current -= t.amount
+        } else {
+            current += t.amount
+        }
+    }
+    Ok(current)
+}
+
+test "applies transactions in order" {
+    let txns = [Txn { kind: "deposit", amount: 50 }, Txn { kind: "withdraw", amount: 30 }]
+    expect apply_ledger(100, txns) == Ok(120)
+    expect apply_ledger(0, []) == Ok(0)
+    expect apply_ledger(10, [Txn { kind: "withdraw", amount: 20 }]) == Err("txn 1: insufficient funds")
+}

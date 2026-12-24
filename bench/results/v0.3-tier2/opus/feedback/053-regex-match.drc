@@ -1,0 +1,187 @@
+// An atom is stored as a list of Ints: [negated, lo1, hi1, lo2, hi2, ...].
+// It matches a character code that is inside one of the ranges (negated = 0)
+// or outside all of them (negated = 1). So `.` is [1] and a literal x is [0, x, x].
+
+fn atom_matches(atom: List<Int>, code: Int) -> Bool {
+    let n = atom.len()
+    let mut i = 1
+    while i < n {
+        if code >= atom[i] and code <= atom[i + 1] {
+            return atom[0] == 0
+        }
+        i = i + 2
+    }
+    atom[0] == 1
+}
+
+// Position of the character that the member or escape starting at `i` stands for.
+fn member_pos(chars: List<Str>, i: Int) -> Result<Int, Str> {
+    if chars[i] == "\\" {
+        if i + 1 >= chars.len() {
+            return Err("bad pattern: trailing \\ at ${i}")
+        }
+        return Ok(i + 1)
+    }
+    Ok(i)
+}
+
+// Parses the class whose `[` is at `start`.
+// Returns [position after the class, negated, lo1, hi1, ...].
+fn parse_class(chars: List<Str>, start: Int) -> Result<List<Int>, Str> {
+    let n = chars.len()
+    let mut i = start + 1
+    let mut negated = 0
+    if i < n and chars[i] == "^" {
+        negated = 1
+        i = i + 1
+    }
+    let mut ranges: List<Int> = []
+    while i < n {
+        if chars[i] == "]" {
+            if ranges.is_empty() {
+                return Err("bad pattern: empty class at ${start}")
+            }
+            let mut out: List<Int> = [i + 1, negated]
+            for r in ranges {
+                out.push(r)
+            }
+            return Ok(out)
+        }
+        let from = i
+        let first = member_pos(chars, i)?
+        let lo = chars[first].code()
+        let mut hi = lo
+        i = first + 1
+        if i + 1 < n and chars[i] == "-" and chars[i + 1] != "]" {
+            let second = member_pos(chars, i + 1)?
+            hi = chars[second].code()
+            if hi < lo {
+                return Err("bad pattern: bad range at ${from}")
+            }
+            i = second + 1
+        }
+        ranges.push(lo)
+        ranges.push(hi)
+    }
+    Err("bad pattern: unclosed [ at ${start}")
+}
+
+fn is_quantifier(c: Str) -> Bool {
+    c == "*" or c == "+" or c == "?"
+}
+
+// Advances a sorted list of reachable text positions over one quantified atom.
+fn advance(atom: List<Int>, quant: Str, cur: List<Int>, codes: List<Int>) -> List<Int> {
+    let m = codes.len()
+    let mut out: List<Int> = []
+    let mut last = -1
+    if quant == "*" or quant == "+" {
+        for p in cur {
+            // Positions up to `last` were covered by an earlier run.
+            if p > last {
+                if quant == "*" {
+                    out.push(p)
+                }
+                let mut q = p
+                while q < m and atom_matches(atom, codes[q]) {
+                    q = q + 1
+                    out.push(q)
+                }
+                last = q
+            }
+        }
+        return out
+    }
+    for p in cur {
+        if quant == "?" and p > last {
+            out.push(p)
+            last = p
+        }
+        if p < m and atom_matches(atom, codes[p]) {
+            out.push(p + 1)
+            last = p + 1
+        }
+    }
+    out
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let chars = pattern.chars()
+    let n = chars.len()
+    let mut atoms: List<List<Int>> = []
+    let mut quants: List<Str> = []
+    let mut i = 0
+    while i < n {
+        let c = chars[i]
+        if is_quantifier(c) {
+            return Err("bad pattern: nothing to repeat at ${i}")
+        }
+        if c == "[" {
+            let parsed = parse_class(chars, i)?
+            atoms.push(parsed.slice(1, parsed.len()))
+            i = parsed[0]
+        } else if c == "." {
+            atoms.push([1])
+            i = i + 1
+        } else {
+            let at = member_pos(chars, i)?
+            let code = chars[at].code()
+            atoms.push([0, code, code])
+            i = at + 1
+        }
+        if i < n and is_quantifier(chars[i]) {
+            quants.push(chars[i])
+            i = i + 1
+        } else {
+            quants.push("")
+        }
+    }
+
+    let codes = text.chars().map(fn(ch: Str) -> Int { ch.code() })
+    let mut cur: List<Int> = [0]
+    for k in range(0, atoms.len()) {
+        cur = advance(atoms[k], quants[k], cur, codes)
+        if cur.is_empty() {
+            return Ok(false)
+        }
+    }
+    // Positions are sorted, so the end of the text can only be the last one.
+    Ok(cur[cur.len() - 1] == codes.len())
+}
+
+test "examples" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2") == Ok(true)
+    expect matches("colou?r\\.", "color.") == Ok(true)
+    expect matches("a**", "aa") == Err("bad pattern: nothing to repeat at 2")
+}
+
+test "whole text" {
+    expect matches("a", "ab") == Ok(false)
+    expect matches("", "") == Ok(true)
+    expect matches("", "a") == Ok(false)
+    expect matches("a+a", "aaa") == Ok(true)
+    expect matches("a+a", "a") == Ok(false)
+    expect matches("a?a?b", "aab") == Ok(true)
+}
+
+test "classes" {
+    expect matches("[-a]+", "a-a") == Ok(true)
+    expect matches("[a-]+", "a-a") == Ok(true)
+    expect matches("[^a-c]", "b") == Ok(false)
+    expect matches("[^a-c]", "d") == Ok(true)
+    expect matches("[\\[-\\]]+", "[\\]") == Ok(true)
+}
+
+test "errors" {
+    expect matches("*a", "") == Err("bad pattern: nothing to repeat at 0")
+    expect matches("ab\\", "") == Err("bad pattern: trailing \\ at 2")
+    expect matches("[a\\", "") == Err("bad pattern: trailing \\ at 2")
+    expect matches("x[z-a]", "") == Err("bad pattern: bad range at 2")
+    expect matches("x[abc", "") == Err("bad pattern: unclosed [ at 1")
+    expect matches("x[]", "") == Err("bad pattern: empty class at 1")
+    expect matches("[^]", "") == Err("bad pattern: empty class at 0")
+}
+
+test "many quantifiers" {
+    expect matches("a*".repeat(15) + "c", "a".repeat(40)) == Ok(false)
+}

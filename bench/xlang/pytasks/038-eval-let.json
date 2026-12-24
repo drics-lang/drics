@@ -1,0 +1,166 @@
+{
+  "id": "038-eval-let",
+  "title": "Evaluate an expression tree with let",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare these classes exactly (one dataclass per kind of expression):\n\n@dataclass\nclass Num:\n    n: int\n\n@dataclass\nclass Var:\n    name: str\n\n@dataclass\nclass Add:\n    left: Expr\n    right: Expr\n\n(Sub, Mul and Div are declared exactly like Add.)\n\n@dataclass\nclass Let:\n    name: str\n    value: Expr\n    body: Expr\n\nExpr = Num | Var | Add | Sub | Mul | Div | Let\n\nEvaluate the expression. Num(n) is n. Add, Sub, Mul and Div are +, -, * and / on ints; Div rounds toward zero (unlike Python's `//`, which rounds toward negative infinity), and a divisor of 0 raises ValueError(\"division by zero\"). Let(name, value, body) evaluates value, then evaluates body with name bound to that value; the binding is visible only inside body, and an inner Let with the same name hides the outer one inside its own body. value is evaluated even if body never uses name. Var(name) is the value of the innermost enclosing Let that binds name, or raises ValueError(\"unbound variable: NAME\") if there is none. Evaluate the left operand before the right one, and a Let's value before its body, and raise the first error met. The tests never overflow a 64-bit integer. Errors are reported by raising ValueError with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def eval_expr(e: Expr) -> int:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "eval_expr",
+      "nparams": 1,
+      "params": [
+        "e"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "eval_expr",
+      "args": [
+        "Add(Num(2), Mul(Num(3), Num(4)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "14"
+      },
+      "display": "eval_expr(Add(Num(2), Mul(Num(3), Num(4)))) == 14"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div(Num(1), Num(0))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'division by zero'"
+      },
+      "display": "eval_expr(Div(Num(1), Num(0)))  # raises ValueError('division by zero')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('x', Num(5), Add(Var('x'), Var('x')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "10"
+      },
+      "display": "eval_expr(Let('x', Num(5), Add(Var('x'), Var('x')))) == 10"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Var('y')"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: y'"
+      },
+      "display": "eval_expr(Var('y'))  # raises ValueError('unbound variable: y')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div(Num(-7), Num(2))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "eval_expr(Div(Num(-7), Num(2))) == -3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('x', Num(1), Let('x', Num(2), Var('x')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "2"
+      },
+      "display": "eval_expr(Let('x', Num(1), Let('x', Num(2), Var('x')))) == 2"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Add(Let('x', Num(1), Var('x')), Var('x'))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: x'"
+      },
+      "display": "eval_expr(Add(Let('x', Num(1), Var('x')), Var('x')))  # raises ValueError('unbound variable: x')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Sub(Var('a'), Div(Num(1), Num(0)))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: a'"
+      },
+      "display": "eval_expr(Sub(Var('a'), Div(Num(1), Num(0))))  # raises ValueError('unbound variable: a')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('x', Div(Num(4), Num(0)), Var('zz'))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'division by zero'"
+      },
+      "display": "eval_expr(Let('x', Div(Num(4), Num(0)), Var('zz')))  # raises ValueError('division by zero')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('x', Num(3), Let('y', Mul(Var('x'), Num(2)), Sub(Var('y'), Var('x'))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "eval_expr(Let('x', Num(3), Let('y', Mul(Var('x'), Num(2)), Sub(Var('y'), Var('x'))))) == 3"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('unused', Var('q'), Num(1))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: q'"
+      },
+      "display": "eval_expr(Let('unused', Var('q'), Num(1)))  # raises ValueError('unbound variable: q')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Div(Num(7), Sub(Num(2), Num(2)))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'division by zero'"
+      },
+      "display": "eval_expr(Div(Num(7), Sub(Num(2), Num(2))))  # raises ValueError('division by zero')"
+    },
+    {
+      "call": "eval_expr",
+      "args": [
+        "Let('a', Num(10), Add(Let('a', Num(1), Var('a')), Var('a')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "11"
+      },
+      "display": "eval_expr(Let('a', Num(10), Add(Let('a', Num(1), Var('a')), Var('a')))) == 11"
+    }
+  ],
+  "spared": []
+}

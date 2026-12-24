@@ -1,0 +1,77 @@
+fn is_name_char(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122) or (n >= 48 and n <= 57) or n == 95
+}
+
+// One or more of A-Z, a-z, 0-9 and _, not starting with a digit.
+fn is_name(s: Str) -> Bool {
+    if s.is_empty() { return false }
+    let first = s[0].code()
+    if first >= 48 and first <= 57 { return false }
+    s.chars().all(fn(c: Str) -> Bool { is_name_char(c) })
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let chars = text.chars()
+    let size = chars.len()
+    let mut parts: List<Str> = []
+    let mut i = 0
+    while i < size {
+        let c = chars[i]
+        let next = if i + 1 < size { chars[i + 1] } else { "" }
+        if c == "$" and next == "$" {
+            parts.push("$")
+            i += 2
+        } else if c == "$" and next == "{" {
+            let mut j = i + 2
+            while j < size and chars[j] != "}" {
+                j += 1
+            }
+            if j >= size { return Err("unclosed \${ at ${i}") }
+            let name = chars.slice(i + 2, j).join("")
+            if not is_name(name) { return Err("bad variable name: \"${name}\"") }
+            let value = lookup(name).ok_or("undefined variable: ${name}")?
+            parts.push(value)
+            i = j + 1
+        } else {
+            parts.push(c)
+            i += 1
+        }
+    }
+    Ok(parts.join(""))
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = read_file(path).map_err(fn(why: Str) -> Str { "cannot read ${path}" })?
+    let mut settings: Map<Str, Str> = Map()
+    let mut number = 0
+    for raw in text.lines() {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let eq = line.index_of("=").ok_or("line ${number}: missing =")?
+        let key = line.slice(0, eq).trim()
+        if not is_name(key) { return Err("line ${number}: bad key: \"${key}\"") }
+        let value = line.slice(eq + 1, line.len()).trim()
+        let known = settings
+        let expanded = expand_vars(value, fn(name: Str) -> Option<Str> uses Env {
+            match known.get(name) {
+                Some(v) => Some(v),
+                None => env_var(name),
+            }
+        })
+        let at = number
+        let done = expanded.map_err(fn(why: Str) -> Str { "line ${at}: ${why}" })?
+        settings[key] = done
+    }
+    Ok(settings)
+}
+
+test "expand_vars replaces references" {
+    let look = fn(n: Str) -> Option<Str> { if n == "HOME" { Some("/h") } else { None } }
+    expect expand_vars("cost: $$5, home: \${HOME}, $x", look) == Ok("cost: $5, home: /h, $x")
+    expect expand_vars("ab\${HOME", look) == Err("unclosed \${ at 2")
+    expect expand_vars("\${}", look) == Err("bad variable name: \"\"")
+    expect expand_vars("\${NOPE}", look) == Err("undefined variable: NOPE")
+    expect expand_vars("$$\{HOME}".replace("\\", ""), look).is_ok()
+}

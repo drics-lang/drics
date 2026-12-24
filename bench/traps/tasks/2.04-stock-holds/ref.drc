@@ -1,0 +1,22 @@
+type Hold {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+fn reserve(stock: Map<Str, Int>, held: List<Hold>, req: Hold) -> Result<List<Hold>, Str> {
+    if req.qty <= 0 { return Err("bad quantity") }
+    if not stock.contains(req.sku) { return Err("unknown sku ${req.sku}") }
+    if held.any(fn(h) { h.id == req.id }) { return Err("duplicate hold ${req.id}") }
+    let used = held.filter(fn(h) { h.sku == req.sku }).map(fn(h) { h.qty }).sum()
+    let avail = stock[req.sku] - used
+    if req.qty > avail { return Err("only ${avail} of ${req.sku} available") }
+    let mut out = held
+    out.push(req)
+    Ok(out)
+}
+
+fn release(held: List<Hold>, id: Str) -> Result<List<Hold>, Str> {
+    if not held.any(fn(h) { h.id == id }) { return Err("no hold ${id}") }
+    Ok(held.filter(fn(h) { h.id != id }))
+}

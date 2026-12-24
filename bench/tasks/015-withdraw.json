@@ -1,0 +1,75 @@
+{
+  "id": "015-withdraw",
+  "title": "Withdraw from an account",
+  "difficulty": "medium",
+  "description": "Declare this record type exactly:\n\ntype Account {\n    owner: Str\n    balance: Int\n}\n\nReturn the account after withdrawing amount. Check in this order: if amount <= 0, return Err(\"amount must be positive\"); if amount is greater than the balance, return Err(\"insufficient funds\"); otherwise return Ok with the same owner and the balance reduced by amount. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "withdraw",
+    "params": [
+      {
+        "name": "account",
+        "type": "Account"
+      },
+      {
+        "name": "amount",
+        "type": "Int"
+      }
+    ],
+    "returns": "Result<Account, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Account {\n    owner: Str\n    balance: Int\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Account { owner: \"ann\", balance: 100 }",
+        "30"
+      ],
+      "expected": "Ok(Account { owner: \"ann\", balance: 70 })"
+    },
+    {
+      "args": [
+        "Account { owner: \"ann\", balance: 100 }",
+        "100"
+      ],
+      "expected": "Ok(Account { owner: \"ann\", balance: 0 })"
+    },
+    {
+      "args": [
+        "Account { owner: \"bob\", balance: 10 }",
+        "11"
+      ],
+      "expected": "Err(\"insufficient funds\")"
+    },
+    {
+      "args": [
+        "Account { owner: \"bob\", balance: 10 }",
+        "0"
+      ],
+      "expected": "Err(\"amount must be positive\")"
+    },
+    {
+      "args": [
+        "Account { owner: \"bob\", balance: 10 }",
+        "-5"
+      ],
+      "expected": "Err(\"amount must be positive\")"
+    },
+    {
+      "args": [
+        "Account { owner: \"cy\", balance: 0 }",
+        "0"
+      ],
+      "expected": "Err(\"amount must be positive\")"
+    }
+  ],
+  "tags": [
+    "records",
+    "result",
+    "error-handling"
+  ]
+}

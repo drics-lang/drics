@@ -1,0 +1,88 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -4,6 +4,7 @@
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+ // file is bad.
+ import shop.activity
++import shop.audit
+ import shop.billing
+ import shop.checkout
+ import shop.config
+@@ -82,11 +83,18 @@
+     Ok(Taken { stock: left, refunds, refused })
+ }
+ 
++// The number of this run's first invoice: it continues from the audit log at `path`, and is
++// SHOP_INVOICE_START (default 1) when the log has no invoices yet.
++fn first_invoice_number(path: Str) -> Result<Int, Str> uses File, Env {
++    let start = settings.get_int("INVOICE_START", 1)?
++    billing.next_number(audit.read_log(path), start)
++}
++
+ // Place every order, write the audit log, return the report.
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+     let ctx = data.ctx
+-    let first_invoice = settings.get_int("INVOICE_START", 1)?
++    let first_invoice = first_invoice_number(cfg.audit_path)?
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+@@ -151,3 +159,14 @@
+     print(out)
+     Ok(())
+ }
++
++test "invoice numbers continue across runs" uses File, Env {
++    let path = "audit/test-invoices.log"
++    write_file(path, "")?
++    let start = settings.get_int("INVOICE_START", 1)?
++    expect first_invoice_number(path) == Ok(start)
++    journal.write_lines(path, ["RUN start 1", "INVOICE 8 A1 100", "INVOICE 9 A2 200"])?
++    expect first_invoice_number(path) == Ok(10)
++    journal.write_lines(path, ["RUN start 2", "INVOICE 10 B1 300"])?
++    expect first_invoice_number(path) == Ok(11)
++}
+--- a/shop/billing.drc
++++ b/shop/billing.drc
+@@ -43,6 +43,23 @@
+         due_days: due_days(r.tier),
+         installments: installments(r.total, r.tier),
+     }
++}
++
++// The first number of a run: one more than the highest on the INVOICE lines of the audit log's
++// text, or `start` when it has none. Fails on an INVOICE line without a number, rather than risk
++// issuing a number twice.
++pub fn next_number(log: Str, start: Int) -> Result<Int, Str> {
++    let prefix = "INVOICE "
++    let sep = " "
++    let mut highest = None
++    for line in log.lines() {
++        if line.starts_with(prefix) {
++            let number = line.slice(prefix.len(), line.len()).split(sep)[0]
++            let n = number.parse_int().map_err(fn(e) { "bad audit line: ${line}" })?
++            highest = Some(max(n, highest.unwrap_or(n)))
++        }
++    }
++    Ok(highest.map(fn(n) { n + 1 }).unwrap_or(start))
+ }
+ 
+ // One invoice per receipt, numbered from `first`.
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -180,6 +180,14 @@
+     expect billing.invoice_label(42) == "INV-0042"
+ }
+ 
++test "the next invoice number" {
++    expect billing.next_number("", 41) == Ok(41)
++    expect billing.next_number("RUN start a\nORDER A1 ann 5\n", 41) == Ok(41)
++    // the highest number, not the last one, and not the start
++    expect billing.next_number("INVOICE 9 A1 5\nINVOICE 12 A2 5\nINVOICE 3 A3 5\n", 100) == Ok(13)
++    expect billing.next_number("INVOICE x A1 5\n", 1).is_err()
++}
++
+ test "installments" {
+     let inv = billing.make_invoice(1, big())
+     expect inv.installments.len() == 3

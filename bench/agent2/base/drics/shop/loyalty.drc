@@ -1,0 +1,62 @@
+// shop/loyalty.drc: loyalty points.
+//
+// points.csv is `customer,points`: each customer's balance before the run (a customer who is not
+// listed has 0). An accepted order earns one point per whole unit of currency of its goods after
+// discount (shipping and tax earn nothing); gold customers earn double. Points are added to the
+// balance in order.
+import shop.model
+import shop.text
+
+// points.csv as a map from customer id to balance.
+pub fn parse_points(src: Str) -> Result<Map<Str, Int>, Str> {
+    let mut out = Map()
+    for line in text.data_lines(src) {
+        let f = text.fields(line, 2, "points")?
+        let id = f[0]
+        if out.contains(id) {
+            return Err("points: duplicate customer ${id}")
+        }
+        out[id] = text.nat(f[1], "points ${id}")?
+    }
+    Ok(out)
+}
+
+// Points per unit of currency, by tier.
+pub fn multiplier(tier: Str) -> Int {
+    if tier == "gold" { 2 } else { 1 }
+}
+
+// The points an accepted order earns.
+pub fn earned(r: model.Receipt) -> Int {
+    (r.subtotal - r.discount) / 100 * multiplier(r.tier)
+}
+
+// The balances after adding points to one customer.
+pub fn add(balances: Map<Str, Int>, customer: Str, points: Int) -> Map<Str, Int> {
+    let mut out = balances
+    out[customer] = out.get_or(customer, 0) + points
+    out
+}
+
+// The audit line of points earned.
+pub fn points_event(customer: Str, points: Int, balance: Int) -> Str {
+    "POINTS ${customer} +${points} = ${balance}"
+}
+
+// (customer, balance) of the `n` largest balances, largest first, ties by id.
+pub fn leaders(balances: Map<Str, Int>, n: Int) -> List<(Str, Int)> {
+    let rows = balances.keys().sort_by(fn(c) { (0 - balances[c], c) })
+    rows.slice(0, min(n, rows.len())).map(fn(c) { (c, balances[c]) })
+}
+
+test "parse and leaders" {
+    let b = parse_points("customer,points\nann,10\nben,30\ncat,10\n")?
+    expect leaders(b, 2) == [("ben", 30), ("ann", 10)]
+    expect add(b, "zed", 5)["zed"] == 5
+    expect not b.contains("zed")
+    expect parse_points("h\nann,1\nann,2\n").is_err()
+}
+
+test "points_event" {
+    expect points_event("cat", 7, 17) == "POINTS cat +7 = 17"
+}

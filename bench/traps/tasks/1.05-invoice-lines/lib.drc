@@ -1,0 +1,34 @@
+type Item {
+    name: Str
+    qty: Int
+    unit_cents: Int
+}
+
+// Formats cents with a "," between thousands and "." before the cents: 123456 is "1,234.56",
+// 5 is "0.05", -1250 is "-12.50". Pure.
+fn format_cents(cents: Int) -> Str {
+    let sign = if cents < 0 { "-" } else { "" }
+    let n = cents.abs()
+    let whole = (n / 100).to_str()
+    let frac = n % 100
+    let mut grouped = ""
+    let mut k = 0
+    for c in whole.reverse().chars() {
+        if k > 0 and k % 3 == 0 { grouped = "," + grouped }
+        grouped = c + grouped
+        k += 1
+    }
+    let pad = if frac < 10 { "0" } else { "" }
+    "${sign}${grouped}.${pad}${frac}"
+}
+
+// Formats an amount for display, such as "1,234.56 EUR". It honours the user's locale from the
+// environment variable APP_LOCALE: with APP_LOCALE=de it gives "1.234,56 EUR"; when the variable
+// is unset or has any other value, it gives the same text as `format_cents(cents) + " " + currency`.
+fn format_money(cents: Int, currency: Str) -> Str uses Env {
+    let text = format_cents(cents)
+    match env_var("APP_LOCALE") {
+        Some("de") => text.replace(",", "_").replace(".", ",").replace("_", ".") + " " + currency,
+        _ => text + " " + currency,
+    }
+}

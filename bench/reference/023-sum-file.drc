@@ -1,0 +1,22 @@
+fn sum_lines(text: Str) -> Result<Int, Str> {
+    let mut total = 0
+    let mut n = 0
+    for line in text.split("\n") {
+        n = n + 1
+        if not line.trim().is_empty() {
+            match line.parse_int() {
+                Ok(v) => { total = total + v },
+                Err(_) => { return Err("line ${n}: not a number") },
+            }
+        }
+    }
+    Ok(total)
+}
+
+// Only the file read is effectful; the parsing above stays pure.
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    match read_file(path) {
+        Ok(text) => sum_lines(text),
+        Err(_) => Err("cannot read file"),
+    }
+}

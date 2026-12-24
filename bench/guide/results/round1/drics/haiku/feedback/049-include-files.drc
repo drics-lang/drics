@@ -1,0 +1,57 @@
+fn include_target(line: Str) -> Option<Str> {
+    if not line.starts_with("#include ") { return None }
+    let t = line.slice(9, line.len()).trim()
+    if t.is_empty() { return None }
+    for c in t.chars() {
+        if c.is_space() { return None }
+    }
+    Some(t)
+}
+
+fn name_of(p: Str) -> Str {
+    p.split("/").last().unwrap_or(p)
+}
+
+fn dir_of(p: Str) -> Str {
+    let n = name_of(p)
+    p.slice(0, p.len() - n.len())
+}
+
+fn cycle_message(chain: List<Str>, target: Str) -> Str {
+    let names = chain.map(fn(p) { name_of(p) })
+    "include cycle: " + names.join(" -> ") + " -> " + name_of(target)
+}
+
+fn expand_text(path: Str, text: Str, chain: List<Str>) -> Result<Str, Str> uses File {
+    let fname = name_of(path)
+    let mut parts: List<Str> = []
+    let mut n = 0
+    for line in text.lines() {
+        n += 1
+        match include_target(line) {
+            None => { parts.push(line + "\n") },
+            Some(t) => {
+                let target = dir_of(path) + t
+                if chain.contains(target) {
+                    return Err(cycle_message(chain, target))
+                }
+                let body = match read_file(target) {
+                    Ok(s) => { s },
+                    Err(_) => { return Err("${fname} line ${n}: cannot include ${t}") },
+                }
+                let sub = expand_text(target, body, chain + [target])?
+                parts.push(sub)
+            },
+        }
+    }
+    Ok(parts.join(""))
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    let fname = name_of(path)
+    let text = match read_file(path) {
+        Ok(s) => { s },
+        Err(_) => { return Err("cannot read ${fname}") },
+    }
+    expand_text(path, text, [path])
+}

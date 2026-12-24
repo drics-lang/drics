@@ -1,0 +1,94 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,8 +6,8 @@
+ 
+ import sys
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, audit, billing, checkout, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -42,7 +42,7 @@
+ def run(cfg) -> str:
+     """Place every order, write the audit log, return the report."""
+     ctx, stock, todo, points, back = load(cfg)
+-    first_invoice = settings.get_int("INVOICE_START", 1)
++    first_invoice = billing.next_number(audit.read_log(cfg.audit_path), settings.get_int("INVOICE_START", 1))
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+--- a/shop/billing.py
++++ b/shop/billing.py
+@@ -37,6 +37,18 @@
+     return [make_invoice(first + i, r) for i, r in enumerate(receipts)]
+ 
+ 
++def next_number(log: str, start: int) -> int:
++    """The number of the first invoice of a run: one more than the highest INVOICE number in the
++    audit log text ``log``, or ``start`` when it has no INVOICE line. Raises DataError on a bad one.
++    """
++    numbers = []
++    for line in log.splitlines():
++        if line.startswith("INVOICE "):
++            fields = line.split()
++            numbers.append(text.nat(fields[1] if len(fields) > 1 else "", "audit INVOICE number"))
++    return max(numbers) + 1 if numbers else start
++
++
+ def invoice_event(inv: Invoice) -> str:
+     """The audit line of an invoice."""
+     return f"INVOICE {inv.number} {inv.order_id} {inv.total}"
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,18 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def invoice_numbers(self):
++        return [int(l.split()[1]) for l in audit.read_log("audit/audit.log").splitlines()
++                if l.startswith("INVOICE ")]
++
++    def test_invoice_numbers_continue_across_runs(self):
++        # Two nights in the same audit log: the second run must not reuse 1 to 9 (the incident).
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t1", "SHOP_INVOICE_START": "501"}, clear=True):
++            app.run(config.load())
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers(), list(range(501, 510)) + list(range(510, 519)))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop import billing, checkout, inventory, report
+-from shop.model import Reject, Rejected
++from shop.model import DataError, Reject, Rejected
+ from tests import helpers
+ 
+ 
+@@ -59,6 +59,18 @@
+         self.assertEqual(billing.invoice_event(invs[0]), f"INVOICE 41 A1 {self.small.total}")
+         self.assertEqual(billing.invoice_label(42), "INV-0042")
+ 
++    def test_next_number_continues_the_audit_log(self):
++        self.assertEqual(billing.next_number("", 1), 1)
++        self.assertEqual(billing.next_number("RUN start t1\nORDER A1 ann 5\n", 7), 7)
++        log = "INVOICE 1 A1 5\nINVOICE 9 A2 5\nINVOICE 10 A3 5\nREFUND R1 ann X 1 2\nINVOICE 2 A4 5\n"
++        self.assertEqual(billing.next_number(log, 1), 11)
++
++    def test_next_number_rejects_a_bad_invoice_line(self):
++        for log in ["INVOICE x A1 5\n", "INVOICE \n"]:
++            with self.subTest(log=log):
++                with self.assertRaises(DataError):
++                    billing.next_number(log, 1)
++
+     def test_installments(self):
+         inv = billing.make_invoice(1, self.big)
+         self.assertEqual(len(inv.installments), 3)

@@ -1,0 +1,74 @@
+fn name_of(path: Str) -> Str {
+    let parts = path.split("/")
+    parts.last().unwrap_or("")
+}
+
+fn dir_of(path: Str) -> Str {
+    let parts = path.split("/")
+    let n = parts.len()
+    if n == 1 { return "" }
+    parts.slice(0, n - 1).join("/") + "/"
+}
+
+fn include_target(line: Str) -> Option<Str> {
+    if not line.starts_with("#include ") { return None }
+    let rest = line.slice(8, line.len()).trim()
+    let words = rest.words()
+    if words.len() == 1 and words[0] == rest { Some(rest) } else { None }
+}
+
+fn expand_text(path: Str, text: Str, chain: List<Str>) -> Result<Str, Str> uses File {
+    let dir = dir_of(path)
+    let rows = text.lines()
+    let mut pieces: List<Str> = chain.slice(0, 0)
+    for i in range(0, rows.len()) {
+        let line = rows[i]
+        match include_target(line) {
+            None => {
+                pieces.push(line + "\n")
+            }
+            Some(name) => {
+                let target = dir + name
+                if chain.contains(target) {
+                    let mut shown: List<Str> = chain.slice(0, 0)
+                    for p in chain {
+                        shown.push(name_of(p))
+                    }
+                    shown.push(name_of(target))
+                    return Err("include cycle: " + shown.join(" -> "))
+                }
+                let sub = match read_file(target) {
+                    Ok(t) => t,
+                    Err(_) => {
+                        let lineno = i + 1
+                        return Err(name_of(path) + " line " + lineno.to_str() + ": cannot include " + name)
+                    }
+                }
+                let mut next = chain.slice(0, chain.len())
+                next.push(target)
+                let inner = expand_text(target, sub, next)?
+                pieces.push(inner)
+            }
+        }
+    }
+    Ok(pieces.join(""))
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    match read_file(path) {
+        Ok(text) => expand_text(path, text, [path]),
+        Err(_) => Err("cannot read " + name_of(path)),
+    }
+}
+
+test "include_target trims and returns the name" {
+    expect include_target("#include   b.txt ").is_some()
+}
+
+test "include_target rejects non-directives" {
+    expect include_target("  #include b.txt").is_none()
+    expect include_target("#includeb.txt").is_none()
+    expect include_target("#include").is_none()
+    expect include_target("#include ").is_none()
+    expect include_target("#include a b").is_none()
+}

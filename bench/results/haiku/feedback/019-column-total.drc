@@ -1,0 +1,33 @@
+fn trim_all(parts: List<Str>) -> List<Str> {
+    parts.map(fn(p: Str) -> Str { p.trim() })
+}
+
+fn column_total(csv: Str, column: Str) -> Result<Int, Str> {
+    if csv.trim().is_empty() {
+        return Err("empty input")
+    }
+    let lines = csv.split("\n")
+    let names = trim_all(lines[0].split(","))
+    let found = names.index_of(column)
+    if found.is_none() {
+        return Err("no column " + column)
+    }
+    let idx = found.unwrap_or(0)
+    let mut total = 0
+    let mut row = 0
+    for line in lines.slice(1, lines.len()) {
+        if line.replace(" ", "").is_empty() {
+            continue
+        }
+        row = row + 1
+        let cells = trim_all(line.split(","))
+        if idx >= cells.len() {
+            return Err("row " + row.to_str() + ": missing value")
+        }
+        match cells[idx].parse_int() {
+            Ok(v) => total = total + v,
+            Err(_) => return Err("row " + row.to_str() + ": not a number"),
+        }
+    }
+    Ok(total)
+}

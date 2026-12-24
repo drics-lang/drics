@@ -1,0 +1,189 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,7 +7,7 @@
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, shipping, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -17,8 +17,9 @@
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
++    free = shipping.threshold_from(settings.get_int("FREE_SHIPPING", shipping.DEFAULT_FREE_THRESHOLD))
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, free)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,7 +10,7 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
++                  strict: bool, free_threshold: int | None = shipping.DEFAULT_FREE_THRESHOLD) -> Context:
+     """The parsed reference data. Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+@@ -18,6 +18,7 @@
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+         strict=strict,
++        free_threshold=free_threshold,
+     )
+ 
+ 
+@@ -33,7 +34,7 @@
+     sub = pricing.subtotal(priced)
+     zone = shipping.zone_for(ctx.zones, cust.region)
+     ship = shipping.cost(zone, pricing.total_weight(priced), order.ship, sub - off,
+-                         discounts.free_shipping(order.codes))
++                         discounts.free_shipping(order.codes), ctx.free_threshold)
+     t = tax.order_tax(ctx.rates, cust, priced, off, ship)
+     r = Receipt(order.id, cust.id, cust.name, cust.tier, cust.region, priced, sub, off, ship, t,
+                 sub - off + ship + t)
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,8 @@
+     SHOP_STRICT    ``1`` rejects orders with unknown discount codes, ``0`` ignores the codes (default ``0``)
+     SHOP_CURRENCY  three capital letters (default ``USD``)
+     SHOP_TITLE     the report's title (default ``Nightly report``)
++    SHOP_FREE_SHIPPING  goods in cents, after discount, that ship free by standard shipping; ``0``
++                   turns free shipping by amount off (default ``10000``)
+ """
+ 
+ from __future__ import annotations
+--- a/shop/model.py
++++ b/shop/model.py
+@@ -97,6 +97,7 @@
+     rates: tuple        # tuple[TaxRate, ...]
+     zones: dict         # region -> Zone
+     strict: bool        # reject orders with unknown discount codes (else ignore the code)
++    free_threshold: int | None  # goods (cents, after discount) that ship free; None: never by amount
+ 
+ 
+ @dataclass(frozen=True)
+--- a/shop/shipping.py
++++ b/shop/shipping.py
+@@ -3,7 +3,7 @@
+ zones.csv is ``region,zone,base,per_kg``; a region without its own row uses the ``*`` row.
+ Standard shipping costs ``base + per_kg * started kilograms``; express costs twice that; pickup
+ is free. Standard shipping is also free with the SHIPFREE code or when the goods after discount
+-come to at least ``free_threshold()``.
++come to at least the free-shipping threshold (``None`` turns free shipping by amount off).
+ """
+ 
+ from shop import text
+@@ -39,9 +39,12 @@
+     return z
+ 
+ 
+-def free_threshold() -> int:
+-    """Goods (after discount) from this many cents ship free by standard shipping."""
+-    return 10000
++DEFAULT_FREE_THRESHOLD = 10000
++
++
++def threshold_from(setting: int) -> int | None:
++    """The threshold for the setting SHOP_FREE_SHIPPING: ``0`` means none (None), else the cents."""
++    return None if setting == 0 else setting
+ 
+ 
+ def kilos(weight_g: int) -> int:
+@@ -54,13 +57,14 @@
+     return zone.base + zone.per_kg * kilos(weight_g)
+ 
+ 
+-def cost(zone: Zone, weight_g: int, method: str, goods: int, free_code: bool) -> int:
+-    """The shipping cost of an order."""
++def cost(zone: Zone, weight_g: int, method: str, goods: int, free_code: bool,
++         threshold: int | None = DEFAULT_FREE_THRESHOLD) -> int:
++    """The shipping cost of an order. Goods from ``threshold`` cents up ship free (None: never)."""
+     if method == "pickup":
+         return 0
+     std = standard_cost(zone, weight_g)
+     if method == "express":
+         return std * 2
+-    if free_code or goods >= free_threshold():
++    if free_code or (threshold is not None and goods >= threshold):
+         return 0
+     return std
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,27 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_free_shipping_setting(self):
++        with mock.patch.dict(os.environ, {"SHOP_FREE_SHIPPING": "0"}, clear=True):
++            ctx = app.load(config.load())[0]
++        self.assertIsNone(ctx.free_threshold)
++        with mock.patch.dict(os.environ, {}, clear=True):
++            ctx = app.load(config.load())[0]
++        self.assertEqual(ctx.free_threshold, 10000)
++        with mock.patch.dict(os.environ, {"SHOP_FREE_SHIPPING": "2500"}, clear=True):
++            ctx = app.load(config.load())[0]
++        self.assertEqual(ctx.free_threshold, 2500)
++
++    def test_bad_free_shipping_setting_stops_the_job(self):
++        for value in ("2.5", "-1", "abc", "100 00"):
++            with self.subTest(value=value):
++                with mock.patch.dict(os.environ, {"SHOP_FREE_SHIPPING": value}, clear=True):
++                    with self.assertRaises(DataError) as e:
++                        app.run(config.load())
++                self.assertEqual(str(e.exception),
++                                 f"SHOP_FREE_SHIPPING must be a whole number, got {value}")
++        self.assertFalse(os.path.exists("audit/audit.log"))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from shop import discounts, money, pricing, shipping, tax
++from shop import checkout, discounts, inventory, money, pricing, shipping, tax
+ from shop.model import Customer, Line, Rejected
+ from tests import helpers
+ 
+@@ -112,6 +112,32 @@
+         self.assertEqual(shipping.cost(ny, 1001, "standard", 50, True), 0)
+         self.assertEqual(shipping.cost(ny, 1001, "express", 50000, True), 1480)
+ 
++    def test_free_threshold_setting(self):
++        ny = shipping.zone_for(self.ctx.zones, "NY")
++        self.assertIsNone(shipping.threshold_from(0))
++        self.assertEqual(shipping.threshold_from(2500), 2500)
++        self.assertEqual(shipping.threshold_from(shipping.DEFAULT_FREE_THRESHOLD), 10000)
++        self.assertEqual(shipping.cost(ny, 1001, "standard", 10000, False, None), 740)
++        self.assertEqual(shipping.cost(ny, 1001, "standard", 10000, False, 10000), 0)
++        self.assertEqual(shipping.cost(ny, 1001, "standard", 2499, False, 2500), 740)
++        self.assertEqual(shipping.cost(ny, 1001, "standard", 2500, False, 2500), 0)
++        self.assertEqual(shipping.cost(ny, 1001, "standard", 50, True, None), 0)
++        self.assertEqual(shipping.cost(ny, 1001, "express", 50000, False, None), 1480)
++
++    def test_context_threshold(self):
++        stock = inventory.parse_stock(helpers.STOCK)
++        order = helpers.order("O1", "ann", [("KB-01", 3)])     # 2700 g to NY: 500 + 3 kg * 120 = 860
++        self.assertEqual(helpers.context().free_threshold, 10000)
++        placed = checkout.place(helpers.context(), order, stock)
++        self.assertEqual(placed.receipt.shipping, 0)           # 14997 cents of goods: free
++        off = checkout.build_context(helpers.CATALOG, helpers.CUSTOMERS, helpers.RATES, helpers.ZONES,
++                                     False, None)
++        self.assertIsNone(off.free_threshold)
++        placed = checkout.place(off, order, stock)
++        self.assertEqual(placed.receipt.shipping, 860)
++        placed = checkout.place(off, helpers.order("O2", "ann", [("KB-01", 3)], codes=("SHIPFREE",)), stock)
++        self.assertEqual(placed.receipt.shipping, 0)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

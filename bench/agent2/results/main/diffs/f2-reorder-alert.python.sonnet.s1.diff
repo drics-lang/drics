@@ -1,0 +1,96 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -61,9 +61,11 @@
+             journal.write_lines(cfg.audit_path, [risk.risk_event(order.id, risk.score(ctx, order, placed.receipt)),
+                                                  checkout.reject_event(rj)])
+             continue
++        alerts = inventory.newly_low(stock, placed.stock, order.lines)
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, [inventory.reorder_event(i) for i in alerts]
++                            + [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -54,6 +54,22 @@
+     return out
+ 
+ 
++def newly_low(before: dict, after: dict, lines) -> list:
++    """Items of ``lines`` above their reorder level in ``before`` and at or below it in ``after``,
++    in the order each sku first appears."""
++    out = []
++    for ln in needed(lines):
++        old, new = before.get(ln.sku), after.get(ln.sku)
++        if old is not None and new is not None and old.units > old.reorder_at and new.units <= new.reorder_at:
++            out.append(new)
++    return out
++
++
++def reorder_event(item: StockItem) -> str:
++    """The audit line of a product that needs reordering."""
++    return f"REORDER {item.sku} {item.units}"
++
++
+ def low_stock(stock: dict) -> list:
+     """Items at or below their reorder level, sorted by sku."""
+     return [stock[s] for s in sorted(stock) if stock[s].units <= stock[s].reorder_at]
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,24 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_reorder_lines(self):
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\n"
++                    "R1,zed,MN-09x1,,standard\n"                    # rejected: unknown customer
++                    "R2,ann,BK-07x3;MN-09x1;KB-01x1,,standard\n"    # two products reach their level
++                    "R3,ann,BK-07x1,,standard\n"                    # already at or below: no line
++                    "R4,eve,ST-05x80,,express\n")                   # held for review: no line
++        with open("data/returns.csv", "w") as f:
++            f.write("ref,customer,sku,qty,reason\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        self.assertEqual([l for l in log if l.startswith("REORDER ")], ["REORDER BK-07 3", "REORDER MN-09 3"])
++        i = log.index("REORDER BK-07 3")
++        self.assertEqual(log[i + 1], "REORDER MN-09 3")
++        self.assertTrue(log[i + 2].startswith("ORDER R2 ann "))
++        self.assertIn("HOLD R4 55", log)
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -45,6 +45,26 @@
+         self.assertEqual(checkout.describe(p.receipt), f"A for Cat Cole: 1 unit, total {p.receipt.total}")
+ 
+ 
++class ReorderTest(unittest.TestCase):
++    def setUp(self):
++        self.stock = inventory.parse_stock(helpers.STOCK)
++
++    def alerts(self, items):
++        lines = helpers.order("A", "ann", items).lines
++        after = inventory.reserve(self.stock, lines)
++        return [inventory.reorder_event(i) for i in inventory.newly_low(self.stock, after, lines)]
++
++    def test_crossing_the_level(self):
++        self.assertEqual(self.alerts([("KB-01", 6)]), [])                        # 4 left, level 3
++        self.assertEqual(self.alerts([("KB-01", 7)]), ["REORDER KB-01 3"])       # at the level
++        self.assertEqual(self.alerts([("KB-01", 10)]), ["REORDER KB-01 0"])      # below it
++        self.assertEqual(self.alerts([("MS-03", 1)]), [])                        # already at its level
++
++    def test_one_line_per_product_in_item_order(self):
++        self.assertEqual(self.alerts([("KB-01", 4), ("BK-07", 1), ("KB-01", 3)]),
++                         ["REORDER KB-01 3", "REORDER BK-07 1"])
++
++
+ class BillingTest(unittest.TestCase):
+     def setUp(self):
+         ctx = helpers.context()

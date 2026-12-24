@@ -1,0 +1,71 @@
+// shop/risk.drc: fraud and risk review of placed orders.
+//
+// Every placed order gets a risk score; an order whose score reaches `hold_at()` is held for
+// review: the job rejects it with the reason `held for review (score N)` and does not take its
+// stock. The rules, which add up:
+//
+//     +40  a basic customer ordering at least 300.00 in total
+//     +30  express shipping to the international zone
+//     +20  more than three discount codes
+//     +25  a line of 20 units or more
+import shop.model
+import shop.shipping
+
+// The score from which an order is held.
+pub fn hold_at() -> Int {
+    50
+}
+
+// (points, name) of every rule the order meets, in the order above.
+pub fn rules(ctx: model.Context, order: model.Order, r: model.Receipt) -> List<(Int, Str)> {
+    let mut out = []
+    if r.tier == "basic" and r.total >= 30000 {
+        out.push((40, "large basic order"))
+    }
+    if order.ship == "express" {
+        if zone_name(ctx, r.region) == "intl" {
+            out.push((30, "express abroad"))
+        }
+    }
+    if order.codes.len() > 3 {
+        out.push((20, "many codes"))
+    }
+    if r.lines.any(fn(ln) { ln.qty >= 20 }) {
+        out.push((25, "bulk line"))
+    }
+    out
+}
+
+// The order's risk score.
+pub fn score(ctx: model.Context, order: model.Order, r: model.Receipt) -> Int {
+    rules(ctx, order, r).fold(0, fn(acc, rule) { acc + rule.0 })
+}
+
+// The reason the order is held, if it is.
+pub fn held(ctx: model.Context, order: model.Order, r: model.Receipt) -> Option<Str> {
+    let s = score(ctx, order, r)
+    if s >= hold_at() { Some("held for review (score ${s})") } else { None }
+}
+
+// The rules an order met, for people: `express abroad +30, bulk line +25`.
+pub fn explain(ctx: model.Context, order: model.Order, r: model.Receipt) -> Str {
+    let rs = rules(ctx, order, r)
+    if rs.is_empty() {
+        return "no risk rules met"
+    }
+    let sep = ", "
+    rs.map(fn(rule) { "${rule.1} +${rule.0}" }).join(sep)
+}
+
+// The audit line of a held order.
+pub fn risk_event(order_id: Str, s: Int) -> Str {
+    "HOLD ${order_id} ${s}"
+}
+
+// The shipping zone's name for a region, or `none`.
+pub fn zone_name(ctx: model.Context, region: Str) -> Str {
+    match shipping.zone_for(ctx.zones, region) {
+        Ok(z) => z.zone,
+        Err(_) => "none",
+    }
+}

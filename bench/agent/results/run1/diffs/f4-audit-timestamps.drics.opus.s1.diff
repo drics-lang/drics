@@ -1,0 +1,85 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -20,8 +20,9 @@
+ //
+ // Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+ // the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
++// and it writes only under audit/. Only the config section reads the environment. Only
++// `main` reads the clock, once, when the job starts: every audit line of a run carries that time.
++// The stock snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -372,14 +373,20 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
++// An event as it is written to the log; `ts` is the time of the run, in ms since the Unix epoch.
++fn audit_line(ts: Int, event: Str) -> Str {
++    "ts=${ts} ${event}"
++}
++
++// The batch's audit lines: accepted and rejected orders, in the order they were read, all
++// stamped with the time of the run.
++fn batch_events(ts: Int, orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+-            out.push(receipt_event(r))
++            out.push(audit_line(ts, receipt_event(r)))
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+-            out.push(reject_event(rej.0, rej.1))
++            out.push(audit_line(ts, reject_event(rej.0, rej.1)))
+         }
+     }
+     out
+@@ -453,13 +460,14 @@
+     read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
+ }
+ 
+-fn main() -> Result<Unit, Str> uses Env, File, Io {
++fn main() -> Result<Unit, Str> uses Clock, Env, File, Io {
++    let started = now_ms()
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, batch_events(started, orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -559,7 +567,11 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(1700000000000, os, b) == [
++        "ts=1700000000000 ORDER A1 test 3780",
++        "ts=1700000000000 REJECT A2 not enough BK-04: have 1, need 5",
++        "ts=1700000000000 ORDER A3 test 3780",
++    ]
+ }
+ 
+ test "report" {
+@@ -582,3 +594,15 @@
+     expect append_audit("elsewhere.log", ["x"]).is_err()
+     write_file(path, "")?
+ }
++
++test "audit lines start with the time of the run, and old lines are kept" uses File {
++    let path = "audit/test-audit.log"
++    let os = [order("A1", "BK-04x1", ""), order("A2", "ZZ-01x1", "")]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    write_file(path, "ORDER A0 test 100\n")?
++    append_audit(path, batch_events(1000, os, b))?
++    append_audit(path, batch_events(2000, [os[0]], b))?
++    expect read_file(path)
++        == Ok("ORDER A0 test 100\nts=1000 ORDER A1 test 3780\nts=1000 REJECT A2 unknown SKU ZZ-01\nts=2000 ORDER A1 test 3780\n")
++    write_file(path, "")?
++}

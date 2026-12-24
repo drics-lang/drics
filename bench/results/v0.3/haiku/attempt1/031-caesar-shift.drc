@@ -1,0 +1,38 @@
+fn shift_char(c: Str, shift: Int) -> Str {
+    let code = c.code()
+    let mut base = -1
+    if code >= 65 and code <= 90 {
+        base = 65
+    }
+    if code >= 97 and code <= 122 {
+        base = 97
+    }
+    if base < 0 {
+        return c
+    }
+    let s = (shift % 26 + 26) % 26
+    let offset = (code - base + s) % 26
+    from_code(base + offset)
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    text.chars().map(fn(c: Str) -> Str { shift_char(c, shift) }).join("")
+}
+
+test "caesar examples" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+}
+
+test "caesar wrapping and negative shifts" {
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("ABC", 27) == "BCD"
+    expect caesar_shift("Z", 1) == "A"
+    expect caesar_shift("a", 0) == "a"
+}
+
+test "caesar leaves other characters alone" {
+    expect caesar_shift("123 !?", 5) == "123 !?"
+    expect caesar_shift("éa", 1) == "éb"
+}

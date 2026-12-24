@@ -1,0 +1,1230 @@
+// std.json: JSON text (RFC 8259) to Drics values and back (RFC 0011, 4). Pure, and written in
+// Drics, so it behaves the same on every engine.
+//
+//     import std.json
+//
+//     type Line { sku: Str, qty: Int, note: Option<Str> }
+//
+//     let line: Line = json.decode("{\"sku\": \"a\", \"qty\": 2}")?
+//     json.encode(line)                  // {"sku":"a","qty":2,"note":null}
+//     let v: json.Value = json.decode("[1, 2.5, null]")?
+//
+// `decode` reads into any `Data` type, `json.Value` included. The defaults are strict: a key
+// twice in one object, nesting deeper than 128, and text after the value are errors. Unknown
+// keys are ignored when decoding into a record. An error says where it is, as a JSON Pointer
+// and a line and column: "at /lines/0/qty: expected Int, found Str \"2\" (line 1, column 32)".
+// A record is written with its fields in the order they are declared, a `Map` with its keys
+// in order, and an object of a `json.Value` with its keys as they came.
+//
+// On the tree-walker and the VM, `parse` and `write_text` are done in Rust (`__json_parse`,
+// `__json_write`, 0.9.13); the Drics code below (`parse_reference`, `write_text_reference`) is
+// the reference they must agree with, byte for byte and error for error, and it is what native
+// code runs. `DRICS_JSON=reference` runs it on the other engines too (tests/json_diff.rs).
+import std.base64
+
+// A JSON value. An integer token that fits in an Int is `Int`, another integer token is `Big`
+// (exact), and any other number is `Float`. An object keeps its keys in the order of the text;
+// `decode` never gives one with a key twice.
+pub enum Value {
+    Null,
+    Bool(Bool),
+    Int(Int),
+    Big(BigInt),
+    Float(Float),
+    Str(Str),
+    Arr(List<Value>),
+    Obj(List<(Str, Value)>),
+}
+
+// ---------------------------------------------------------------- the public functions
+
+// The value that `text` holds, as any `Data` type: `let o: Order = json.decode(text)?`.
+pub fn decode<T: Data>(text: Str) -> Result<T, Str> {
+    let v = parse(text)?
+    match __from_value(v) {
+        Ok(x) => Ok(x),
+        Err(e) => Err(located(text, e)),
+    }
+}
+
+// Compact JSON text: no spaces. A Float that is NaN or an infinity stops the program (R701):
+// JSON has no form for it.
+pub fn encode<T: Data>(value: T) -> Str {
+    write_text(__to_value(value), -1, "json.encode")
+}
+
+// Indented JSON text: two spaces for each level, `[]` and `{}` when empty.
+pub fn pretty<T: Data>(value: T) -> Str {
+    write_text(__to_value(value), 2, "json.pretty")
+}
+
+// The `json.Value` of a Drics value, by the same rules as `encode`. A NaN stays a `Float`.
+pub fn to_value<T: Data>(value: T) -> Value {
+    __to_value(value)
+}
+
+// A Drics value from a `json.Value`, by the same rules as `decode`. Errors have a pointer but
+// no line and column: "at /id: expected Int, found Str \"x\"".
+pub fn from_value<T: Data>(v: Value) -> Result<T, Str> {
+    match __from_value(v) {
+        Ok(x) => Ok(x),
+        Err(e) => {
+            let (why, at) = split_fail(e)
+            Err("at ${at}: ${why}")
+        },
+    }
+}
+
+// The value at a JSON Pointer (RFC 6901), such as "/items/0/name"; "" is the whole value.
+// `~1` stands for `/` and `~0` for `~` in a key. In an object with a key twice (one made in
+// code), the first one counts.
+pub fn pointer(v: Value, path: Str) -> Option<Value> {
+    if path.is_empty() {
+        return Some(v)
+    }
+    if not path.starts_with("/") {
+        return None
+    }
+    let mut here = v
+    for raw in path.slice_from(1).split("/") {
+        let seg = raw.replace("~1", "/").replace("~0", "~")
+        here = match here {
+            Obj(m) => member(m, seg)?,
+            Arr(xs) => xs.get(array_index(seg)?)?,
+            _ => return None,
+        }
+    }
+    Some(here)
+}
+
+// The value of the first `key` in an object's members.
+fn member(m: List<(Str, Value)>, key: Str) -> Option<Value> {
+    for (k, x) in m {
+        if k == key {
+            return Some(x)
+        }
+    }
+    None
+}
+
+// The toolchain writes these two for each type they are used at (RFC 0011, 4.1). An error
+// of `__from_value` is a `fail` text: the message, then the pointer.
+intrinsic fn __to_value<T: Data>(x: T) -> Value
+
+intrinsic fn __from_value<T: Data>(v: Value) -> Result<T, Str>
+
+// The Rust fast path of `parse` and `write_text` (tree-walker and VM). Each gives exactly
+// what its reference below gives. `__json_write` is None when `v` holds a Float that is NaN
+// or an infinity, so that R701 comes from the same place on every path.
+intrinsic fn __json_parse(text: Str) -> Result<Value, Str>
+
+intrinsic fn __json_write(v: Value, step: Int) -> Option<Str>
+
+// JSON text into a `Value`, or a located error.
+fn parse(text: Str) -> Result<Value, Str> {
+    __json_parse(text)
+}
+
+// The text of `v`: compact when `step` is negative, else indented by `step` spaces for each
+// level. `who` names the public function, for R701.
+fn write_text(v: Value, step: Int, who: Str) -> Str {
+    match __json_write(v, step) {
+        Some(text) => text,
+        None => {
+            check_floats(v, who)
+            ""
+        },
+    }
+}
+
+// ---------------------------------------------------------------- reading
+
+fn max_depth() -> Int {
+    128
+}
+
+// An index in a JSON Pointer: digits, no leading zero.
+fn array_index(seg: Str) -> Option<Int> {
+    if seg.is_empty() or (seg.len() > 1 and seg.starts_with("0")) {
+        return None
+    }
+    for c in seg.chars() {
+        if not c.is_digit() {
+            return None
+        }
+    }
+    seg.parse_int().ok()
+}
+
+// A key as a segment of a JSON Pointer.
+fn escape_segment(key: Str) -> Str {
+    if key.contains("~") or key.contains("/") {
+        key.replace("~", "~0").replace("/", "~1")
+    } else {
+        key
+    }
+}
+
+// Line and column, from 1, of character `at`.
+fn line_col(cs: List<Str>, at: Int) -> (Int, Int) {
+    let mut line = 1
+    let mut col = 1
+    for i in range(0, min(at, cs.len())) {
+        if cs[i] == "\n" {
+            line += 1
+            col = 1
+        } else {
+            col += 1
+        }
+    }
+    (line, col)
+}
+
+fn shown(cs: List<Str>, i: Int) -> Str {
+    if i >= cs.len() {
+        return "the end of the text"
+    }
+    let c = cs[i]
+    let k = c.code()
+    if k < 32 { "a control character (code ${k})" } else { "`${c}`" }
+}
+
+// The JSON Pointer of the place being read: the open containers, innermost last. In an array
+// it ends with the index of the next item; in an object, with the key being read, if any.
+fn place(kinds: List<Bool>, arrs: List<List<Value>>, keys: List<Str>) -> Str {
+    // Every object but the innermost waits for a value, so it has a key; the innermost has
+    // one once it is read.
+    let mut out = []
+    let mut a = 0
+    let mut o = 0
+    for k in kinds {
+        if k {
+            out.push("/${arrs[a].len()}")
+            a += 1
+        } else {
+            if o < keys.len() {
+                out.push("/" + escape_segment(keys[o]))
+            }
+            o += 1
+        }
+    }
+    out.join("")
+}
+
+fn hex_value(c: Str) -> Int {
+    let k = c.code()
+    if k >= 48 and k <= 57 {
+        k - 48
+    } else if k >= 97 and k <= 102 {
+        k - 87
+    } else if k >= 65 and k <= 70 {
+        k - 55
+    } else {
+        -1
+    }
+}
+
+// The four hex digits at `at`, or -1.
+fn hex4(cs: List<Str>, at: Int) -> Int {
+    if at + 4 > cs.len() {
+        return -1
+    }
+    let mut n = 0
+    for i in range(at, at + 4) {
+        let d = hex_value(cs[i])
+        if d < 0 {
+            return -1
+        }
+        n = n * 16 + d
+    }
+    n
+}
+
+// The string whose opening quote is at `i`: its text and the position after the closing
+// quote, or the position of the problem and a message.
+fn read_string(cs: List<Str>, i: Int) -> Result<(Str, Int), (Int, Str)> {
+    let n = cs.len()
+    let mut j = i + 1
+    // The common case: no escape, no control character.
+    while j < n {
+        let c = cs[j]
+        if c == "\"" {
+            return Ok((cs.slice(i + 1, j).join(""), j + 1))
+        }
+        if c == "\\" or c.code() < 32 {
+            break
+        }
+        j += 1
+    }
+    let mut parts = [cs.slice(i + 1, j).join("")]
+    while j < n {
+        let c = cs[j]
+        if c == "\"" {
+            return Ok((parts.join(""), j + 1))
+        }
+        if c.code() < 32 {
+            return Err(
+                (
+                    j,
+                    "a control character (code ${c.code()}) in a string: write it as an escape, such as `\\n`",
+                ),
+            )
+        }
+        if c != "\\" {
+            // A run of plain characters, copied as one slice.
+            let start = j
+            j += 1
+            while j < n and cs[j] != "\"" and cs[j] != "\\" and cs[j].code() >= 32 {
+                j += 1
+            }
+            parts.push(cs.slice(start, j).join(""))
+            continue
+        }
+        if j + 1 >= n {
+            break
+        }
+        let e = cs[j + 1]
+        if e == "u" {
+            let hi = hex4(cs, j + 2)
+            if hi < 0 {
+                return Err((j, "`\\u` needs four hex digits"))
+            }
+            if hi >= 55296 and hi <= 56319 {
+                // A high surrogate: a low one, `\uDC00` to `\uDFFF`, must follow.
+                let lo = if j + 7 < n and cs[j + 6] == "\\" and cs[j + 7] == "u" {
+                    hex4(cs, j + 8)
+                } else {
+                    -1
+                }
+                if lo < 56320 or lo > 57343 {
+                    let code = cs.slice(j + 2, j + 6).join("")
+                    return Err(
+                        (
+                            j,
+                            "a lone surrogate `\\u${code}`: a high surrogate needs a low one after it",
+                        ),
+                    )
+                }
+                parts.push(from_code(65536 + (hi - 55296) * 1024 + (lo - 56320)))
+                j += 12
+            } else if hi >= 56320 and hi <= 57343 {
+                let code = cs.slice(j + 2, j + 6).join("")
+                return Err(
+                    (
+                        j,
+                        "a lone surrogate `\\u${code}`: a low surrogate needs a high one before it",
+                    ),
+                )
+            } else {
+                parts.push(from_code(hi))
+                j += 6
+            }
+            continue
+        }
+        let out = match e {
+            "\"" => "\"",
+            "\\" => "\\",
+            "/" => "/",
+            "b" => from_code(8),
+            "f" => from_code(12),
+            "n" => "\n",
+            "r" => "\r",
+            "t" => "\t",
+            _ => return Err(
+                (
+                    j,
+                    "unknown escape `\\${e}`: JSON has `\\\"`, `\\\\`, `\\/`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t` and `\\u`",
+                ),
+            ),
+        }
+        parts.push(out)
+        j += 2
+    }
+    Err((i, "this string is never closed"))
+}
+
+fn is_digit_at(cs: List<Str>, i: Int) -> Bool {
+    if i >= cs.len() {
+        return false
+    }
+    let c = cs[i]
+    c >= "0" and c <= "9"
+}
+
+// The number that starts at `i`: its value and the position after it, or the position of
+// the problem and a message. The grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+fn read_number(cs: List<Str>, i: Int) -> Result<(Value, Int), (Int, Str)> {
+    let n = cs.len()
+    let mut j = i
+    if cs[j] == "-" {
+        j += 1
+    }
+    if not is_digit_at(cs, j) {
+        return Err((i, "expected a digit after `-`, found ${shown(cs, j)}"))
+    }
+    if cs[j] == "0" {
+        j += 1
+        if is_digit_at(cs, j) {
+            return Err((i, "a number cannot start with `0` followed by more digits"))
+        }
+    } else {
+        while j < n and cs[j] >= "0" and cs[j] <= "9" {
+            j += 1
+        }
+    }
+    let mut whole = true
+    if j < n and cs[j] == "." {
+        whole = false
+        j += 1
+        if not is_digit_at(cs, j) {
+            return Err((j, "expected a digit after `.`, found ${shown(cs, j)}"))
+        }
+        while j < n and cs[j] >= "0" and cs[j] <= "9" {
+            j += 1
+        }
+    }
+    if j < n and (cs[j] == "e" or cs[j] == "E") {
+        whole = false
+        j += 1
+        if j < n and (cs[j] == "+" or cs[j] == "-") {
+            j += 1
+        }
+        if not is_digit_at(cs, j) {
+            return Err((j, "expected a digit in the exponent, found ${shown(cs, j)}"))
+        }
+        while j < n and cs[j] >= "0" and cs[j] <= "9" {
+            j += 1
+        }
+    }
+    let s = cs.slice(i, j).join("")
+    if whole {
+        match s.parse_int() {
+            Ok(k) => return Ok((Int(k), j)),
+            Err(_) => match s.parse_big() {
+                Ok(b) => return Ok((Big(b), j)),
+                Err(_) => {},
+            },
+        }
+    }
+    match s.parse_float() {
+        Ok(f) => if f - f == 0.0 {
+            Ok((Float(f), j))
+        } else {
+            Err((i, "`${s}` is too large for a Float"))
+        },
+        Err(_) => Err((i, "`${s}` is too large for a Float")),
+    }
+}
+
+fn is_space(c: Str) -> Bool {
+    c == " " or c == "\n" or c == "\r" or c == "\t"
+}
+
+// The reference of `parse`: JSON text into a `Value`. One loop with explicit stacks, so that
+// nesting costs no Drics call depth: `kinds` has one entry per open container (true for an
+// array), `arrs` and `objs` hold their items so far, `seen` each object's keys, and `keys`
+// each object's key waiting for its value.
+fn parse_reference(text: Str) -> Result<Value, Str> {
+    let cs = text.chars()
+    let n = cs.len()
+    let mut kinds: List<Bool> = []
+    let mut arrs: List<List<Value>> = []
+    let mut objs: List<List<(Str, Value)>> = []
+    let mut seen: List<Map<Str, Bool>> = []
+    let mut keys: List<Str> = []
+    let mut i = 0
+    let mut v = Null
+    while true {
+        while i < n {
+            let w = cs[i]
+            if w != " " and w != "\n" and w != "\r" and w != "\t" {
+                break
+            }
+            i += 1
+        }
+        let want_key = not kinds.is_empty()
+            and not kinds[kinds.len() - 1]
+            and keys.len() < objs.len()
+        if i >= n {
+            let what = if want_key { "a key in quotes" } else { "a value" }
+            return Err(
+                fail_at(
+                    cs,
+                    i,
+                    "expected ${what}, found the end of the text",
+                    place(kinds, arrs, keys),
+                ),
+            )
+        }
+        let c = cs[i]
+        if want_key {
+            if c != "\"" {
+                return Err(
+                    fail_at(
+                        cs,
+                        i,
+                        "expected a key in quotes, found ${shown(cs, i)}",
+                        place(kinds, arrs, keys),
+                    ),
+                )
+            }
+            let (k, next) = match read_string(cs, i) {
+                Ok(r) => r,
+                Err((at, why)) => return Err(fail_at(cs, at, why, place(kinds, arrs, keys))),
+            }
+            if seen[seen.len() - 1].contains(k) {
+                keys.push(k)
+                return Err(
+                    fail_at(
+                        cs,
+                        i,
+                        "the key \"${k}\" appears twice in this object",
+                        place(kinds, arrs, keys),
+                    ),
+                )
+            }
+            i = next
+            while i < n {
+                let w = cs[i]
+                if w != " " and w != "\n" and w != "\r" and w != "\t" {
+                    break
+                }
+                i += 1
+            }
+            if i >= n or cs[i] != ":" {
+                keys.push(k)
+                return Err(
+                    fail_at(
+                        cs,
+                        i,
+                        "expected `:` after the key \"${k}\", found ${shown(cs, i)}",
+                        place(kinds, arrs, keys),
+                    ),
+                )
+            }
+            keys.push(k)
+            i += 1
+            continue
+        }
+        if c == "\"" {
+            match read_string(cs, i) {
+                Ok((s, next)) => {
+                    v = Str(s)
+                    i = next
+                },
+                Err((at, why)) => return Err(fail_at(cs, at, why, place(kinds, arrs, keys))),
+            }
+        } else if c == "[" or c == "{" {
+            if kinds.len() >= max_depth() {
+                return Err(
+                    fail_at(
+                        cs,
+                        i,
+                        "nested deeper than ${max_depth()} levels",
+                        place(kinds, arrs, keys),
+                    ),
+                )
+            }
+            let close = if c == "[" { "]" } else { "}" }
+            let mut j = i + 1
+            while j < n and is_space(cs[j]) {
+                j += 1
+            }
+            if j < n and cs[j] == close {
+                v = if c == "[" { Arr([]) } else { Obj([]) }
+                i = j + 1
+            } else {
+                kinds.push(c == "[")
+                if c == "[" {
+                    arrs.push([])
+                } else {
+                    objs.push([])
+                    seen.push(Map())
+                }
+                i += 1
+                continue
+            }
+        } else if c == "-" or is_digit_at(cs, i) {
+            match read_number(cs, i) {
+                Ok((x, next)) => {
+                    v = x
+                    i = next
+                },
+                Err((at, why)) => return Err(fail_at(cs, at, why, place(kinds, arrs, keys))),
+            }
+        } else if c == "t" and i + 4 <= n and cs.slice(i, i + 4).join("") == "true" {
+            v = Bool(true)
+            i += 4
+        } else if c == "f" and i + 5 <= n and cs.slice(i, i + 5).join("") == "false" {
+            v = Bool(false)
+            i += 5
+        } else if c == "n" and i + 4 <= n and cs.slice(i, i + 4).join("") == "null" {
+            v = Null
+            i += 4
+        } else {
+            return Err(
+                fail_at(cs, i, "expected a value, found ${shown(cs, i)}", place(kinds, arrs, keys)),
+            )
+        }
+        // `v` is complete: add it to the innermost container, closing containers as they end.
+        while true {
+            while i < n {
+                let w = cs[i]
+                if w != " " and w != "\n" and w != "\r" and w != "\t" {
+                    break
+                }
+                i += 1
+            }
+            if kinds.is_empty() {
+                if i < n {
+                    return Err(fail_at(cs, i, "text after the value: ${shown(cs, i)}", ""))
+                }
+                return Ok(v)
+            }
+            let in_array = kinds[kinds.len() - 1]
+            if in_array {
+                arrs[arrs.len() - 1].push(v)
+            } else {
+                let k = keys.pop().unwrap_or("")
+                objs[objs.len() - 1].push((k, v))
+                seen[seen.len() - 1].insert(k, true)
+            }
+            let close = if in_array { "]" } else { "}" }
+            if i < n and cs[i] == "," {
+                i += 1
+                break
+            }
+            if i < n and cs[i] == close {
+                i += 1
+                kinds.pop()
+                v = if in_array {
+                    Arr(arrs.pop().unwrap_or([]))
+                } else {
+                    seen.pop()
+                    Obj(objs.pop().unwrap_or([]))
+                }
+                continue
+            }
+            let what = if in_array { "an item of the array" } else { "a member of the object" }
+            let mut at = place(kinds, arrs, keys)
+            if in_array {
+                // The array's own pointer: the index of the next item is not the place.
+                at = at.slice(0, at.len() - "/${arrs[arrs.len() - 1].len()}".len())
+            }
+            return Err(
+                fail_at(
+                    cs,
+                    i,
+                    "expected `,` or `${close}` after ${what}, found ${shown(cs, i)}",
+                    at,
+                ),
+            )
+        }
+    }
+    Ok(v)
+}
+
+fn fail_at(cs: List<Str>, i: Int, why: Str, at: Str) -> Str {
+    let (line, col) = line_col(cs, i)
+    "at ${at}: ${why} (line ${line}, column ${col})"
+}
+
+// ---------------------------------------------------------------- where a typed error is
+
+// The separator between the message and the pointer of a `fail` text, which no message has.
+fn sep() -> Str {
+    from_code(1)
+}
+
+fn fail(why: Str) -> Str {
+    why + sep()
+}
+
+// A `fail` text's message and pointer.
+fn split_fail(e: Str) -> (Str, Str) {
+    match e.split_once(sep()) {
+        Some((why, at)) => (why, at),
+        None => (e, ""),
+    }
+}
+
+// A `fail` text as `decode` reports it: with the line and column of the value it is about.
+fn located(text: Str, e: Str) -> Str {
+    let (why, at) = split_fail(e)
+    let cs = text.chars()
+    let mut segs: List<Str> = []
+    if not at.is_empty() {
+        for raw in at.slice_from(1).split("/") {
+            segs.push(raw.replace("~1", "/").replace("~0", "~"))
+        }
+    }
+    let (line, col) = line_col(cs, locate(cs, segs))
+    "at ${at}: ${why} (line ${line}, column ${col})"
+}
+
+fn skip_space(cs: List<Str>, i: Int) -> Int {
+    let mut j = i
+    while j < cs.len() and is_space(cs[j]) {
+        j += 1
+    }
+    j
+}
+
+// The position after the value at `i`, in text that is known to parse.
+fn skip_value(cs: List<Str>, i: Int) -> Int {
+    let n = cs.len()
+    let mut j = i
+    let mut depth = 0
+    while j < n {
+        let c = cs[j]
+        if c == "\"" {
+            j += 1
+            while j < n and cs[j] != "\"" {
+                j += if cs[j] == "\\" { 2 } else { 1 }
+            }
+            j += 1
+        } else if c == "[" or c == "{" {
+            depth += 1
+            j += 1
+        } else if c == "]" or c == "}" {
+            depth -= 1
+            j += 1
+        } else if depth == 0 and (c == "," or is_space(c)) {
+            return j
+        } else {
+            j += 1
+        }
+        if depth == 0 and (c == "\"" or c == "]" or c == "}") {
+            return j
+        }
+    }
+    j
+}
+
+// Where the value at the pointer `segs` starts, in text that is known to parse.
+fn locate(cs: List<Str>, segs: List<Str>) -> Int {
+    let mut i = skip_space(cs, 0)
+    for seg in segs {
+        if i >= cs.len() {
+            return i
+        }
+        if cs[i] == "[" {
+            let want = seg.parse_int().unwrap_or(0)
+            i = skip_space(cs, i + 1)
+            for _ in range(0, want) {
+                i = skip_space(cs, skip_value(cs, i))
+                i = skip_space(cs, i + 1)
+            }
+        } else if cs[i] == "{" {
+            i = skip_space(cs, i + 1)
+            let mut found = false
+            while not found and i < cs.len() and cs[i] == "\"" {
+                let (k, next) = read_string(cs, i).unwrap_or(("", i + 1))
+                i = skip_space(cs, skip_space(cs, next) + 1)
+                if k == seg {
+                    found = true
+                } else {
+                    i = skip_space(cs, skip_value(cs, i))
+                    i = skip_space(cs, i + 1)
+                }
+            }
+        } else {
+            return i
+        }
+    }
+    i
+}
+
+// ---------------------------------------------------------------- writing
+
+fn hex2(k: Int) -> Str {
+    let digits = "0123456789abcdef"
+    digits[k / 16] + digits[k % 16]
+}
+
+// A string in quotes, with `"`, `\` and the control characters escaped.
+fn quote(s: Str) -> Str {
+    let cs = s.chars()
+    let mut plain = true
+    for c in cs {
+        if c == "\"" or c == "\\" or c.code() < 32 {
+            plain = false
+            break
+        }
+    }
+    if plain {
+        return "\"" + s + "\""
+    }
+    let mut parts = ["\""]
+    for c in cs {
+        let k = c.code()
+        if c == "\"" {
+            parts.push("\\\"")
+        } else if c == "\\" {
+            parts.push("\\\\")
+        } else if k >= 32 {
+            parts.push(c)
+        } else if c == "\n" {
+            parts.push("\\n")
+        } else if c == "\t" {
+            parts.push("\\t")
+        } else if c == "\r" {
+            parts.push("\\r")
+        } else if k == 8 {
+            parts.push("\\b")
+        } else if k == 12 {
+            parts.push("\\f")
+        } else {
+            parts.push("\\u00" + hex2(k))
+        }
+    }
+    parts.push("\"")
+    parts.join("")
+}
+
+// A finite Float as a JSON number that reads back as the same Float. `to_str` always has a
+// `.`; for a very large or very small number it has every digit, so such a number gets an
+// exponent instead, with the fewest significant digits that read back (at most 17).
+fn number(x: Float) -> Str {
+    let s = x.to_str()
+    if s.len() <= 24 {
+        return s
+    }
+    let neg = s.starts_with("-")
+    let body = if neg { s.slice_from(1) } else { s }
+    let (whole, frac) = body.split_once(".").unwrap_or((body, ""))
+    let digits = (whole + frac).chars()
+    let mut first = 0
+    while first < digits.len() and digits[first] == "0" {
+        first += 1
+    }
+    if first == digits.len() {
+        return s
+    }
+    let sign = if neg { "-" } else { "" }
+    let mut out = s
+    for p in range(1, 18) {
+        let text = sign + rounded(digits, first, p, whole.len() - 1 - first)
+        if text.parse_float() == Ok(x) {
+            return text
+        }
+        out = text
+    }
+    out
+}
+
+// The digits from `first` rounded to `p` significant ones, as `d.ddde<exp>`.
+fn rounded(digits: List<Str>, first: Int, p: Int, exp: Int) -> Str {
+    let mut keep: List<Int> = []
+    for k in range(first, min(first + p, digits.len())) {
+        keep.push(digits[k].code() - 48)
+    }
+    let mut e = exp
+    if first + p < digits.len() and digits[first + p] >= "5" {
+        let mut k = keep.len() - 1
+        while k >= 0 {
+            if keep[k] < 9 {
+                keep[k] = keep[k] + 1
+                break
+            }
+            keep[k] = 0
+            if k == 0 {
+                keep.insert(0, 1)
+                keep.pop()
+                e += 1
+                break
+            }
+            k -= 1
+        }
+    }
+    while keep.len() > 1 and keep[keep.len() - 1] == 0 {
+        keep.pop()
+    }
+    let ds = keep.map(fn(d: Int) -> Str { d.to_str() })
+    let rest = if ds.len() > 1 { ds.slice_from(1).join("") } else { "0" }
+    "${ds[0]}.${rest}e${e}"
+}
+
+// Stops the program (R701) at the first Float in `v` that is NaN or an infinity.
+fn check_floats(v: Value, who: Str) {
+    match bad_float(v) {
+        Some((at, x)) => {
+            let what = if x != x { "NaN" } else { "an infinity" }
+            __r701("`${who}`: the Float at ${at} is ${what}, which JSON cannot represent")
+        },
+        None => {},
+    }
+}
+
+// The pointer and value of the first Float in `v` that is not finite.
+fn bad_float(v: Value) -> Option<(Str, Float)> {
+    match v {
+        Float(x) => if x - x != 0.0 { Some(("", x)) } else { None },
+        Arr(xs) => {
+            for (i, x) in xs.enumerate() {
+                match bad_float(x) {
+                    Some((at, f)) => return Some(("/${i}" + at, f)),
+                    None => {},
+                }
+            }
+            None
+        },
+        Obj(m) => {
+            for (k, x) in m {
+                match bad_float(x) {
+                    Some((at, f)) => return Some(("/" + escape_segment(k) + at, f)),
+                    None => {},
+                }
+            }
+            None
+        },
+        _ => None,
+    }
+}
+
+intrinsic fn __r701(message: Str) -> Unit
+
+// The reference of `write_text`.
+fn write_text_reference(v: Value, step: Int, who: Str) -> Str {
+    write(v, step, 0, v, who)
+}
+
+// The text of `v`: compact when `step` is negative, else indented by `step` spaces for each
+// level, starting at `level`. `root` is the whole value, for R701's pointer.
+fn write(v: Value, step: Int, level: Int, root: Value, who: Str) -> Str {
+    match v {
+        Null => "null",
+        Bool(b) => if b { "true" } else { "false" },
+        Int(n) => n.to_str(),
+        Big(n) => n.to_str(),
+        Float(x) => {
+            if x - x != 0.0 {
+                check_floats(root, who)
+            }
+            number(x)
+        },
+        Str(s) => quote(s),
+        Arr(xs) => {
+            if xs.is_empty() {
+                return "[]"
+            }
+            let mut parts = []
+            for x in xs {
+                parts.push(write(x, step, level + 1, root, who))
+            }
+            if step < 0 {
+                return "[" + parts.join(",") + "]"
+            }
+            let pad = "\n" + " ".repeat(step * (level + 1))
+            "[" + pad + parts.join("," + pad) + "\n" + " ".repeat(step * level) + "]"
+        },
+        Obj(m) => {
+            if m.is_empty() {
+                return "{}"
+            }
+            let colon = if step < 0 { ":" } else { ": " }
+            let mut parts = []
+            for (k, x) in m {
+                parts.push(quote(k) + colon + write(x, step, level + 1, root, who))
+            }
+            if step < 0 {
+                return "{" + parts.join(",") + "}"
+            }
+            let pad = "\n" + " ".repeat(step * (level + 1))
+            "{" + pad + parts.join("," + pad) + "\n" + " ".repeat(step * level) + "}"
+        },
+    }
+}
+
+// ---------------------------------------------------------------- helpers of the derived code
+
+// What a value is, for "expected Int, found Str \"x\"".
+fn found(v: Value) -> Str {
+    match v {
+        Null => "null",
+        Bool(b) => "Bool ${b}",
+        Int(n) => "Int ${n}",
+        Big(n) => "Big ${n}",
+        Float(x) => "Float ${number(x)}",
+        Str(s) => if s.len() > 40 {
+            "Str " + quote(s.slice(0, 37)) + "..."
+        } else {
+            "Str " + quote(s)
+        },
+        Arr(xs) => "an array of ${xs.len()}",
+        Obj(m) => "an object of ${m.len()} key(s)",
+    }
+}
+
+fn expected(what: Str, v: Value) -> Str {
+    fail("expected ${what}, found ${found(v)}")
+}
+
+fn int_range() -> Str {
+    "an Int, from -9223372036854775808 to 9223372036854775807"
+}
+
+fn __int(v: Value) -> Result<Int, Str> {
+    match v {
+        Int(n) => Ok(n),
+        Float(_) | Big(_) => Err(fail("expected ${int_range()}, found ${found(v)}")),
+        _ => Err(expected("Int", v)),
+    }
+}
+
+fn __float(v: Value) -> Result<Float, Str> {
+    match v {
+        Float(x) => Ok(x),
+        Int(n) => Ok(n.to_float()),
+        // The nearest Float to the integer, as `parse_float` reads its digits.
+        Big(n) => match n.to_str().parse_float() {
+            Ok(x) => if x - x == 0.0 {
+                Ok(x)
+            } else {
+                Err(fail("the integer ${n} is too large for a Float"))
+            },
+            Err(_) => Err(expected("Float", v)),
+        },
+        _ => Err(expected("Float", v)),
+    }
+}
+
+fn __bool(v: Value) -> Result<Bool, Str> {
+    match v { Bool(b) => Ok(b), _ => Err(expected("Bool", v)) }
+}
+
+fn __str(v: Value) -> Result<Str, Str> {
+    match v { Str(s) => Ok(s), _ => Err(expected("Str", v)) }
+}
+
+fn __unit(v: Value) -> Result<Unit, Str> {
+    match v { Null => Ok(()), _ => Err(expected("null", v)) }
+}
+
+// A BigInt from an integer token, exactly: `Int` or `Big`. A number with a fraction or an
+// exponent is not an integer, even when its value is whole.
+fn __big(v: Value) -> Result<BigInt, Str> {
+    match v {
+        Int(n) => Ok(big(n)),
+        Big(n) => Ok(n),
+        _ => Err(expected("an integer", v)),
+    }
+}
+
+fn __bytes(v: Value) -> Result<Bytes, Str> {
+    match v {
+        Str(s) => match base64.decode(s) {
+            Ok(b) => Ok(b),
+            Err(why) => Err(fail(why)),
+        },
+        _ => Err(expected("Bytes as a base64 Str", v)),
+    }
+}
+
+fn __in<T>(r: Result<T, Str>, seg: Str) -> Result<T, Str> {
+    match r {
+        Ok(x) => Ok(x),
+        Err(e) => {
+            let (why, at) = split_fail(e)
+            Err(why + sep() + "/" + escape_segment(seg) + at)
+        },
+    }
+}
+
+fn __list<T>(v: Value, f: Fn(Value) -> Result<T, Str>) -> Result<List<T>, Str> {
+    match v {
+        Arr(xs) => {
+            let mut out = []
+            let mut i = 0
+            for x in xs {
+                match f(x) {
+                    Ok(y) => out.push(y),
+                    Err(e) => {
+                        let (why, at) = split_fail(e)
+                        return Err(why + sep() + "/${i}" + at)
+                    },
+                }
+                i += 1
+            }
+            Ok(out)
+        },
+        _ => Err(expected("an array", v)),
+    }
+}
+
+fn __set<T: Key>(xs: List<T>) -> Set<T> {
+    let mut s = Set()
+    for x in xs {
+        s.insert(x)
+    }
+    s
+}
+
+fn __option<T>(v: Value, f: Fn(Value) -> Result<T, Str>) -> Result<Option<T>, Str> {
+    match v { Null => Ok(None), _ => Ok(Some(f(v)?)) }
+}
+
+// A key twice (only in a `json.Value` made in code): the first one counts.
+fn __map_str<V>(v: Value, f: Fn(Value) -> Result<V, Str>) -> Result<Map<Str, V>, Str> {
+    match v {
+        Obj(m) => {
+            let mut out = Map()
+            for (k, x) in m {
+                if not out.contains(k) {
+                    out[k] = __in(f(x), k)?
+                }
+            }
+            Ok(out)
+        },
+        _ => Err(expected("an object", v)),
+    }
+}
+
+fn __map_int<V>(v: Value, f: Fn(Value) -> Result<V, Str>) -> Result<Map<Int, V>, Str> {
+    match v {
+        Obj(m) => {
+            let mut out = Map()
+            for (k, x) in m {
+                let n = match k.parse_int() {
+                    Ok(n) => if n.to_str() == k {
+                        n
+                    } else {
+                        return Err(
+                            fail("the key \"${k}\" is not an Int in decimal")
+                                + "/"
+                                + escape_segment(k),
+                        )
+                    },
+                    Err(_) => return Err(
+                        fail("the key \"${k}\" is not an Int in decimal") + "/" + escape_segment(k),
+                    ),
+                }
+                if not out.contains(n) {
+                    out[n] = __in(f(x), k)?
+                }
+            }
+            Ok(out)
+        },
+        _ => Err(expected("an object", v)),
+    }
+}
+
+fn __tuple(v: Value, n: Int) -> Result<List<Value>, Str> {
+    match v {
+        Arr(xs) => if xs.len() == n {
+            Ok(xs)
+        } else {
+            Err(fail("expected an array of ${n} items, found an array of ${xs.len()}"))
+        },
+        _ => Err(expected("an array of ${n} items", v)),
+    }
+}
+
+// An object's members by key, for a record; a key twice: the first one counts.
+fn __obj(v: Value, what: Str) -> Result<Map<Str, Value>, Str> {
+    match v {
+        Obj(m) => {
+            let mut out = Map()
+            for (k, x) in m {
+                if not out.contains(k) {
+                    out[k] = x
+                }
+            }
+            Ok(out)
+        },
+        _ => Err(expected("an object for `${what}`", v)),
+    }
+}
+
+fn __need(m: Map<Str, Value>, key: Str, what: Str) -> Result<Value, Str> {
+    match m.get(key) {
+        Some(x) => Ok(x),
+        None => Err(fail("missing the key \"${key}\" of `${what}`")),
+    }
+}
+
+fn __key(m: Map<Str, Value>, key: Str) -> Value {
+    m.get(key).unwrap_or(Null)
+}
+
+// A variant: `"Red"` (no payload) or `{"Circle": payload}`.
+fn __variant(v: Value, what: Str) -> Result<(Str, Option<Value>), Str> {
+    match v {
+        Str(s) => Ok((s, None)),
+        Obj(m) => if m.len() == 1 {
+            let (k, x) = m[0]
+            Ok((k, Some(x)))
+        } else {
+            Err(
+                fail(
+                    "expected a variant of `${what}`: a Str, or an object with one key, found ${found(v)}",
+                ),
+            )
+        },
+        _ => Err(expected("a variant of `${what}`: a Str, or an object with one key", v)),
+    }
+}
+
+fn __nullary<T>(p: Option<Value>, tag: Str, x: T) -> Result<T, Str> {
+    match p {
+        None => Ok(x),
+        Some(_) => Err(fail("the variant `${tag}` has no payload: write it as \"${tag}\"")),
+    }
+}
+
+fn __payload(p: Option<Value>, tag: Str) -> Result<Value, Str> {
+    match p {
+        Some(x) => Ok(x),
+        None => Err(fail("the variant `${tag}` needs a payload: write it as {\"${tag}\": ...}")),
+    }
+}
+
+fn __no_variant<T>(tag: Str, what: Str, names: Str) -> Result<T, Str> {
+    Err(fail("`${what}` has no variant \"${tag}\"; it has ${names}"))
+}
+
+fn __of_big(x: BigInt) -> Value {
+    match x.to_int() { Some(n) => Int(n), None => Big(x) }
+}
+
+fn __of_bytes(b: Bytes) -> Value {
+    Str(base64.encode(b))
+}
+
+fn __of_list<T>(xs: List<T>, f: Fn(T) -> Value) -> Value {
+    let mut out = []
+    for x in xs {
+        out.push(f(x))
+    }
+    Arr(out)
+}
+
+fn __of_option<T>(x: Option<T>, f: Fn(T) -> Value) -> Value {
+    match x { Some(y) => f(y), None => Null }
+}
+
+fn __of_map_str<V>(m: Map<Str, V>, f: Fn(V) -> Value) -> Value {
+    let mut out = []
+    for (k, x) in m.entries() {
+        out.push((k, f(x)))
+    }
+    Obj(out)
+}
+
+// Int keys in the order of the Ints (`-1` before `3`), written as decimal strings.
+fn __of_map_int<V>(m: Map<Int, V>, f: Fn(V) -> Value) -> Value {
+    let mut out = []
+    for (k, x) in m.entries() {
+        out.push((k.to_str(), f(x)))
+    }
+    Obj(out)
+}
+
+// The fields in the order they are declared.
+fn __of_record(fields: List<(Str, Value)>) -> Value {
+    Obj(fields)
+}
+
+fn __of_variant(tag: Str, payload: Value) -> Value {
+    Obj([(tag, payload)])
+}

@@ -1,0 +1,154 @@
+type Point {
+    x: Int
+    y: Int
+}
+
+type Outer {
+    p: Point
+    tag: Str
+}
+
+fn bump(v: Int) -> Int {
+    v + 1
+}
+
+fn find_first(xs: List<List<Int>>, want: Int) -> Option<(Int, Int)> {
+    let mut pairs: List<(Int, List<Int>)> = []
+    for i in range(0, xs.len()) {
+        pairs.push((i, xs[i]))
+    }
+    for (i, row) in pairs {
+        for j in range(0, row.len()) {
+            let v = row[j]
+            if v == want {
+                return Some((i, j))
+            }
+        }
+    }
+    None
+}
+
+fn sum_ok(xs: List<Str>) -> Result<Int, Str> {
+    let mut t = 0
+    for s in xs {
+        t += s.parse_int()?
+    }
+    Ok(t)
+}
+
+fn main() uses Io {
+    let mut x = 1
+    let y = x + {
+        x = 10
+        5
+    }
+    print("y ${y} x ${x}")
+    let mut xs = [1, 2, 3]
+    let mut i = 0
+    xs[{
+        i += 1
+        i
+    }] += {
+        i += 1
+        i * 100
+    }
+    print("xs ${xs} i ${i}")
+    let mut p = Point { x: 1, y: 2 }
+    let q = p
+    p.x = 9
+    print("q.x ${q.x} p.x ${p.x}")
+    let mut ys = xs
+    ys.push(4)
+    print("lens ${xs.len()} ${ys.len()}")
+    let f = fn(v: Int) -> Int { v + x }
+    x = 100
+    print("f ${f(1)}")
+    let a = 1
+    let b = {
+        let a = a + 1
+        a * 10
+    }
+    print("a ${a} b ${b}")
+    let mut zs = [1, 2]
+    let k = zs.len() + {
+        zs.push(3)
+        0
+    }
+    print("k ${k} zs ${zs}")
+    let mut fs: List<Fn(Int) -> Int> = []
+    for j in range(0, 3) {
+        fs.push(fn(v: Int) -> Int { v * j })
+    }
+    print("fs ${fs[2](5)} ${fs[0](5)}")
+    let mut o = Outer { p: Point { x: 1, y: 1 }, tag: "t" }
+    o.p.x += 41
+    o.p = Point { y: o.p.x, x: 0 }
+    print("o ${o}")
+    let mut rs = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    rs[1].y *= 10
+    rs[0] = rs[1]
+    rs[1].x = 0
+    print("rs ${rs}")
+    let mut m: Map<Str, Int> = Map()
+    m["a"] = 1
+    m["a"] += 5
+    m["b"] = m["a"] * 2
+    print("m ${m}")
+    let mut total = 0
+    for r in range(0, 5) {
+        if r == 1 {
+            continue
+        }
+        let mut c = 0
+        while true {
+            c += 1
+            if c > r {
+                break
+            }
+            total += c
+        }
+    }
+    print("total ${total}")
+    print("${find_first([[1, 2], [3, 4]], 4)} ${find_first([[1]], 9)}")
+    let good = sum_ok(["1", "2"])
+    let bad = sum_ok(["1", "x", "3"])
+    print("${good} ${bad}")
+    let (u, w) = (bump(1), bump(bump(1)))
+    print("uw ${u} ${w}")
+    let mut s = ""
+    let word = "héllo"
+    for ch in word {
+        s = ch + s
+    }
+    print(s)
+    let mut stack = [1, 2, 3]
+    let snapshot = stack
+    stack[0] = 99
+    print("${snapshot} ${stack} ${stack.pop()} ${stack}")
+    let g = bump
+    print("${[1, 2].map(g)} ${[1, 2, 3].fold(0, fn(acc, v) { acc * 10 + v })}")
+    let cond = x > 5 and {
+        x = 1
+        true
+    }
+    print("cond ${cond} x ${x}")
+    let h = if x == 1 { "one" } else { "other" }
+    print(h)
+    let shown = match find_first([[5]], 5) {
+        Some((r, c)) => "at ${r},${c}",
+        None => "none",
+    }
+    print(shown)
+}
+
+test "values are copies" {
+    let mut a = [1, 2]
+    let b = a
+    a.push(3)
+    expect b == [1, 2]
+    expect a == [1, 2, 3]
+}
+
+test "a failing expect shows both sides" {
+    expect bump(1) == 3
+}

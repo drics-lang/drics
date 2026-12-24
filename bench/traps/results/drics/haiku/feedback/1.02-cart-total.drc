@@ -1,0 +1,24 @@
+fn cart_total_cents(lines: List<Line>, currency: Str) -> Result<Int, Str> {
+    for line in lines {
+        if line.qty < 1 {
+            return Err("bad quantity for " + line.sku)
+        }
+    }
+    for line in lines {
+        if line.unit_cents < 0 {
+            return Err("bad price for " + line.sku)
+        }
+    }
+    let mut sum = 0
+    for line in lines {
+        sum = sum + line.unit_cents * line.qty
+    }
+    let rate = rate_table().get(currency).ok_or("unknown currency: " + currency)?
+    Ok(convert_cents(sum, rate))
+}
+
+test "cart total converts once in the customer's currency" {
+    expect cart_total_cents([Line { sku: "A", unit_cents: 1000, qty: 2 }], "USD") == Ok(2170)
+    expect cart_total_cents([], "GBP") == Ok(0)
+    expect cart_total_cents([Line { sku: "A", unit_cents: 5, qty: 1 }], "JPY") == Err("unknown currency: JPY")
+}

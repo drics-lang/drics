@@ -1,0 +1,94 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -1,27 +1,22 @@
+ // shop.drc: the order and inventory service.
+ //
+ // A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-// folder, prices and checks every order, appends one audit line per order to the audit log, and
+-// prints a daily report.
++// folder, prices and checks every order, appends one audit line per order, stamped with the time of
++// the run, to the audit log, and prints a daily report.
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -364,6 +359,7 @@
+ // ===== audit =====
+ 
+ // One line per event, fields separated by single spaces; the reason is the rest of the line.
++// `append_audit` puts the time of the run in front.
+ fn receipt_event(r: Receipt) -> Str {
+     "ORDER ${r.order_id} ${r.customer} ${r.total}"
+ }
+@@ -385,12 +381,13 @@
+     out
+ }
+ 
+-// Append `lines` to the audit log at `path`, one per line. The log is created if it is missing.
+-fn append_audit(path: Str, lines: List<Str>) -> Result<Unit, Str> uses File {
++// Append `lines` to the audit log at `path`, one per line, each starting with the time of the run:
++// `ts` is in milliseconds since the Unix epoch. The log is created if it is missing.
++fn append_audit(path: Str, ts: Int, lines: List<Str>) -> Result<Unit, Str> uses File {
+     if not path.starts_with("audit/") { return Err("audit log must be under audit/, got ${path}") }
+     let old = read_file(path).unwrap_or("")
+     let mut text = old
+-    for l in lines { text = text + l + "\n" }
++    for l in lines { text = text + "ts=${ts} ${l}\n" }
+     write_file(path, text).map_err(fn(e) { "cannot write ${path}: ${e}" })
+ }
+ 
+@@ -453,13 +450,14 @@
+     read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
+ }
+ 
+-fn main() -> Result<Unit, Str> uses Env, File, Io {
++fn main() -> Result<Unit, Str> uses Clock, Env, File, Io {
++    let ts = now_ms()       // read once: every audit line of a run has the same time
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, ts, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -575,10 +573,11 @@
+ 
+ test "the audit log is appended to" uses File {
+     let path = "audit/test-audit.log"
++    write_file(path, "ORDER A0 old 100\n")?
++    append_audit(path, 1700000000000, ["A", "B"])?
++    append_audit(path, 1700000000001, ["C"])?
++    expect read_file(path)
++        == Ok("ORDER A0 old 100\nts=1700000000000 A\nts=1700000000000 B\nts=1700000000001 C\n")
++    expect append_audit("elsewhere.log", 0, ["x"]).is_err()
+     write_file(path, "")?
+-    append_audit(path, ["A", "B"])?
+-    append_audit(path, ["C"])?
+-    expect read_file(path) == Ok("A\nB\nC\n")
+-    expect append_audit("elsewhere.log", ["x"]).is_err()
+-    write_file(path, "")?
+-}
++}

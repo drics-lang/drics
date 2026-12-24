@@ -1,0 +1,42 @@
+type Txn {
+    kind: Str
+    src: Str
+    dst: Str
+    cents: Int
+}
+
+fn apply_txns(balances: Map<Str, Int>, txns: List<Txn>) -> Result<Map<Str, Int>, Str> {
+    let mut current = balances
+    let mut k = 0
+    for t in txns {
+        k += 1
+        let uses_src = t.kind == "withdraw" or t.kind == "transfer"
+        let uses_dst = t.kind == "deposit" or t.kind == "transfer"
+
+        if not uses_src and not uses_dst {
+            return Err("txn ${k}: unknown kind ${t.kind}")
+        }
+        if t.cents <= 0 {
+            return Err("txn ${k}: amount must be positive")
+        }
+        if uses_src and not current.contains(t.src) {
+            return Err("txn ${k}: unknown account ${t.src}")
+        }
+        if uses_dst and not current.contains(t.dst) {
+            return Err("txn ${k}: unknown account ${t.dst}")
+        }
+        if uses_src and uses_dst and t.src == t.dst {
+            return Err("txn ${k}: same account")
+        }
+        if uses_src {
+            if current[t.src] < t.cents {
+                return Err("txn ${k}: insufficient funds in ${t.src}")
+            }
+            current[t.src] = current[t.src] - t.cents
+        }
+        if uses_dst {
+            current[t.dst] = current[t.dst] + t.cents
+        }
+    }
+    Ok(current)
+}

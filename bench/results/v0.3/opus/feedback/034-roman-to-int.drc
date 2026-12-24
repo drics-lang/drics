@@ -1,0 +1,51 @@
+fn symbol_value(c: Str) -> Option<Int> {
+    if c == "I" { return Some(1) }
+    if c == "V" { return Some(5) }
+    if c == "X" { return Some(10) }
+    if c == "L" { return Some(50) }
+    if c == "C" { return Some(100) }
+    if c == "D" { return Some(500) }
+    if c == "M" { return Some(1000) }
+    None
+}
+
+fn roman_to_int(s: Str) -> Result<Int, Str> {
+    if s.is_empty() { return Err("empty numeral") }
+
+    let mut values: List<Int> = []
+    for c in s.chars() {
+        match symbol_value(c) {
+            Some(v) => values.push(v),
+            None => return Err("invalid character: ${c}"),
+        }
+    }
+
+    let mut total = 0
+    for i in range(0, values.len()) {
+        let v = values[i]
+        let next = values.get(i + 1).unwrap_or(0)
+        if v < next {
+            total = total - v
+        } else {
+            total = total + v
+        }
+    }
+    Ok(total)
+}
+
+test "adds symbols" {
+    expect roman_to_int("III") == Ok(3)
+    expect roman_to_int("IIII") == Ok(4)
+}
+
+test "subtracts smaller symbols before larger ones" {
+    expect roman_to_int("IV") == Ok(4)
+    expect roman_to_int("IM") == Ok(999)
+    expect roman_to_int("MCMXCIV") == Ok(1994)
+}
+
+test "rejects bad input" {
+    expect roman_to_int("") == Err("empty numeral")
+    expect roman_to_int("XiV") == Err("invalid character: i")
+    expect roman_to_int("X V") == Err("invalid character:  ")
+}

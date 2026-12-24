@@ -1,0 +1,83 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -61,9 +61,10 @@
+             journal.write_lines(cfg.audit_path, [risk.risk_event(order.id, risk.score(ctx, order, placed.receipt)),
+                                                  checkout.reject_event(rj)])
+             continue
++        alerts = [inventory.reorder_event(i) for i in inventory.newly_low(stock, placed.stock, order.lines)]
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, alerts + [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -54,6 +54,20 @@
+     return out
+ 
+ 
++def newly_low(before: dict, after: dict, lines) -> list:
++    """Items of ``lines`` above their reorder level in ``before`` and at or below it in ``after``.
++
++    In the order each sku first appears in ``lines``; every sku must be in both stocks.
++    """
++    return [after[ln.sku] for ln in needed(lines)
++            if before[ln.sku].units > before[ln.sku].reorder_at and after[ln.sku].units <= after[ln.sku].reorder_at]
++
++
++def reorder_event(item: StockItem) -> str:
++    """The audit line that asks Purchasing to reorder a product."""
++    return f"REORDER {item.sku} {item.units}"
++
++
+ def low_stock(stock: dict) -> list:
+     """Items at or below their reorder level, sorted by sku."""
+     return [stock[s] for s in sorted(stock) if stock[s].units <= stock[s].reorder_at]
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,27 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_reorder_lines(self):
++        files = {
++            "stock.csv": "sku,units,reorder_at\nKB-01,30,28\nMS-03,10,8\nCB-02,9,8\n",
++            "orders.csv": ("id,customer,items,codes,ship\n"
++                           "R1,nobody,KB-01x5,,standard\n"           # rejected
++                           "H1,cat,KB-01x20,,standard\n"             # held for review
++                           "A1,ann,MS-03x1;KB-01x1;MS-03x1;KB-01x1,,standard\n"
++                           "A2,ann,KB-01x1;CB-02x1,,standard\n"),    # KB-01 is already low
++            "returns.csv": "ref,sku,qty,condition\n",
++        }
++        for name, content in files.items():
++            with open(os.path.join("data", name), "w") as f:
++                f.write(content)
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        got = [" ".join(l.split()[:2]) if l.startswith("ORDER ") else l
++               for l in log if l.startswith(("REORDER ", "ORDER "))]
++        self.assertEqual(got, ["REORDER MS-03 8", "REORDER KB-01 28", "ORDER A1",
++                               "REORDER CB-02 8", "ORDER A2"])
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -82,6 +82,13 @@
+             inventory.reserve(stock, [Line("ZZ-99", 1)])
+         self.assertEqual(e.exception.reason, "out of stock: ZZ-99 (have 0, need 1)")
+ 
++    def test_newly_low(self):
++        stock = inventory.parse_stock(helpers.STOCK)    # MS-03 starts at its reorder level
++        lines = [Line("BK-07", 1), Line("MS-03", 1), Line("CB-02", 1), Line("KB-01", 4), Line("KB-01", 3)]
++        left = inventory.reserve(stock, lines)
++        got = inventory.newly_low(stock, left, lines)
++        self.assertEqual([inventory.reorder_event(i) for i in got], ["REORDER BK-07 1", "REORDER KB-01 3"])
++
+     def test_low_stock(self):
+         stock = inventory.parse_stock(helpers.STOCK)
+         self.assertEqual([i.sku for i in inventory.low_stock(stock)], ["MS-03"])

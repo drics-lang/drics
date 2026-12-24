@@ -1,0 +1,76 @@
+type Edge { from: Int, to: Int, cost: Int }
+
+fn cheapest(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<(Int, List<Int>)> {
+    let out = edges.group_by(fn(e) { e.from })
+    let mut done = Set()
+    let mut pq = Heap()
+    pq.push((0, [start]))
+    while not pq.is_empty() {
+        let (cost, path) = match pq.pop() { Some(top) => top, None => break }
+        let u = path.last().unwrap_or(start)
+        if u == goal { return Some((cost, path)) }
+        if done.contains(u) { continue }
+        done.insert(u)
+        for e in out.get_or(u, []) {
+            pq.push((cost + e.cost, path + [e.to]))
+        }
+    }
+    None
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    let mut counts = Map()
+    for w in text.lower().words() { counts[w] = counts.get_or(w, 0) + 1 }
+    counts.entries().sort_by(fn(e) { (-e.1, e.0) }).take(k).map(fn(e) { e.0 })
+}
+
+fn parse_line(line: Str, n: Int) -> Result<(Str, Int), Str> {
+    let (key, value) = line.split_once("=").ok_or("line ${n}: missing =")?
+    let v = value.trim().parse_int().map_err(fn(e) { "line ${n}: ${e}" })?
+    Ok((key.trim(), v))
+}
+
+fn eval_rpn(src: Str) -> Result<Str, Str> {
+    let mut stack = []
+    for (i, tok) in src.words().enumerate() {
+        if tok == "+" or tok == "*" {
+            let b = stack.pop().ok_or("token ${i + 1}: stack underflow")?
+            let a = stack.pop().ok_or("token ${i + 1}: stack underflow")?
+            stack.push(if tok == "+" { a + b } else { a * b })
+        } else {
+            stack.push(tok.parse_big().or_err("token ${i + 1}: bad token: ${tok}")?)
+        }
+    }
+    if stack.len() != 1 { return Err("expected one value") }
+    Ok(stack[0].to_str())
+}
+
+fn table(rows: List<(Str, Int)>) -> Str {
+    let mut parts = []
+    for (name, qty) in rows { parts.push(name.pad_end(6, " ") + qty.to_str().pad_start(4, " ")) }
+    parts.join("\n")
+}
+
+fn lcs(a: List<Str>, b: List<Str>) -> Int {
+    let mut t = range(0, a.len() + 1).map(fn(_) { range(0, b.len() + 1).map(fn(_) { 0 }) })
+    for i in range(0, a.len()).reverse() {
+        for j in range(0, b.len()).reverse() {
+            t[i][j] = if a[i] == b[j] { t[i + 1][j + 1] + 1 } else { max(t[i + 1][j], t[i][j + 1]) }
+        }
+    }
+    t[0][0]
+}
+
+test "recipes" {
+    let es = [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 2, cost: 1 }, Edge { from: 0, to: 2, cost: 5 }]
+    expect cheapest(3, es, 0, 2) == Some((2, [0, 1, 2]))
+    expect cheapest(3, es, 2, 0) == None
+    expect top_words("b a b c a b", 2) == ["b", "a"]
+    expect parse_line(" port = 80", 1) == Ok(("port", 80))
+    expect parse_line("port", 2) == Err("line 2: missing =")
+    expect eval_rpn("12345678901234567890 98765432109876543210 *") == Ok("1219326311370217952237463801111263526900")
+    expect eval_rpn("1 +") == Err("token 2: stack underflow")
+    expect eval_rpn("1 x") == Err("token 2: bad token: x")
+    expect table([("ab", 3)]) == "ab       3"
+    expect lcs(["a", "b", "c"], ["a", "c"]) == 2
+}

@@ -1,0 +1,102 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    // 1. Duplicate names
+    let mut names: Map<Str, Bool> = Map()
+    for job in jobs {
+        if names.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        names[job.name] = true
+    }
+
+    // 2. Unknown dependencies
+    for job in jobs {
+        for dep in job.deps {
+            if not names.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+        }
+    }
+
+    // `waiting` maps each unplaced job to its number of distinct unplaced deps.
+    // `ready` holds the jobs that can run next; Map keys stay sorted.
+    let mut waiting: Map<Str, Int> = Map()
+    let mut dependents: Map<Str, List<Str>> = Map()
+    let mut ready: Map<Str, Bool> = Map()
+    for job in jobs {
+        let mut distinct: Map<Str, Bool> = Map()
+        for dep in job.deps {
+            if not distinct.contains(dep) {
+                distinct[dep] = true
+                let mut users: List<Str> = dependents.get(dep).unwrap_or([])
+                users.push(job.name)
+                dependents[dep] = users
+            }
+        }
+        waiting[job.name] = distinct.len()
+        if distinct.is_empty() {
+            ready[job.name] = true
+        }
+    }
+
+    // 3. Place the smallest ready job until none is left
+    let mut order: List<Str> = []
+    while not ready.is_empty() {
+        let ready_names = ready.keys()
+        let next = ready_names[0]
+        ready.remove(next);
+        waiting.remove(next);
+        order.push(next)
+        let users = dependents.get(next).unwrap_or([])
+        for user in users {
+            let left = waiting[user] - 1
+            waiting[user] = left
+            if left == 0 {
+                ready[user] = true
+            }
+        }
+    }
+
+    if not waiting.is_empty() {
+        let stuck = waiting.keys().join(", ")
+        return Err("cannot order: ${stuck}")
+    }
+    Ok(order)
+}
+
+test "orders by dependency, then by name" {
+    let jobs = [
+        Job { name: "a", deps: [] },
+        Job { name: "c", deps: ["a", "a"] },
+        Job { name: "b", deps: ["a"] }
+    ]
+    expect build_order(jobs) == Ok(["a", "b", "c"])
+}
+
+test "empty list" {
+    expect build_order([]) == Ok([])
+}
+
+test "duplicate job" {
+    let jobs = [Job { name: "a", deps: ["zzz"] }, Job { name: "a", deps: [] }]
+    expect build_order(jobs) == Err("duplicate job: a")
+}
+
+test "unknown dependency" {
+    let jobs = [Job { name: "app", deps: ["lib", "net"] }, Job { name: "lib", deps: [] }]
+    expect build_order(jobs) == Err("unknown dependency: net of app")
+}
+
+test "cycle" {
+    let jobs = [
+        Job { name: "a", deps: ["b"] },
+        Job { name: "b", deps: ["a"] },
+        Job { name: "c", deps: ["a"] },
+        Job { name: "d", deps: [] }
+    ]
+    expect build_order(jobs) == Err("cannot order: a, b, c")
+}

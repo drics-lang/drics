@@ -1,0 +1,10 @@
+def main():
+    total = 0
+    i = 0
+    while i < 3000000:
+        total += (i % 7) * i
+        i += 1
+    print(total)
+
+
+main()

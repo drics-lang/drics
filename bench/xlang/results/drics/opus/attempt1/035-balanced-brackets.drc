@@ -1,0 +1,44 @@
+// The code point of the bracket that closes `code`, or None if `code` is not an opening bracket.
+fn closer_of(code: Int) -> Option<Int> {
+    match code {
+        40 => Some(41),      // ( )
+        91 => Some(93),      // [ ]
+        123 => Some(125),    // curly brackets
+        _ => None,
+    }
+}
+
+fn is_closer(code: Int) -> Bool {
+    code == 41 or code == 93 or code == 125
+}
+
+fn is_balanced(s: Str) -> Bool {
+    // The closing brackets still expected, most recent last.
+    let mut expected: List<Int> = []
+    for c in s.chars() {
+        let code = c.code()
+        if let Some(closer) = closer_of(code) {
+            expected.push(closer)
+        }
+        if is_closer(code) {
+            let top = expected.pop().unwrap_or(0)
+            if top != code { return false }
+        }
+    }
+    expected.is_empty()
+}
+
+test "balanced strings" {
+    expect is_balanced("")
+    expect is_balanced("([])")
+    expect is_balanced("a(b)c[d]")
+    expect is_balanced("(" + from_code(123) + "[]" + from_code(125) + ")")
+}
+
+test "unbalanced strings" {
+    expect not is_balanced("(]")
+    expect not is_balanced("([)]")
+    expect not is_balanced("(")
+    expect not is_balanced(")")
+    expect not is_balanced(from_code(125) + from_code(123))
+}

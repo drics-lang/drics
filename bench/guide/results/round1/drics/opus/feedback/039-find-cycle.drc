@@ -1,0 +1,44 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    // Brent's algorithm: find the cycle length first.
+    let mut power = 1
+    let mut length = 1
+    let mut tortoise = start
+    let mut hare = f(start)
+    while tortoise != hare {
+        if power == length {
+            tortoise = hare
+            power = power * 2
+            length = 0
+        }
+        hare = f(hare)
+        length += 1
+    }
+
+    // Advance one pointer by `length`, then move both until they meet.
+    let mut a = start
+    let mut b = start
+    for i in range(0, length) {
+        b = f(b)
+    }
+    let mut tail = 0
+    while a != b {
+        a = f(a)
+        b = f(b)
+        tail += 1
+    }
+    Cycle { tail: tail, length: length }
+}
+
+test "find_cycle examples" {
+    let a = find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 })
+    expect a == Cycle { tail: 0, length: 6 }
+    let b = find_cycle(5, fn(x: Int) -> Int { x })
+    expect b == Cycle { tail: 0, length: 1 }
+    let c = find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } })
+    expect c == Cycle { tail: 1, length: 3 }
+}

@@ -1,0 +1,177 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+    let n = program.len()
+    while true {
+        if pc == n {
+            return Ok(stack)
+        }
+        if steps >= 100000 {
+            return Err("step limit exceeded")
+        }
+        let i = pc
+        steps += 1
+        match program[i] {
+            Push(v) => {
+                stack.push(v)
+                pc = i + 1
+            }
+            Pop => {
+                if stack.is_empty() {
+                    return Err("stack underflow at ${i}")
+                }
+                stack.pop();
+                pc = i + 1
+            }
+            Add => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a + b)
+                pc = i + 1
+            }
+            Sub => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a - b)
+                pc = i + 1
+            }
+            Mul => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a * b)
+                pc = i + 1
+            }
+            Div => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 {
+                    return Err("division by zero at ${i}")
+                }
+                stack.push(a / b)
+                pc = i + 1
+            }
+            Mod => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 {
+                    return Err("division by zero at ${i}")
+                }
+                stack.push(a % b)
+                pc = i + 1
+            }
+            Dup => {
+                if stack.is_empty() {
+                    return Err("stack underflow at ${i}")
+                }
+                let k = stack.len()
+                let top = stack[k - 1]
+                stack.push(top)
+                pc = i + 1
+            }
+            Over => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let k = stack.len()
+                let second = stack[k - 2]
+                stack.push(second)
+                pc = i + 1
+            }
+            Swap => {
+                if stack.len() < 2 {
+                    return Err("stack underflow at ${i}")
+                }
+                let k = stack.len()
+                let top = stack[k - 1]
+                let second = stack[k - 2]
+                stack[k - 1] = second
+                stack[k - 2] = top
+                pc = i + 1
+            }
+            Jump(t) => {
+                if t < 0 or t > n {
+                    return Err("bad jump target ${t} at ${i}")
+                }
+                pc = t
+            }
+            JumpIfZero(t) => {
+                if stack.is_empty() {
+                    return Err("stack underflow at ${i}")
+                }
+                let v = stack.pop().unwrap_or(0)
+                if t < 0 or t > n {
+                    return Err("bad jump target ${t} at ${i}")
+                }
+                if v == 0 {
+                    pc = t
+                } else {
+                    pc = i + 1
+                }
+            }
+            Call(t) => {
+                if t < 0 or t > n {
+                    return Err("bad jump target ${t} at ${i}")
+                }
+                calls.push(i + 1)
+                pc = t
+            }
+            Ret => {
+                if calls.is_empty() {
+                    return Err("return without call at ${i}")
+                }
+                pc = calls.pop().unwrap_or(0)
+            }
+            Halt => {
+                return Ok(stack)
+            }
+        }
+    }
+    Ok(stack)
+}
+
+test "arithmetic" {
+    expect run([Push(6), Push(7), Mul, Push(2), Sub]) == Ok([40])
+}
+
+test "division by zero" {
+    expect run([Push(1), Push(0), Div]) == Err("division by zero at 2")
+}
+
+test "loop with dup, swap and over" {
+    expect run([Push(0), Push(10), Dup, JumpIfZero(11), Swap, Over, Add, Swap, Push(1), Sub, Jump(2), Pop]) == Ok([55])
+}

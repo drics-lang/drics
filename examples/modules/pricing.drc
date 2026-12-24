@@ -1,0 +1,27 @@
+// pricing.drc: money arithmetic. drics.toml keeps this module pure.
+
+pub type Line {
+    sku: Str
+    qty: Int
+    unit_cents: Int
+}
+
+pub fn line_total(l: Line) -> Int
+    requires l.qty >= 0 and l.unit_cents >= 0
+    ensures result >= 0
+{
+    l.qty * l.unit_cents
+}
+
+pub fn order_total(lines: List<Line>) -> Int {
+    with_tax(lines.map(fn(l) { line_total(l) }).sum())
+}
+
+// Private: tax in basis points, rounded half up.
+fn with_tax(cents: Int) -> Int {
+    cents + (cents * 825 + 5000) / 10000
+}
+
+test "tax rounds half up" {
+    expect with_tax(100) == 108
+}

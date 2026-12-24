@@ -1,0 +1,164 @@
+enum Step {
+    Push(Int),
+    Apply(Str),
+}
+
+fn prec(op: Str) -> Int {
+    match op {
+        "+" | "-" => 1,
+        "*" | "/" | "%" => 2,
+        "neg" => 3,
+        _ => 0,
+    }
+}
+
+// Checks every character, so that a bad one wins over any syntax error.
+fn check_chars(cs: List<Str>) -> Result<Unit, Str> {
+    let mut i = 0
+    for c in cs {
+        if not "0123456789+-*/%() ".contains(c) {
+            return Err("unexpected character '${c}' at ${i}")
+        }
+        i += 1
+    }
+    Ok(())
+}
+
+// Parses to postfix order with an explicit stack, so deep nesting is safe.
+fn parse_steps(cs: List<Str>) -> Result<List<Step>, Str> {
+    let n = cs.len()
+    let mut out: List<Step> = []
+    let mut ops: List<Str> = []
+    let mut depth = 0
+    let mut need = true
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        let pos = i
+        i += 1
+        if c == " " { continue }
+        if need {
+            match c {
+                "-" => {
+                    ops.push("neg")
+                },
+                "(" => {
+                    ops.push("(")
+                    depth += 1
+                },
+                ")" | "+" | "*" | "/" | "%" => {
+                    return Err("expected a number at ${pos}")
+                },
+                _ => {
+                    let mut v = c.code() - 48
+                    while i < n and cs[i].is_digit() {
+                        v = v * 10 + (cs[i].code() - 48)
+                        i += 1
+                    }
+                    out.push(Push(v))
+                    need = false
+                },
+            }
+        } else {
+            match c {
+                "+" | "-" | "*" | "/" | "%" => {
+                    let p = prec(c)
+                    while prec(ops.last().unwrap_or("")) >= p {
+                        let top = ops.pop().unwrap_or("")
+                        out.push(Apply(top))
+                    }
+                    ops.push(c)
+                    need = true
+                },
+                ")" => {
+                    if depth == 0 {
+                        return Err("unexpected token at ${pos}")
+                    }
+                    let mut top = ops.pop().unwrap_or("(")
+                    while top != "(" {
+                        out.push(Apply(top))
+                        top = ops.pop().unwrap_or("(")
+                    }
+                    depth -= 1
+                },
+                _ => {
+                    if depth > 0 {
+                        return Err("expected ')' at ${pos}")
+                    }
+                    return Err("unexpected token at ${pos}")
+                },
+            }
+        }
+    }
+    if need or depth > 0 {
+        return Err("unexpected end of input")
+    }
+    while not ops.is_empty() {
+        let top = ops.pop().unwrap_or("")
+        out.push(Apply(top))
+    }
+    Ok(out)
+}
+
+fn apply_binary(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    match op {
+        "+" => Ok(a + b),
+        "-" => Ok(a - b),
+        "*" => Ok(a * b),
+        "/" => {
+            if b == 0 { return Err("division by zero") }
+            Ok(a / b)
+        },
+        _ => {
+            if b == 0 { return Err("division by zero") }
+            Ok(a % b)
+        },
+    }
+}
+
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    let cs = src.chars()
+    check_chars(cs)?
+    let steps = parse_steps(cs)?
+    let mut stack: List<Int> = []
+    for s in steps {
+        match s {
+            Push(v) => {
+                stack.push(v)
+            },
+            Apply(op) => {
+                let b = stack.pop().unwrap_or(0)
+                if op == "neg" {
+                    stack.push(0 - b)
+                } else {
+                    let a = stack.pop().unwrap_or(0)
+                    let r = apply_binary(op, a, b)?
+                    stack.push(r)
+                }
+            },
+        }
+    }
+    Ok(stack.pop().unwrap_or(0))
+}
+
+test "values" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("-2 * 3") == Ok(-6)
+    expect eval_arith("7 % -3") == Ok(1)
+    expect eval_arith("10 - 3 - 2") == Ok(5)
+}
+
+test "errors" {
+    expect eval_arith("") == Err("unexpected end of input")
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+    expect eval_arith("()") == Err("expected a number at 1")
+    expect eval_arith("(1 2)") == Err("expected ')' at 3")
+    expect eval_arith("3 + 4)") == Err("unexpected token at 5")
+    expect eval_arith("1 2") == Err("unexpected token at 2")
+    expect eval_arith("1 / 0") == Err("division by zero")
+    expect eval_arith("1 / 0 +") == Err("unexpected end of input")
+    expect eval_arith(") + x") == Err("unexpected character 'x' at 4")
+}

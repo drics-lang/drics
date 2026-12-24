@@ -1,0 +1,91 @@
+fn is_name_char(c: Str) -> Bool {
+    let k = c.code()
+    k == 95 or (k >= 65 and k <= 90) or (k >= 97 and k <= 122) or (k >= 48 and k <= 57)
+}
+
+fn valid_name(name: Str) -> Bool {
+    let cs = name.chars()
+    if cs.is_empty() { return false }
+    let k0 = cs[0].code()
+    if k0 >= 48 and k0 <= 57 { return false }
+    for c in cs {
+        if not is_name_char(c) { return false }
+    }
+    true
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let cs = text.chars()
+    let n = cs.len()
+    let mut out = ""
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        let nxt = if i + 1 < n { cs[i + 1] } else { "" }
+        if c != "$" {
+            out = out + c
+            i = i + 1
+        } else if nxt == "$" {
+            out = out + "$"
+            i = i + 2
+        } else if nxt == "{" {
+            let mut j = i + 2
+            while j < n {
+                if cs[j] == "}" { break }
+                j = j + 1
+            }
+            if j >= n {
+                return Err("unclosed \${ at " + i.to_str())
+            }
+            let name = cs.slice(i + 2, j).join("")
+            if not valid_name(name) {
+                return Err("bad variable name: \"" + name + "\"")
+            }
+            match lookup(name) {
+                Some(v) => out = out + v,
+                None => return Err("undefined variable: " + name),
+            }
+            i = j + 1
+        } else {
+            out = out + "$"
+            i = i + 1
+        }
+    }
+    Ok(out)
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read " + path),
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let mut lineno = 0
+    for raw in text.lines() {
+        lineno = lineno + 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        if not line.contains("=") {
+            return Err("line " + lineno.to_str() + ": missing =")
+        }
+        let pos = line.index_of("=").unwrap_or(0)
+        let key = line.slice(0, pos).trim()
+        let raw_value = line.slice(pos + 1, line.len()).trim()
+        if not valid_name(key) {
+            return Err("line " + lineno.to_str() + ": bad key: \"" + key + "\"")
+        }
+        let snapshot = settings
+        let expanded = expand_vars(raw_value, fn(n: Str) -> Option<Str> {
+            match snapshot.get(n) {
+                Some(v) => Some(v),
+                None => env_var(n),
+            }
+        })
+        let value = match expanded {
+            Ok(v) => v,
+            Err(e) => return Err("line " + lineno.to_str() + ": " + e),
+        }
+        settings[key] = value
+    }
+    Ok(settings)
+}

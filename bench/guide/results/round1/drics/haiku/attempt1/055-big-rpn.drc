@@ -1,0 +1,185 @@
+type Big { neg: Bool, mag: List<Int> }
+
+fn norm(m: List<Int>) -> List<Int> {
+    let mut r = m
+    while r.len() > 0 {
+        let top = r[r.len() - 1]
+        if top != 0 { break }
+        r.pop()
+    }
+    r
+}
+
+fn mk(neg: Bool, mag: List<Int>) -> Big {
+    if mag.len() == 0 { return Big { neg: false, mag: mag } }
+    Big { neg: neg, mag: mag }
+}
+
+fn add_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut res: List<Int> = []
+    let mut carry = 0
+    let n = max(a.len(), b.len())
+    for i in range(0, n) {
+        let s = a.get(i).unwrap_or(0) + b.get(i).unwrap_or(0) + carry
+        res.push(s % 10000)
+        carry = s / 10000
+    }
+    if carry > 0 { res.push(carry) }
+    norm(res)
+}
+
+fn cmp_mag(a: List<Int>, b: List<Int>) -> Int {
+    if a.len() < b.len() { return -1 }
+    if a.len() > b.len() { return 1 }
+    let mut i = a.len()
+    while i > 0 {
+        i -= 1
+        if a[i] < b[i] { return -1 }
+        if a[i] > b[i] { return 1 }
+    }
+    0
+}
+
+// requires a >= b in magnitude
+fn sub_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut res: List<Int> = []
+    let mut borrow = 0
+    for i in range(0, a.len()) {
+        let mut d = a[i] - b.get(i).unwrap_or(0) - borrow
+        if d < 0 {
+            d += 10000
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        res.push(d)
+    }
+    norm(res)
+}
+
+fn mul_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let total = a.len() + b.len()
+    let mut res: List<Int> = []
+    let mut k = 0
+    while k < total {
+        res.push(0)
+        k += 1
+    }
+    for i in range(0, a.len()) {
+        let mut carry = 0
+        for j in range(0, b.len()) {
+            let cur = res[i + j] + a[i] * b[j] + carry
+            res[i + j] = cur % 10000
+            carry = cur / 10000
+        }
+        let mut p = i + b.len()
+        while carry > 0 {
+            let cur = res[p] + carry
+            res[p] = cur % 10000
+            carry = cur / 10000
+            p += 1
+        }
+    }
+    norm(res)
+}
+
+fn add_big(x: Big, y: Big) -> Big {
+    if x.neg == y.neg { return mk(x.neg, add_mag(x.mag, y.mag)) }
+    let c = cmp_mag(x.mag, y.mag)
+    if c >= 0 { return mk(x.neg, sub_mag(x.mag, y.mag)) }
+    mk(y.neg, sub_mag(y.mag, x.mag))
+}
+
+fn sub_big(x: Big, y: Big) -> Big {
+    add_big(x, mk(not y.neg, y.mag))
+}
+
+fn mul_big(x: Big, y: Big) -> Big {
+    let negative = (x.neg and not y.neg) or (not x.neg and y.neg)
+    mk(negative, mul_mag(x.mag, y.mag))
+}
+
+fn pad4(v: Int) -> Str {
+    let mut s = v.to_str()
+    while s.len() < 4 {
+        s = "0" + s
+    }
+    s
+}
+
+fn big_str(x: Big) -> Str {
+    let m = x.mag
+    if m.len() == 0 { return "0" }
+    let mut out = m[m.len() - 1].to_str()
+    let mut i = m.len() - 1
+    while i > 0 {
+        i -= 1
+        out = out + pad4(m[i])
+    }
+    if x.neg { out = "-" + out }
+    out
+}
+
+fn is_num(t: Str) -> Bool {
+    let mut body = t
+    if t.starts_with("-") { body = t.slice(1, t.len()) }
+    if body.len() == 0 { return false }
+    for c in body {
+        if c < "0" or c > "9" { return false }
+    }
+    true
+}
+
+fn parse_num(t: Str) -> Big {
+    let mut digits = t
+    let mut neg = false
+    if t.starts_with("-") {
+        neg = true
+        digits = t.slice(1, t.len())
+    }
+    let mut mag: List<Int> = []
+    let mut hi = digits.len()
+    while hi > 0 {
+        let lo = max(0, hi - 4)
+        mag.push(digits.slice(lo, hi).parse_int().unwrap_or(0))
+        hi = lo
+    }
+    mk(neg, norm(mag))
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let toks = src.words()
+    let mut st: List<Big> = []
+    let mut n = 0
+    for t in toks {
+        n += 1
+        if is_num(t) {
+            st.push(parse_num(t))
+        } else if t == "+" or t == "-" or t == "*" {
+            if st.len() < 2 { return Err("token ${n}: stack underflow") }
+            let bv = st[st.len() - 1]
+            let av = st[st.len() - 2]
+            st = st.slice(0, st.len() - 2)
+            let mut r = add_big(av, bv)
+            if t == "-" { r = sub_big(av, bv) }
+            if t == "*" { r = mul_big(av, bv) }
+            st.push(r)
+        } else {
+            return Err("token ${n}: bad token: ${t}")
+        }
+    }
+    if st.len() == 0 { return Err("empty expression") }
+    if st.len() > 1 { return Err("leftover values: ${st.len()}") }
+    Ok(big_str(st[0]))
+}
+
+test "examples" {
+    expect rpn_big("3 10 -").unwrap_or("x") == "-7"
+    expect rpn_big("12345678901234567890 98765432109876543210 *").unwrap_or("x") == "1219326311370217952237463801111263526900"
+    expect rpn_big("1 2 + *").is_err()
+}
+
+test "zero and leading zeros" {
+    expect rpn_big("-0 007 *").unwrap_or("x") == "0"
+    expect rpn_big("007").unwrap_or("x") == "7"
+}

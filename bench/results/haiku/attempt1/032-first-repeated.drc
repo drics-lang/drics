@@ -1,0 +1,35 @@
+fn first_repeated(items: List<Str>) -> Option<Str> {
+    let mut seen: Map<Str, Bool> = Map()
+    for item in items {
+        if seen.contains(item) {
+            return Some(item)
+        }
+        seen.insert(item, true)
+    }
+    None
+}
+
+test "repeat is reported at its second occurrence" {
+    expect first_repeated(["a", "b", "b", "a"]).unwrap_or("none") == "b"
+}
+
+test "first repeat by position of the repeat, not the first value" {
+    expect first_repeated(["a", "b", "a"]).unwrap_or("none") == "a"
+}
+
+test "all different gives None" {
+    expect first_repeated(["a", "b", "c"]).is_none()
+}
+
+test "empty list gives None" {
+    expect first_repeated([]).is_none()
+}
+
+test "empty string is an ordinary item" {
+    expect first_repeated(["", "x", ""]).unwrap_or("none") == ""
+    expect first_repeated(["", "x"]).is_none()
+}
+
+test "comparison is case-sensitive" {
+    expect first_repeated(["A", "a"]).is_none()
+}

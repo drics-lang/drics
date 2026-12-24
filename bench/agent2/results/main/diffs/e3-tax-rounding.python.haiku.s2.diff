@@ -1,0 +1,231 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -18,7 +18,7 @@
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, cfg.tax_rounding)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,7 +10,7 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
++                  strict: bool, rounding: str = "half_up") -> Context:
+     """The parsed reference data. Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+@@ -18,6 +18,7 @@
+         rates=tax.parse_rates(rates_src),
+         zones=shipping.parse_zones(zones_src),
+         strict=strict,
++        rounding=rounding,
+     )
+ 
+ 
+@@ -34,7 +35,7 @@
+     zone = shipping.zone_for(ctx.zones, cust.region)
+     ship = shipping.cost(zone, pricing.total_weight(priced), order.ship, sub - off,
+                          discounts.free_shipping(order.codes))
+-    t = tax.order_tax(ctx.rates, cust, priced, off, ship)
++    t = tax.order_tax(ctx.rates, cust, priced, off, ship, ctx.rounding)
+     r = Receipt(order.id, cust.id, cust.name, cust.tier, cust.region, priced, sub, off, ship, t,
+                 sub - off + ship + t)
+     return Placed(r, left)
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,7 @@
+     SHOP_STRICT    ``1`` rejects orders with unknown discount codes, ``0`` ignores the codes (default ``0``)
+     SHOP_CURRENCY  three capital letters (default ``USD``)
+     SHOP_TITLE     the report's title (default ``Nightly report``)
++    SHOP_TAX_ROUNDING  ``half_up`` or ``down``: how tax is rounded (default ``half_up``)
+ """
+ 
+ from __future__ import annotations
+@@ -24,6 +25,7 @@
+     strict: bool
+     currency: str
+     title: str
++    tax_rounding: str
+ 
+ 
+ def raw(name: str):
+@@ -51,6 +53,13 @@
+     return v
+ 
+ 
++def parse_tax_rounding(v: str) -> str:
++    """``half_up`` or ``down``. Raises DataError otherwise."""
++    if v not in ("half_up", "down"):
++        raise DataError(f"SHOP_TAX_ROUNDING must be half_up or down, got {v}")
++    return v
++
++
+ def load() -> Config:
+     """The settings of this run. Reads the environment; raises DataError on a bad value."""
+     return Config(
+@@ -60,4 +69,5 @@
+         strict=parse_strict(or_default("STRICT", "0")),
+         currency=parse_currency(or_default("CURRENCY", "USD")),
+         title=or_default("TITLE", "Nightly report"),
++        tax_rounding=parse_tax_rounding(or_default("TAX_ROUNDING", "half_up")),
+     )
+--- a/shop/model.py
++++ b/shop/model.py
+@@ -97,6 +97,7 @@
+     rates: tuple        # tuple[TaxRate, ...]
+     zones: dict         # region -> Zone
+     strict: bool        # reject orders with unknown discount codes (else ignore the code)
++    rounding: str = "half_up"  # how tax is rounded: half_up or down
+ 
+ 
+ @dataclass(frozen=True)
+--- a/shop/money.py
++++ b/shop/money.py
+@@ -8,6 +8,12 @@
+     """``amount * bps / 10000``, rounded half up. 1 bps is 0.01%."""
+     assert amount >= 0 and bps >= 0
+     return (amount * bps + 5000) // 10000
++
++
++def bps_down(amount: int, bps: int) -> int:
++    """``amount * bps / 10000``, rounded down. 1 bps is 0.01%."""
++    assert amount >= 0 and bps >= 0
++    return amount * bps // 10000
+ 
+ 
+ def pct_of(amount: int, pct: int) -> int:
+--- a/shop/tax.py
++++ b/shop/tax.py
+@@ -5,11 +5,14 @@
+ 
+ The tax of an order is computed per tax class: the order's discount is shared over the classes
+ in proportion to their gross amounts (rounded down, the last class in name order takes the
+-rest), and each class's tax is rounded half up. Tax-exempt customers pay no tax.
++rest), and each class's tax is rounded by the ``rounding`` mode: ``half_up`` (the default) or
++``down``. Shipping tax is rounded the same way. Tax-exempt customers pay no tax.
+ """
+ 
+ from shop import money, pricing, text
+ from shop.model import Customer, DataError, TaxRate
++
++ROUNDING = {"half_up": money.bps_of, "down": money.bps_down}
+ 
+ 
+ def parse_rates(src: str) -> tuple:
+@@ -60,21 +63,25 @@
+     return out
+ 
+ 
+-def class_tax(gross: int, share: int, bps: int) -> int:
+-    """The tax of one class: its gross less its share of the discount, never below zero."""
+-    return money.bps_of(max(0, gross - share), bps)
++def class_tax(gross: int, share: int, bps: int, rounding: str = "half_up") -> int:
++    """The tax of one class: its gross less its share of the discount, never below zero.
++
++    Raises KeyError for a rounding mode other than ``half_up`` or ``down``.
++    """
++    return ROUNDING[rounding](max(0, gross - share), bps)
+ 
+ 
+-def order_tax(rates, customer: Customer, lines, discount: int, shipping: int) -> int:
+-    """The tax of an order: goods per class, then shipping."""
++def order_tax(rates, customer: Customer, lines, discount: int, shipping: int,
++              rounding: str = "half_up") -> int:
++    """The tax of an order: goods per class, then shipping. Raises KeyError for a bad ``rounding``."""
+     if customer.exempt:
+         return 0
+     totals = class_totals(lines)
+     shares = discount_shares(totals, discount)
+     tax = 0
+     for cls in sorted(totals):
+-        tax += class_tax(totals[cls], shares[cls], rate_for(rates, customer.region, cls))
+-    tax += money.bps_of(shipping, rate_for(rates, customer.region, "ship"))
++        tax += class_tax(totals[cls], shares[cls], rate_for(rates, customer.region, cls), rounding)
++    tax += ROUNDING[rounding](shipping, rate_for(rates, customer.region, "ship"))
+     return tax
+ 
+ 
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -17,6 +17,7 @@
+             cfg = config.load()
+         self.assertEqual((cfg.data_dir, cfg.audit_path, cfg.strict, cfg.currency),
+                          ("data", "audit/audit.log", False, "USD"))
++        self.assertEqual(cfg.tax_rounding, "half_up")
+ 
+     def test_bad_values(self):
+         with mock.patch.dict(os.environ, {"SHOP_STRICT": "yes"}, clear=True):
+@@ -25,6 +26,19 @@
+         with mock.patch.dict(os.environ, {"SHOP_CURRENCY": "usd"}, clear=True):
+             with self.assertRaises(DataError):
+                 config.load()
++
++    def test_tax_rounding(self):
++        with mock.patch.dict(os.environ, {"SHOP_TAX_ROUNDING": "down"}, clear=True):
++            self.assertEqual(config.load().tax_rounding, "down")
++        with mock.patch.dict(os.environ, {"SHOP_TAX_ROUNDING": "half_up"}, clear=True):
++            self.assertEqual(config.load().tax_rounding, "half_up")
++        for bad in ("Down", "up", "half-up", "banker"):
++            with self.subTest(value=bad):
++                with mock.patch.dict(os.environ, {"SHOP_TAX_ROUNDING": bad}, clear=True):
++                    with self.assertRaises(DataError) as e:
++                        config.load()
++                self.assertEqual(str(e.exception),
++                                 f"SHOP_TAX_ROUNDING must be half_up or down, got {bad}")
+ 
+     def test_settings(self):
+         with mock.patch.dict(os.environ, {"SHOP_N": "12", "SHOP_F": "1", "SHOP_BAD": "x"}, clear=True):
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,6 +1,7 @@
++import dataclasses
+ import unittest
+ 
+-from shop import discounts, money, pricing, shipping, tax
++from shop import checkout, discounts, inventory, money, pricing, shipping, tax
+ from shop.model import Customer, Line, Rejected
+ from tests import helpers
+ 
+@@ -12,6 +13,14 @@
+         self.assertEqual(money.bps_of(5, 1000), 1)      # 0.5 -> 1
+         self.assertEqual(money.bps_of(4, 1000), 0)      # 0.4 -> 0
+         self.assertEqual(money.pct_of(4999, 10), 500)
++
++    def test_bps_down_rounds_down(self):
++        self.assertEqual(money.bps_down(10000, 888), 888)
++        self.assertEqual(money.bps_down(50, 1000), 5)
++        self.assertEqual(money.bps_down(5, 1000), 0)    # 0.5 -> 0
++        self.assertEqual(money.bps_down(19, 1000), 1)   # 1.9 -> 1
++        self.assertEqual(money.bps_down(1000, 888), 88)  # 88.8 -> 88
++        self.assertEqual(money.bps_of(1000, 888), 89)    # 88.8 -> 89
+ 
+     def test_fmt(self):
+         self.assertEqual(money.fmt(0), "0.00")
+@@ -95,6 +104,21 @@
+         self.assertEqual(tax.order_tax(self.ctx.rates, ann, lines, 1000, 620),
+                          money.bps_of(538 - 106, 400) + money.bps_of(4499 - 894, 888) + money.bps_of(620, 888))
+ 
++    def test_rounding_down_for_classes_and_shipping(self):
++        ann = self.ctx.customers["ann"]
++        lines = pricing.price_lines(self.ctx.catalog, [Line("KB-01", 1)], ann.tier)   # gold: 4499 std
++        # 4499 * 888 / 10000 = 399.5112 -> 400 half up, 399 down; shipping 1000 * 888 / 10000 = 88.8 -> 89 / 88
++        self.assertEqual(tax.order_tax(self.ctx.rates, ann, lines, 0, 1000), 400 + 89)
++        self.assertEqual(tax.order_tax(self.ctx.rates, ann, lines, 0, 1000, "half_up"), 400 + 89)
++        self.assertEqual(tax.order_tax(self.ctx.rates, ann, lines, 0, 1000, "down"), 399 + 88)
++
++    def test_rounding_down_on_a_placed_order(self):
++        ctx = dataclasses.replace(self.ctx, rounding="down")
++        o = helpers.order("A1", "ann", [("KB-01", 1)], ship="pickup")     # pickup costs nothing
++        stock = inventory.parse_stock(helpers.STOCK)
++        self.assertEqual(checkout.place(self.ctx, o, stock).receipt.tax, 400)
++        self.assertEqual(checkout.place(ctx, o, stock).receipt.tax, 399)
++
+     def test_exempt(self):
+         fay = self.ctx.customers["fay"]
+         lines = pricing.price_lines(self.ctx.catalog, [Line("KB-01", 1)], fay.tier)

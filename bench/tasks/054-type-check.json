@@ -1,0 +1,105 @@
+{
+  "id": "054-type-check",
+  "title": "Type-check a small lambda calculus",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these enums exactly:\n\nenum Ty {\n    TInt,\n    TBool,\n    TFun(Ty, Ty),\n}\n\nenum Term {\n    Lit(Int),\n    BoolLit(Bool),\n    Var(Str),\n    Add(Term, Term),\n    Eq(Term, Term),\n    If(Term, Term, Term),\n    Lam(Str, Ty, Term),\n    App(Term, Term),\n    Let(Str, Term, Term),\n}\n\nType-check the term t of a small typed lambda calculus and return its type, printed, or the first type error.\n\nPrinting types: TInt is \"Int\", TBool is \"Bool\", and TFun(a, b), the type of functions from a to b, is \"A -> B\". The arrow groups to the right, so TFun(TInt, TFun(TInt, TBool)) is \"Int -> Int -> Bool\"; a function type on the left of an arrow is put in parentheses, so TFun(TFun(TInt, TInt), TInt) is \"(Int -> Int) -> Int\". There are no other spaces or parentheses. Every type inside an error message is printed this way.\n\nRules. A variable is bound by Lam and Let; Var(x) has the type of the innermost enclosing binding of x, and an inner binding of the same name hides an outer one inside its body only. For every term other than Lit, BoolLit and Var, first check all of its sub-terms from left to right (for If: the condition, then the first branch, then the second), returning the first error found inside them, and only then apply the term's own rule:\n- Lit(n) is Int and BoolLit(b) is Bool.\n- Var(x): if no enclosing binding names x, Err(\"unbound variable: x\").\n- Add(a, b) is Int. If a is not Int: Err(\"Add expects Int, got T\") with a's type T; otherwise if b is not Int, the same message with b's type.\n- Eq(a, b) is Bool. If a and b have different types: Err(\"Eq operands differ: TA vs TB\"). Otherwise, if they are function types: Err(\"Eq cannot compare functions: T\").\n- If(c, x, y) has the type of x. If c is not Bool: Err(\"If condition must be Bool, got T\"). Otherwise, if x and y have different types: Err(\"If branches differ: TX vs TY\").\n- Lam(x, ty, body) is TFun(ty, the type of body), where body is checked with x bound to ty.\n- App(f, a): if f's type is not a function type: Err(\"cannot apply a value of type T\"). If it is TFun(p, r) and a's type is not p: Err(\"argument mismatch: expected P, got A\"). Otherwise it is r.\n- Let(x, v, body) is the type of body, checked with x bound to v's type. v is checked outside the binding (so x in v means an outer x, if there is one).\nTwo types are the same only if they are structurally equal.\n\nThe function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "type_of",
+    "params": [
+      {
+        "name": "t",
+        "type": "Term"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Ty {\n    TInt,\n    TBool,\n    TFun(Ty, Ty),\n}",
+    "enum Term {\n    Lit(Int),\n    BoolLit(Bool),\n    Var(Str),\n    Add(Term, Term),\n    Eq(Term, Term),\n    If(Term, Term, Term),\n    Lam(Str, Ty, Term),\n    App(Term, Term),\n    Let(Str, Term, Term),\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Lam(\"x\", TInt, Add(Var(\"x\"), Lit(1)))"
+      ],
+      "expected": "Ok(\"Int -> Int\")"
+    },
+    {
+      "args": [
+        "App(Lam(\"f\", TFun(TInt, TInt), App(Var(\"f\"), Lit(2))), Lam(\"y\", TInt, Var(\"y\")))"
+      ],
+      "expected": "Ok(\"Int\")"
+    },
+    {
+      "args": [
+        "If(Lit(1), Lit(2), Lit(3))"
+      ],
+      "expected": "Err(\"If condition must be Bool, got Int\")"
+    },
+    {
+      "args": [
+        "Lam(\"f\", TFun(TFun(TInt, TInt), TBool), Var(\"f\"))"
+      ],
+      "expected": "Ok(\"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\")"
+    },
+    {
+      "args": [
+        "Add(BoolLit(true), Var(\"zz\"))"
+      ],
+      "expected": "Err(\"unbound variable: zz\")"
+    },
+    {
+      "args": [
+        "Eq(Lam(\"a\", TInt, Var(\"a\")), Lam(\"b\", TInt, Var(\"b\")))"
+      ],
+      "expected": "Err(\"Eq cannot compare functions: Int -> Int\")"
+    },
+    {
+      "args": [
+        "If(BoolLit(true), Lit(1), Lam(\"x\", TBool, Var(\"x\")))"
+      ],
+      "expected": "Err(\"If branches differ: Int vs Bool -> Bool\")"
+    },
+    {
+      "args": [
+        "Let(\"g\", Lam(\"n\", TInt, Eq(Var(\"n\"), Lit(0))), App(App(Var(\"g\"), Lit(1)), Lit(2)))"
+      ],
+      "expected": "Err(\"cannot apply a value of type Bool\")"
+    },
+    {
+      "args": [
+        "Let(\"x\", BoolLit(true), App(Lam(\"x\", TInt, Add(Var(\"x\"), Lit(1))), Var(\"x\")))"
+      ],
+      "expected": "Err(\"argument mismatch: expected Int, got Bool\")"
+    },
+    {
+      "args": [
+        "App(Lam(\"y\", TInt, Var(\"y\")), Var(\"y\"))"
+      ],
+      "expected": "Err(\"unbound variable: y\")"
+    },
+    {
+      "args": [
+        "{ let mut t = Var(\"x299\"); for k in range(0, 300) { let i = 299 - k; t = Let(\"x${i}\", if i == 0 { Lit(0) } else { Add(Var(\"x${i - 1}\"), Lit(1)) }, t) }; t }"
+      ],
+      "expected": "Ok(\"Int\")"
+    },
+    {
+      "args": [
+        "{ let mut t = Var(\"x0\"); for k in range(0, 200) { t = Lam(\"x${199 - k}\", TInt, t) }; t }"
+      ],
+      "expected": "Ok(\"Int -> \".repeat(200) + \"Int\")"
+    }
+  ],
+  "tags": [
+    "enum",
+    "recursion",
+    "map",
+    "result",
+    "interpreter"
+  ]
+}

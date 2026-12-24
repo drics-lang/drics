@@ -1,0 +1,90 @@
+fn is_name_start(c: Str) -> Bool {
+    (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or c == "_"
+}
+
+fn is_name(name: Str) -> Bool {
+    if name.is_empty() { return false }
+    let mut first = true
+    for c in name {
+        let digit = c >= "0" and c <= "9"
+        if not is_name_start(c) and not digit { return false }
+        if first and digit { return false }
+        first = false
+    }
+    true
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let chars = text.chars()
+    let n = chars.len()
+    let mut out = ""
+    let mut i = 0
+    while i < n {
+        let c = chars[i]
+        let mut next = ""
+        if c == "\$" and i + 1 < n { next = chars[i + 1] }
+        if next == "\$" {
+            out += "\$"
+            i += 2
+        } else if next == "{" {
+            let mut j = i + 2
+            let mut name = ""
+            while j < n and chars[j] != "}" {
+                name += chars[j]
+                j += 1
+            }
+            if j >= n { return Err("unclosed \${ at ${i}") }
+            if not is_name(name) { return Err("bad variable name: \"${name}\"") }
+            match lookup(name) {
+                Some(v) => { out += v },
+                None => return Err("undefined variable: ${name}"),
+            }
+            i = j + 1
+        } else {
+            out += c
+            i += 1
+        }
+    }
+    Ok(out)
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read ${path}"),
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let mut number = 0
+    for raw in text.lines() {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let pos = match line.index_of("=") {
+            Some(p) => p,
+            None => return Err("line ${number}: missing ="),
+        }
+        let key = line.slice(0, pos).trim()
+        if not is_name(key) { return Err("line ${number}: bad key: \"${key}\"") }
+        let value = line.slice(pos + 1, line.len()).trim()
+        let known = settings
+        let lookup = fn(name: Str) -> Option<Str> {
+            match known.get(name) {
+                Some(v) => Some(v),
+                None => env_var(name),
+            }
+        }
+        match expand_vars(value, lookup) {
+            Ok(v) => { settings[key] = v },
+            Err(msg) => return Err("line ${number}: ${msg}"),
+        }
+    }
+    Ok(settings)
+}
+
+test "expand_vars basics" {
+    let look = fn(n: Str) -> Option<Str> { if n == "HOME" { Some("/h") } else { None } }
+    let res = expand_vars("cost: $$5, home: \${HOME}, $x", look)?
+    expect res == "cost: $5, home: /h, $x"
+    expect expand_vars("a\${", look).is_err()
+    expect expand_vars("\${1a}", look).is_err()
+}

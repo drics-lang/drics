@@ -1,0 +1,57 @@
+// Pure slug builder. The library's `slugify` writes a usage log (File effect),
+// so it cannot be used here; this uses only the library's pure helpers.
+fn pure_slug(title: Str) -> Str {
+    let mut slug = ""
+    let mut dash = false
+    for c in fold_ascii(title.lower()).chars() {
+        if is_ascii_alnum(c) {
+            if dash and not slug.is_empty() { slug = slug + "-" }
+            slug = slug + c
+            dash = false
+        } else {
+            dash = true
+        }
+    }
+    if slug.is_empty() { "untitled" } else { slug }
+}
+
+// Returns one unique slug per title, in the same order.
+fn make_slugs(titles: List<Str>) -> List<Str>
+    ensures result.len() == titles.len()
+{
+    let mut used: Map<Str, Bool> = Map()
+    // For each base slug, the smallest suffix that may still be free.
+    let mut next: Map<Str, Int> = Map()
+    let mut out: List<Str> = []
+    for title in titles {
+        let base = pure_slug(title)
+        let mut slug = base
+        if used.contains(base) {
+            let mut n = next.get_or(base, 2)
+            slug = "${base}-${n}"
+            while used.contains(slug) {
+                n = n + 1
+                slug = "${base}-${n}"
+            }
+            next[base] = n + 1
+        }
+        used[slug] = true
+        out.push(slug)
+    }
+    out
+}
+
+test "basic slugs" {
+    expect make_slugs(["Hello, World!"]) == ["hello-world"]
+    expect make_slugs(["  --A  b--  "]) == ["a-b"]
+    expect make_slugs(["!!!", ""]) == ["untitled", "untitled-2"]
+}
+
+test "accents and duplicates" {
+    expect make_slugs(["Café crème", "Cafe Creme"]) == ["cafe-creme", "cafe-creme-2"]
+}
+
+test "suffix already taken by an earlier title" {
+    expect make_slugs(["a 2", "a", "a", "a"]) == ["a-2", "a", "a-3", "a-4"]
+    expect make_slugs(["a", "a", "a 2"]) == ["a", "a-2", "a-2-2"]
+}

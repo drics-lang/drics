@@ -1,0 +1,112 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+// True when path `a` is smaller than path `b`, comparing node by node.
+fn path_less(a: List<Int>, b: List<Int>) -> Bool {
+    let shared = min(a.len(), b.len())
+    for i in range(0, shared) {
+        if a[i] < b[i] { return true }
+        if a[i] > b[i] { return false }
+    }
+    a.len() < b.len()
+}
+
+// Is the route with cost `ca` and path `pa` better than cost `cb` and path `pb`?
+// Order: smaller cost, then fewer edges, then the smaller path.
+fn route_better(ca: Int, pa: List<Int>, cb: Int, pb: List<Int>) -> Bool {
+    if ca != cb { return ca < cb }
+    if pa.len() != pb.len() { return pa.len() < pb.len() }
+    path_less(pa, pb)
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0 and start >= 0 and start < n and goal >= 0 and goal < n and edges.all(fn(e) { e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0 })
+{
+    if start == goal {
+        return Some(Route { cost: 0, path: [start] })
+    }
+
+    let empty: List<Int> = []
+    let mut reached: List<Bool> = []
+    let mut done: List<Bool> = []
+    let mut cost: List<Int> = []
+    let mut path: List<List<Int>> = []
+    for v in range(0, n) {
+        reached.push(false)
+        done.push(false)
+        cost.push(0)
+        path.push(empty)
+    }
+    reached[start] = true
+    cost[start] = 0
+    path[start] = [start]
+
+    let mut running = true
+    while running {
+        // Pick the best unfinished node that has a route.
+        let mut pick = -1
+        for v in range(0, n) {
+            if reached[v] and not done[v] {
+                if pick < 0 {
+                    pick = v
+                } else {
+                    if route_better(cost[v], path[v], cost[pick], path[pick]) {
+                        pick = v
+                    }
+                }
+            }
+        }
+
+        if pick < 0 {
+            running = false
+        } else {
+            done[pick] = true
+            if pick == goal {
+                running = false
+            } else {
+                for e in edges {
+                    if e.from == pick {
+                        let cand_cost = cost[pick] + e.cost
+                        let mut cand_path = path[pick]
+                        cand_path.push(e.to)
+                        if not reached[e.to] or route_better(cand_cost, cand_path, cost[e.to], path[e.to]) {
+                            reached[e.to] = true
+                            cost[e.to] = cand_cost
+                            path[e.to] = cand_path
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if reached[goal] {
+        Some(Route { cost: cost[goal], path: path[goal] })
+    } else {
+        None
+    }
+}
+
+test "direct cheaper route wins over fewer hops" {
+    expect cheapest_path(4, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 3, cost: 1 }, Edge { from: 0, to: 2, cost: 5 }, Edge { from: 2, to: 3, cost: 1 }, Edge { from: 0, to: 3, cost: 7 }], 0, 3) == Some(Route { cost: 2, path: [0, 1, 3] })
+}
+
+test "fewer edges breaks cost ties" {
+    expect cheapest_path(3, [Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 2, cost: 2 }, Edge { from: 0, to: 2, cost: 4 }], 0, 2) == Some(Route { cost: 4, path: [0, 2] })
+}
+
+test "unreachable goal" {
+    expect cheapest_path(3, [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }], 0, 2) == None
+}
+
+test "start equals goal" {
+    expect cheapest_path(2, [], 1, 1) == Some(Route { cost: 0, path: [1] })
+}

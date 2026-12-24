@@ -1,0 +1,49 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+// Brent's algorithm: constant memory, a linear number of calls to `f`.
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    // Find the cycle length.
+    let mut power = 1
+    let mut length = 1
+    let mut slow = start
+    let mut fast = f(start)
+    while slow != fast {
+        if power == length {
+            slow = fast
+            power = power * 2
+            length = 0
+        }
+        fast = f(fast)
+        length = length + 1
+    }
+
+    // Move one pointer `length` steps ahead, then advance both until they meet.
+    let mut a = start
+    let mut b = start
+    for _i in range(0, length) {
+        b = f(b)
+    }
+    let mut tail = 0
+    while a != b {
+        a = f(a)
+        b = f(b)
+        tail = tail + 1
+    }
+
+    Cycle { tail: tail, length: length }
+}
+
+test "pure cycle" {
+    expect find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 }) == Cycle { tail: 0, length: 6 }
+}
+
+test "fixed point" {
+    expect find_cycle(5, fn(x: Int) -> Int { x }) == Cycle { tail: 0, length: 1 }
+}
+
+test "tail then cycle" {
+    expect find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } }) == Cycle { tail: 1, length: 3 }
+}

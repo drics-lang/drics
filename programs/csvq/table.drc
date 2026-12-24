@@ -1,0 +1,88 @@
+// csvq/table.drc: a `sheet.Table` as aligned text. Columns whose every value is a number are
+// right-aligned. drics.toml keeps this module pure.
+import num
+import sheet
+
+// No `pad_start`/`pad_end` yet (RFC 0011, 9.3).
+fn pad(s: Str, width: Int, right: Bool) -> Str
+    ensures result.len() == max(width, s.len())
+{
+    let fill = " ".repeat(max(width - s.len(), 0))
+    if right { fill + s } else { s + fill }
+}
+
+// No `trim_end` yet (RFC 0011, 9.3); `trim` would also eat a right-aligned first column.
+fn trim_end(s: Str) -> Str
+    ensures result.len() <= s.len()
+{
+    let mut n = s.len()
+    while n > 0 and s[n - 1] == " " {
+        n -= 1
+    }
+    s.slice(0, n)
+}
+
+fn numeric(t: sheet.Table, i: Int) -> Bool {
+    not t.rows.is_empty() and t.rows.all(fn(r: List<Str>) -> Bool {
+        r[i].is_empty() or num.parse_num(r[i]).is_some()
+    })
+}
+
+// Line ends inside a field would break the layout, so they print as `\n`.
+fn cell(s: Str) -> Str {
+    let nl = "\n"
+    let shown = "\\n"
+    s.replace(nl, shown)
+}
+
+pub fn render(t: sheet.Table) -> List<Str> {
+    let n = t.header.len()
+    let mut widths = t.header.map(fn(h: Str) -> Int { h.len() })
+    let mut right = []
+    for i in range(0, n) {
+        right.push(numeric(t, i))
+        for r in t.rows {
+            widths[i] = max(widths[i], cell(r[i]).len())
+        }
+    }
+    let line = fn(cells: List<Str>) -> Str {
+        let mut parts = []
+        for i in range(0, n) {
+            parts.push(pad(cell(cells[i]), widths[i], right[i]))
+        }
+        let gap = "  "
+        trim_end(parts.join(gap))
+    }
+    let mut out = [line(t.header)]
+    let dash = "-"
+    let gap = "  "
+    out.push(widths.map(fn(w: Int) -> Str { dash.repeat(w) }).join(gap))
+    for r in t.rows {
+        out.push(line(r))
+    }
+    let plural = if t.rows.len() == 1 { "" } else { "s" }
+    out.push("(${t.rows.len()} row${plural})")
+    out
+}
+
+test "render aligns columns" {
+    let t = sheet.Table { header: ["name", "n"], rows: [["apple", "5"], ["fig", "12"]] }
+    let out = render(t)
+    expect out == ["name    n", "-----  --", "apple   5", "fig    12", "(2 rows)"]
+}
+
+test "render an empty table" {
+    let out = render(sheet.Table { header: ["a"], rows: [] })
+    expect out == ["a", "-", "(0 rows)"]
+}
+
+test "a right-aligned first column keeps its padding" {
+    let out = render(sheet.Table { header: ["n"], rows: [["5"], ["100"]] })
+    expect out[2] == "  5"
+    expect trim_end("a  ") == "a"
+    expect trim_end("   ") == ""
+}
+
+test "line ends in a cell" {
+    expect cell("a\nb") == "a\\nb"
+}

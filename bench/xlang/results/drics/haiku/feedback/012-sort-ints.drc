@@ -1,0 +1,37 @@
+// Inserts x into an already-sorted list, returning a new sorted list.
+fn insert_sorted(sorted: List<Int>, x: Int) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut placed = false
+    for y in sorted {
+        if (not placed) and x < y {
+            out.push(x)
+            placed = true
+        }
+        out.push(y)
+    }
+    if not placed {
+        out.push(x)
+    }
+    out
+}
+
+fn sort_ints(xs: List<Int>) -> List<Int> {
+    let mut sorted: List<Int> = []
+    for x in xs {
+        sorted = insert_sorted(sorted, x)
+    }
+    sorted
+}
+
+test "sort_ints sorts a short list" {
+    expect sort_ints([3, 1, 2]) == [1, 2, 3]
+}
+
+test "sort_ints handles the empty list" {
+    let empty: List<Int> = []
+    expect sort_ints(empty) == empty
+}
+
+test "sort_ints keeps duplicates and negatives" {
+    expect sort_ints([5, -1, 5, 0]) == [-1, 0, 5, 5]
+}

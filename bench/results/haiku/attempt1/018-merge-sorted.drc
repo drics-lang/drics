@@ -1,0 +1,38 @@
+fn merge_sorted(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut i = 0
+    let mut j = 0
+    for step in range(0, a.len() + b.len()) {
+        match a.get(i) {
+            Some(x) => match b.get(j) {
+                Some(y) => {
+                    if x <= y {
+                        out.push(x)
+                        i = i + 1
+                    } else {
+                        out.push(y)
+                        j = j + 1
+                    }
+                },
+                None => {
+                    out.push(x)
+                    i = i + 1
+                },
+            },
+            None => match b.get(j) {
+                Some(y) => {
+                    out.push(y)
+                    j = j + 1
+                },
+                None => break,
+            },
+        }
+    }
+    out
+}
+
+test "merge_sorted examples" {
+    expect merge_sorted([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+    expect merge_sorted([], []) == []
+    expect merge_sorted([1, 1], [1]) == [1, 1, 1]
+}

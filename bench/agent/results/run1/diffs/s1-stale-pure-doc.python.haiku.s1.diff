@@ -1,0 +1,102 @@
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -23,12 +23,13 @@
+ def describe_order(r: Receipt) -> str:
+     """A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+ 
+-    Pure. Used by the support tool.
++    Used by the support tool. Not pure: it also appends a SUMMARY line to the audit log, and
++    reads the environment for the log path. The batch report uses ``report.order_summary``, which
++    has neither effect.
+     """
+     from shop.config import load_config
+-    from shop.report import money
+-    n = len(r.lines)
+-    text = f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++    from shop.report import order_summary
++    text = order_summary(r)
+     try:
+         append_audit(load_config().audit_path, ["SUMMARY " + text])
+     except (ValueError, OSError):
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -21,6 +21,12 @@
+     return sorted(m.items(), key=lambda p: (-p[1], p[0]))
+ 
+ 
++def order_summary(r: Receipt) -> str:
++    """A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)". Pure."""
++    n = len(r.lines)
++    return f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++
++
+ def render_report(b: Batch, low_threshold: int) -> str:
+     """The daily report. Pure."""
+     revenue = sum(r.total for r in b.receipts)
+@@ -32,6 +38,9 @@
+     out += "Units sold:\n"
+     for sku, n in units_sold(b):
+         out += f"  {sku}: {n}\n"
++    out += "Accepted:\n"
++    for r in b.receipts:
++        out += f"  {order_summary(r)}\n"
+     if b.rejected:
+         out += "Rejected:\n"
+         for order_id, why in b.rejected:
+--- a/tests/test_audit.py
++++ b/tests/test_audit.py
+@@ -1,10 +1,43 @@
+ import os
+ import unittest
++from unittest import mock
+ 
+-from shop.audit import append_audit
++from shop.audit import append_audit, describe_order
++from shop.checkout import process_orders
++from shop.report import render_report
++from tests.helpers import order, test_catalog, test_stock
+ 
+ 
+ class AuditTest(unittest.TestCase):
++    def test_the_report_does_not_change_the_audit_log(self):
++        path = "audit/test-report-audit.log"
++        with open(path, "w", encoding="utf-8") as f:
++            f.write("ORDER OLD test 1\n")
++        try:
++            b = process_orders(test_catalog(), test_stock(),
++                               [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")], 800)
++            with mock.patch.dict(os.environ, {"SHOP_AUDIT_PATH": path}):
++                render_report(b, 3)
++            with open(path, encoding="utf-8") as f:
++                self.assertEqual(f.read(), "ORDER OLD test 1\n")
++        finally:
++            os.remove(path)
++
++    def test_describe_order_still_logs_a_summary(self):
++        path = "audit/test-summary-audit.log"
++        with open(path, "w", encoding="utf-8") as f:
++            f.write("")
++        try:
++            b = process_orders(test_catalog(), test_stock(),
++                               [order("A1", "KB-01x1;CB-02x3", "SAVE10")], 800)
++            with mock.patch.dict(os.environ, {"SHOP_AUDIT_PATH": path}):
++                text = describe_order(b.receipts[0])
++            self.assertEqual(text, "A1 test $66.06 (2 lines)")
++            with open(path, encoding="utf-8") as f:
++                self.assertEqual(f.read(), "SUMMARY A1 test $66.06 (2 lines)\n")
++        finally:
++            os.remove(path)
++
+     def test_the_audit_log_is_appended_to(self):
+         path = "audit/test-audit.log"
+         with open(path, "w", encoding="utf-8") as f:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -32,6 +32,7 @@
+         self.assertIn("Orders: 1 accepted, 1 rejected\n", text)
+         self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
+         self.assertIn("Units sold:\n  CB-02: 3\n  KB-01: 1\n", text)
++        self.assertIn("Accepted:\n  A1 test $66.06 (2 lines)\nRejected:\n  A2: not enough BK-04: have 2, need 9\n", text)
+         self.assertIn("Low stock:\n  BK-04: 2\n", text)
+         self.assertEqual(money(5), "$0.05")
+         self.assertEqual(money(123456), "$1234.56")

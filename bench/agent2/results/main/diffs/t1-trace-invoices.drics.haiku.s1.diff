@@ -1,0 +1,102 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -4,6 +4,7 @@
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+ // file is bad.
+ import shop.activity
++import shop.audit
+ import shop.billing
+ import shop.checkout
+ import shop.config
+@@ -86,7 +87,9 @@
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+     let ctx = data.ctx
+-    let first_invoice = settings.get_int("INVOICE_START", 1)?
++    let invoice_start = settings.get_int("INVOICE_START", 1)?
++    let audit_log = audit.read_log(cfg.audit_path)
++    let first_invoice = billing.first_number(audit_log, invoice_start)
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+--- a/shop/billing.drc
++++ b/shop/billing.drc
+@@ -1,7 +1,8 @@
+ // shop/billing.drc: invoices, due dates and installments.
+ //
+ // Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+-// job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
++// job passes in. That number comes from the audit log text (`first_number`), so numbers continue
++// across runs. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+ // 500.00 is paid in three installments that differ by at most a cent.
+ import shop.model
+ import shop.money
+@@ -26,6 +27,32 @@
+     } else {
+         [total]
+     }
++}
++
++// The numbers of the INVOICE lines of an audit log text, in file order. Lines whose number is not
++// a whole number are skipped.
++pub fn invoice_numbers(log: Str) -> List<Int> {
++    let mut out = []
++    for line in log.lines() {
++        if line.starts_with("INVOICE ") {
++            let parts = line.split(" ")
++            match text.nat(parts[1], "INVOICE") {
++                Ok(n) => { out.push(n) },
++                Err(_) => {},
++            }
++        }
++    }
++    out
++}
++
++// The first invoice number of a run: one more than the highest INVOICE number in the audit log
++// text `log`, or `start` when the log has no invoices yet.
++pub fn first_number(log: Str, start: Int) -> Int {
++    let nums = invoice_numbers(log)
++    if nums.is_empty() {
++        return start
++    }
++    nums.fold(nums[0], fn(acc, n) { max(acc, n) }) + 1
+ }
+ 
+ // The invoice of one receipt.
+@@ -101,3 +128,13 @@
+     }
+     (net, tax, total)
+ }
++
++test "invoice numbers come from the audit log" {
++    let log = "RUN start d1\nINVOICE 1 A1 500\nORDER A2 ann 7\nINVOICE 2 A2 600\nINVOICE x A3 1\nINVOICE 9 A4 8\n"
++    expect invoice_numbers(log) == [1, 2, 9]
++    expect first_number(log, 1) == 10
++    expect first_number("INVOICE 9 A4 8\nINVOICE 2 A2 6\n", 1) == 10
++    expect first_number("RUN start d1\n", 1) == 1
++    expect first_number("RUN start d1\n", 50) == 50
++    expect first_number("", 5) == 5
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -261,6 +261,19 @@
+     expect journal.count(path, "TWO") == 2
+ }
+ 
++// The incident: the night's invoices were in the log, yet the next run numbered from 1 again.
++test "the next run continues the invoice numbers" uses File {
++    let path = "audit/test-invoices.log"
++    write_file(path, "")?
++    for n in range(1, 10) {
++        audit.append_line(path, "INVOICE ${n} B${n} 100")?
++    }
++    let log = audit.read_log(path)
++    expect billing.first_number(log, 1) == 10
++    expect billing.first_number(audit.read_log("audit/no-such-log.log"), 1) == 1
++    write_file(path, "")?
++}
++
+ test "read_data" uses File {
+     let src = store.read_data("data", "catalog.csv")?
+     expect src.starts_with("sku,")

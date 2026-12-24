@@ -1,0 +1,57 @@
+enum Light {
+    Red,
+    Green,
+    Yellow,
+    Off,
+}
+
+enum Event {
+    Tick,
+    Fault,
+    Repair,
+}
+
+fn step(state: Light, event: Event) -> Light {
+    match event {
+        Tick => match state {
+            Red => Green,
+            Green => Yellow,
+            Yellow => Red,
+            Off => Off,
+        },
+        Fault => Off,
+        Repair => match state {
+            Off => Red,
+            _ => state,
+        },
+    }
+}
+
+fn run_light(start: Light, events: List<Event>) -> Light {
+    let mut state = start
+    for e in events {
+        state = step(state, e)
+    }
+    state
+}
+
+test "tick cycles through the colours" {
+    expect run_light(Red, [Tick]) == Green
+    expect run_light(Green, [Tick]) == Yellow
+    expect run_light(Yellow, [Tick]) == Red
+}
+
+test "empty events keep the start state" {
+    expect run_light(Red, []) == Red
+}
+
+test "fault turns any light off and repair restores Red" {
+    expect run_light(Green, [Fault]) == Off
+    expect run_light(Off, [Repair]) == Red
+    expect run_light(Green, [Repair]) == Green
+}
+
+test "events apply in order" {
+    expect run_light(Green, [Tick, Tick]) == Red
+    expect run_light(Red, [Fault, Tick]) == Off
+}

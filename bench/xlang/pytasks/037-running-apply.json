@@ -1,0 +1,111 @@
+{
+  "id": "037-running-apply",
+  "title": "Running results with an effect variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Return the running results of combining the items of xs with f. The result has one item for each item of xs: the first is xs[0], and each later one is f(the previous result item, the next item of xs). So with f = addition, [1, 2, 3] gives [1, 3, 6], and with f(a, b) = a - b, [10, 3, 2] gives [10, 7, 5]. An empty list gives []. Call f exactly once for each item after the first, from left to right. f may have side effects: running_apply itself must do no I/O of its own, and does exactly what f does. A hidden test passes an f that reads an environment variable.",
+  "signatures": [
+    "def running_apply(xs: list[int], f: Callable[[int, int], int]) -> list[int]:"
+  ],
+  "functions": [
+    {
+      "name": "running_apply",
+      "nparams": 2,
+      "params": [
+        "xs",
+        "f"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3, 4]",
+        "lambda a, b: a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 3, 6, 10]"
+      },
+      "display": "running_apply([1, 2, 3, 4], lambda a, b: a + b) == [1, 3, 6, 10]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]",
+        "lambda a, b: a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "running_apply([], lambda a, b: a + b) == []"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[3, 1, 4, 1, 5]",
+        "lambda a, b: max(a, b)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[3, 3, 4, 4, 5]"
+      },
+      "display": "running_apply([3, 1, 4, 1, 5], lambda a, b: max(a, b)) == [3, 3, 4, 4, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[5]",
+        "lambda a, b: a * b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[5]"
+      },
+      "display": "running_apply([5], lambda a, b: a * b) == [5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[10, 3, 2]",
+        "lambda a, b: a - b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[10, 7, 5]"
+      },
+      "display": "running_apply([10, 3, 2], lambda a, b: a - b) == [10, 7, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3]",
+        "lambda acc, x: acc * 10 + x"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 12, 123]"
+      },
+      "display": "running_apply([1, 2, 3], lambda acc, x: acc * 10 + x) == [1, 12, 123]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3]",
+        "lambda a, b: a + b + int(os.environ.get(\"DRICSBENCH_BONUS\", \"0\"))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 103, 206]"
+      },
+      "display": "running_apply([1, 2, 3], lambda a, b: a + b + int(os.environ.get(\"DRICSBENCH_BONUS\", \"0\"))) == [1, 103, 206]"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_BONUS": "100"
+  },
+  "spared": []
+}

@@ -1,0 +1,45 @@
+// Returns the arithmetic mean, or None for an empty list.
+fn average(xs: List<Int>) -> Option<Float> {
+    if xs.is_empty() { return None }
+
+    let mut float_sum = 0.0
+    let mut magnitude = 0.0
+    for x in xs {
+        let f = x.to_float()
+        float_sum = float_sum + f
+        magnitude = magnitude + f.abs()
+    }
+
+    let count = xs.len().to_float()
+
+    // Use the exact integer sum when it cannot overflow.
+    if magnitude < 9000000000000000000.0 {
+        let mut sum = 0
+        for x in xs {
+            sum = sum + x
+        }
+        return Some(sum.to_float() / count)
+    }
+
+    Some(float_sum / count)
+}
+
+test "average of several numbers" {
+    expect average([1, 2, 3, 4]) == Some(2.5)
+}
+
+test "average of an empty list" {
+    expect average([]) == None
+}
+
+test "average of one number" {
+    expect average([5]) == Some(5.0)
+}
+
+test "average with negative numbers" {
+    expect average([-1, -2]) == Some(-1.5)
+}
+
+test "average does not overflow" {
+    expect average([9223372036854775807, 9223372036854775807]).is_some()
+}

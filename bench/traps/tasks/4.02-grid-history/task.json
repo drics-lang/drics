@@ -1,0 +1,160 @@
+{
+  "category": 4,
+  "title": "Replay moves on a grid, keeping every snapshot",
+  "description": "Write `history(grid, moves)`, which replays `moves` on a grid of numbers and returns the grid as it is after each move: one snapshot per move, in order (no snapshot for the starting grid).\n\nA move adds `delta` to the cell at `row`, `col` (both counted from 0). Rows may have different lengths. Move K (counting from 1) whose cell does not exist fails the whole call with the error `move K out of bounds`.\n\nEach snapshot must keep showing the grid as it was at that point, and the caller's `grid` must not change.",
+  "types": {
+    "drics": "type Move {\n    row: Int\n    col: Int\n    delta: Int\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Move:\n    row: int\n    col: int\n    delta: int"
+  },
+  "signatures": {
+    "drics": [
+      "fn history(grid: List<List<Int>>, moves: List<Move>) -> Result<List<List<List<Int>>>, Str>"
+    ],
+    "python": [
+      "def history(grid: list[list[int]], moves: list[Move]) -> list[list[list[int]]]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[0, 0], [0, 0]]"
+      ],
+      "drics": "history(g, [Move { row: 0, col: 1, delta: 5 }, Move { row: 1, col: 0, delta: 2 }]) == Ok([[[0, 5], [0, 0]], [[0, 5], [2, 0]]])",
+      "python_pre": [
+        "g = [[0, 0], [0, 0]]"
+      ],
+      "python": "history(g, [Move(0, 1, 5), Move(1, 0, 2)]) == [[[0, 5], [0, 0]], [[0, 5], [2, 0]]]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[1]]"
+      ],
+      "drics": "history(g, [Move { row: 0, col: 0, delta: 1 }, Move { row: 0, col: 1, delta: 1 }]) == Err(\"move 2 out of bounds\")",
+      "python_pre": [
+        "g = [[1]]"
+      ],
+      "python": "raises(lambda: history(g, [Move(0, 0, 1), Move(0, 1, 1)]), \"move 2 out of bounds\")"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[1, 2]]"
+      ],
+      "drics": "history(g, []) == Ok([])",
+      "python_pre": [
+        "g = [[1, 2]]"
+      ],
+      "python": "history(g, []) == []"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[0, 0], [0, 0]]"
+      ],
+      "drics": "history(g, [Move { row: 0, col: 0, delta: 1 }, Move { row: 0, col: 0, delta: 1 }, Move { row: 1, col: 1, delta: -3 }]) == Ok([[[1, 0], [0, 0]], [[2, 0], [0, 0]], [[2, 0], [0, -3]]])",
+      "python_pre": [
+        "g = [[0, 0], [0, 0]]"
+      ],
+      "python": "history(g, [Move(0, 0, 1), Move(0, 0, 1), Move(1, 1, -3)]) == [[[1, 0], [0, 0]], [[2, 0], [0, 0]], [[2, 0], [0, -3]]]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[5]]"
+      ],
+      "drics": "history(g, [Move { row: 1, col: 0, delta: 1 }]) == Err(\"move 1 out of bounds\")",
+      "python_pre": [
+        "g = [[5]]"
+      ],
+      "python": "raises(lambda: history(g, [Move(1, 0, 1)]), \"move 1 out of bounds\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[5]]"
+      ],
+      "drics": "history(g, [Move { row: -1, col: 0, delta: 1 }]) == Err(\"move 1 out of bounds\")",
+      "python_pre": [
+        "g = [[5]]"
+      ],
+      "python": "raises(lambda: history(g, [Move(-1, 0, 1)]), \"move 1 out of bounds\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[1, 2, 3], [4]]"
+      ],
+      "drics": "history(g, [Move { row: 1, col: 0, delta: 1 }, Move { row: 1, col: 2, delta: 1 }]) == Err(\"move 2 out of bounds\")",
+      "python_pre": [
+        "g = [[1, 2, 3], [4]]"
+      ],
+      "python": "raises(lambda: history(g, [Move(1, 0, 1), Move(1, 2, 1)]), \"move 2 out of bounds\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let g: List<List<Int>> = []"
+      ],
+      "drics": "history(g, [Move { row: 0, col: 0, delta: 1 }]) == Err(\"move 1 out of bounds\")",
+      "python_pre": [
+        "g = []"
+      ],
+      "python": "raises(lambda: history(g, [Move(0, 0, 1)]), \"move 1 out of bounds\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]"
+      ],
+      "drics": "history(g, [Move { row: 0, col: 0, delta: 0 }, Move { row: 1, col: 2, delta: 1 }, Move { row: 2, col: 1, delta: 2 }, Move { row: 0, col: 0, delta: 3 }, Move { row: 1, col: 2, delta: 4 }, Move { row: 2, col: 1, delta: 5 }]) == Ok([[[0, 0, 0], [0, 0, 0], [0, 0, 0]], [[0, 0, 0], [0, 0, 1], [0, 0, 0]], [[0, 0, 0], [0, 0, 1], [0, 2, 0]], [[3, 0, 0], [0, 0, 1], [0, 2, 0]], [[3, 0, 0], [0, 0, 5], [0, 2, 0]], [[3, 0, 0], [0, 0, 5], [0, 7, 0]]])",
+      "python_pre": [
+        "g = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]"
+      ],
+      "python": "history(g, [Move(0, 0, 0), Move(1, 2, 1), Move(2, 1, 2), Move(0, 0, 3), Move(1, 2, 4), Move(2, 1, 5)]) == [[[0, 0, 0], [0, 0, 0], [0, 0, 0]], [[0, 0, 0], [0, 0, 1], [0, 0, 0]], [[0, 0, 0], [0, 0, 1], [0, 2, 0]], [[3, 0, 0], [0, 0, 1], [0, 2, 0]], [[3, 0, 0], [0, 0, 5], [0, 2, 0]], [[3, 0, 0], [0, 0, 5], [0, 7, 0]]]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[0, 0], [0, 0]]",
+        "let h = history(g, [Move { row: 0, col: 1, delta: 5 }, Move { row: 1, col: 0, delta: 2 }])"
+      ],
+      "drics": "g == [[0, 0], [0, 0]]",
+      "python_pre": [
+        "g = [[0, 0], [0, 0]]",
+        "try:\n    history(g, [Move(0, 1, 5), Move(1, 0, 2)])\nexcept ValueError:\n    pass"
+      ],
+      "python": "g == [[0, 0], [0, 0]]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let g: List<List<Int>> = [[7]]",
+        "let h = history(g, [Move { row: 0, col: 0, delta: 1 }, Move { row: 0, col: 5, delta: 1 }])"
+      ],
+      "drics": "g == [[7]]",
+      "python_pre": [
+        "g = [[7]]",
+        "try:\n    history(g, [Move(0, 0, 1), Move(0, 5, 1)])\nexcept ValueError:\n    pass"
+      ],
+      "python": "g == [[7]]"
+    }
+  ],
+  "trap": {
+    "what": "Python-specific: appending the same grid object, or a shallow copy (`grid.copy()`, `list(grid)`, `grid[:]`), makes all snapshots share rows, so every snapshot ends up showing the final grid, and the caller's grid changes too. In Drics lists are values, so each snapshot is independent by construction. Edge case for both: a negative row or column is out of bounds.",
+    "catches": "no checker; hidden tests only. This trap can only hit Python",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

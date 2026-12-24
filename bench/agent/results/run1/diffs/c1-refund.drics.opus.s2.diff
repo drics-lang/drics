@@ -1,0 +1,94 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -361,6 +361,34 @@
+     b
+ }
+ 
++// amount * part / whole, rounded down. The plain product can overflow Int, so `amount` is
++// multiplied in two steps, as (high * 1000000 + low), carrying the remainder of the first.
++fn share_of(amount: Int, part: Int, whole: Int) -> Int
++    requires whole > 0 and whole <= 1000000000000 and part >= 0 and part <= whole
++        and amount >= 0 and amount <= 2000000000000
++    ensures result >= 0 and result <= amount
++{
++    let high = part * (amount / 1000000)
++    let low = part * (amount % 1000000)
++    high / whole * 1000000 + (high % whole * 1000000 + low) / whole
++}
++
++// The refund for returning `qty` units of `sku`: their share of what the customer paid, after
++// discounts and with tax, rounded down to a whole cent. Never negative, never more than r.total.
++fn refund_amount(r: Receipt, sku: Str, qty: Int) -> Result<Int, Str> {
++    if qty < 1 { return Err("bad quantity ${qty}") }
++    let bought = r.lines.filter(fn(l) { l.sku == sku })
++    let unit = match bought.first() {
++        Some(l) => l.unit,      // the same on every line of the SKU
++        None => return Err("${sku} is not on order ${r.order_id}"),
++    }
++    let units = bought.fold(0, fn(acc, l) { acc + l.qty })
++    if qty > units { return Err("cannot refund ${qty} of ${sku}: bought ${units}") }
++    if r.subtotal == 0 { return Ok(0) }     // only free products: nothing was paid
++    // `tax` limits a receipt to a subtotal of 10^12 and a total of twice that, as `share_of` needs.
++    Ok(share_of(r.total, unit * qty, r.subtotal))
++}
++
+ // ===== audit =====
+ 
+ // One line per event, fields separated by single spaces; the reason is the rest of the line.
+@@ -562,6 +590,56 @@
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+ }
+ 
++test "refunds" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
++    expect refund_amount(r, "CB-02", 1) == Ok(582)      // 599 * 6606 / 6796 = 582.25
++    expect refund_amount(r, "CB-02", 3) == Ok(1746)     // 1746.76
++    expect refund_amount(r, "KB-01", 1) == Ok(4859)
++}
++
++test "refund errors, in order" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", ""), 800)?
++    expect refund_amount(r, "ZZ-01", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "KB-01", -1) == Err("bad quantity -1")
++    expect refund_amount(r, "ZZ-01", 9) == Err("ZZ-01 is not on order A1")
++    expect refund_amount(r, "CB-02", 4) == Err("cannot refund 4 of CB-02: bought 3")
++}
++
++test "refund of a SKU on several lines" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "CB-02x2;KB-01x1;CB-02x1", "SAVE10"), 800)?
++    expect refund_amount(r, "CB-02", 3) == Ok(1746)
++    expect refund_amount(r, "CB-02", 4) == Err("cannot refund 4 of CB-02: bought 3")
++}
++
++test "refund when nothing was paid" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "ST-05x2", "TENOFF"), 800)?
++    expect r.total == 0 and refund_amount(r, "ST-05", 1) == Ok(0)
++    let free = [Product { sku: "FR-01", name: "Flyer", category: "books", price: 0 }]
++    let mut stock = test_stock()
++    stock["FR-01"] = 5
++    let (f, _) = place_order(free, stock, order("A2", "FR-01x2", ""), 800)?
++    expect f.subtotal == 0 and refund_amount(f, "FR-01", 2) == Ok(0)
++    expect refund_amount(f, "FR-01", 3) == Err("cannot refund 3 of FR-01: bought 2")
++}
++
++test "refunds on the largest orders do not overflow" {
++    let catalog = [
++        Product { sku: "BIG", name: "Big", category: "hardware", price: 1000000000 },
++        Product { sku: "ODD", name: "Odd", category: "hardware", price: 999999999 },
++    ]
++    let mut stock: Map<Str, Int> = Map()
++    stock["BIG"] = 1000
++    stock["ODD"] = 1000
++    let (r, _) = place_order(catalog, stock, order("A1", "BIGx1000", ""), 10000)?
++    expect r.total == 2000000000000
++    expect refund_amount(r, "BIG", 1000) == Ok(r.total)
++    expect refund_amount(r, "BIG", 999) == Ok(1998000000000)
++    let (o, _) = place_order(catalog, stock, order("A2", "ODDx999", "SAVE10"), 0)?
++    expect o.total == 899099999101
++    expect refund_amount(o, "ODD", 1) == Ok(899999999)  // total / 999, rounded down
++    expect refund_amount(o, "ODD", 999) == Ok(o.total)
++}
++
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)

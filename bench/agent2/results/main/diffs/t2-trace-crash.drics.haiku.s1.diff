@@ -1,0 +1,203 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -22,7 +22,7 @@
+ type Loaded {
+     ctx: model.Context
+     stock: Map<Str, model.StockItem>
+-    orders: List<model.Order>
++    orders: List<Result<model.Order, model.Reject>> // an unparsable line is an Err, in file order
+     points: Map<Str, Int>
+     returns: List<returns.Return>
+ }
+@@ -93,32 +93,41 @@
+     let mut points = data.points
+     let mut receipts = []
+     let mut rejects = []
+-    for order in data.orders {
+-        match checkout.place(ctx, order, stock) {
+-            Err(why) => {
+-                let rj = model.Reject { order_id: order.id, reason: why }
++    for entry in data.orders {
++        match entry {
++            Err(rj) => {
+                 rejects.push(rj)
+                 journal.write_lines(cfg.audit_path, [checkout.reject_event(rj)])?
+             },
+-            Ok(placed) => match risk.held(ctx, order, placed.receipt) {
+-                Some(why) => {
++            Ok(order) => match checkout.place(ctx, order, stock) {
++                Err(why) => {
+                     let rj = model.Reject { order_id: order.id, reason: why }
+                     rejects.push(rj)
+-                    let held = risk.risk_event(order.id, risk.score(ctx, order, placed.receipt))
+-                    journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
++                    journal.write_lines(cfg.audit_path, [checkout.reject_event(rj)])?
+                 },
+-                None => {
+-                    stock = placed.stock
+-                    receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
+-                    let got = loyalty.earned(placed.receipt)
+-                    if got > 0 {
+-                        points = loyalty.add(points, order.customer, got)
++                Ok(placed) => match risk.held(ctx, order, placed.receipt) {
++                    Some(why) => {
++                        let rj = model.Reject { order_id: order.id, reason: why }
++                        rejects.push(rj)
++                        let held = risk.risk_event(order.id, risk.score(ctx, order, placed.receipt))
++                        journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
++                    },
++                    None => {
++                        stock = placed.stock
++                        receipts.push(placed.receipt)
+                         journal.write_lines(
+                             cfg.audit_path,
+-                            [loyalty.points_event(order.customer, got, points[order.customer])],
++                            [checkout.receipt_event(placed.receipt)],
+                         )?
+-                    }
++                        let got = loyalty.earned(placed.receipt)
++                        if got > 0 {
++                            points = loyalty.add(points, order.customer, got)
++                            journal.write_lines(
++                                cfg.audit_path,
++                                [loyalty.points_event(order.customer, got, points[order.customer])],
++                            )?
++                        }
++                    },
+                 },
+             },
+         }
+--- a/shop/orders.drc
++++ b/shop/orders.drc
+@@ -56,17 +56,29 @@
+     Ok(model.Order { id, customer: f[1], lines, codes: text.split_list(f[3], ";"), ship })
+ }
+ 
+-// orders.csv as a list of Orders, in file order. Fails on any bad line.
+-pub fn parse_orders(src: Str) -> Result<List<model.Order>, Str> {
+-    let mut out = []
++// The order id of an orders.csv line: its first field, trimmed, as written (may be empty).
++pub fn line_id(line: Str) -> Str {
++    line.split(",").first().unwrap_or("").trim()
++}
++
++// orders.csv in file order. A line that cannot be parsed is not an error of the file: it is an
++// `Err(Reject)` at its place in the list, with its order id and the parse error as the reason, and
++// the other lines are unaffected. A duplicate order id (rejected lines included) fails the whole file.
++pub fn parse_orders(src: Str) -> Result<List<Result<model.Order, model.Reject>>, Str> {
++    let mut out: List<Result<model.Order, model.Reject>> = []
+     let mut seen = Map()
+     for line in text.data_lines(src) {
+-        let o = parse_order(line)?
+-        if seen.contains(o.id) {
+-            return Err("orders: duplicate id ${o.id}")
++        let id = line_id(line)
++        if id != "" {
++            if seen.contains(id) {
++                return Err("orders: duplicate id ${id}")
++            }
++            seen[id] = true
+         }
+-        seen[o.id] = true
+-        out.push(o)
++        match parse_order(line) {
++            Ok(o) => out.push(Ok(o)),
++            Err(why) => out.push(Err(model.Reject { order_id: id, reason: why })),
++        }
+     }
+     Ok(out)
+ }
+@@ -102,23 +114,65 @@
+     let os = parse_orders(
+         "h\nA1,ann,KB-01x2;CB-02x1,save10; TENOFF,standard\nA2,ben,BK-07x1,,pickup\n",
+     )?
+-    expect os.map(fn(o) { o.id }) == ["A1", "A2"]
+-    expect os[0].lines == [line("KB-01", 2), line("CB-02", 1)]
+-    expect os[0].codes == ["save10", "TENOFF"]
+-    expect os[1].codes == []
++    expect os.map(fn(r) { match r { Ok(o) => o.id, Err(_) => "" } }) == ["A1", "A2"]
++    match os[0] {
++        Ok(o) => {
++            expect o.lines == [line("KB-01", 2), line("CB-02", 1)]
++            expect o.codes == ["save10", "TENOFF"]
++        },
++        Err(_) => expect false,
++    }
++    match os[1] {
++        Ok(o) => expect o.codes == [],
++        Err(_) => expect false,
++    }
+ }
+ 
+-test "bad items" {
++test "bad items are rejected on their own" {
+     for bad in ["KB-01", "KB-01x0", "x2", "KB-01x-1"] {
+         let src = "h\nA1,ann,${bad},,standard\n"
+         let want = "order A1: bad item \"${bad}\""
+-        expect parse_orders(src) == Err(want)
++        expect parse_orders(src) == Ok([Err(model.Reject { order_id: "A1", reason: want })])
+     }
+ }
+ 
+-test "bad shipping and duplicates" {
+-    expect parse_orders("h\nA1,ann,KB-01x1,,drone\n").is_err()
++test "a bad line does not stop the others, and keeps its place" {
++    let rows = parse_orders(
++        "h\nA1,ann,KB-01x1,,standard\nB205,ann,,,standard\nC3,ben,MS-03x1,,pickup\n",
++    )?
++    expect rows.len() == 3
++    expect rows[0] == Ok(model.Order {
++        id: "A1",
++        customer: "ann",
++        lines: [line("KB-01", 1)],
++        codes: [],
++        ship: "standard",
++    })
++    expect rows[1] == Err(model.Reject { order_id: "B205", reason: "order B205: bad item \"\"" })
++    expect rows[2].is_ok()
++}
++
++test "a bad line's id is its trimmed first field" {
++    let rows = parse_orders("h\n B205 ,ann,KB-01,,standard\n")?
++    expect rows == [
++        Err(model.Reject { order_id: "B205", reason: "order B205: bad item \"KB-01\"" }),
++    ]
++}
++
++test "wrong field count and unknown shipping are rejected on their own" {
++    let rows = parse_orders("h\nB7,ann,KB-01x1\nB8,ann,KB-01x1,,drone\n")?
++    expect rows == [
++        Err(model.Reject {
++            order_id: "B7",
++            reason: "orders: expected 5 fields, got 3: B7,ann,KB-01x1",
++        }),
++        Err(model.Reject { order_id: "B8", reason: "order B8: unknown shipping drone" }),
++    ]
++}
++
++test "duplicates still fail the file" {
+     expect parse_orders("h\nA1,ann,KB-01x1,,pickup\nA1,ann,KB-01x1,,pickup\n").is_err()
++    expect parse_orders("h\nA1,ann,,,standard\nA1,ann,KB-01x1,,pickup\n").is_err()
+ }
+ 
+ test "merge_lines" {
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -119,6 +119,16 @@
+     expect checkout.reject_event(model.Reject { order_id: "A", reason: "why" }) == "REJECT A why"
+ }
+ 
++test "a bad order line does not stop the good ones" {
++    let rows = orders.parse_orders("h\nB205,ann,,,standard\nA1,ann,KB-01x1,,standard\n")?
++    expect rows.len() == 2
++    expect rows[0].is_err()
++    match rows[1] {
++        Ok(o) => expect checkout.place(context(false), o, stock()).is_ok(),
++        Err(_) => expect false,
++    }
++}
++
+ test "an unknown region uses the star zone" {
+     let p = checkout.place(
+         context(false),

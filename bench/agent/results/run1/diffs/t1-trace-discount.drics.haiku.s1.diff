@@ -1,0 +1,40 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -280,11 +280,14 @@
+         PercentOff(p) => remaining * p / 100,
+         AmountOff(a) => a,
+         BuyXGetY(sku, x, y) => {
++            // Only the units of `sku` count toward a group; other products in the order do not.
+             let mut units = 0
+             let mut unit = 0
+             for l in lines {
+-                units += l.qty
+-                if l.sku == sku { unit = l.unit }
++                if l.sku == sku {
++                    units += l.qty
++                    unit = l.unit
++                }
+             }
+             units / (x + y) * y * unit
+         },
+@@ -547,6 +550,20 @@
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+ }
+ 
++test "buy X get Y counts only the discounted SKU" {
++    // Order G701 from the incident: one cable and two keyboards with CABLES. One cable is not a group.
++    let g701 = [price_line(test_catalog()[1], 1), price_line(test_catalog()[0], 2)]
++    expect total_discount(g701, ["CABLES"]) == Ok(0)
++    // Order G703 from the incident: one mouse-style item and three stickers with STICKERS.
++    expect total_discount([price_line(test_catalog()[2], 3), price_line(test_catalog()[1], 1)], ["STICKERS"]) == Ok(0)
++    // Three cables are one group: one is free.
++    expect total_discount([price_line(test_catalog()[1], 3)], ["CABLES"]) == Ok(599)
++    // Cables split over two lines still count together.
++    expect total_discount([price_line(test_catalog()[1], 2), price_line(test_catalog()[0], 1), price_line(test_catalog()[1], 1)], ["CABLES"]) == Ok(599)
++    let (r, _) = place_order(test_catalog(), test_stock(), order("G701", "CB-02x1;KB-01x2", "CABLES"), 800)?
++    expect r.discount == 0 and r.subtotal == 10597
++}
++
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606

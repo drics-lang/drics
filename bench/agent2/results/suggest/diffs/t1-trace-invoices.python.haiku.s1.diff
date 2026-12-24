@@ -1,0 +1,137 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,8 +6,8 @@
+ 
+ import sys
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, audit, billing, checkout, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -42,7 +42,7 @@
+ def run(cfg) -> str:
+     """Place every order, write the audit log, return the report."""
+     ctx, stock, todo, points, back = load(cfg)
+-    first_invoice = settings.get_int("INVOICE_START", 1)
++    first_invoice = billing.first_number(audit.read_log(cfg.audit_path), settings.get_int("INVOICE_START", 1))
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+--- a/shop/billing.py
++++ b/shop/billing.py
+@@ -6,7 +6,7 @@
+ """
+ 
+ from shop import money, text
+-from shop.model import Invoice, Receipt
++from shop.model import DataError, Invoice, Receipt
+ 
+ 
+ def due_days(tier: str) -> int:
+@@ -35,6 +35,26 @@
+ def invoices(receipts, first: int) -> list:
+     """One invoice per receipt, numbered from ``first``."""
+     return [make_invoice(first + i, r) for i, r in enumerate(receipts)]
++
++
++def last_number(audit_text: str):
++    """The highest number of the INVOICE lines of the audit log's text, or None if it has none.
++    Raises DataError if an INVOICE line has no whole number."""
++    numbers = []
++    for line in audit_text.splitlines():
++        if line.startswith("INVOICE "):
++            parts = line.split(" ")
++            if len(parts) != 4:
++                raise DataError(f"audit: bad INVOICE line: {line}")
++            numbers.append(text.nat(parts[1], f"audit: INVOICE line: {line}"))
++    return max(numbers, default=None)
++
++
++def first_number(audit_text: str, start: int) -> int:
++    """The number of the first invoice of a run: one more than the highest INVOICE line of the
++    audit log's text, or ``start`` when there is none. Raises DataError on a bad INVOICE line."""
++    last = last_number(audit_text)
++    return start if last is None else last + 1
+ 
+ 
+ def invoice_event(inv: Invoice) -> str:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,37 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def invoice_numbers(self):
++        log = audit.read_log("audit/audit.log").splitlines()
++        return [int(l.split(" ")[1]) for l in log if l.startswith("INVOICE ")]
++
++    def test_second_run_continues_the_numbers(self):
++        # The incident: a second night's run numbered its invoices 1 to 9 again.
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "night1"}, clear=True):
++            app.run(config.load())
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "night2"}, clear=True):
++            app.run(config.load())
++        numbers = self.invoice_numbers()
++        self.assertEqual(numbers, list(range(1, 19)))
++        self.assertEqual(len(set(numbers)), len(numbers))
++
++    def test_first_run_uses_invoice_start(self):
++        with mock.patch.dict(os.environ, {"SHOP_INVOICE_START": "500"}, clear=True):
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers(), list(range(500, 509)))
++        with mock.patch.dict(os.environ, {"SHOP_INVOICE_START": "1"}, clear=True):
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers()[9:], list(range(509, 518)))
++
++    def test_bad_invoice_line_stops_before_writing(self):
++        with open("audit/audit.log", "w") as f:
++            f.write("INVOICE x1 A1 5\n")
++        before = audit.read_log("audit/audit.log")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with self.assertRaises(DataError):
++                app.run(config.load())
++        self.assertEqual(audit.read_log("audit/audit.log"), before)
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop import billing, checkout, inventory, report
+-from shop.model import Reject, Rejected
++from shop.model import DataError, Reject, Rejected
+ from tests import helpers
+ 
+ 
+@@ -59,6 +59,25 @@
+         self.assertEqual(billing.invoice_event(invs[0]), f"INVOICE 41 A1 {self.small.total}")
+         self.assertEqual(billing.invoice_label(42), "INV-0042")
+ 
++    def test_first_number_continues_the_audit_log(self):
++        self.assertIsNone(billing.last_number(""))
++        self.assertEqual(billing.first_number("", 1), 1)
++        self.assertEqual(billing.first_number("", 7), 7)
++        self.assertEqual(billing.first_number("RUN start 1\nORDER A1 ann 5\nRUN end 1\n", 7), 7)
++        log = "RUN start 1\nINVOICE 1 A1 500\nINVOICE 2 A2 300\nRUN end 1\n"
++        self.assertEqual(billing.first_number(log, 1), 3)
++        self.assertEqual(billing.first_number(log, 50), 3)
++        unordered = "INVOICE 5 A1 1\nINVOICE 12 A2 1\nINVOICE 3 A3 1\n"
++        self.assertEqual(billing.last_number(unordered), 12)
++        self.assertEqual(billing.first_number(unordered, 1), 13)
++        self.assertEqual(billing.last_number("ORDER A1 ann INVOICE 99\n"), None)
++
++    def test_bad_invoice_line_stops(self):
++        for log in ["INVOICE x A1 5\n", "INVOICE -1 A1 5\n", "INVOICE 4 A1\n", "INVOICE 4 A1 5 extra\n"]:
++            with self.subTest(log=log):
++                with self.assertRaises(DataError):
++                    billing.first_number(log, 1)
++
+     def test_installments(self):
+         inv = billing.make_invoice(1, self.big)
+         self.assertEqual(len(inv.installments), 3)

@@ -1,0 +1,29 @@
+fn is_balanced(s: Str) -> Bool {
+    // Stack of the closing brackets we still expect, most recent last.
+    let mut expected: List<Str> = []
+    for c in s.chars() {
+        if c == "(" {
+            expected.push(")")
+        } else if c == "[" {
+            expected.push("]")
+        } else if c == "\{" {
+            expected.push("\}")
+        } else if c == ")" or c == "]" or c == "\}" {
+            let top = expected.pop()
+            if top.unwrap_or("") != c {
+                return false
+            }
+        }
+    }
+    expected.is_empty()
+}
+
+test "balanced brackets" {
+    expect is_balanced("([]\{\})")
+    expect is_balanced("")
+    expect is_balanced("a(b[c]\{d\}e)f")
+    expect not is_balanced("(]")
+    expect not is_balanced(")")
+    expect not is_balanced("((")
+    expect not is_balanced("([)]")
+}

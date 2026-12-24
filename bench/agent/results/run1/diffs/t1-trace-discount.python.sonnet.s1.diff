@@ -1,0 +1,38 @@
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -58,8 +58,8 @@
+             units = 0
+             unit = 0
+             for l in lines:
+-                units += l.qty
+                 if l.sku == sku:
++                    units += l.qty
+                     unit = l.unit
+             off = units // (x + y) * y * unit
+     result = max(0, min(off, remaining))
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -23,6 +23,23 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_buy_x_get_y_counts_only_its_own_sku(self):
++        keyboard, cable, sticker = test_catalog()[:3]
++        # Order G701: one cable and two keyboards is not two cables.
++        lines = [price_line(cable, 1), price_line(keyboard, 2)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 0)
++        # Order G703: another product must not complete a group of stickers.
++        lines = [price_line(keyboard, 1), price_line(sticker, 3)]
++        self.assertEqual(total_discount(lines, ["STICKERS"]), 0)
++        # Other products neither add to nor take away from a qualifying quantity.
++        lines = [price_line(cable, 3), price_line(keyboard, 3)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 599)
++        # The same SKU on two lines counts together.
++        lines = [price_line(cable, 2), price_line(keyboard, 1), price_line(cable, 1)]
++        self.assertEqual(total_discount(lines, ["CABLES"]), 599)
++        # None of the SKU in the order.
++        self.assertEqual(total_discount([price_line(keyboard, 3)], ["CABLES"]), 0)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

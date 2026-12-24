@@ -1,0 +1,23 @@
+type Cycle {
+    tail: Int,
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    let mut seen: Map<Int, Int> = Map()
+    let mut x = start
+    let mut i = 0
+    while not seen.contains(x) {
+        seen[x] = i
+        x = f(x)
+        i += 1
+    }
+    let tail = seen[x]
+    Cycle { tail: tail, length: i - tail }
+}
+
+test "find_cycle examples" {
+    expect find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 }) == Cycle { tail: 0, length: 6 }
+    expect find_cycle(5, fn(x: Int) -> Int { x }) == Cycle { tail: 0, length: 1 }
+    expect find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } }) == Cycle { tail: 1, length: 3 }
+}

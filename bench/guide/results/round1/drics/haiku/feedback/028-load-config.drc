@@ -1,0 +1,89 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn strip(s: Str) -> Str {
+    let mut start = 0
+    let mut end = s.len()
+    while start < end {
+        if s[start] == " " { start += 1 } else { break }
+    }
+    while end > start {
+        if s[end - 1] == " " { end -= 1 } else { break }
+    }
+    s.slice(start, end)
+}
+
+fn all_digits(s: Str) -> Bool {
+    let mut ok = s.len() > 0
+    for c in s {
+        if not c.is_digit() { ok = false }
+    }
+    ok
+}
+
+fn parse_port(v: Str) -> Option<Int> {
+    if v.len() > 5 or not all_digits(v) { return None }
+    match v.parse_int() {
+        Ok(n) => {
+            if n >= 1 and n <= 65535 { Some(n) } else { None }
+        },
+        Err(_) => { None },
+    }
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => { t },
+        Err(_) => { return Err("cannot read file") },
+    }
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut lineno = 0
+    for raw in text.split("\n") {
+        lineno += 1
+        let line = strip(raw)
+        if line.len() == 0 or line.starts_with("#") { continue }
+        let eq = match line.index_of("=") {
+            Some(i) => { i },
+            None => { return Err("line ${lineno}: expected key = value") },
+        }
+        let key = strip(line.slice(0, eq))
+        let value = strip(line.slice(eq + 1, line.len()))
+        if key.len() == 0 { return Err("line ${lineno}: expected key = value") }
+        if key == "name" {
+            name = Some(value)
+        } else if key == "port" {
+            match parse_port(value) {
+                Some(p) => { port = Some(p) },
+                None => { return Err("line ${lineno}: invalid port") },
+            }
+        } else if key == "debug" {
+            if value == "true" {
+                debug = Some(true)
+            } else if value == "false" {
+                debug = Some(false)
+            } else {
+                return Err("line ${lineno}: invalid bool")
+            }
+        } else {
+            return Err("line ${lineno}: unknown key ${key}")
+        }
+    }
+    let n = match name {
+        Some(v) => { v },
+        None => { return Err("missing key name") },
+    }
+    let p = match port {
+        Some(v) => { v },
+        None => { return Err("missing key port") },
+    }
+    let d = match debug {
+        Some(v) => { v },
+        None => { return Err("missing key debug") },
+    }
+    Ok(Config { name: n, port: p, debug: d })
+}

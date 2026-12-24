@@ -1,0 +1,33 @@
+fn is_balanced(s: Str) -> Bool {
+    let mut stack: List<Str> = []
+    for c in s {
+        if c == "(" or c == "[" or c == "\{" {
+            stack.push(c)
+        } else if c == ")" or c == "]" or c == "\}" {
+            let top = stack.pop()
+            let open = top.unwrap_or("")
+            if open != opener(c) { return false }
+        }
+    }
+    stack.is_empty()
+}
+
+fn opener(c: Str) -> Str {
+    if c == ")" {
+        "("
+    } else if c == "]" {
+        "["
+    } else {
+        "\{"
+    }
+}
+
+test "is_balanced" {
+    expect is_balanced("([]\{\})")
+    expect is_balanced("")
+    expect is_balanced("a(b)c")
+    expect not is_balanced("(]")
+    expect not is_balanced(")")
+    expect not is_balanced("((")
+    expect not is_balanced("([)]")
+}

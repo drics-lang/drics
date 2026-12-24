@@ -1,0 +1,87 @@
+type Person {
+    first: Str
+    last: Str
+}
+
+type Company {
+    legal_name: Str
+    department: Option<Str>
+}
+
+enum Recipient {
+    ToPerson(Person),
+    ToCompany(Company),
+}
+
+type Address {
+    street: Str
+    city: Str
+    postcode: Str
+    country: Str
+}
+
+type Parcel {
+    to: Recipient
+    address: Address
+}
+
+fn company_lines(c: Company) -> List<Str> {
+    let mut lines: List<Str> = [c.legal_name]
+    if let Some(d) = c.department {
+        lines.push("Attn: ${d}")
+    }
+    lines
+}
+
+fn recipient_lines(to: Recipient) -> List<Str> {
+    match to {
+        ToPerson(p) => ["${p.first} ${p.last}"],
+        ToCompany(c) => company_lines(c),
+    }
+}
+
+fn place_lines(a: Address) -> List<Str> {
+    if a.country == "GB" {
+        [a.city.upper(), a.postcode]
+    } else if a.country == "US" {
+        ["${a.city} ${a.postcode}"]
+    } else {
+        ["${a.postcode} ${a.city}"]
+    }
+}
+
+fn label_lines(parcel: Parcel) -> List<Str> {
+    let mut lines = recipient_lines(parcel.to)
+    lines.push(parcel.address.street)
+    for line in place_lines(parcel.address) {
+        lines.push(line)
+    }
+    if parcel.address.country != "DE" {
+        lines.push(parcel.address.country)
+    }
+    lines
+}
+
+test "person in Germany omits the country code" {
+    expect label_lines(Parcel { to: ToPerson(Person { first: "Ada", last: "Lovelace" }), address: Address { street: "Main St 1", city: "Berlin", postcode: "10115", country: "DE" } }) == ["Ada Lovelace", "Main St 1", "10115 Berlin"]
+}
+
+test "person in GB uses uppercase city and keeps the country" {
+    expect label_lines(Parcel { to: ToPerson(Person { first: "Alan", last: "Turing" }), address: Address { street: "1 Bletchley Rd", city: "Milton Keynes", postcode: "MK3 6EB", country: "GB" } }) == ["Alan Turing", "1 Bletchley Rd", "MILTON KEYNES", "MK3 6EB", "GB"]
+}
+
+test "person in France uses postcode then city" {
+    expect label_lines(Parcel { to: ToPerson(Person { first: "Marie", last: "Curie" }), address: Address { street: "Rue 5", city: "Lyon", postcode: "69001", country: "FR" } }) == ["Marie Curie", "Rue 5", "69001 Lyon", "FR"]
+}
+
+test "person in the US uses city then postcode" {
+    expect label_lines(Parcel { to: ToPerson(Person { first: "Jo", last: "Smith" }), address: Address { street: "5th Ave", city: "New York", postcode: "10001", country: "US" } }) == ["Jo Smith", "5th Ave", "New York 10001", "US"]
+}
+
+test "company with a department gets an Attn line" {
+    expect label_lines(Parcel { to: ToCompany(Company { legal_name: "Acme GmbH", department: Some("Accounts") }), address: Address { street: "Hauptstr 3", city: "Hamburg", postcode: "20095", country: "DE" } }) == ["Acme GmbH", "Attn: Accounts", "Hauptstr 3", "20095 Hamburg"]
+}
+
+test "company without a department has no Attn line" {
+    expect label_lines(Parcel { to: ToCompany(Company { legal_name: "Acme Ltd", department: None }), address: Address { street: "High St 9", city: "Leeds", postcode: "LS1 4AP", country: "GB" } }) == ["Acme Ltd", "High St 9", "LEEDS", "LS1 4AP", "GB"]
+}

@@ -1,0 +1,74 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let mut text = ""
+    match read_file(path) {
+        Ok(t) => text = t,
+        Err(_) => return Err("cannot read file"),
+    }
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut n = 0
+    for raw in text.split("\n") {
+        n = n + 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") {
+            continue
+        }
+        let mut eq = 0
+        match line.index_of("=") {
+            Some(i) => eq = i,
+            None => return Err("line {n}: expected key = value"),
+        }
+        let key = line.slice(0, eq).trim()
+        let value = line.slice(eq + 1, line.len()).trim()
+        if key.is_empty() {
+            return Err("line {n}: expected key = value")
+        }
+        if not (key == "name" or key == "port" or key == "debug") {
+            return Err("line {n}: unknown key {key}")
+        }
+        if key == "name" {
+            name = Some(value)
+        } else if key == "port" {
+            let mut p = 0
+            match value.parse_int() {
+                Ok(v) => p = v,
+                Err(_) => return Err("line {n}: invalid port"),
+            }
+            if p < 1 or p > 65535 {
+                return Err("line {n}: invalid port")
+            }
+            port = Some(p)
+        } else {
+            if value == "true" {
+                debug = Some(true)
+            } else if value == "false" {
+                debug = Some(false)
+            } else {
+                return Err("line {n}: invalid bool")
+            }
+        }
+    }
+    let mut out_name = ""
+    match name {
+        Some(v) => out_name = v,
+        None => return Err("missing key name"),
+    }
+    let mut out_port = 0
+    match port {
+        Some(v) => out_port = v,
+        None => return Err("missing key port"),
+    }
+    let mut out_debug = false
+    match debug {
+        Some(v) => out_debug = v,
+        None => return Err("missing key debug"),
+    }
+    Ok(Config { name: out_name, port: out_port, debug: out_debug })
+}

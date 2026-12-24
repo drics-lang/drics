@@ -1,0 +1,238 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -139,17 +139,17 @@
+     Ok(stock)
+ }
+ 
+-// Take `qty` units of `sku` out of the stock. A SKU missing from the stock has 0 units.
+-fn reserve(stock: Map<Str, Int>, sku: Str, qty: Int) -> Result<Map<Str, Int>, Str>
+-    requires qty > 0
++// Take up to `qty` units of `sku` out of the stock. Returns the units taken (fewer when the stock
++// runs short) and the stock left. A SKU missing from the stock has 0 units.
++fn ship(stock: Map<Str, Int>, sku: Str, qty: Int) -> (Int, Map<Str, Int>)
++    requires qty > 0 and stock.get_or(sku, 0) >= 0
++    ensures result.0 >= 0 and result.0 <= qty
+ {
+     let have = stock.get_or(sku, 0)
+-    if have < qty {
+-        return Err("not enough ${sku}: have ${have}, need ${qty}")
+-    }
++    let shipped = min(qty, have)
+     let mut out = stock
+-    out[sku] = have - qty
+-    Ok(out)
++    out[sku] = have - shipped
++    (shipped, out)
+ }
+ 
+ // SKUs with fewer than `threshold` units, sorted by SKU.
+@@ -303,10 +303,17 @@
+ 
+ // ===== checkout =====
+ 
++// Units of a line that did not ship for lack of stock.
++type Backorder {
++    sku: Str
++    units: Int
++}
++
+ type Receipt {
+     order_id: Str
+     customer: Str
+-    lines: List<PricedLine>
++    lines: List<PricedLine>         // the shipped units only
++    backorders: List<Backorder>     // in the order's line order
+     subtotal: Int
+     discount: Int
+     tax: Int
+@@ -319,29 +326,37 @@
+     stock: Map<Str, Int>            // the stock after the accepted orders
+ }
+ 
+-// Price one order and take its units out of the stock. An order is all or nothing: on an error
+-// the stock is unchanged.
++// Price one order and take its units out of the stock. Each line ships what the stock covers
++// (lines take from the stock in order) and backorders the rest. Only shipped units are priced.
++// A bad quantity or SKU rejects the order, and so does an order with nothing in stock; on an
++// error the stock is unchanged.
+ fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+     -> Result<(Receipt, Map<Str, Int>), Str>
+ {
+     if order.lines.is_empty() { return Err("no items") }
+     let mut left = stock
+     let mut lines: List<PricedLine> = []
++    let mut backorders: List<Backorder> = []
+     for item in order.lines {
+         if item.qty <= 0 { return Err("bad quantity ${item.qty} for ${item.sku}") }
+         let p = match find_product(catalog, item.sku) {
+             Some(p) => p,
+             None => return Err("unknown SKU ${item.sku}"),
+         }
+-        left = reserve(left, item.sku, item.qty)?
+-        lines.push(price_line(p, item.qty))
+-    }
++        let (shipped, rest) = ship(left, item.sku, item.qty)
++        left = rest
++        if shipped < item.qty {
++            backorders.push(Backorder { sku: item.sku, units: item.qty - shipped })
++        }
++        if shipped > 0 { lines.push(price_line(p, shipped)) }
++    }
++    if lines.is_empty() { return Err("nothing in stock") }
+     let sub = subtotal(lines)
+     let off = total_discount(lines, order.codes)?
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+-        order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        order_id: order.id, customer: order.customer, lines, backorders, subtotal: sub,
++        discount: off, tax: t, total: sub - off + t,
+     }
+     Ok((r, left))
+ }
+@@ -368,16 +383,22 @@
+     "ORDER ${r.order_id} ${r.customer} ${r.total}"
+ }
+ 
++fn backorder_event(order_id: Str, bo: Backorder) -> Str {
++    "BACKORDER ${order_id} ${bo.sku} ${bo.units}"
++}
++
+ fn reject_event(order_id: Str, why: Str) -> Str {
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's ORDER line is followed by one BACKORDER line per backordered line.
+ fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
++            for bo in r.backorders { out.push(backorder_event(r.order_id, bo)) }
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
+         }
+@@ -428,6 +449,14 @@
+         let (sku, n) = entry
+         out = out + "  ${sku}: ${n}\n"
+     }
++    let mut backs: List<Str> = []
++    for r in b.receipts {
++        for bo in r.backorders { backs.push("  ${r.order_id} ${bo.sku}: ${bo.units}\n") }
++    }
++    if not backs.is_empty() {
++        out = out + "Backorders:\n"
++        for line in backs { out = out + line }
++    }
+     if not b.rejected.is_empty() {
+         out = out + "Rejected:\n"
+         for entry in b.rejected {
+@@ -509,13 +538,14 @@
+     expect parse_catalog("h\nA,a,x,1\nA,b,x,2").is_err()
+ }
+ 
+-test "stock and reservations" {
++test "stock and shipping" {
+     let s = parse_stock("sku,qty\nKB-01,5\nCB-02,0\n")?
+     expect s["KB-01"] == 5
+-    let after = reserve(s, "KB-01", 2)?
+-    expect after["KB-01"] == 3 and s["KB-01"] == 5
+-    expect reserve(s, "KB-01", 6) == Err("not enough KB-01: have 5, need 6")
+-    expect reserve(s, "ZZ-99", 1) == Err("not enough ZZ-99: have 0, need 1")
++    let (taken, after) = ship(s, "KB-01", 2)
++    expect taken == 2 and after["KB-01"] == 3 and s["KB-01"] == 5
++    let (short, empty) = ship(s, "KB-01", 6)
++    expect short == 5 and empty["KB-01"] == 0
++    expect ship(s, "ZZ-99", 1).0 == 0
+     expect low_stock(s, 3) == [("CB-02", 0)]
+ }
+ 
+@@ -549,28 +579,74 @@
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
+     expect left["KB-01"] == 4 and left["CB-02"] == 17
+-    expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+-        == Err("not enough BK-04: have 2, need 3")
+     expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800) == Err("unknown SKU ZZ-01")
+ }
+ 
+-test "a batch is all or nothing per order" {
+-    let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
++test "a short line is shipped in part and backordered" {
++    let (r, left) = place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)?
++    expect r.lines.len() == 1 and r.lines[0].qty == 2
++    expect r.backorders == [Backorder { sku: "BK-04", units: 1 }]
++    expect r.subtotal == 7000 and r.tax == 560 and r.total == 7560
++    expect left["BK-04"] == 0
++}
++
++test "lines of one SKU share the stock in line order" {
++    let (r, left) = place_order(test_catalog(), test_stock(), order("A4", "BK-04x1;BK-04x2", ""), 800)?
++    expect r.lines.len() == 2 and r.lines[0].qty == 1 and r.lines[1].qty == 1
++    expect r.backorders == [Backorder { sku: "BK-04", units: 1 }]
++    expect left["BK-04"] == 0
++}
++
++test "an order with nothing in stock is rejected" {
++    let mut s = test_stock()
++    s["BK-04"] = 0
++    expect place_order(test_catalog(), s, order("A5", "BK-04x1", ""), 800) == Err("nothing in stock")
++}
++
++test "whole-order checks run before the stock and codes checks" {
++    let mut s = test_stock()
++    s["BK-04"] = 0
++    expect place_order(test_catalog(), s, order("A6", "BK-04x1", "NOPE"), 800) == Err("nothing in stock")
++    expect place_order(test_catalog(), test_stock(), order("A7", "BK-04x0;ZZ-01x1", ""), 800)
++        == Err("bad quantity 0 for BK-04")
++    expect place_order(test_catalog(), test_stock(), order("A8", "KB-01x1;ZZ-01x1", ""), 800)
++        == Err("unknown SKU ZZ-01")
++    expect place_order(test_catalog(), test_stock(), order("A9", "CB-02x1", "NOPE"), 800)
++        == Err("unknown discount code NOPE")
++}
++
++test "a batch ships what it can and rejects the rest" {
++    let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", ""),
++              order("A4", "KB-01x1;ZZ-01x1", ""), order("A5", "CB-02x1", "NOPE")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+-    expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+-    expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect b.receipts.len() == 2
++    expect b.rejected == [("A3", "nothing in stock"), ("A4", "unknown SKU ZZ-01"), ("A5", "unknown discount code NOPE")]
++    expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 4 and b.stock["CB-02"] == 20
++    expect batch_events(os, b) == [
++        "ORDER A1 test 3780",
++        "ORDER A2 test 9179",
++        "BACKORDER A2 BK-04 4",
++        "REJECT A3 nothing in stock",
++        "REJECT A4 unknown SKU ZZ-01",
++        "REJECT A5 unknown discount code NOPE",
++    ]
+ }
+ 
+ test "report" {
+-    let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
++    let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", ""), order("A3", "BK-04x1", "")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     let text = render_report(b, 3)
+-    expect text.contains("Orders: 1 accepted, 1 rejected\n")
+-    expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
+-    expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
+-    expect text.contains("Low stock:\n  BK-04: 2\n")
++    expect text.contains("Orders: 2 accepted, 1 rejected\n")
++    expect text.contains("Revenue: $141.66 (tax $10.49, discounts $6.79)\n")
++    expect text.contains("Units sold:\n  CB-02: 3\n  BK-04: 2\n  KB-01: 1\nBackorders:\n  A2 BK-04: 7\nRejected:\n")
++    expect text.contains("Rejected:\n  A3: nothing in stock\n")
++    expect text.contains("Low stock:\n  BK-04: 0\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"
++}
++
++test "no backorder section when everything ships" {
++    let b = process_orders(test_catalog(), test_stock(), [order("A1", "KB-01x1", "")], 800)
++    expect not render_report(b, 3).contains("Backorders:")
+ }
+ 
+ test "the audit log is appended to" uses File {

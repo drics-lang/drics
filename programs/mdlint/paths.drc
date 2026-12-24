@@ -1,0 +1,74 @@
+// mdlint/paths.drc: relative paths and heading anchors. Since 0.9.12, `parent`, `normalize` and
+// `join` are std.path's (RFC 0011, 2.1), which replaced 30 lines here; mdlint's own `join`
+// normalizes, as links need. drics.toml keeps this module pure.
+import std.path
+
+// The folder of a file path, without the final `/`: parent("docs/a/b.md") is "docs/a".
+pub fn parent(p: Str) -> Str
+    ensures result.len() <= max(p.len(), 1)
+{
+    path.parent(p)
+}
+
+// Removes `.` and folds `..` into the part before it. A `..` that climbs above the start stays.
+pub fn normalize(p: Str) -> Str
+    ensures not result.contains("//") and not result.ends_with("/") or result == "/"
+    ensures not result.is_empty()
+{
+    path.normalize(p)
+}
+
+pub fn join(dir: Str, rel: Str) -> Str {
+    path.normalize(path.join(dir, rel))
+}
+
+// Whether `p` is `root` or inside it; both normalized.
+pub fn inside(p: Str, root: Str) -> Bool {
+    let r = normalize(root)
+    r == "." and not p.starts_with("..") or p == r or p.starts_with(r + "/")
+}
+
+// GitHub's anchor for a heading: lower case, spaces to `-`, and only letters, digits, `-` and `_`
+// kept. `Hello, World!` is `hello-world`; `a  b` is `a--b`.
+pub fn slug(heading: Str) -> Str
+    ensures not result.contains(" ") and result == result.lower() and result.len() <= heading.len()
+{
+    let mut parts = []
+    for c in heading.trim().lower().chars() {
+        if c == " " {
+            parts.push("-")
+        } else if c.is_alpha() or c.is_digit() or c == "-" or c == "_" {
+            parts.push(c)
+        }
+    }
+    let empty = ""
+    parts.join(empty)
+}
+
+test "parent and normalize" {
+    expect parent("docs/a/b.md") == "docs/a"
+    expect parent("b.md") == "."
+    expect normalize("docs/./a/../b.md") == "docs/b.md"
+    expect normalize("../x") == "../x"
+    expect normalize("a/../..") == ".."
+    expect normalize("a//b/") == "a/b"
+    expect join("docs/guide", "../reference/index.md") == "docs/reference/index.md"
+    expect join(".", "README.md") == "README.md"
+}
+
+test "inside" {
+    expect inside("docs/a.md", "docs")
+    expect inside("docs", "docs/")
+    expect not inside("docsx/a.md", "docs")
+    expect not inside("README.md", "docs")
+    expect inside("README.md", ".")
+    expect not inside("../x", ".")
+}
+
+test "slug" {
+    expect slug("Hello, World!") == "hello-world"
+    expect slug("  RFC 0011: the `std` library ") == "rfc-0011-the-std-library"
+    expect slug("a  b") == "a--b"
+    expect slug("Ünïcode ok") == "ünïcode-ok"
+    expect slug("snake_case-x") == "snake_case-x"
+}

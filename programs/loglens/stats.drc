@@ -1,0 +1,210 @@
+// loglens/stats.drc: the statistics of a parsed log. drics.toml keeps this module pure;
+// `count_by` has the effects of its key function, which are its caller's.
+import model
+import parse
+
+// ---------------------------------------------------------------- statistics (pure)
+
+type Ranked {
+    pos: Int
+    key: Int
+}
+
+// The positions of the `n` largest keys, largest first; ties keep their original order.
+// Drics 0.3 has no generic functions, so `top_n` ranks the keys and the caller maps the positions
+// back to its own items, as in `slowest`. It loops with `for` and never indexes `keys`, because in
+// the prototype every `xs[i]` copies the whole list.
+fn top_n(keys: List<Int>, n: Int) -> List<Int>
+    requires n >= 0
+    ensures result.len() == min(n, keys.len())
+{
+    let mut ranked = []
+    let mut pos = 0
+    for k in keys {
+        ranked.push(Ranked { pos: pos, key: k })
+        pos = pos + 1
+    }
+    ranked.sort_by(fn(r: Ranked) -> Int { 0 - r.key })
+        .slice(0, min(n, keys.len()))
+        .map(fn(r: Ranked) -> Int { r.pos })
+}
+
+// How many requests share each key. The key function may have effects; `count_by` has exactly
+// those, so it is pure whenever the key is.
+pub fn count_by(
+    requests: List<model.Request>,
+    key: Fn(model.Request) -> Str uses e,
+) -> Map<Str, Int> uses e
+    ensures result.values().sum() == requests.len()
+{
+    let mut counts: Map<Str, Int> = Map()
+    for r in requests {
+        let k = key(r)
+        counts[k] = counts.get(k).unwrap_or(0) + 1
+    }
+    counts
+}
+
+fn is_sorted(xs: List<Int>) -> Bool {
+    xs == xs.sort()
+}
+
+// Nearest-rank percentile: the smallest value with at least p% of the values at or below it.
+fn percentile(sorted: List<Int>, p: Int) -> Int
+    requires sorted.len() > 0 and p >= 0 and p <= 100 and is_sorted(sorted)
+    ensures sorted.contains(result)
+{
+    let rank = (p * sorted.len() + 99) / 100
+    sorted[max(rank, 1) - 1]
+}
+
+pub fn permille(part: Int, whole: Int) -> Int
+    requires whole > 0 and part >= 0 and part <= whole
+    ensures result >= 0 and result <= 1000
+{
+    (part * 2000 + whole) / (2 * whole)
+}
+
+fn request_class(r: model.Request) -> Str {
+    model.class_label(model.status_class(r.status))
+}
+
+fn request_route(r: model.Request) -> Str {
+    parse.route(r.path)
+}
+
+fn duration_of(r: model.Request) -> Int {
+    r.duration_ms
+}
+
+// Every class, including those with no requests, so the report always has the same rows.
+fn count_by_class(requests: List<model.Request>) -> Map<Str, Int> {
+    let mut counts = count_by(requests, request_class)
+    for label in model.all_class_labels() {
+        counts[label] = counts.get(label).unwrap_or(0)
+    }
+    counts
+}
+
+fn top_paths(requests: List<model.Request>, n: Int) -> List<model.PathCount>
+    requires n >= 0
+    ensures result.len() <= n
+{
+    let counts = count_by(requests, request_route)
+    let paths = counts.keys()
+    top_n(counts.values(), n).map(fn(i: Int) -> model.PathCount {
+        model.PathCount { path: paths[i], count: counts[paths[i]] }
+    })
+}
+
+fn slowest(requests: List<model.Request>, n: Int) -> List<model.Request>
+    requires n >= 0
+    ensures result.len() == min(n, requests.len())
+{
+    top_n(requests.map(duration_of), n).map(fn(i: Int) -> model.Request { requests[i] })
+}
+
+// `parsed` is what `parse.parse_log` makes: every status is one `parse_status` accepted, and every
+// line is counted once. Without these, `--props` finds inputs that `status_class` refuses.
+pub fn analyse(parsed: model.Parsed) -> model.Report
+    requires parsed.requests.all(fn(r: model.Request) -> Bool {
+        r.status >= 100 and r.status <= 599
+    })
+    requires parsed.requests.len() + parsed.bad.len() + parsed.blank == parsed.lines
+    ensures result.requests + result.malformed.len() + result.blank == result.lines
+{
+    let rs = parsed.requests
+    let durations = rs.map(duration_of).sort()
+    let by_class = count_by_class(rs)
+    let errors = by_class["4xx"] + by_class["5xx"]
+    model.Report {
+        lines: parsed.lines,
+        blank: parsed.blank,
+        requests: rs.len(),
+        malformed: parsed.bad,
+        by_class: by_class,
+        total_bytes: rs.map(fn(r: model.Request) -> Int { r.bytes }).sum(),
+        first_time: match rs.first() { Some(r) => Some(r.time), None => None },
+        last_time: match rs.last() { Some(r) => Some(r.time), None => None },
+        error_permille: if rs.is_empty() { 0 } else { permille(errors, rs.len()) },
+        p50: if rs.is_empty() { None } else { Some(percentile(durations, 50)) },
+        p95: if rs.is_empty() { None } else { Some(percentile(durations, 95)) },
+        top_paths: top_paths(rs, 5),
+        slowest: slowest(rs, 5),
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+fn good_line() -> Str {
+    "203.0.113.7 - - [01/Dec/2026:10:00:01 +0000] \"GET /index.html?x=1 HTTP/1.1\" 200 5120 12"
+}
+
+// A line with the given status, bytes and duration fields, for building small logs in tests.
+fn line_with(path: Str, status: Str, bytes: Str, ms: Str) -> Str {
+    "1.2.3.4 - - [01/Dec/2026:10:00:01 +0000] \"GET ${path} HTTP/1.1\" ${status} ${bytes} ${ms}"
+}
+
+test "top_n ranks positions by key, keeping ties in order" {
+    let xs = [5, 9, 1, 9, 3]
+    expect top_n(xs, 3) == [1, 3, 0]
+    expect top_n(xs, 0) == []
+    expect top_n(xs, 10) == [1, 3, 0, 4, 2]
+    expect top_n([], 5) == []
+    expect top_n([-1, -7, 0], 1) == [2]
+}
+
+test "count_by groups by any key" {
+    let rs = parse.parse_log(
+        [line_with("/a?x=1", "200", "1", "1"), line_with("/a", "404", "1", "1")].join("\n"),
+    ).requests
+    expect count_by(rs, request_route) == count_by(rs, fn(r: model.Request) -> Str { "/a" })
+    expect count_by(rs, request_class).keys() == ["2xx", "4xx"]
+    expect count_by([], request_class).is_empty()
+}
+
+test "count_by passes the key's effects through" uses Io {
+    let rs = parse.parse_log(good_line()).requests
+    let noisy = fn(r: model.Request) -> Str uses Io {
+        print("key for line ${r.line}")
+        r.method.to_str()
+    }
+    expect count_by(rs, noisy)["Get"] == 1
+}
+
+test "percentiles use the nearest rank" {
+    let xs = range(1, 101)
+    expect percentile(xs, 50) == 50
+    expect percentile(xs, 95) == 95
+    expect percentile(xs, 100) == 100
+    expect percentile(xs, 0) == 1
+    expect percentile([7], 50) == 7
+    expect percentile([7], 95) == 7
+    expect percentile([1, 2, 3, 4], 50) == 2
+    expect percentile([1, 2, 3, 4], 51) == 3
+}
+
+test "statistics over a small log" {
+    let text = [
+        line_with("/a", "200", "100", "10"),
+        line_with("/b?x=1", "404", "-", "50"),
+        line_with("/b?x=2", "500", "20", "30"),
+        line_with("/c", "301", "5", "40"),
+        line_with("/b", "200", "1", "20"),
+    ].join("\n")
+    let r = analyse(parse.parse_log(text))
+    expect r.requests == 5
+    expect r.total_bytes == 126
+    expect r.by_class == count_by_class(parse.parse_log(text).requests)
+    expect r.by_class["2xx"] == 2
+    expect r.by_class["1xx"] == 0
+    expect r.error_permille == 400
+    expect r.p50 == Some(30)
+    expect r.p95 == Some(50)
+    expect r.top_paths.map(fn(p: model.PathCount) -> Str { "${p.path}=${p.count}" }) == [
+        "/b=3",
+        "/a=1",
+        "/c=1",
+    ]
+    expect r.slowest.map(fn(q: model.Request) -> Int { q.duration_ms }) == [50, 40, 30, 20, 10]
+}

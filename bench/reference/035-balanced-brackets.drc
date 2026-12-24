@@ -1,0 +1,27 @@
+fn opener_for(c: Str) -> Option<Str> {
+    match c {
+        ")" => Some("("),
+        "]" => Some("["),
+        "}" => Some("{"),
+        _ => None,
+    }
+}
+
+fn is_balanced(s: Str) -> Bool {
+    let mut stack = []
+    for c in s.chars() {
+        if c == "(" or c == "[" or c == "{" {
+            stack.push(c)
+        } else {
+            match opener_for(c) {
+                None => continue,
+                Some(open) => {
+                    if stack.pop() != Some(open) {
+                        return false
+                    }
+                },
+            }
+        }
+    }
+    stack.is_empty()
+}

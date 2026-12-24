@@ -1,0 +1,22 @@
+fn parse_numbers(text: Str) -> Result<List<Int>, Str> {
+    let mut numbers: List<Int> = []
+    if text.trim().is_empty() {
+        return Ok(numbers)
+    }
+    for piece in text.split(",") {
+        let item = piece.trim()
+        match item.parse_int() {
+            Ok(n) => numbers.push(n),
+            Err(_) => return Err("invalid number: " + item),
+        }
+    }
+    Ok(numbers)
+}
+
+test "parses numbers" {
+    expect parse_numbers("1,2,3") == Ok([1, 2, 3])
+    expect parse_numbers(" 4 , -5 ,6 ") == Ok([4, -5, 6])
+    expect parse_numbers("") == Ok([])
+    expect parse_numbers("1,,2") == Err("invalid number: ")
+    expect parse_numbers("1, x ,y") == Err("invalid number: x")
+}

@@ -1,0 +1,38 @@
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    match read_file(path) {
+        Ok(text) => sum_lines(text),
+        Err(_) => Err("cannot read file"),
+    }
+}
+
+fn sum_lines(text: Str) -> Result<Int, Str> {
+    let mut sum = 0
+    let mut number = 0
+    for line in text.split("\n") {
+        number = number + 1
+        let t = line.trim()
+        if not t.is_empty() {
+            match t.parse_int() {
+                Ok(n) => sum = sum + n,
+                Err(_) => return Err("line ${number}: not a number"),
+            }
+        }
+    }
+    Ok(sum)
+}
+
+test "sums lines and skips blanks" {
+    expect sum_lines("1\n  -2 \n\n+5\n") == Ok(4)
+}
+
+test "empty text sums to zero" {
+    expect sum_lines("") == Ok(0)
+}
+
+test "reports the first bad line, counting blanks" {
+    expect sum_lines("1\n\nabc\nxyz") == Err("line 3: not a number")
+}
+
+test "missing file" uses File {
+    expect sum_file("no/such/file/here.txt") == Err("cannot read file")
+}

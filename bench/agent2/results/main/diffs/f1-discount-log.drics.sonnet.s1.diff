@@ -1,0 +1,236 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -110,7 +110,10 @@
+                 None => {
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(
++                        cfg.audit_path,
++                        checkout.discount_events(placed) + [checkout.receipt_event(placed.receipt)],
++                    )?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -41,13 +41,15 @@
+     let off = discounts.apply(order, priced, ctx.strict)?
+     let sub = pricing.subtotal(priced)
+     let zone = shipping.zone_for(ctx.zones, cust.region)?
++    let weight = max(0, pricing.total_weight(priced))
+     let ship = shipping.cost(
+         zone,
+-        max(0, pricing.total_weight(priced)),
++        weight,
+         order.ship,
+         sub - off,
+         discounts.free_shipping(order.codes),
+     )
++    let waived = shipping.cost(zone, weight, order.ship, sub - off, false) - ship
+     let t = tax.order_tax(ctx.rates, cust, priced, max(0, off), max(0, ship))
+     let r = model.Receipt {
+         order_id: order.id,
+@@ -62,7 +64,14 @@
+         tax: t,
+         total: sub - off + ship + t,
+     }
+-    Ok(model.Placed { receipt: r, stock: left })
++    let taken_off = discounts.breakdown(order.codes, priced, waived)
++    Ok(model.Placed { receipt: r, stock: left, discounts: taken_off })
++}
++
++// The audit lines of an accepted order's discounts.
++pub fn discount_events(placed: model.Placed) -> List<Str> {
++    let id = placed.receipt.order_id
++    placed.discounts.map(fn(d) { "DISCOUNT ${id} ${d.0} ${d.1}" })
+ }
+ 
+ // The audit line of an accepted order.
+--- a/shop/discounts.drc
++++ b/shop/discounts.drc
+@@ -93,22 +93,36 @@
+     Ok(())
+ }
+ 
+-// The total discount of the order's codes on its priced lines.
+-pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
+-    let codes = normalize(order.codes)
+-    check_codes(codes, strict)?
+-    let sub = pricing.subtotal(lines)
+-    let mut remaining = sub
+-    for c in codes {
++// (code, cents) of every code that took something off, in the order applied. `waived` is the
++// shipping charge that free shipping saved; it does not come off the goods.
++pub fn breakdown(codes: List<Str>, lines: List<model.PricedLine>, waived: Int) -> List<(Str, Int)> {
++    let mut remaining = pricing.subtotal(lines)
++    let mut out = []
++    for c in normalize(codes) {
+         match lookup(c) {
+             Some(d) => {
+-                let off = amount(d, lines, remaining)
+-                remaining -= off
++                let mut off = 0
++                match d {
++                    FreeShipping => off = waived,
++                    _ => {
++                        off = amount(d, lines, remaining)
++                        remaining -= off
++                    },
++                }
++                if off > 0 {
++                    out.push((c, off))
++                }
+             },
+             None => continue,
+         }
+     }
+-    Ok(sub - remaining)
++    out
++}
++
++// The total discount of the order's codes on its priced lines.
++pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
++    check_codes(order.codes, strict)?
++    Ok(breakdown(order.codes, lines, 0).fold(0, fn(acc, d) { acc + d.1 }))
+ }
+ 
+ // Whether one of the codes gives free standard shipping.
+@@ -156,6 +170,14 @@
+     expect apply(with_codes(["TENOFF"]), [priced("ST-05", "accessory", 299, 1)], false) == Ok(299)
+ }
+ 
++test "breakdown per code, in order, without zero amounts" {
++    let lines = [priced("KB-01", "hardware", 4999, 2)]
++    expect breakdown(["tenoff", "cables", "NOPE", "save10", "TENOFF"], lines, 0)
++        == [("TENOFF", 1000), ("SAVE10", 900)]
++    expect breakdown(["shipfree", "SAVE10"], lines, 620) == [("SHIPFREE", 620), ("SAVE10", 1000)]
++    expect breakdown(["SHIPFREE"], lines, 0) == []
++}
++
+ test "free shipping" {
+     expect free_shipping(["shipfree"])
+     expect not free_shipping(["SAVE10"])
+--- a/shop/model.drc
++++ b/shop/model.drc
+@@ -87,10 +87,11 @@
+     total: Int // subtotal - discount + shipping + tax
+ }
+ 
+-// A placed order: its receipt and the stock that is left.
++// A placed order: its receipt, the stock that is left and what each discount code took off.
+ pub type Placed {
+     receipt: Receipt
+     stock: Map<Str, StockItem>
++    discounts: List<(Str, Int)> // (code, cents), in the order applied
+ }
+ 
+ pub type Reject {
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -91,6 +91,26 @@
+     expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+ }
+ 
++test "discount audit lines" {
++    let o = order("A1", "ann", one("KB-01", 1), ["shipfree", "tenoff", "cables"], "standard")
++    let p = checkout.place(context(false), o, stock())?
++    expect checkout.discount_events(p) == ["DISCOUNT A1 SHIPFREE 620", "DISCOUNT A1 TENOFF 1000"]
++    expect p.receipt.discount == 1000
++    expect p.receipt.shipping == 0
++}
++
++test "SHIPFREE takes nothing off express, pickup or already free shipping" {
++    let cases = [
++        order("A", "ann", one("KB-01", 1), ["SHIPFREE"], "express"),
++        order("A", "ann", one("KB-01", 1), ["SHIPFREE"], "pickup"),
++        order("A", "ann", one("KB-01", 3), ["SHIPFREE"], "standard"),
++    ]
++    for o in cases {
++        let p = checkout.place(context(false), o, stock())?
++        expect checkout.discount_events(p) == []
++    }
++}
++
+ test "rejections" {
+     let ctx = context(false)
+     expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()
+--- a/trial-trace.json
++++ b/trial-trace.json
+@@ -0,0 +1,76 @@
++{"drics_trace":1,"drics":"0.9.0","program":"shop/app.drc","events":[
++  {"call":"env_var","effect":"Env","args":["SHOP_STRICT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_CURRENCY"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_DATA"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_RUN"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_TITLE"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["data/catalog.csv"],"result":{"Ok":"sku,name,category,price,weight_g,tax_class\nKB-01,Keyboard,hardware,4999,900,std\nMS-03,Mouse,hardware,2499,150,std\nCB-02,USB cable,accessory,799,60,std\nST-05,Sticker pack,accessory,299,20,reduced\nBK-07,Field guide,books,1850,400,books\nMN-09,Monitor,hardware,18900,5200,std\nGC-11,Gift card,giftcard,2500,0,exempt\nFS-00,Free sample,accessory,0,10,std\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/customers.csv"],"result":{"Ok":"id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nben,Ben Booth,silver,CA,no\ncat,Cat Cole,basic,TX,no\ndan,Dan Diaz,basic,OR,no\neve,Eve Ellis,gold,EU,no\nfay,Fay Fox,silver,NY,yes\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/rates.csv"],"result":{"Ok":"region,tax_class,bps\nNY,std,888\nNY,reduced,400\nNY,books,0\nNY,ship,888\nCA,std,725\nCA,reduced,725\nCA,books,725\nTX,std,625\nTX,reduced,625\nTX,books,625\nTX,ship,625\n*,std,500\n*,reduced,250\n*,books,0\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/zones.csv"],"result":{"Ok":"region,zone,base,per_kg\nNY,east,500,120\nCA,west,650,150\nTX,south,550,130\nOR,west,650,150\n*,intl,1500,400\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/stock.csv"],"result":{"Ok":"sku,units,reorder_at\nKB-01,25,3\nMS-03,30,5\nCB-02,40,10\nST-05,100,20\nBK-07,6,3\nMN-09,4,3\nGC-11,50,0\nFS-00,20,5\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/orders.csv"],"result":{"Ok":"id,customer,items,codes,ship\nB100,ann,KB-01x1;MS-03x1,SAVE10,standard\nB101,ben,CB-02x6;ST-05x3,CABLES,standard\nB102,cat,MN-09x1,,express\nB103,dan,KB-01x2;BK-07x1,HW15;TENOFF,standard\nB104,eve,ST-05x12;FS-00x1,save25,pickup\nB105,fay,BK-07x2;GC-11x1,,standard\nB106,zed,MS-03x1,,standard\nB107,ann,MN-09x4,SHIPFREE,standard\nB108,cat,CB-02x3,BOGUS,standard\nB109,ben,KB-01x10,SAVE10;TENOFF,express\nB110,dan,KB-01x8,,express\nB111,eve,ST-05x25;CB-02x1,SAVE10;TENOFF;HW15;CABLES,express\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/points.csv"],"result":{"Ok":"customer,points\nann,1200\nben,40\neve,310\n"},"module":"shop.store"},
++  {"call":"read_file","effect":"File","args":["data/returns.csv"],"result":{"Ok":"ref,customer,sku,qty,reason\nR10,ben,MS-03,1,damaged\nR11,cat,KB-01,2,unwanted\nR12,ann,ZZ-01,1,unwanted\nR13,dan,BK-07,1,late\n"},"module":"shop.store"},
++  {"call":"env_var","effect":"Env","args":["SHOP_INVOICE_START"],"result":{"None":null},"module":"shop.config"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Err":"audit/audit.log: No such file or directory (os error 2)"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"env_var","effect":"Env","args":["SHOP_AUDIT"],"result":{"None":null},"module":"shop.config"},
++  {"call":"read_file","effect":"File","args":["audit/audit.log"],"result":{"Ok":"RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\n"},"module":"shop.audit"},
++  {"call":"write_file","effect":"File","args":["audit/audit.log","RUN start local\nREFUND R10 ben MS-03 1 2374\nREFUND R11 cat KB-01 2 9998\nNORETURN R12 unknown product ZZ-01\nREFUND R13 dan BK-07 1 1850\nDISCOUNT B100 SAVE10 675\nORDER B100 ann 7418\nPOINTS ann +120 = 1320\nDISCOUNT B101 CABLES 1518\nORDER B101 ben 4969\nPOINTS ben +38 = 78\nORDER B102 cat 22907\nPOINTS cat +189 = 189\nDISCOUNT B103 HW15 1500\nDISCOUNT B103 TENOFF 1000\nORDER B103 dan 10842\nPOINTS dan +93 = 93\nDISCOUNT B104 SAVE25 783\nORDER B104 eve 2408\nPOINTS eve +46 = 356\nORDER B105 fay 6509\nPOINTS fay +58 = 58\nREJECT B106 unknown customer zed\nREJECT B107 out of stock: MN-09 (have 3, need 4)\nORDER B108 cat 3270\nPOINTS cat +23 = 212\nDISCOUNT B109 SAVE10 4607\nDISCOUNT B109 TENOFF 1000\nORDER B109 ben 47397\nPOINTS ben +404 = 482\nORDER B110 dan 45692\nPOINTS dan +399 = 492\nHOLD B111 75\nREJECT B111 held for review (score 75)\nINVOICE 1 B100 7418\nINVOICE 2 B101 4969\nINVOICE 3 B102 22907\nINVOICE 4 B103 10842\nINVOICE 5 B104 2408\nINVOICE 6 B105 6509\nINVOICE 7 B108 3270\nINVOICE 8 B109 47397\nINVOICE 9 B110 45692\nRUN end local accepted=9 rejected=3\n"],"result":{"Ok":null},"module":"shop.audit"},
++  {"call":"print","effect":"Io","args":["== Nightly report ==\nrun local, amounts in USD\n\nAccepted orders: 9\n  order cust   subtotal  discount  shipping       tax     total\n  B100  ann       67.48      6.75      7.40      6.05     74.18\n  B101  ben       54.06     15.18      8.00      2.81     49.69\n  B102  cat      189.00      0.00     26.60     13.47    229.07\n  B103  dan      118.48     25.00     11.00      3.94    108.42\n  B104  eve       31.32      7.83      0.00      0.59     24.08\n  B105  fay       58.89      0.00      6.20      0.00     65.09\n  B108  cat       23.97      0.00      6.80      1.93     32.70\n  B109  ben      460.70     56.07     40.00     29.34    473.97\n  B110  dan      399.92      0.00     37.00     20.00    456.92\n\nRejected orders: 3\n  B106  unknown customer zed\n  B107  out of stock: MN-09 (have 3, need 4)\n  B111  held for review (score 75)\n\nTotals\n  gross        1403.82\n  discounts     110.83\n  shipping      143.00\n  tax            78.13\n  revenue      1514.12\n\nTop products\n  KB-01  Keyboard        21\n  ST-05  Sticker pack    15\n  CB-02  USB cable        9\n\nLow stock\n  MN-09  3 left (reorder at 3)\n\nInvoices: 9\n  INV-0001  B100  Ann Ames       USD 74.18\n           net 68.13, tax 6.05; due in 30 days\n  INV-0002  B101  Ben Booth      USD 49.69\n           net 46.88, tax 2.81; due in 14 days\n  INV-0003  B102  Cat Cole      USD 229.07\n           net 215.60, tax 13.47; due in 7 days\n  INV-0004  B103  Dan Diaz      USD 108.42\n           net 104.48, tax 3.94; due in 7 days\n  INV-0005  B104  Eve Ellis      USD 24.08\n           net 23.49, tax 0.59; due in 30 days\n  INV-0006  B105  Fay Fox        USD 65.09\n           net 65.09, tax 0.00; due in 14 days\n  INV-0007  B108  Cat Cole       USD 32.70\n           net 30.77, tax 1.93; due in 7 days\n  INV-0008  B109  Ben Booth     USD 473.97\n           net 444.63, tax 29.34; due in 14 days\n  INV-0009  B110  Dan Diaz      USD 456.92\n           net 436.92, tax 20.00; due in 7 days\n  invoiced 1514.12 (net 1435.99, tax 78.13)\n  units sold 52\n\nStatements: 6\n  Ann Ames   1 invoice       USD 74.18  first 74.18, all by day 30\n  Ben Booth  2 invoices     USD 523.66  first 523.66, all by day 14\n  Cat Cole   2 invoices     USD 261.77  first 261.77, all by day 7\n  Dan Diaz   2 invoices     USD 565.34  first 565.34, all by day 7\n  Eve Ellis  1 invoice       USD 24.08  first 24.08, all by day 30\n  Fay Fox    1 invoice       USD 65.09  first 65.09, all by day 14\n\nReturns: 3 accepted, 1 refused\n  R10   MS-03  x1     23.74, not restocked\n  R11   KB-01  x2     99.98\n  R13   BK-07  x1     18.50\n  R12   refused: unknown product ZZ-01\n  refunded 142.22\n\nLoyalty leaders\n  ann      1320\n  dan       492\n  ben       482"],"result":null,"module":"shop.app"}
++]}

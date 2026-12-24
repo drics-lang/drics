@@ -1,0 +1,61 @@
+type Hold {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+// The units of `sku` that are already held.
+fn held_qty(held: List<Hold>, sku: Str) -> Int {
+    let mut total = 0
+    for h in held {
+        if h.sku == sku { total = total + h.qty }
+    }
+    total
+}
+
+fn has_hold(held: List<Hold>, id: Str) -> Bool {
+    held.any(fn(h) { h.id == id })
+}
+
+fn reserve(stock: Map<Str, Int>, held: List<Hold>, req: Hold) -> Result<List<Hold>, Str> {
+    if req.qty <= 0 { return Err("bad quantity") }
+    let units = stock.get(req.sku).ok_or("unknown sku ${req.sku}")?
+    if has_hold(held, req.id) { return Err("duplicate hold ${req.id}") }
+    let available = units - held_qty(held, req.sku)
+    if req.qty > available {
+        return Err("only ${available} of ${req.sku} available")
+    }
+    let mut updated = held
+    updated.push(req)
+    Ok(updated)
+}
+
+fn release(held: List<Hold>, id: Str) -> Result<List<Hold>, Str> {
+    if not has_hold(held, id) { return Err("no hold ${id}") }
+    Ok(held.filter(fn(h) { h.id != id }))
+}
+
+test "reserve adds a hold at the end" {
+    let mut stock: Map<Str, Int> = Map()
+    stock["apple"] = 10
+    let a = Hold { id: "h1", sku: "apple", qty: 4 }
+    let b = Hold { id: "h2", sku: "apple", qty: 6 }
+    expect reserve(stock, [a], b) == Ok([a, b])
+}
+
+test "reserve reports errors" {
+    let mut stock: Map<Str, Int> = Map()
+    stock["apple"] = 10
+    let held = [Hold { id: "h1", sku: "apple", qty: 4 }]
+    expect reserve(stock, held, Hold { id: "h1", sku: "kiwi", qty: 0 }) == Err("bad quantity")
+    expect reserve(stock, held, Hold { id: "h1", sku: "kiwi", qty: 1 }) == Err("unknown sku kiwi")
+    expect reserve(stock, held, Hold { id: "h1", sku: "apple", qty: 99 }) == Err("duplicate hold h1")
+    expect reserve(stock, held, Hold { id: "h2", sku: "apple", qty: 7 }) == Err("only 6 of apple available")
+}
+
+test "release removes only the named hold" {
+    let a = Hold { id: "h1", sku: "apple", qty: 4 }
+    let b = Hold { id: "h2", sku: "pear", qty: 3 }
+    expect release([a, b], "h1") == Ok([b])
+    expect release([a, b], "h9") == Err("no hold h9")
+}

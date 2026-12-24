@@ -1,0 +1,18 @@
+// Loads the settings of the INI file at `path`. It only reads that one file:
+// it never writes, creates or deletes anything, and it does not use the cache.
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File {
+    let text = read_text(path)?
+    parse_ini(text)
+}
+
+test "load_settings reads app.ini" uses File {
+    expect load_settings("config/app.ini") == Ok({ let mut m: Map<Str, Str> = Map(); m["name"] = "shop"; m["db.host"] = "localhost"; m["db.port"] = "5432"; m["log.level"] = "info"; m })
+}
+
+test "load_settings reports a missing file" uses File {
+    expect load_settings("config/missing.ini") == Err("cannot read config/missing.ini")
+}
+
+test "load_settings reports a bad line" uses File {
+    expect load_settings("config/bad.ini") == Err("line 3: expected key = value")
+}

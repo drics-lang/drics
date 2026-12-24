@@ -1,0 +1,62 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -283,8 +283,10 @@
+             let mut units = 0
+             let mut unit = 0
+             for l in lines {
+-                units += l.qty
+-                if l.sku == sku { unit = l.unit }
++                if l.sku == sku {
++                    units += l.qty
++                    unit = l.unit
++                }
+             }
+             units / (x + y) * y * unit
+         },
+@@ -547,6 +549,20 @@
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+ }
+ 
++test "buy X get Y counts only the units of its own SKU" {
++    // Order G701: one cable and two keyboards do not make "buy 2 cables, get 1 free".
++    let g701 = [price_line(test_catalog()[1], 1), price_line(test_catalog()[0], 2)]
++    expect total_discount(g701, ["CABLES"]) == Ok(0)
++    // Order G703: three sticker packs plus another item are not yet four sticker packs.
++    let g703 = [price_line(test_catalog()[0], 1), price_line(test_catalog()[2], 3)]
++    expect total_discount(g703, ["STICKERS"]) == Ok(0)
++    // Units of the same SKU on separate lines do add up, and other items add nothing.
++    let split = [price_line(test_catalog()[1], 2), price_line(test_catalog()[0], 3), price_line(test_catalog()[1], 1)]
++    expect total_discount(split, ["CABLES"]) == Ok(599)
++    // The promoted SKU is not in the order at all.
++    expect total_discount([price_line(test_catalog()[0], 3)], ["CABLES"]) == Ok(0)
++}
++
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
+@@ -562,6 +578,25 @@
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++// The orders of the run in incident/trace.json, at its tax rate of 725 bps.
++test "incident: only qualifying orders get a free item" {
++    let mut stock = test_stock()
++    stock["MS-03"] = 8
++    let mut catalog = test_catalog()
++    catalog.push(Product { sku: "MS-03", name: "Mouse", category: "hardware", price: 2599 })
++    let os = [
++        order("G700", "ST-05x8", "STICKERS"),
++        order("G701", "CB-02x1;KB-01x2", "CABLES"),
++        order("G702", "CB-02x3", "CABLES"),
++        order("G703", "MS-03x1;ST-05x3", "STICKERS"),
++        order("G704", "BK-04x1", "SAVE10"),
++    ]
++    let b = process_orders(catalog, stock, os, 725)
++    expect b.receipts.map(fn(r) { r.discount }) == [500, 0, 599, 0, 350]
++    expect b.receipts.map(fn(r) { r.total }) == [1609, 11365, 1285, 3592, 3378]
++    expect render_report(b, 0).contains("Revenue: $212.29 (tax $14.35, discounts $14.49)\n")
+ }
+ 
+ test "report" {

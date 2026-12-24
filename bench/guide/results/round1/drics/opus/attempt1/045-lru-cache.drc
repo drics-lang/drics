@@ -1,0 +1,69 @@
+fn parse_num(word: Str, n: Int) -> Result<Int, Str> {
+    match word.parse_int() {
+        Ok(v) => Ok(v),
+        Err(_) => Err("op ${n}: bad number: ${word}"),
+    }
+}
+
+// `order` logs every use of a key; `stamp[k]` is the index of the latest use of k.
+// Log entries whose index differs from the key's stamp are stale and get skipped.
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut out: List<Int> = []
+    let mut vals: Map<Int, Int> = Map()
+    let mut stamp: Map<Int, Int> = Map()
+    let mut order: List<Int> = []
+    let mut head = 0
+    let mut n = 0
+    for op in ops {
+        n += 1
+        let ws = op.words()
+        if ws.is_empty() { return Err("op ${n}: empty op") }
+        let cmd = ws[0]
+        if cmd != "put" and cmd != "get" {
+            return Err("op ${n}: unknown command: ${cmd}")
+        }
+        if cmd == "put" {
+            if ws.len() != 3 { return Err("op ${n}: wrong number of arguments") }
+            let k = parse_num(ws[1], n)?
+            let v = parse_num(ws[2], n)?
+            vals[k] = v
+            stamp[k] = order.len()
+            order.push(k)
+            if vals.len() > capacity {
+                while stamp.get_or(order[head], -1) != head { head += 1 }
+                let old = order[head]
+                vals.remove(old)
+                stamp.remove(old)
+                head += 1
+            }
+        } else {
+            if ws.len() != 2 { return Err("op ${n}: wrong number of arguments") }
+            let k = parse_num(ws[1], n)?
+            if vals.contains(k) {
+                out.push(vals[k])
+                stamp[k] = order.len()
+                order.push(k)
+            } else {
+                out.push(-1)
+            }
+        }
+    }
+    Ok(out)
+}
+
+test "lru examples" {
+    let a = lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"])?
+    expect a == [10, -1, 30, 10]
+    let b = lru(1, ["put 5 50", "get 5", "put 5 55", "get 5", "get 6"])?
+    expect b == [50, 55, -1]
+    expect lru(2, ["put 1 1", "del 1", "get x"]) == Err("op 2: unknown command: del")
+}
+
+test "lru errors" {
+    expect lru(1, ["  "]) == Err("op 1: empty op")
+    expect lru(1, ["get 1 2"]) == Err("op 1: wrong number of arguments")
+    expect lru(1, ["put x y"]) == Err("op 1: bad number: x")
+    expect lru(1, ["put 1 y"]) == Err("op 1: bad number: y")
+}

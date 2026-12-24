@@ -1,0 +1,46 @@
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let mut g = grid
+    let mut count = 0
+    for r in range(0, grid.len()) {
+        for c in range(0, grid[r].len()) {
+            if g[r][c] == 1 {
+                count += 1
+                g = sink(g, r, c)
+            }
+        }
+    }
+    count
+}
+
+fn sink(grid: List<List<Int>>, start_r: Int, start_c: Int) -> List<List<Int>> {
+    let mut g = grid
+    let mut stack: List<(Int, Int)> = [(start_r, start_c)]
+    while not stack.is_empty() {
+        if let Some(cell) = stack.pop() {
+            let (r, c) = cell
+            if r >= 0 and r < g.len() {
+                let mut row = g[r]
+                if c >= 0 and c < row.len() {
+                    if row[c] == 1 {
+                        row[c] = 0
+                        g[r] = row
+                        stack.push((r + 1, c))
+                        stack.push((r - 1, c))
+                        stack.push((r, c + 1))
+                        stack.push((r, c - 1))
+                    }
+                }
+            }
+        } else {
+            break
+        }
+    }
+    g
+}
+
+test "count_islands" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+    expect count_islands([[1, 0, 1], [1, 1, 1]]) == 1
+}

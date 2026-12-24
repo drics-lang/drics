@@ -1,0 +1,24 @@
+[package]
+name = "drics"
+version = "0.9.18"
+edition = "2024"
+description = "Prototype of the Drics programming language"
+license = "Apache-2.0"
+authors = ["Neodrics Technologies"]
+
+[dependencies]
+argon2 = "0.5"
+httparse = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
+regex = "1"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1.0.12"
+
+# Argon2id with OWASP's 19 MiB takes about a second unoptimized; the tests hash passwords on
+# both engines, so the password hash's crates are optimized in debug builds too (0.9.16).
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

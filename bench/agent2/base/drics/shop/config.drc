@@ -1,0 +1,67 @@
+// shop/config.drc: the job's settings, from SHOP_* environment variables.
+//
+//     SHOP_DATA      the data folder (default `data`)
+//     SHOP_AUDIT     the audit log (default `audit/audit.log`)
+//     SHOP_RUN       the run id printed in the report and the audit log (default `local`)
+//     SHOP_STRICT    `1` rejects orders with unknown discount codes, `0` ignores the codes (default `0`)
+//     SHOP_CURRENCY  three capital letters (default `USD`)
+//     SHOP_TITLE     the report's title (default `Nightly report`)
+
+pub type Config {
+    data_dir: Str
+    audit_path: Str
+    run_id: Str
+    strict: Bool
+    currency: Str
+    title: Str
+}
+
+// The value of the environment variable SHOP_<name>, if it is set.
+pub fn raw(name: Str) -> Option<Str> uses Env {
+    env_var("SHOP_" + name)
+}
+
+// SHOP_<name>, or `default` when it is unset or empty.
+pub fn or_default(name: Str, default: Str) -> Str uses Env {
+    match raw(name) {
+        Some(v) => if v.trim() == "" { default } else { v.trim() },
+        None => default,
+    }
+}
+
+// `0` or `1`.
+pub fn parse_strict(v: Str) -> Result<Bool, Str> {
+    if v != "0" and v != "1" {
+        return Err("SHOP_STRICT must be 0 or 1, got ${v}")
+    }
+    Ok(v == "1")
+}
+
+// Three capital letters.
+pub fn parse_currency(v: Str) -> Result<Str, Str> {
+    if v.len() != 3 or not v.chars().all(fn(c) { c >= "A" and c <= "Z" }) {
+        return Err("SHOP_CURRENCY must be three capital letters, got ${v}")
+    }
+    Ok(v)
+}
+
+// The settings of this run. Fails on a bad value.
+pub fn load() -> Result<Config, Str> uses Env {
+    let strict = parse_strict(or_default("STRICT", "0"))?
+    let currency = parse_currency(or_default("CURRENCY", "USD"))?
+    Ok(Config {
+        data_dir: or_default("DATA", "data"),
+        audit_path: or_default("AUDIT", "audit/audit.log"),
+        run_id: or_default("RUN", "local"),
+        strict,
+        currency,
+        title: or_default("TITLE", "Nightly report"),
+    })
+}
+
+test "bad values" {
+    expect parse_strict("yes").is_err()
+    expect parse_strict("1") == Ok(true)
+    expect parse_currency("usd").is_err()
+    expect parse_currency("EUR") == Ok("EUR")
+}

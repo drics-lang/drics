@@ -1,0 +1,161 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+// How many values an instruction needs on the stack.
+fn needed(instr: Instr) -> Int {
+    match instr {
+        Push(_) => 0,
+        Pop => 1,
+        Add => 2,
+        Sub => 2,
+        Mul => 2,
+        Div => 2,
+        Mod => 2,
+        Dup => 1,
+        Swap => 2,
+        Over => 2,
+        Jump(_) => 0,
+        JumpIfZero(_) => 1,
+        Call(_) => 0,
+        Ret => 0,
+        Halt => 0,
+    }
+}
+
+fn check_target(t: Int, size: Int, pc: Int) -> Result<Int, Str> {
+    if t < 0 or t > size {
+        return Err("bad jump target ${t} at ${pc}")
+    }
+    Ok(t)
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let size = program.len()
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+    while pc < size {
+        if steps >= 100000 {
+            return Err("step limit exceeded")
+        }
+        steps = steps + 1
+        let instr = program[pc]
+        if stack.len() < needed(instr) {
+            return Err("stack underflow at ${pc}")
+        }
+        let mut next = pc + 1
+        match instr {
+            Push(n) => {
+                stack.push(n)
+            },
+            Pop => {
+                let dropped = stack.pop()
+            },
+            Add => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a + b)
+            },
+            Sub => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a - b)
+            },
+            Mul => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(a * b)
+            },
+            Div => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 {
+                    return Err("division by zero at ${pc}")
+                }
+                stack.push(a / b)
+            },
+            Mod => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                if b == 0 {
+                    return Err("division by zero at ${pc}")
+                }
+                stack.push(a % b)
+            },
+            Dup => {
+                let top = stack[stack.len() - 1]
+                stack.push(top)
+            },
+            Swap => {
+                let b = stack.pop().unwrap_or(0)
+                let a = stack.pop().unwrap_or(0)
+                stack.push(b)
+                stack.push(a)
+            },
+            Over => {
+                let second = stack[stack.len() - 2]
+                stack.push(second)
+            },
+            Jump(t) => {
+                next = check_target(t, size, pc)?
+            },
+            JumpIfZero(t) => {
+                let top = stack.pop().unwrap_or(0)
+                let target = check_target(t, size, pc)?
+                if top == 0 {
+                    next = target
+                }
+            },
+            Call(t) => {
+                let target = check_target(t, size, pc)?
+                calls.push(pc + 1)
+                next = target
+            },
+            Ret => {
+                match calls.pop() {
+                    Some(address) => next = address,
+                    None => return Err("return without call at ${pc}"),
+                }
+            },
+            Halt => return Ok(stack),
+        }
+        pc = next
+    }
+    Ok(stack)
+}
+
+test "arithmetic" {
+    expect run([Push(6), Push(7), Mul, Push(2), Sub]) == Ok([40])
+}
+
+test "division by zero" {
+    expect run([Push(1), Push(0), Div]) == Err("division by zero at 2")
+}
+
+test "loop" {
+    expect run([Push(0), Push(10), Dup, JumpIfZero(11), Swap, Over, Add, Swap, Push(1), Sub, Jump(2), Pop]) == Ok([55])
+}
+
+test "calls and errors" {
+    expect run([Call(2), Halt, Push(5), Ret]) == Ok([5])
+    expect run([Ret]) == Err("return without call at 0")
+    expect run([Push(1), Add]) == Err("stack underflow at 1")
+    expect run([Push(1), JumpIfZero(9)]) == Err("bad jump target 9 at 1")
+    expect run([Jump(0)]) == Err("step limit exceeded")
+}

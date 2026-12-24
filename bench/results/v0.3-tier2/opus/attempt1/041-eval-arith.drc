@@ -1,0 +1,175 @@
+// Binding strength of an operator on the stack; "n" is unary negation.
+// Anything that is not an operator has strength 0.
+fn op_prec(op: Str) -> Int {
+    match op {
+        "+" | "-" => 1,
+        "*" | "/" | "%" => 2,
+        "n" => 3,
+        _ => 0,
+    }
+}
+
+// Uses explicit stacks instead of recursion, so deep nesting is safe.
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    let cs = src.chars()
+    let n = cs.len()
+
+    // Stage 0: reject unexpected characters.
+    let mut p = 0
+    while p < n {
+        let c = cs[p]
+        if not "0123456789 +-*/%()".contains(c) {
+            return Err("unexpected character '${c}' at ${p}")
+        }
+        p = p + 1
+    }
+
+    // Tokens: kind ("num" or the character itself), value, position.
+    let mut kinds: List<Str> = []
+    let mut nums: List<Int> = []
+    let mut places: List<Int> = []
+    let mut i = 0
+    while i < n {
+        let ch = cs[i]
+        if ch == " " {
+            i = i + 1
+            continue
+        }
+        places.push(i)
+        if ch.is_digit() {
+            let mut v = 0
+            while i < n and cs[i].is_digit() {
+                v = v * 10 + cs[i].parse_int().unwrap_or(0)
+                i = i + 1
+            }
+            kinds.push("num")
+            nums.push(v)
+            continue
+        }
+        kinds.push(ch)
+        nums.push(0)
+        i = i + 1
+    }
+
+    // Stage 1: parse everything into postfix order.
+    let count = kinds.len()
+    let mut out: List<Str> = []
+    let mut out_nums: List<Int> = []
+    let mut ops: List<Str> = []
+    let mut depth = 0
+    let mut need_operand = true
+    let mut t = 0
+    while t < count {
+        let k = kinds[t]
+        let at = places[t]
+        let value = nums[t]
+        t = t + 1
+
+        if need_operand {
+            if k == "num" {
+                out.push(k)
+                out_nums.push(value)
+                need_operand = false
+                continue
+            }
+            if k == "-" {
+                ops.push("n")
+                continue
+            }
+            if k == "(" {
+                ops.push("(")
+                depth = depth + 1
+                continue
+            }
+            return Err("expected a number at ${at}")
+        }
+
+        let strength = op_prec(k)
+        if strength > 0 {
+            while ops.len() > 0 and op_prec(ops[ops.len() - 1]) >= strength {
+                let top = ops.pop().unwrap_or("(")
+                out.push(top)
+                out_nums.push(0)
+            }
+            ops.push(k)
+            need_operand = true
+            continue
+        }
+        if depth == 0 {
+            return Err("unexpected token at ${at}")
+        }
+        if k != ")" {
+            return Err("expected ')' at ${at}")
+        }
+        while ops[ops.len() - 1] != "(" {
+            let inner = ops.pop().unwrap_or("(")
+            out.push(inner)
+            out_nums.push(0)
+        }
+        let opened = ops.pop()
+        if opened.is_some() {
+            depth = depth - 1
+        }
+    }
+    if need_operand or depth > 0 {
+        return Err("unexpected end of input")
+    }
+    while ops.len() > 0 {
+        let rest = ops.pop().unwrap_or("(")
+        out.push(rest)
+        out_nums.push(0)
+    }
+
+    // Stage 2: evaluate the postfix form.
+    let mut stack: List<Int> = []
+    let mut j = 0
+    while j < out.len() {
+        let op = out[j]
+        let literal = out_nums[j]
+        j = j + 1
+        if op == "num" {
+            stack.push(literal)
+            continue
+        }
+        let b = stack.pop().unwrap_or(0)
+        if op == "n" {
+            stack.push(0 - b)
+            continue
+        }
+        let a = stack.pop().unwrap_or(0)
+        if b == 0 and (op == "/" or op == "%") {
+            return Err("division by zero")
+        }
+        let r = match op {
+            "+" => a + b,
+            "-" => a - b,
+            "*" => a * b,
+            "/" => a / b,
+            _ => a % b,
+        }
+        stack.push(r)
+    }
+    Ok(stack[0])
+}
+
+test "values" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("7 % -3") == Ok(1)
+    expect eval_arith("10 - 3 - 2") == Ok(5)
+    expect eval_arith("-(1 + 2) * 3") == Ok(-9)
+}
+
+test "errors" {
+    expect eval_arith("") == Err("unexpected end of input")
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+    expect eval_arith("3 + 4)") == Err("unexpected token at 5")
+    expect eval_arith("1 2") == Err("unexpected token at 2")
+    expect eval_arith("(1 2)") == Err("expected ')' at 3")
+    expect eval_arith("1 + * 2") == Err("expected a number at 4")
+    expect eval_arith("1 + * a") == Err("unexpected character 'a' at 6")
+    expect eval_arith("1 / 0") == Err("division by zero")
+    expect eval_arith("1 / 0 +") == Err("unexpected end of input")
+}

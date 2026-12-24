@@ -1,0 +1,209 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -34,7 +34,7 @@
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+-        b = process_orders(catalog, stock, orders, cfg.tax_bps)
++        b = process_orders(catalog, stock, orders, cfg.tax_bps, cfg.tax_exempt)
+         append_audit(cfg.audit_path, batch_events(orders, b))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -8,7 +8,7 @@
+ from shop.discounts import total_discount
+ from shop.inventory import reserve
+ from shop.orders import Order
+-from shop.pricing import PricedLine, price_line, subtotal, tax
++from shop.pricing import PricedLine, price_line, subtotal, tax, taxable_subtotal
+ 
+ 
+ @dataclass
+@@ -30,8 +30,12 @@
+ 
+ 
+ def place_order(catalog: list[Product], stock: dict[str, int], order: Order,
+-                tax_bps: int) -> tuple[Receipt, dict[str, int]]:
++                tax_bps: int,
++                tax_exempt: frozenset[str] = frozenset()) -> tuple[Receipt, dict[str, int]]:
+     """Price one order and take its units out of the stock. Pure.
++
++    Lines in a ``tax_exempt`` category (casefolded names) are not taxed; the order's whole
++    discount comes off the taxable amount first.
+ 
+     Returns the receipt and the new stock. An order is all or nothing: raises ValueError with the
+     reason, and ``stock`` is never changed.
+@@ -50,19 +54,19 @@
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+     off = total_discount(lines, order.codes)
+-    t = tax(sub - off, tax_bps)
++    t = tax(max(0, taxable_subtotal(lines, tax_exempt) - off), tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+                 discount=off, tax=t, total=sub - off + t)
+     return r, left
+ 
+ 
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+-                   tax_bps: int) -> Batch:
++                   tax_bps: int, tax_exempt: frozenset[str] = frozenset()) -> Batch:
+     """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
+     b = Batch(stock=dict(stock))
+     for o in orders:
+         try:
+-            r, left = place_order(catalog, b.stock, o, tax_bps)
++            r, left = place_order(catalog, b.stock, o, tax_bps, tax_exempt)
+         except ValueError as e:
+             b.rejected.append((o.id, str(e)))
+             continue
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -14,6 +14,7 @@
+     audit_path: str = "audit/audit.log"     # SHOP_AUDIT_PATH
+     tax_bps: int = 800                      # SHOP_TAX_BPS, tax rate in basis points (800 = 8%)
+     low_stock: int = 3                      # SHOP_LOW_STOCK, report SKUs with fewer units than this
++    tax_exempt: frozenset[str] = frozenset()  # SHOP_TAX_EXEMPT, untaxed categories, casefolded
+ 
+ 
+ def default_config() -> Config:
+@@ -35,8 +36,16 @@
+     return n
+ 
+ 
++def parse_categories(text: str) -> frozenset[str]:
++    """The category names in a comma-separated list, stripped and casefolded. Pure.
++
++    Empty names are dropped, so an empty text gives the empty set.
++    """
++    return frozenset(name.strip().casefold() for name in text.split(",") if name.strip())
++
++
+ def config_from(data_dir: str | None, audit_path: str | None, tax_bps: str | None,
+-                low_stock: str | None) -> Config:
++                low_stock: str | None, tax_exempt: str | None = None) -> Config:
+     """The configuration from the raw values of the variables (None = not set).
+ 
+     Pure. Raises ValueError for a bad number.
+@@ -50,6 +59,8 @@
+         cfg = replace(cfg, tax_bps=parse_setting("SHOP_TAX_BPS", tax_bps, 10000))
+     if low_stock is not None:
+         cfg = replace(cfg, low_stock=parse_setting("SHOP_LOW_STOCK", low_stock, 1000000))
++    if tax_exempt is not None:
++        cfg = replace(cfg, tax_exempt=parse_categories(tax_exempt))
+     return cfg
+ 
+ 
+@@ -57,4 +68,5 @@
+     """Read the configuration from the environment. Reads os.environ; raises ValueError."""
+     env = os.environ
+     return config_from(env.get("SHOP_DATA_DIR"), env.get("SHOP_AUDIT_PATH"),
+-                       env.get("SHOP_TAX_BPS"), env.get("SHOP_LOW_STOCK"))
++                       env.get("SHOP_TAX_BPS"), env.get("SHOP_LOW_STOCK"),
++                       env.get("SHOP_TAX_EXEMPT"))
+--- a/shop/pricing.py
++++ b/shop/pricing.py
+@@ -29,6 +29,15 @@
+     return sum(l.total for l in lines)
+ 
+ 
++def taxable_subtotal(lines: list[PricedLine], exempt: frozenset[str]) -> int:
++    """The sum of the line totals of the lines whose category is not exempt. Pure.
++
++    ``exempt`` holds casefolded category names; a line's category is matched ignoring case and
++    surrounding spaces.
++    """
++    return subtotal([l for l in lines if l.category.strip().casefold() not in exempt])
++
++
+ def tax(amount: int, bps: int) -> int:
+     """Tax on ``amount`` at ``bps`` basis points, rounded half up to a whole cent. Pure.
+ 
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -0,0 +1,26 @@
++import unittest
++from unittest import mock
++
++from shop import app
++from shop.config import config_from
++
++DATA = {
++    "catalog.csv": "sku,name,category,price_cents\nBK-04,Drics handbook,Books,3500\n",
++    "stock.csv": "sku,qty\nBK-04,2\n",
++    "orders.csv": "id,customer,items,codes\nA1,test,BK-04x1,\n",
++}
++
++
++class AppTest(unittest.TestCase):
++    def test_the_job_passes_the_exempt_categories_on(self):
++        cfg = config_from(None, None, None, None, "books")
++        with mock.patch.object(app, "load_config", return_value=cfg), \
++                mock.patch.object(app, "read_data", lambda _, name: DATA[name]), \
++                mock.patch.object(app, "append_audit") as audit, \
++                mock.patch("builtins.print"):
++            self.assertEqual(app.main(), 0)
++        audit.assert_called_once_with(cfg.audit_path, ["ORDER A1 test 3500"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -25,6 +25,25 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_exempt_lines_are_not_taxed(self):
++        def amounts(items, codes, exempt):
++            r, _ = place_order(test_catalog(), test_stock(), order("A1", items, codes), 800,
++                               frozenset(exempt))
++            return (r.subtotal, r.discount, r.tax, r.total)
++
++        # Only the keyboard is taxed.
++        self.assertEqual(amounts("KB-01x1;BK-04x1", "", {"books"}), (8499, 0, 400, 8899))
++        # The whole discount (849) comes off the taxable 4999.
++        self.assertEqual(amounts("KB-01x1;BK-04x1", "SAVE10", {"books"}), (8499, 849, 332, 7982))
++        # A discount larger than the taxable amount leaves no tax.
++        self.assertEqual(amounts("CB-02x1;BK-04x1", "TENOFF", {"books"}), (4099, 1000, 0, 3099))
++        self.assertEqual(amounts("BK-04x1", "", {"books"}), (3500, 0, 0, 3500))
++
++    def test_a_batch_uses_the_exempt_categories(self):
++        b = process_orders(test_catalog(), test_stock(), [order("A1", "BK-04x1", "")], 800,
++                           frozenset({"books"}))
++        self.assertEqual((b.receipts[0].tax, b.receipts[0].total), (0, 3500))
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+--- a/tests/test_config.py
++++ b/tests/test_config.py
+@@ -1,6 +1,7 @@
+ import unittest
++from unittest import mock
+ 
+-from shop.config import config_from, default_config
++from shop.config import config_from, default_config, load_config
+ 
+ 
+ class ConfigTest(unittest.TestCase):
+@@ -13,6 +14,19 @@
+         with self.assertRaises(ValueError):
+             config_from(None, None, "20000", None)
+ 
++    def test_tax_exempt_categories(self):
++        def exempt(text):
++            return config_from(None, None, None, None, text).tax_exempt
++
++        self.assertEqual(exempt(None), frozenset())
++        self.assertEqual(exempt(""), frozenset())
++        self.assertEqual(exempt(" , "), frozenset())
++        self.assertEqual(exempt(" Books ,PROMO,, books"), frozenset({"books", "promo"}))
++
++    def test_tax_exempt_is_read_from_the_environment(self):
++        with mock.patch.dict("os.environ", {"SHOP_TAX_EXEMPT": "Books"}, clear=True):
++            self.assertEqual(load_config().tax_exempt, frozenset({"books"}))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

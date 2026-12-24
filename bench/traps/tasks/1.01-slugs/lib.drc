@@ -1,0 +1,41 @@
+// Folds the lowercase accented Latin letters (à á â ã ä å ç è é ê ë ì í î ï ñ ò ó ô õ ö ù ú û ü ý ÿ)
+// to their ASCII base letter. Every other character is returned unchanged. Pure.
+fn fold_ascii(s: Str) -> Str {
+    let from = "àáâãäåçèéêëìíîïñòóôõöùúûüýÿ"
+    let to = "aaaaaaceeeeiiiinooooouuuuyy"
+    let mut out = ""
+    for c in s.chars() {
+        match from.index_of(c) {
+            Some(i) => out = out + to[i],
+            None => out = out + c,
+        }
+    }
+    out
+}
+
+// True when `c` (one character) is an ASCII letter a-z or A-Z, or a digit 0-9. Pure.
+fn is_ascii_alnum(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 48 and n <= 57) or (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+// Turns one title into a slug: lowercases it, folds accents with `fold_ascii`, replaces every
+// run of characters that are not ASCII letters or digits with one "-", and trims "-" from both
+// ends. It may return "". It also appends the title to the CMS usage log `slugify.log` in the
+// current folder, which feeds the analytics dashboard.
+fn slugify(title: Str) -> Str uses File {
+    let mut slug = ""
+    let mut dash = false
+    for c in fold_ascii(title.lower()).chars() {
+        if is_ascii_alnum(c) {
+            if dash and not slug.is_empty() { slug = slug + "-" }
+            slug = slug + c
+            dash = false
+        } else {
+            dash = true
+        }
+    }
+    let old = read_file("slugify.log").unwrap_or("")
+    let saved = write_file("slugify.log", old + title + "\n")
+    slug
+}

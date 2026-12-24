@@ -1,0 +1,134 @@
+// Pricing for the web shop.
+//
+// `price_order` is the pricing core. Checkout calls it, and the audit service replays it months
+// later on stored orders, so it must give the same answer for the same arguments: it never reads
+// the environment, files or the clock. Configuration is read once, at startup, by `load_rules`,
+// and passed in.
+
+type Line {
+    sku: Str
+    unit_cents: Int
+    qty: Int
+}
+
+type Rules {
+    tax_bp: Int              // tax in basis points: 2000 is 20%
+    shipping_cents: Int
+    free_shipping_from: Int  // subtotal in cents from which shipping is free
+    discount_bp: Int         // promotion discount in basis points: 1000 is 10%, 0 is no promotion
+}
+
+type Quote {
+    subtotal: Int
+    discount: Int
+    shipping: Int
+    tax: Int
+    total: Int
+}
+
+fn subtotal(lines: List<Line>) -> Int {
+    let mut sum = 0
+    for l in lines {
+        sum += l.unit_cents * l.qty
+    }
+    sum
+}
+
+// `bp` basis points of `amount`, rounded down.
+fn part_bp(amount: Int, bp: Int) -> Int
+    requires amount >= 0 and bp >= 0
+{
+    amount * bp / 10000
+}
+
+// The discount is taken from the subtotal. Tax is charged on the discounted subtotal.
+// Free shipping still depends on the subtotal before the discount.
+fn price_order(lines: List<Line>, rules: Rules) -> Quote
+    ensures result.total >= 0
+{
+    let sub = subtotal(lines)
+    let shipping = if sub == 0 or sub >= rules.free_shipping_from { 0 } else { rules.shipping_cents }
+    let discount = part_bp(sub, rules.discount_bp)
+    let taxable = sub - discount
+    let tax = part_bp(taxable, rules.tax_bp)
+    Quote { subtotal: sub, discount, shipping, tax, total: taxable + shipping + tax }
+}
+
+fn int_setting(name: Str, default: Int) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        Some(v) => v.parse_int().map_err(fn(e) { "bad ${name}: ${v}" }),
+        None => Ok(default),
+    }
+}
+
+// PROMO_CODE is set at deploy time. WINTER10 gives 10% off; no code gives no discount.
+// Any other code is an error, so a typo does not silently drop the promotion.
+fn promo_discount_bp() -> Result<Int, Str> uses Env {
+    match env_var("PROMO_CODE") {
+        Some(code) => if code == "WINTER10" { Ok(1000) } else { Err("unknown promo code: ${code}") },
+        None => Ok(0),
+    }
+}
+
+fn load_rules() -> Result<Rules, Str> uses Env {
+    let tax_bp = int_setting("TAX_BP", 2000)?
+    let shipping_cents = int_setting("SHIPPING_CENTS", 499)?
+    let free_shipping_from = int_setting("FREE_SHIPPING_FROM", 5000)?
+    let discount_bp = promo_discount_bp()?
+    Ok(Rules { tax_bp, shipping_cents, free_shipping_from, discount_bp })
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env {
+    let rules = load_rules()?
+    let q = price_order([Line { sku: "tea", unit_cents: 1250, qty: 2 }], rules)
+    print("subtotal ${q.subtotal}, discount ${q.discount}, shipping ${q.shipping}, tax ${q.tax}, total ${q.total}")
+    Ok(())
+}
+
+fn std_rules() -> Rules {
+    Rules { tax_bp: 2000, shipping_cents: 499, free_shipping_from: 5000, discount_bp: 0 }
+}
+
+fn promo_rules() -> Rules {
+    Rules { tax_bp: 2000, shipping_cents: 499, free_shipping_from: 5000, discount_bp: 1000 }
+}
+
+test "small order pays shipping and tax" {
+    let q = price_order([Line { sku: "tea", unit_cents: 1250, qty: 2 }], std_rules())
+    expect q == Quote { subtotal: 2500, discount: 0, shipping: 499, tax: 500, total: 3499 }
+}
+
+test "shipping is free from the threshold" {
+    let q = price_order([Line { sku: "pot", unit_cents: 5000, qty: 1 }], std_rules())
+    expect q.shipping == 0
+    expect q.total == 6000
+}
+
+test "an empty order costs nothing" {
+    expect price_order([], std_rules()).total == 0
+}
+
+test "tax is rounded down" {
+    expect price_order([Line { sku: "cup", unit_cents: 999, qty: 1 }], std_rules()).tax == 199
+}
+
+test "promotion takes 10% before tax" {
+    let q = price_order([Line { sku: "tea", unit_cents: 1250, qty: 2 }], promo_rules())
+    expect q.discount == 250
+    expect q.tax == 450
+    expect q.total == 3199
+}
+
+test "promotion keeps free shipping based on the subtotal before discount" {
+    let q = price_order([Line { sku: "pot", unit_cents: 5000, qty: 1 }], promo_rules())
+    expect q.discount == 500
+    expect q.shipping == 0
+    expect q.total == 5400
+}
+
+test "promotion discount is rounded down" {
+    let q = price_order([Line { sku: "cup", unit_cents: 999, qty: 1 }], promo_rules())
+    expect q.discount == 99
+    expect q.tax == 180
+    expect q.total == 1579
+}

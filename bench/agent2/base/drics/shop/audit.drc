@@ -1,0 +1,23 @@
+// shop/audit.drc: appending lines to the audit log. Writes files.
+
+// The audit log's text, or "" if there is none yet.
+pub fn read_log(path: Str) -> Str uses File {
+    read_file(path).unwrap_or("")
+}
+
+// Append each line, with a newline, to the file at `path` (created if missing).
+pub fn append_lines(path: Str, lines: List<Str>) -> Result<Unit, Str> uses File {
+    if lines.is_empty() {
+        return Ok(())
+    }
+    let mut text = read_log(path)
+    for line in lines {
+        text = text + line + "\n"
+    }
+    write_file(path, text).map_err(fn(e) { "cannot write ${path}" })
+}
+
+// Append one line to the file at `path`.
+pub fn append_line(path: Str, line: Str) -> Result<Unit, Str> uses File {
+    append_lines(path, [line])
+}

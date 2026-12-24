@@ -1,0 +1,32 @@
+fn ways_of(k: Int, step: Fn(Int) -> List<Int> uses e, memo: Map<Int, Int>) -> Result<(Int, Map<Int, Int>), Str> uses e {
+    if k == 0 { return Ok((1, memo)) }
+    if let Some(v) = memo.get(k) { return Ok((v, memo)) }
+    let mut table = memo
+    let mut total = 0
+    for j in step(k) {
+        if j < 0 or j >= k { return Err("bad step from ${k} to ${j}") }
+        let r = ways_of(j, step, table)?
+        table = r.1
+        total = (total + r.0) % 1000000007
+    }
+    table[k] = total
+    Ok((total, table))
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let memo: Map<Int, Int> = Map()
+    let r = ways_of(n, step, memo)?
+    Ok(r.0)
+}
+
+test "count_paths staircase" {
+    expect count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } }) == Ok(8)
+}
+
+test "count_paths self step is an error" {
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k] }) == Err("bad step from 3 to 3")
+}
+
+test "count_paths zero" {
+    expect count_paths(0, fn(k: Int) -> List<Int> { [5] }) == Ok(1)
+}

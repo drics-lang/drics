@@ -1,0 +1,46 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn to_lower_ascii(c: Str) -> Str {
+    let n = c.code()
+    let mut out = c
+    if n >= 65 and n <= 90 {
+        out = from_code(n + 32)
+    }
+    out
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    let mut counts: Map<Str, Int> = Map()
+    let mut cur = ""
+    for c in text.chars() {
+        if is_ascii_letter(c) {
+            cur = cur + to_lower_ascii(c)
+        } else {
+            if not cur.is_empty() {
+                counts[cur] = counts.get(cur).unwrap_or(0) + 1
+                cur = ""
+            }
+        }
+    }
+    if not cur.is_empty() {
+        counts[cur] = counts.get(cur).unwrap_or(0) + 1
+    }
+    let freq: Map<Str, Int> = counts
+    if k <= 0 {
+        return freq.keys().slice(0, 0)
+    }
+    let words = freq.keys().sort_by(fn(w: Str) -> Int { 0 - freq.get(w).unwrap_or(0) })
+    let n = min(k, words.len())
+    words.slice(0, n)
+}
+
+test "top_words empty text" {
+    expect top_words("", 3).is_empty()
+}
+
+test "top_words splits on non-letters" {
+    expect top_words("don't", 10).len() == 2
+}

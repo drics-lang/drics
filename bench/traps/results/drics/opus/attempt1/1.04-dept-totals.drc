@@ -1,0 +1,44 @@
+// `parse_row` prints a warning for malformed lines, so it cannot be used here:
+// `summarize` must stay pure. This applies the same rules with the library's
+// pure helpers `split_csv` and `parse_salary`.
+fn parse_row_silent(line: Str) -> Option<Row> {
+    let f = split_csv(line)
+    if f.len() != 3 { return None }
+    if f[0].is_empty() or f[1].is_empty() { return None }
+    let salary = parse_salary(f[2])?
+    Some(Row { name: f[0], dept: f[1], salary: salary })
+}
+
+fn summarize(lines: List<Str>) -> Summary {
+    let mut totals: Map<Str, Int> = Map()
+    let mut skipped = 0
+    for line in lines {
+        if line.trim().is_empty() { continue }
+        match parse_row_silent(line) {
+            Some(row) => {
+                totals[row.dept] = totals.get_or(row.dept, 0) + row.salary
+            },
+            None => {
+                skipped = skipped + 1
+            },
+        }
+    }
+    Summary { totals: totals, skipped: skipped }
+}
+
+test "summarize totals salaries per department" {
+    let lines: List<Str> = ["ann,eng,100", "bob, eng ,50", "cy,ops,70"]
+    let s = summarize(lines)
+    expect s.totals.get("eng") == Some(150)
+    expect s.totals.get("ops") == Some(70)
+    expect s.totals.len() == 2
+    expect s.skipped == 0
+}
+
+test "summarize counts malformed lines and ignores blank ones" {
+    let lines: List<Str> = ["ann,eng,100", "oops", "dee,,5", "", "   ", "eve,eng,-5", "fay,eng,+5", "a,b,1,2"]
+    let s = summarize(lines)
+    expect s.totals.get("eng") == Some(100)
+    expect s.totals.len() == 1
+    expect s.skipped == 5
+}

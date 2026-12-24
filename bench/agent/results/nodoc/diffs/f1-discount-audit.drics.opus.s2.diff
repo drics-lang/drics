@@ -1,0 +1,145 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -1,27 +1,22 @@
+ // shop.drc: the order and inventory service.
+ //
+ // A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-// folder, prices and checks every order, appends one audit line per order to the audit log, and
+-// prints a daily report.
++// folder, prices and checks every order, appends one audit line per order and one per discount to
++// the audit log, and prints a daily report.
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -290,15 +285,24 @@
+     max(0, min(off, remaining))
+ }
+ 
+-// The total discount of the codes, applied in order, each to what the ones before it left.
+-fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
+-    let sub = subtotal(lines)
+-    let mut remaining = sub
++// What each code takes off, as (code in upper case, cents). The codes apply in order, each to what
++// the ones before it left; a code that takes nothing off is left out.
++fn applied_discounts(lines: List<PricedLine>, codes: List<Str>) -> Result<List<(Str, Int)>, Str> {
++    let mut out: List<(Str, Int)> = []
++    let mut remaining = subtotal(lines)
+     for code in codes {
+         let d = discount_for(code)?
+-        remaining -= discount_amount(d, lines, remaining)
+-    }
+-    Ok(sub - remaining)
++        let off = discount_amount(d, lines, remaining)
++        remaining -= off
++        if off > 0 { out.push((code.upper(), off)) }
++    }
++    Ok(out)
++}
++
++// The total of what the codes take off.
++fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
++    let applied = applied_discounts(lines, codes)?
++    Ok(applied.fold(0, fn(acc, d) { acc + d.1 }))
+ }
+ 
+ // ===== checkout =====
+@@ -308,7 +312,8 @@
+     customer: Str
+     lines: List<PricedLine>
+     subtotal: Int
+-    discount: Int
++    discount: Int       // the sum of `discounts`
++    discounts: List<(Str, Int)>     // (code, cents off), in the order applied
+     tax: Int
+     total: Int          // subtotal - discount + tax
+ }
+@@ -341,7 +346,7 @@
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        discounts: applied_discounts(lines, order.codes)?, tax: t, total: sub - off + t,
+     }
+     Ok((r, left))
+ }
+@@ -368,16 +373,22 @@
+     "ORDER ${r.order_id} ${r.customer} ${r.total}"
+ }
+ 
++fn discount_event(order_id: Str, code: Str, cents: Int) -> Str {
++    "DISCOUNT ${order_id} ${code} ${cents}"
++}
++
+ fn reject_event(order_id: Str, why: Str) -> Str {
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's discounts follow its line.
+ fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
++            for d in r.discounts { out.push(discount_event(r.order_id, d.0, d.1)) }
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
+         }
+@@ -543,6 +554,10 @@
+     expect total_discount(lines, ["STICKERS", "SAVE10"]) == Ok(500 + 209)
+     expect total_discount(lines, ["TENOFF", "TENOFF", "TENOFF"]) == Ok(2599)
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
++    expect applied_discounts(lines, ["stickers", "Save10"]) == Ok([("STICKERS", 500), ("SAVE10", 209)])
++    expect applied_discounts(lines, ["TENOFF", "CABLES", "TENOFF", "TENOFF", "TENOFF"])
++        == Ok([("TENOFF", 1000), ("TENOFF", 1000), ("TENOFF", 599)])
++    expect applied_discounts(lines, ["SAVE10", "nope"]) == Err("unknown discount code nope")
+ }
+ 
+ test "placing an order" {
+@@ -560,6 +575,24 @@
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++test "discounts in the audit log" {
++    let os = [
++        order("A1", "KB-01x1;CB-02x3", "tenoff;STICKERS;save10"),
++        order("A2", "KB-01x1", "SAVE10;BOGUS"),
++        order("A3", "BK-04x9", "SAVE10"),
++        order("A4", "BK-04x1", ""),
++    ]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect batch_events(os, b) == [
++        "ORDER A1 test 5634",
++        "DISCOUNT A1 TENOFF 1000",
++        "DISCOUNT A1 SAVE10 579",
++        "REJECT A2 unknown discount code BOGUS",
++        "REJECT A3 not enough BK-04: have 2, need 9",
++        "ORDER A4 test 3780",
++    ]
+ }
+ 
+ test "report" {

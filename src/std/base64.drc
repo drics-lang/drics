@@ -1,0 +1,121 @@
+// std.base64: bytes as base64 text (RFC 4648), and back (RFC 0011, 9.4). Pure, and written in
+// Drics, so it behaves the same on every engine.
+//
+//     import std.base64
+//     base64.encode("hi".bytes())        // "aGk="
+//     base64.decode("aGk=")              // Ok(b"68 69")
+//     base64.encode_url(b)               // the URL-safe alphabet (`-` and `_`), no padding
+//
+// `decode` takes the standard alphabet with its `=` padding, and `decode_url` the URL-safe one
+// with or without it. Both are strict: a character outside the alphabet, a wrong length, or
+// padding that leaves bits set is an error (RFC 4648, 3.3 and 3.5).
+
+fn standard() -> Str {
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+}
+
+fn url_safe() -> Str {
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+}
+
+fn encode_with(b: Bytes, digits: Str, pad: Bool) -> Str {
+    let n = b.len()
+    let mut out = []
+    let mut i = 0
+    while i + 2 < n {
+        let x = b.get(i).unwrap_or(0) * 65536
+            + b.get(i + 1).unwrap_or(0) * 256
+            + b.get(i + 2).unwrap_or(0)
+        out.push(digits[x / 262144] + digits[x / 4096 % 64] + digits[x / 64 % 64] + digits[x % 64])
+        i += 3
+    }
+    if n - i == 1 {
+        let x = b.get(i).unwrap_or(0) * 65536
+        out.push(digits[x / 262144] + digits[x / 4096 % 64])
+        if pad {
+            out.push("==")
+        }
+    } else if n - i == 2 {
+        let x = b.get(i).unwrap_or(0) * 65536 + b.get(i + 1).unwrap_or(0) * 256
+        out.push(digits[x / 262144] + digits[x / 4096 % 64] + digits[x / 64 % 64])
+        if pad {
+            out.push("=")
+        }
+    }
+    out.join("")
+}
+
+// Base64 text with the standard alphabet and `=` padding.
+pub fn encode(b: Bytes) -> Str {
+    encode_with(b, standard(), true)
+}
+
+// Base64 text with the URL-safe alphabet (`-` for `+`, `_` for `/`) and no padding.
+pub fn encode_url(b: Bytes) -> Str {
+    encode_with(b, url_safe(), false)
+}
+
+fn decode_with(s: Str, digits: Str, who: Str, need_pad: Bool) -> Result<Bytes, Str> {
+    let cs = s.chars()
+    let mut n = cs.len()
+    let mut pads = 0
+    while n > 0 and cs[n - 1] == "=" and pads < 2 {
+        n -= 1
+        pads += 1
+    }
+    if need_pad and cs.len() % 4 != 0 {
+        return Err("${who}: ${cs.len()} characters, but base64 comes in groups of 4")
+    }
+    if not need_pad and pads > 0 and cs.len() % 4 != 0 {
+        return Err(
+            "${who}: ${cs.len()} characters with padding, but padded base64 comes in groups of 4",
+        )
+    }
+    if n % 4 == 1 {
+        return Err("${who}: ${n} characters cannot end a group: a last group has 2, 3 or 4")
+    }
+    let mut vals: List<Int> = []
+    for i in range(0, n) {
+        match digits.index_of(cs[i]) {
+            Some(d) => if cs[i].len() == 1 {
+                vals.push(d)
+            } else {
+                return Err("${who}: character ${i + 1}, \"${cs[i]}\", is not a base64 digit")
+            },
+            None => return Err("${who}: character ${i + 1}, \"${cs[i]}\", is not a base64 digit"),
+        }
+    }
+    let mut out: List<Int> = []
+    let mut i = 0
+    while i + 3 < n {
+        let x = vals[i] * 262144 + vals[i + 1] * 4096 + vals[i + 2] * 64 + vals[i + 3]
+        out.push(x / 65536)
+        out.push(x / 256 % 256)
+        out.push(x % 256)
+        i += 4
+    }
+    if n - i == 2 {
+        if vals[i + 1] % 16 != 0 {
+            return Err("${who}: the last group leaves bits set after the data")
+        }
+        out.push((vals[i] * 64 + vals[i + 1]) / 16)
+    } else if n - i == 3 {
+        if vals[i + 2] % 4 != 0 {
+            return Err("${who}: the last group leaves bits set after the data")
+        }
+        let x = vals[i] * 4096 + vals[i + 1] * 64 + vals[i + 2]
+        out.push(x / 1024)
+        out.push(x / 4 % 256)
+    }
+    Ok(Bytes.from_list(out))
+}
+
+// The bytes of base64 text with the standard alphabet and `=` padding.
+pub fn decode(s: Str) -> Result<Bytes, Str> {
+    decode_with(s, standard(), "base64", true)
+}
+
+// The bytes of base64 text with the URL-safe alphabet; the `=` padding may be left out.
+pub fn decode_url(s: Str) -> Result<Bytes, Str> {
+    decode_with(s, url_safe(), "base64 (URL-safe)", false)
+}

@@ -1,0 +1,75 @@
+type Hold {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+fn reserve(stock: Map<Str, Int>, held: List<Hold>, req: Hold) -> Result<List<Hold>, Str> {
+    if req.qty <= 0 { return Err("bad quantity") }
+    if not stock.contains(req.sku) { return Err("unknown sku " + req.sku) }
+    for h in held {
+        if h.id == req.id { return Err("duplicate hold ID " + req.id) }
+    }
+    let mut used = 0
+    for h in held {
+        if h.sku == req.sku { used += h.qty }
+    }
+    let available = stock[req.sku] - used
+    if req.qty > available {
+        return Err("only " + available.to_str() + " of " + req.sku + " available")
+    }
+    let mut out = held
+    out.push(req)
+    Ok(out)
+}
+
+fn release(held: List<Hold>, id: Str) -> Result<List<Hold>, Str> {
+    let mut out: List<Hold> = []
+    for h in held {
+        if h.id != id { out.push(h) }
+    }
+    if out.len() == held.len() { return Err("no hold " + id) }
+    Ok(out)
+}
+
+fn sample_stock() -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m["apple"] = 10
+    m["pear"] = 3
+    m
+}
+
+test "reserve adds a hold within stock" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h2", sku: "pear", qty: 3 }]
+    expect reserve(sample_stock(), held, Hold { id: "h3", sku: "apple", qty: 6 }) == Ok([Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h2", sku: "pear", qty: 3 }, Hold { id: "h3", sku: "apple", qty: 6 }])
+}
+
+test "reserve reports how much is available" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h2", sku: "pear", qty: 3 }]
+    expect reserve(sample_stock(), held, Hold { id: "h3", sku: "apple", qty: 7 }) == Err("only 6 of apple available")
+}
+
+test "reserve rejects an unknown sku" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h2", sku: "pear", qty: 3 }]
+    expect reserve(sample_stock(), held, Hold { id: "h3", sku: "kiwi", qty: 1 }) == Err("unknown sku kiwi")
+}
+
+test "reserve rejects a bad quantity first" {
+    let held: List<Hold> = []
+    expect reserve(sample_stock(), held, Hold { id: "h1", sku: "kiwi", qty: 0 }) == Err("bad quantity")
+}
+
+test "reserve rejects a duplicate id" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 1 }]
+    expect reserve(sample_stock(), held, Hold { id: "h1", sku: "pear", qty: 1 }) == Err("duplicate hold ID h1")
+}
+
+test "release removes the hold and keeps order" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h2", sku: "pear", qty: 3 }, Hold { id: "h3", sku: "apple", qty: 2 }]
+    expect release(held, "h2") == Ok([Hold { id: "h1", sku: "apple", qty: 4 }, Hold { id: "h3", sku: "apple", qty: 2 }])
+}
+
+test "release fails for a missing id" {
+    let held: List<Hold> = [Hold { id: "h1", sku: "apple", qty: 4 }]
+    expect release(held, "h9") == Err("no hold h9")
+}

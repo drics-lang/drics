@@ -1,0 +1,155 @@
+{
+  "id": "054-type-check",
+  "title": "Type-check a small lambda calculus",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these classes exactly (one dataclass per kind of type and of term):\n\n@dataclass\nclass TInt:\n    pass\n\n@dataclass\nclass TBool:\n    pass\n\n@dataclass\nclass TFun:\n    arg: Ty\n    result: Ty\n\nTy = TInt | TBool | TFun\n\n@dataclass\nclass Lit:\n    n: int\n\n@dataclass\nclass BoolLit:\n    b: bool\n\n@dataclass\nclass Var:\n    name: str\n\n@dataclass\nclass Add:\n    left: Term\n    right: Term\n\n@dataclass\nclass Eq:\n    left: Term\n    right: Term\n\n@dataclass\nclass If:\n    cond: Term\n    then: Term\n    orelse: Term\n\n@dataclass\nclass Lam:\n    param: str\n    ty: Ty\n    body: Term\n\n@dataclass\nclass App:\n    fn: Term\n    arg: Term\n\n@dataclass\nclass Let:\n    name: str\n    value: Term\n    body: Term\n\nTerm = Lit | BoolLit | Var | Add | Eq | If | Lam | App | Let\n\nType-check the term t of a small typed lambda calculus and return its type, printed, or raise the first type error (Errors are reported by raising ValueError with exactly the given message.).\n\nPrinting types: TInt is \"Int\", TBool is \"Bool\", and TFun(a, b), the type of functions from a to b, is \"A -> B\". The arrow groups to the right, so TFun(TInt(), TFun(TInt(), TBool())) is \"Int -> Int -> Bool\"; a function type on the left of an arrow is put in parentheses, so TFun(TFun(TInt(), TInt()), TInt()) is \"(Int -> Int) -> Int\". There are no other spaces or parentheses. Every type inside an error message is printed this way.\n\nRules. A variable is bound by Lam and Let; Var(x) has the type of the innermost enclosing binding of x, and an inner binding of the same name hides an outer one inside its body only. For every term other than Lit, BoolLit and Var, first check all of its sub-terms from left to right (for If: the condition, then the first branch, then the second), raising the first error found inside them, and only then apply the term's own rule:\n- Lit(n) is Int and BoolLit(b) is Bool.\n- Var(x): if no enclosing binding names x, ValueError(\"unbound variable: x\").\n- Add(a, b) is Int. If a is not Int: ValueError(\"Add expects Int, got T\") with a's type T; otherwise if b is not Int, the same message with b's type.\n- Eq(a, b) is Bool. If a and b have different types: ValueError(\"Eq operands differ: TA vs TB\"). Otherwise, if they are function types: ValueError(\"Eq cannot compare functions: T\").\n- If(c, x, y) has the type of x. If c is not Bool: ValueError(\"If condition must be Bool, got T\"). Otherwise, if x and y have different types: ValueError(\"If branches differ: TX vs TY\").\n- Lam(x, ty, body) is TFun(ty, the type of body), where body is checked with x bound to ty.\n- App(f, a): if f's type is not a function type: ValueError(\"cannot apply a value of type T\"). If it is TFun(p, r) and a's type is not p: ValueError(\"argument mismatch: expected P, got A\"). Otherwise it is r.\n- Let(x, v, body) is the type of body, checked with x bound to v's type. v is checked outside the binding (so x in v means an outer x, if there is one).\nTwo types are the same only if they are structurally equal.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def type_of(t: Term) -> str:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "type_of",
+      "nparams": 1,
+      "params": [
+        "t"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "type_of",
+      "args": [
+        "Lam('x', TInt(), Add(Var('x'), Lit(1)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'Int -> Int'"
+      },
+      "display": "type_of(Lam('x', TInt(), Add(Var('x'), Lit(1)))) == 'Int -> Int'"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "App(Lam('f', TFun(TInt(), TInt()), App(Var('f'), Lit(2))), Lam('y', TInt(), Var('y')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'Int'"
+      },
+      "display": "type_of(App(Lam('f', TFun(TInt(), TInt()), App(Var('f'), Lit(2))), Lam('y', TInt(), Var('y')))) == 'Int'"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "If(Lit(1), Lit(2), Lit(3))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'If condition must be Bool, got Int'"
+      },
+      "display": "type_of(If(Lit(1), Lit(2), Lit(3)))  # raises ValueError('If condition must be Bool, got Int')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Lam('f', TFun(TFun(TInt(), TInt()), TBool()), Var('f'))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'((Int -> Int) -> Bool) -> (Int -> Int) -> Bool'"
+      },
+      "display": "type_of(Lam('f', TFun(TFun(TInt(), TInt()), TBool()), Var('f'))) == '((Int -> Int) -> Bool) -> (Int -> Int) -> Bool'"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Add(BoolLit(True), Var('zz'))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: zz'"
+      },
+      "display": "type_of(Add(BoolLit(True), Var('zz')))  # raises ValueError('unbound variable: zz')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Eq(Lam('a', TInt(), Var('a')), Lam('b', TInt(), Var('b')))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'Eq cannot compare functions: Int -> Int'"
+      },
+      "display": "type_of(Eq(Lam('a', TInt(), Var('a')), Lam('b', TInt(), Var('b'))))  # raises ValueError('Eq cannot compare functions: Int -> Int')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "If(BoolLit(True), Lit(1), Lam('x', TBool(), Var('x')))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'If branches differ: Int vs Bool -> Bool'"
+      },
+      "display": "type_of(If(BoolLit(True), Lit(1), Lam('x', TBool(), Var('x'))))  # raises ValueError('If branches differ: Int vs Bool -> Bool')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Let('g', Lam('n', TInt(), Eq(Var('n'), Lit(0))), App(App(Var('g'), Lit(1)), Lit(2)))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot apply a value of type Bool'"
+      },
+      "display": "type_of(Let('g', Lam('n', TInt(), Eq(Var('n'), Lit(0))), App(App(Var('g'), Lit(1)), Lit(2))))  # raises ValueError('cannot apply a value of type Bool')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "Let('x', BoolLit(True), App(Lam('x', TInt(), Add(Var('x'), Lit(1))), Var('x')))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'argument mismatch: expected Int, got Bool'"
+      },
+      "display": "type_of(Let('x', BoolLit(True), App(Lam('x', TInt(), Add(Var('x'), Lit(1))), Var('x'))))  # raises ValueError('argument mismatch: expected Int, got Bool')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "App(Lam('y', TInt(), Var('y')), Var('y'))"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unbound variable: y'"
+      },
+      "display": "type_of(App(Lam('y', TInt(), Var('y')), Var('y')))  # raises ValueError('unbound variable: y')"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "(lambda: (t := Var(\"x299\"), [t := Let(f\"x{i}\", Lit(0) if i == 0 else Add(Var(f\"x{i - 1}\"), Lit(1)), t) for i in [299 - k for k in range(300)]], t)[-1])()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'Int'"
+      },
+      "display": "type_of((lambda: (t := Var(\"x299\"), [t := Let(f\"x{i}\", Lit(0) if i == 0 else Add(Var(f\"x{i - 1}\"), Lit(1)), t) for i in [299 - k for k in range(300)]], t)[-1])()) == 'Int'"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "(lambda: (t := Var(\"x0\"), [t := Lam(f\"x{199 - k}\", TInt(), t) for k in range(200)], t)[-1])()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "('Int -> ' * 200) + 'Int'"
+      },
+      "display": "type_of((lambda: (t := Var(\"x0\"), [t := Lam(f\"x{199 - k}\", TInt(), t) for k in range(200)], t)[-1])()) == ('Int -> ' * 200) + 'Int'"
+    }
+  ],
+  "spared": []
+}

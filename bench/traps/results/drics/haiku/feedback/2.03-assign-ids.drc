@@ -1,0 +1,41 @@
+fn assign_ids(existing: List<Int>, count: Int) -> Result<List<Int>, Str> {
+    if count < 0 {
+        return Err("count must not be negative")
+    }
+
+    let mut seen: Map<Int, Bool> = Map()
+    for x in existing {
+        if x <= 0 {
+            return Err("invalid id ${x}")
+        }
+        if seen.contains(x) {
+            return Err("duplicate id ${x}")
+        }
+        seen.insert(x, true)
+    }
+
+    let mut out: List<Int> = []
+    let mut n = 1
+    while out.len() < count {
+        if not seen.contains(n) {
+            out.push(n)
+        }
+        n = n + 1
+    }
+    Ok(out)
+}
+
+test "assigns the smallest free ids" {
+    let ex: List<Int> = [1, 2, 4]
+    expect assign_ids(ex, 2) == Ok([3, 5])
+}
+
+test "empty existing list starts at 1" {
+    let ex: List<Int> = []
+    expect assign_ids(ex, 3) == Ok([1, 2, 3])
+}
+
+test "duplicate existing id fails" {
+    let ex: List<Int> = [2, 2]
+    expect assign_ids(ex, 1) == Err("duplicate id 2")
+}

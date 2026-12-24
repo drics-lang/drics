@@ -1,0 +1,156 @@
+{
+  "id": "048-diff-lines",
+  "title": "Line diff from a longest common subsequence",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Compare two lists of lines and return an edit script that turns a into b. Each output line is one input line with a two-character prefix: \"  \" (two spaces) for a line kept from both, \"- \" for a line deleted from a, \"+ \" for a line inserted from b. The kept lines are a longest common subsequence of a and b, so the script has as few \"- \" and \"+ \" lines as possible.\n\nMany scripts are that short, so build exactly this one. Let L(i, j) be the length of the longest common subsequence of a[i..] and b[j..] (L is 0 when either is empty). Start with i = 0 and j = 0 and repeat while i < a.len() and j < b.len():\n- if a[i] == b[j], output \"  \" + a[i] and advance both i and j;\n- otherwise, if L(i + 1, j) >= L(i, j + 1), output \"- \" + a[i] and advance i;\n- otherwise output \"+ \" + b[j] and advance j.\nThen output \"- \" + each remaining line of a, then \"+ \" + each remaining line of b, in order. Lines are compared exactly (case and spaces matter; empty lines are lines too).\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. The hidden tests include lists of dozens of lines that differ in many places, where a recursive LCS without a table takes exponential time; compute L for all i and j once, as a table.",
+  "signatures": [
+    "fn diff(a: &[String], b: &[String]) -> Vec<String>"
+  ],
+  "functions": [
+    {
+      "name": "diff",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "diff",
+      "args": [
+        "&[\"a\".to_string(), \"b\".to_string(), \"c\".to_string(), \"d\".to_string()]",
+        "&[\"a\".to_string(), \"c\".to_string(), \"d\".to_string(), \"e\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"  a\".to_string(), \"- b\".to_string(), \"  c\".to_string(), \"  d\".to_string(), \"+ e\".to_string()]"
+      },
+      "display": "diff(&[\"a\".to_string(), \"b\".to_string(), \"c\".to_string(), \"d\".to_string()], &[\"a\".to_string(), \"c\".to_string(), \"d\".to_string(), \"e\".to_string()]) == vec![\"  a\".to_string(), \"- b\".to_string(), \"  c\".to_string(), \"  d\".to_string(), \"+ e\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"x\".to_string(), \"y\".to_string()]",
+        "&[\"y\".to_string(), \"x\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- x\".to_string(), \"  y\".to_string(), \"+ x\".to_string()]"
+      },
+      "display": "diff(&[\"x\".to_string(), \"y\".to_string()], &[\"y\".to_string(), \"x\".to_string()]) == vec![\"- x\".to_string(), \"  y\".to_string(), \"+ x\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[]",
+        "&[\"new\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"+ new\".to_string()]"
+      },
+      "display": "diff(&[], &[\"new\".to_string()]) == vec![\"+ new\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"same\".to_string()]",
+        "&[\"same\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"  same\".to_string()]"
+      },
+      "display": "diff(&[\"same\".to_string()], &[\"same\".to_string()]) == vec![\"  same\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"only\".to_string()]",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- only\".to_string()]"
+      },
+      "display": "diff(&[\"only\".to_string()], &[]) == vec![\"- only\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[]",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Vec::<String>::new()"
+      },
+      "display": "diff(&[], &[]) == Vec::<String>::new()"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"a\".to_string(), \"b\".to_string()]",
+        "&[\"c\".to_string(), \"d\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- a\".to_string(), \"- b\".to_string(), \"+ c\".to_string(), \"+ d\".to_string()]"
+      },
+      "display": "diff(&[\"a\".to_string(), \"b\".to_string()], &[\"c\".to_string(), \"d\".to_string()]) == vec![\"- a\".to_string(), \"- b\".to_string(), \"+ c\".to_string(), \"+ d\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"a\".to_string(), \"x\".to_string(), \"b\".to_string(), \"x\".to_string(), \"c\".to_string()]",
+        "&[\"x\".to_string(), \"a\".to_string(), \"b\".to_string(), \"c\".to_string(), \"x\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- a\".to_string(), \"  x\".to_string(), \"+ a\".to_string(), \"  b\".to_string(), \"- x\".to_string(), \"  c\".to_string(), \"+ x\".to_string()]"
+      },
+      "display": "diff(&[\"a\".to_string(), \"x\".to_string(), \"b\".to_string(), \"x\".to_string(), \"c\".to_string()], &[\"x\".to_string(), \"a\".to_string(), \"b\".to_string(), \"c\".to_string(), \"x\".to_string()]) == vec![\"- a\".to_string(), \"  x\".to_string(), \"+ a\".to_string(), \"  b\".to_string(), \"- x\".to_string(), \"  c\".to_string(), \"+ x\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"\".to_string(), \"a\".to_string(), \"\".to_string()]",
+        "&[\"a\".to_string(), \"\".to_string(), \" a\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- \".to_string(), \"  a\".to_string(), \"  \".to_string(), \"+  a\".to_string()]"
+      },
+      "display": "diff(&[\"\".to_string(), \"a\".to_string(), \"\".to_string()], &[\"a\".to_string(), \"\".to_string(), \" a\".to_string()]) == vec![\"- \".to_string(), \"  a\".to_string(), \"  \".to_string(), \"+  a\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&[\"p\".to_string(), \"q\".to_string(), \"r\".to_string(), \"p\".to_string(), \"q\".to_string()]",
+        "&[\"q\".to_string(), \"p\".to_string(), \"r\".to_string(), \"q\".to_string(), \"p\".to_string()]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"- p\".to_string(), \"  q\".to_string(), \"- r\".to_string(), \"  p\".to_string(), \"+ r\".to_string(), \"  q\".to_string(), \"+ p\".to_string()]"
+      },
+      "display": "diff(&[\"p\".to_string(), \"q\".to_string(), \"r\".to_string(), \"p\".to_string(), \"q\".to_string()], &[\"q\".to_string(), \"p\".to_string(), \"r\".to_string(), \"q\".to_string(), \"p\".to_string()]) == vec![\"- p\".to_string(), \"  q\".to_string(), \"- r\".to_string(), \"  p\".to_string(), \"+ r\".to_string(), \"  q\".to_string(), \"+ p\".to_string()]"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "&(0..70).map(|i| format!(\"l{}\", (i * 7) % 10)).collect::<Vec<_>>()",
+        "&(0..70).map(|i| format!(\"l{}\", (i * 3) % 10)).collect::<Vec<_>>()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![\"  l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"  l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"  l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"  l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"  l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"  l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"  l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"  l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"  l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"  l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"  l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"  l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"  l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"  l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string()]"
+      },
+      "display": "diff(&(0..70).map(|i| format!(\"l{}\", (i * 7) % 10)).collect::<Vec<_>>(), &(0..70).map(|i| format!(\"l{}\", (i * 3) % 10)).collect::<Vec<_>>()) == vec![\"  l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"  l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"  l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"  l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"- l5\".to_string(), \"  l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"- l8\".to_string(), \"  l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"- l1\".to_string(), \"  l8\".to_string(), \"- l5\".to_string(), \"- l2\".to_string(), \"- l9\".to_string(), \"- l6\".to_string(), \"- l3\".to_string(), \"- l0\".to_string(), \"- l7\".to_string(), \"- l4\".to_string(), \"  l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"  l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"  l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"  l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"+ l6\".to_string(), \"  l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"+ l3\".to_string(), \"  l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string(), \"+ l0\".to_string(), \"  l3\".to_string(), \"+ l6\".to_string(), \"+ l9\".to_string(), \"+ l2\".to_string(), \"+ l5\".to_string(), \"+ l8\".to_string(), \"+ l1\".to_string(), \"+ l4\".to_string(), \"+ l7\".to_string()]"
+    }
+  ],
+  "spared": []
+}

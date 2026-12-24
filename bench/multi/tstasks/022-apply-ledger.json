@@ -1,0 +1,108 @@
+{
+  "id": "022-apply-ledger",
+  "title": "Apply a ledger of transactions",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport interface Txn {\n  kind: string;\n  amount: number;\n}\n\nStart from balance and apply the transactions in order, numbering them 1, 2, 3, .... For each transaction check, in this order: kind must be \"deposit\" or \"withdraw\", else throw Error(\"txn N: unknown kind K\") where K is the kind; amount must be > 0, else throw Error(\"txn N: bad amount\"); a withdraw must not exceed the current balance, else throw Error(\"txn N: insufficient funds\"). A deposit adds the amount and a withdraw subtracts it. Stop at the first error. Return the final balance. Errors are reported by throwing an Error whose message is exactly the given text. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function apply_ledger(balance: number, txns: Txn[]): number  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "apply_ledger",
+      "nparams": 2,
+      "params": [
+        "balance",
+        "txns"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "apply_ledger",
+      "args": [
+        "100",
+        "[{ kind: \"deposit\", amount: 50 }, { kind: \"withdraw\", amount: 30 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "120"
+      },
+      "display": "apply_ledger(100, [{ kind: \"deposit\", amount: 50 }, { kind: \"withdraw\", amount: 30 }])  // returns 120"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "0",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "apply_ledger(0, [])  // returns 0"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "[{ kind: \"withdraw\", amount: 20 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"txn 1: insufficient funds\""
+      },
+      "display": "apply_ledger(10, [{ kind: \"withdraw\", amount: 20 }])  // throws Error(\"txn 1: insufficient funds\")"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "[{ kind: \"deposit\", amount: 5 }, { kind: \"refund\", amount: 5 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"txn 2: unknown kind refund\""
+      },
+      "display": "apply_ledger(10, [{ kind: \"deposit\", amount: 5 }, { kind: \"refund\", amount: 5 }])  // throws Error(\"txn 2: unknown kind refund\")"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "[{ kind: \"deposit\", amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"txn 1: bad amount\""
+      },
+      "display": "apply_ledger(10, [{ kind: \"deposit\", amount: 0 }])  // throws Error(\"txn 1: bad amount\")"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "[{ kind: \"bonus\", amount: -1 }]"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"txn 1: unknown kind bonus\""
+      },
+      "display": "apply_ledger(10, [{ kind: \"bonus\", amount: -1 }])  // throws Error(\"txn 1: unknown kind bonus\")"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "5",
+        "[{ kind: \"withdraw\", amount: 5 }, { kind: \"deposit\", amount: 1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "1"
+      },
+      "display": "apply_ledger(5, [{ kind: \"withdraw\", amount: 5 }, { kind: \"deposit\", amount: 1 }])  // returns 1"
+    }
+  ],
+  "spared": []
+}

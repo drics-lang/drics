@@ -1,0 +1,51 @@
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        None => Ok(8080),
+        Some(raw) => parse_port(raw),
+    }
+}
+
+// Pure helper: trims the text, then checks it is an integer and in range.
+fn parse_port(text: Str) -> Result<Int, Str> {
+    let t = text.trim()
+    if not is_int_text(t) { return Err("invalid port") }
+    match t.parse_int() {
+        Ok(n) => check_range(n),
+        Err(_) => Err("port out of range"),
+    }
+}
+
+fn check_range(n: Int) -> Result<Int, Str> {
+    if n < 1 or n > 65535 { return Err("port out of range") }
+    Ok(n)
+}
+
+// An optional sign followed by one or more digits.
+fn is_int_text(s: Str) -> Bool {
+    if s.starts_with("-") or s.starts_with("+") {
+        return digits_only(s.slice(1, s.len()))
+    }
+    digits_only(s)
+}
+
+fn digits_only(s: Str) -> Bool {
+    s.len() > 0 and s.chars().all(fn(c) { c.is_digit() })
+}
+
+test "parse_port accepts a plain port" {
+    expect parse_port("3000") == Ok(3000)
+}
+
+test "parse_port trims spaces" {
+    expect parse_port("  443  ") == Ok(443)
+}
+
+test "parse_port rejects text" {
+    expect parse_port("abc") == Err("invalid port")
+}
+
+test "parse_port rejects out of range" {
+    expect parse_port("0") == Err("port out of range")
+    expect parse_port("65536") == Err("port out of range")
+    expect parse_port("65535") == Ok(65535)
+}

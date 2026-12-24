@@ -1,0 +1,29 @@
+// Sums the decimal digits of the absolute value of n.
+// Takes the absolute value of each digit rather than of n itself,
+// so the smallest Int does not overflow.
+fn digit_sum(n: Int) -> Int
+    ensures result >= 0
+{
+    let mut rest = n
+    let mut sum = 0
+    while rest != 0 {
+        let digit = rest % 10
+        sum = sum + digit.abs()
+        rest = rest / 10
+    }
+    sum
+}
+
+test "digit_sum of zero" {
+    expect digit_sum(0) == 0
+}
+
+test "digit_sum of a positive number" {
+    expect digit_sum(123) == 6
+    expect digit_sum(9223372036854775807) == 88
+}
+
+test "digit_sum of a negative number" {
+    expect digit_sum(-45) == 9
+    expect digit_sum(-9223372036854775807 - 1) == 89
+}

@@ -1,0 +1,40 @@
+type Interval {
+    lo: Int
+    hi: Int
+}
+
+fn sort_by_lo(xs: List<Interval>) -> List<Interval> {
+    let mut out = xs
+    let mut i = 1
+    while i < out.len() {
+        let key = out[i]
+        let mut j = i - 1
+        while j >= 0 and out[j].lo > key.lo {
+            out[j + 1] = out[j]
+            j = j - 1
+        }
+        out[j + 1] = key
+        i = i + 1
+    }
+    out
+}
+
+fn merge_intervals(xs: List<Interval>) -> List<Interval>
+    ensures result.len() <= xs.len()
+{
+    let sorted = sort_by_lo(xs)
+    let mut out = []
+    for iv in sorted {
+        match out.last() {
+            Some(prev) => {
+                if iv.lo <= prev.hi {
+                    out[out.len() - 1] = Interval { lo: prev.lo, hi: max(prev.hi, iv.hi) }
+                } else {
+                    out.push(iv)
+                }
+            },
+            None => out.push(iv),
+        }
+    }
+    out
+}

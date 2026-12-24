@@ -1,0 +1,41 @@
+fn is_integer_text(text: Str) -> Bool {
+    let mut digits = text
+    if text.starts_with("+") or text.starts_with("-") {
+        digits = text.slice(1, text.len())
+    }
+    not digits.is_empty() and digits.chars().all(fn(c) { "0123456789".contains(c) })
+}
+
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        None => Ok(8080),
+        Some(raw) => parse_port(raw.trim()),
+    }
+}
+
+fn parse_port(text: Str) -> Result<Int, Str> {
+    if not is_integer_text(text) {
+        return Err("invalid port")
+    }
+    // Text that is a valid integer but too large for Int fails to parse,
+    // so it is reported as out of range.
+    match text.parse_int() {
+        Ok(n) => {
+            if n >= 1 and n <= 65535 {
+                return Ok(n)
+            }
+            Err("port out of range")
+        },
+        Err(_) => Err("port out of range"),
+    }
+}
+
+test "parse_port handles valid and invalid text" {
+    expect parse_port("3000") == Ok(3000)
+    expect parse_port("+443") == Ok(443)
+    expect parse_port("abc") == Err("invalid port")
+    expect parse_port("") == Err("invalid port")
+    expect parse_port("-1") == Err("port out of range")
+    expect parse_port("65536") == Err("port out of range")
+    expect parse_port("99999999999999999999") == Err("port out of range")
+}

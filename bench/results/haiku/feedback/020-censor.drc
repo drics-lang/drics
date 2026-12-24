@@ -1,0 +1,24 @@
+fn mask_word(word: Str, banned: List<Str>) -> Str {
+    if banned.contains(word.lower()) {
+        return "*".repeat(word.len())
+    }
+    word
+}
+
+fn censor(text: Str, banned: List<Str>) -> Str {
+    let lowered = banned.map(fn(b: Str) -> Str { b.lower() })
+    let masked = text.words().map(fn(w: Str) -> Str { mask_word(w, lowered) })
+    masked.join(" ")
+}
+
+test "censor replaces banned words" {
+    expect censor("this is bad", ["bad"]) == "this is ***"
+}
+
+test "censor ignores letter case" {
+    expect censor("Bad BAD bad", ["bad"]) == "*** *** ***"
+}
+
+test "censor on empty text" {
+    expect censor("", ["x"]) == ""
+}

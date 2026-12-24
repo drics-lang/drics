@@ -1,0 +1,70 @@
+type Discount {
+    kind: Str
+    amount: Int
+}
+
+// Checks one discount; `None` means it is valid.
+fn discount_error(d: Discount) -> Option<Str> {
+    if d.kind == "percent" {
+        if d.amount < 0 or d.amount > 100 {
+            return Some("bad percent ${d.amount}")
+        }
+        return None
+    }
+    if d.kind == "fixed" {
+        if d.amount < 0 {
+            return Some("bad fixed ${d.amount}")
+        }
+        return None
+    }
+    Some("unknown discount ${d.kind}")
+}
+
+// The whole cents taken off `price` by a valid discount.
+fn amount_off(price: Int, d: Discount) -> Int {
+    if d.kind == "percent" {
+        // Split so that the multiplication cannot overflow for large prices.
+        (price / 100) * d.amount + (price % 100) * d.amount / 100
+    } else {
+        d.amount
+    }
+}
+
+fn final_price(price_cents: Int, cost_cents: Int, discounts: List<Discount>) -> Result<Int, Str> {
+    if price_cents < 0 or cost_cents < 0 {
+        return Err("bad price")
+    }
+    if cost_cents > price_cents {
+        return Err("cost above price")
+    }
+    for d in discounts {
+        if let Some(why) = discount_error(d) {
+            return Err(why)
+        }
+    }
+    let mut price = price_cents
+    for d in discounts {
+        price = max(price - amount_off(price, d), cost_cents)
+    }
+    Ok(price)
+}
+
+test "applies discounts in order" {
+    expect final_price(1000, 500, [Discount { kind: "percent", amount: 10 }]) == Ok(900)
+    expect final_price(999, 0, [Discount { kind: "percent", amount: 15 }]) == Ok(850)
+    expect final_price(1000, 0, [Discount { kind: "fixed", amount: 100 }, Discount { kind: "percent", amount: 10 }]) == Ok(810)
+    expect final_price(1000, 500, []) == Ok(1000)
+}
+
+test "never drops below cost" {
+    expect final_price(1000, 900, [Discount { kind: "fixed", amount: 300 }]) == Ok(900)
+    expect final_price(1000000000000, 0, [Discount { kind: "percent", amount: 100 }]) == Ok(0)
+}
+
+test "reports errors" {
+    expect final_price(-1, 0, []) == Err("bad price")
+    expect final_price(100, 200, []) == Err("cost above price")
+    expect final_price(1000, 0, [Discount { kind: "percent", amount: 101 }]) == Err("bad percent 101")
+    expect final_price(1000, 0, [Discount { kind: "fixed", amount: -5 }]) == Err("bad fixed -5")
+    expect final_price(1000, 0, [Discount { kind: "bogo", amount: 1 }]) == Err("unknown discount bogo")
+}

@@ -1,0 +1,155 @@
+{
+  "id": "054-type-check",
+  "title": "Type-check a small lambda calculus",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\nexport type Ty =\n  | { kind: \"TInt\" }\n  | { kind: \"TBool\" }\n  | { kind: \"TFun\"; arg: Ty; result: Ty };\n\nexport type Term =\n  | { kind: \"Lit\"; n: number }\n  | { kind: \"BoolLit\"; b: boolean }\n  | { kind: \"Var\"; name: string }\n  | { kind: \"Add\"; left: Term; right: Term }\n  | { kind: \"Eq\"; left: Term; right: Term }\n  | { kind: \"If\"; cond: Term; then: Term; orelse: Term }\n  | { kind: \"Lam\"; param: string; ty: Ty; body: Term }\n  | { kind: \"App\"; fn: Term; arg: Term }\n  | { kind: \"Let\"; name: string; value: Term; body: Term };\n\nType-check the term t of a small typed lambda calculus and return its type, printed, or throw the first type error (Errors are reported by throwing an Error whose message is exactly the given text.). Below, a value is written by its kind and fields in order: TFun(a, b) is short for { kind: \"TFun\", arg: a, result: b }, and so on for the other kinds.\n\nPrinting types: TInt is \"Int\", TBool is \"Bool\", and TFun(a, b), the type of functions from a to b, is \"A -> B\". The arrow groups to the right, so TFun(TInt, TFun(TInt, TBool)) is \"Int -> Int -> Bool\"; a function type on the left of an arrow is put in parentheses, so TFun(TFun(TInt, TInt), TInt) is \"(Int -> Int) -> Int\". There are no other spaces or parentheses. Every type inside an error message is printed this way.\n\nRules. A variable is bound by Lam and Let; Var(x) has the type of the innermost enclosing binding of x, and an inner binding of the same name hides an outer one inside its body only. For every term other than Lit, BoolLit and Var, first check all of its sub-terms from left to right (for If: the condition, then the first branch, then the second), throwing the first error found inside them, and only then apply the term's own rule:\n- Lit(n) is Int and BoolLit(b) is Bool.\n- Var(x): if no enclosing binding names x, Error(\"unbound variable: x\").\n- Add(a, b) is Int. If a is not Int: Error(\"Add expects Int, got T\") with a's type T; otherwise if b is not Int, the same message with b's type.\n- Eq(a, b) is Bool. If a and b have different types: Error(\"Eq operands differ: TA vs TB\"). Otherwise, if they are function types: Error(\"Eq cannot compare functions: T\").\n- If(c, x, y) has the type of x. If c is not Bool: Error(\"If condition must be Bool, got T\"). Otherwise, if x and y have different types: Error(\"If branches differ: TX vs TY\").\n- Lam(x, ty, body) is TFun(ty, the type of body), where body is checked with x bound to ty.\n- App(f, a): if f's type is not a function type: Error(\"cannot apply a value of type T\"). If it is TFun(p, r) and a's type is not p: Error(\"argument mismatch: expected P, got A\"). Otherwise it is r.\n- Let(x, v, body) is the type of body, checked with x bound to v's type. v is checked outside the binding (so x in v means an outer x, if there is one).\nTwo types are the same only if they are structurally equal.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function type_of(t: Term): string  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "type_of",
+      "nparams": 1,
+      "params": [
+        "t"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Lam\", param: \"x\", ty: { kind: \"TInt\" }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Lit\", n: 1 } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int -> Int\""
+      },
+      "display": "type_of({ kind: \"Lam\", param: \"x\", ty: { kind: \"TInt\" }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Lit\", n: 1 } } })  // returns \"Int -> Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"App\", fn: { kind: \"Lam\", param: \"f\", ty: { kind: \"TFun\", arg: { kind: \"TInt\" }, result: { kind: \"TInt\" } }, body: { kind: \"App\", fn: { kind: \"Var\", name: \"f\" }, arg: { kind: \"Lit\", n: 2 } } }, arg: { kind: \"Lam\", param: \"y\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"y\" } } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int\""
+      },
+      "display": "type_of({ kind: \"App\", fn: { kind: \"Lam\", param: \"f\", ty: { kind: \"TFun\", arg: { kind: \"TInt\" }, result: { kind: \"TInt\" } }, body: { kind: \"App\", fn: { kind: \"Var\", name: \"f\" }, arg: { kind: \"Lit\", n: 2 } } }, arg: { kind: \"Lam\", param: \"y\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"y\" } } })  // returns \"Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"If\", cond: { kind: \"Lit\", n: 1 }, then: { kind: \"Lit\", n: 2 }, orelse: { kind: \"Lit\", n: 3 } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"If condition must be Bool, got Int\""
+      },
+      "display": "type_of({ kind: \"If\", cond: { kind: \"Lit\", n: 1 }, then: { kind: \"Lit\", n: 2 }, orelse: { kind: \"Lit\", n: 3 } })  // throws Error(\"If condition must be Bool, got Int\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Lam\", param: \"f\", ty: { kind: \"TFun\", arg: { kind: \"TFun\", arg: { kind: \"TInt\" }, result: { kind: \"TInt\" } }, result: { kind: \"TBool\" } }, body: { kind: \"Var\", name: \"f\" } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\""
+      },
+      "display": "type_of({ kind: \"Lam\", param: \"f\", ty: { kind: \"TFun\", arg: { kind: \"TFun\", arg: { kind: \"TInt\" }, result: { kind: \"TInt\" } }, result: { kind: \"TBool\" } }, body: { kind: \"Var\", name: \"f\" } })  // returns \"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Add\", left: { kind: \"BoolLit\", b: true }, right: { kind: \"Var\", name: \"zz\" } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: zz\""
+      },
+      "display": "type_of({ kind: \"Add\", left: { kind: \"BoolLit\", b: true }, right: { kind: \"Var\", name: \"zz\" } })  // throws Error(\"unbound variable: zz\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Eq\", left: { kind: \"Lam\", param: \"a\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"a\" } }, right: { kind: \"Lam\", param: \"b\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"b\" } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"Eq cannot compare functions: Int -> Int\""
+      },
+      "display": "type_of({ kind: \"Eq\", left: { kind: \"Lam\", param: \"a\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"a\" } }, right: { kind: \"Lam\", param: \"b\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"b\" } } })  // throws Error(\"Eq cannot compare functions: Int -> Int\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"If\", cond: { kind: \"BoolLit\", b: true }, then: { kind: \"Lit\", n: 1 }, orelse: { kind: \"Lam\", param: \"x\", ty: { kind: \"TBool\" }, body: { kind: \"Var\", name: \"x\" } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"If branches differ: Int vs Bool -> Bool\""
+      },
+      "display": "type_of({ kind: \"If\", cond: { kind: \"BoolLit\", b: true }, then: { kind: \"Lit\", n: 1 }, orelse: { kind: \"Lam\", param: \"x\", ty: { kind: \"TBool\" }, body: { kind: \"Var\", name: \"x\" } } })  // throws Error(\"If branches differ: Int vs Bool -> Bool\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Let\", name: \"g\", value: { kind: \"Lam\", param: \"n\", ty: { kind: \"TInt\" }, body: { kind: \"Eq\", left: { kind: \"Var\", name: \"n\" }, right: { kind: \"Lit\", n: 0 } } }, body: { kind: \"App\", fn: { kind: \"App\", fn: { kind: \"Var\", name: \"g\" }, arg: { kind: \"Lit\", n: 1 } }, arg: { kind: \"Lit\", n: 2 } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"cannot apply a value of type Bool\""
+      },
+      "display": "type_of({ kind: \"Let\", name: \"g\", value: { kind: \"Lam\", param: \"n\", ty: { kind: \"TInt\" }, body: { kind: \"Eq\", left: { kind: \"Var\", name: \"n\" }, right: { kind: \"Lit\", n: 0 } } }, body: { kind: \"App\", fn: { kind: \"App\", fn: { kind: \"Var\", name: \"g\" }, arg: { kind: \"Lit\", n: 1 } }, arg: { kind: \"Lit\", n: 2 } } })  // throws Error(\"cannot apply a value of type Bool\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"Let\", name: \"x\", value: { kind: \"BoolLit\", b: true }, body: { kind: \"App\", fn: { kind: \"Lam\", param: \"x\", ty: { kind: \"TInt\" }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Lit\", n: 1 } } }, arg: { kind: \"Var\", name: \"x\" } } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"argument mismatch: expected Int, got Bool\""
+      },
+      "display": "type_of({ kind: \"Let\", name: \"x\", value: { kind: \"BoolLit\", b: true }, body: { kind: \"App\", fn: { kind: \"Lam\", param: \"x\", ty: { kind: \"TInt\" }, body: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Lit\", n: 1 } } }, arg: { kind: \"Var\", name: \"x\" } } })  // throws Error(\"argument mismatch: expected Int, got Bool\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "{ kind: \"App\", fn: { kind: \"Lam\", param: \"y\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"y\" } }, arg: { kind: \"Var\", name: \"y\" } }"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unbound variable: y\""
+      },
+      "display": "type_of({ kind: \"App\", fn: { kind: \"Lam\", param: \"y\", ty: { kind: \"TInt\" }, body: { kind: \"Var\", name: \"y\" } }, arg: { kind: \"Var\", name: \"y\" } })  // throws Error(\"unbound variable: y\")"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "(() => { let t = { kind: \"Var\", name: \"x299\" }; for (let k = 0; k < 300; k++) { const i = 299 - k; t = { kind: \"Let\", name: `x${i}`, value: i === 0 ? { kind: \"Lit\", n: 0 } : { kind: \"Add\", left: { kind: \"Var\", name: `x${i - 1}` }, right: { kind: \"Lit\", n: 1 } }, body: t }; } return t; })()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int\""
+      },
+      "display": "type_of((() => { let t = { kind: \"Var\", name: \"x299\" }; for (let k = 0; k < 300; k++) { const i = 299 - k; t = { kind: \"Let\", name: `x${i}`, value: i === 0 ? { kind: \"Lit\", n: 0 } : { kind: \"Add\", left: { kind: \"Var\", name: `x${i - 1}` }, right: { kind: \"Lit\", n: 1 } }, body: t }; } return t; })())  // returns \"Int\""
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "(() => { let t = { kind: \"Var\", name: \"x0\" }; for (let k = 0; k < 200; k++) { t = { kind: \"Lam\", param: `x${199 - k}`, ty: { kind: \"TInt\" }, body: t }; } return t; })()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "\"Int -> \".repeat(200) + \"Int\""
+      },
+      "display": "type_of((() => { let t = { kind: \"Var\", name: \"x0\" }; for (let k = 0; k < 200; k++) { t = { kind: \"Lam\", param: `x${199 - k}`, ty: { kind: \"TInt\" }, body: t }; } return t; })())  // returns \"Int -> \".repeat(200) + \"Int\""
+    }
+  ],
+  "spared": []
+}

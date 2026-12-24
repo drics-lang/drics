@@ -1,0 +1,33 @@
+fn median_low(xs: List<Int>) -> Option<Int> {
+    if xs.is_empty() { return None }
+    let sorted = xs.sort()
+    let n = sorted.len()
+    Some(sorted[(n - 1) / 2])
+}
+
+fn reverse_alpha(words: List<Str>) -> List<Str> {
+    let mut seen: Map<Str, Int> = Map()
+    for w in words {
+        seen.insert(w, 1)
+    }
+    seen.keys().reverse()
+}
+
+test "median_low picks the lower median" {
+    let xs: List<Int> = [3, 1, 2]
+    expect median_low(xs) == Some(2)
+    let ys: List<Int> = [4, 1, 3, 2]
+    expect median_low(ys) == Some(2)
+    expect ys == [4, 1, 3, 2]
+}
+
+test "median_low of an empty list is absent" {
+    let xs: List<Int> = []
+    expect median_low(xs) == None
+}
+
+test "reverse_alpha sorts descending and removes duplicates" {
+    let ws: List<Str> = ["pear", "apple", "fig", "fig", "pear"]
+    expect reverse_alpha(ws) == ["pear", "fig", "apple"]
+    expect ws.len() == 5
+}

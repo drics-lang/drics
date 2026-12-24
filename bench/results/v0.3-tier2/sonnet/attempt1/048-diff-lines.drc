@@ -1,0 +1,68 @@
+// L(i, j) for all i in 0..a.len() and j in 0..b.len(), as table[i][j].
+fn lcs_table(a: List<Str>, b: List<Str>) -> List<List<Int>> {
+    let mut zero: List<Int> = []
+    for j in range(0, b.len() + 1) {
+        zero.push(0)
+    }
+
+    // Rows are collected from i = a.len() down to 0, then reversed.
+    let mut rows: List<List<Int>> = []
+    rows.push(zero)
+    let mut below = zero
+    let mut i = a.len() - 1
+    while i >= 0 {
+        // Entries are collected from j = b.len() down to 0, then reversed.
+        let mut back: List<Int> = []
+        back.push(0)
+        let mut j = b.len() - 1
+        while j >= 0 {
+            let mut best = max(below[j], back[back.len() - 1])
+            if a[i] == b[j] {
+                best = below[j + 1] + 1
+            }
+            back.push(best)
+            j = j - 1
+        }
+        below = back.reverse()
+        rows.push(below)
+        i = i - 1
+    }
+    rows.reverse()
+}
+
+fn diff(a: List<Str>, b: List<Str>) -> List<Str> {
+    let table = lcs_table(a, b)
+    let mut out: List<Str> = []
+    let mut i = 0
+    let mut j = 0
+    while i < a.len() and j < b.len() {
+        if a[i] == b[j] {
+            out.push("  " + a[i])
+            i = i + 1
+            j = j + 1
+            continue
+        }
+        if table[i + 1][j] >= table[i][j + 1] {
+            out.push("- " + a[i])
+            i = i + 1
+            continue
+        }
+        out.push("+ " + b[j])
+        j = j + 1
+    }
+    while i < a.len() {
+        out.push("- " + a[i])
+        i = i + 1
+    }
+    while j < b.len() {
+        out.push("+ " + b[j])
+        j = j + 1
+    }
+    out
+}
+
+test "diff examples" {
+    expect diff(["a", "b", "c", "d"], ["a", "c", "d", "e"]) == ["  a", "- b", "  c", "  d", "+ e"]
+    expect diff(["x", "y"], ["y", "x"]) == ["- x", "  y", "+ x"]
+    expect diff([], ["new"]) == ["+ new"]
+}

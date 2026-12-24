@@ -1,0 +1,198 @@
+// A big number is a sign and a magnitude. The magnitude holds base 1000000 limbs,
+// least significant first, with no leading zero limbs. Zero is an empty list.
+enum Big {
+    Num(Bool, List<Int>),
+}
+
+fn trim_mag(a: List<Int>) -> List<Int> {
+    let mut r = a
+    while r.last().unwrap_or(1) == 0 {
+        let dropped = r.pop()
+    }
+    r
+}
+
+// Returns -1, 0 or 1.
+fn cmp_mag(a: List<Int>, b: List<Int>) -> Int {
+    if a.len() < b.len() { return -1 }
+    if a.len() > b.len() { return 1 }
+    let mut i = a.len() - 1
+    while i >= 0 {
+        if a[i] < b[i] { return -1 }
+        if a[i] > b[i] { return 1 }
+        i = i - 1
+    }
+    0
+}
+
+fn add_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut r: List<Int> = []
+    let mut carry = 0
+    for i in range(0, max(a.len(), b.len())) {
+        let s = a.get(i).unwrap_or(0) + b.get(i).unwrap_or(0) + carry
+        r.push(s % 1000000)
+        carry = s / 1000000
+    }
+    if carry > 0 { r.push(carry) }
+    r
+}
+
+// The caller ensures that a >= b.
+fn sub_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut r: List<Int> = []
+    let mut borrow = 0
+    for i in range(0, a.len()) {
+        let mut d = a[i] - b.get(i).unwrap_or(0) - borrow
+        if d < 0 {
+            d = d + 1000000
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        r.push(d)
+    }
+    trim_mag(r)
+}
+
+fn mul_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    if a.is_empty() or b.is_empty() {
+        let zero: List<Int> = []
+        return zero
+    }
+    let mut r: List<Int> = []
+    for i in range(0, a.len() + b.len()) {
+        r.push(0)
+    }
+    for i in range(0, a.len()) {
+        let x = a[i]
+        let mut carry = 0
+        let mut k = i
+        for y in b {
+            let cur = r[k] + x * y + carry
+            r[k] = cur % 1000000
+            carry = cur / 1000000
+            k = k + 1
+        }
+        while carry > 0 {
+            let cur = r[k] + carry
+            r[k] = cur % 1000000
+            carry = cur / 1000000
+            k = k + 1
+        }
+    }
+    trim_mag(r)
+}
+
+fn add_big(a: Big, b: Big) -> Big {
+    match a {
+        Num(an, am) => match b {
+            Num(bn, bm) => add_parts(an, am, bn, bm),
+        },
+    }
+}
+
+fn add_parts(an: Bool, am: List<Int>, bn: Bool, bm: List<Int>) -> Big {
+    if an == bn {
+        return Num(an, add_mag(am, bm))
+    }
+    if cmp_mag(am, bm) >= 0 {
+        return Num(an, sub_mag(am, bm))
+    }
+    Num(bn, sub_mag(bm, am))
+}
+
+fn negate_big(a: Big) -> Big {
+    match a {
+        Num(n, m) => Num(not n, m),
+    }
+}
+
+fn mul_big(a: Big, b: Big) -> Big {
+    match a {
+        Num(an, am) => match b {
+            Num(bn, bm) => Num(an != bn, mul_mag(am, bm)),
+        },
+    }
+}
+
+fn parse_big(token: Str) -> Option<Big> {
+    let cs = token.chars()
+    let mut start = 0
+    if token.starts_with("-") { start = 1 }
+    if cs.len() <= start { return None }
+    for i in range(start, cs.len()) {
+        if not "0123456789".contains(cs[i]) { return None }
+    }
+    let mut mag: List<Int> = []
+    let mut hi = cs.len()
+    while hi > start {
+        let lo = max(start, hi - 6)
+        let piece = cs.slice(lo, hi).join("")
+        mag.push(piece.parse_int().unwrap_or(0))
+        hi = lo
+    }
+    Some(Num(start == 1, trim_mag(mag)))
+}
+
+fn show_big(a: Big) -> Str {
+    match a {
+        Num(neg, mag) => show_parts(neg, mag),
+    }
+}
+
+fn show_parts(neg: Bool, mag: List<Int>) -> Str {
+    if mag.is_empty() { return "0" }
+    let mut parts: List<Str> = []
+    if neg { parts.push("-") }
+    let mut i = mag.len() - 1
+    parts.push(mag[i].to_str())
+    i = i - 1
+    while i >= 0 {
+        let s = mag[i].to_str()
+        parts.push("0".repeat(6 - s.len()) + s)
+        i = i - 1
+    }
+    parts.join("")
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let mut stack: List<Big> = []
+    let mut pos = 0
+    for t in src.words() {
+        pos = pos + 1
+        if t == "+" or t == "-" or t == "*" {
+            if stack.len() < 2 {
+                return Err("token ${pos}: stack underflow")
+            }
+            let b = stack[stack.len() - 1]
+            let dropped_b = stack.pop()
+            let a = stack[stack.len() - 1]
+            let dropped_a = stack.pop()
+            if t == "+" {
+                stack.push(add_big(a, b))
+            } else if t == "-" {
+                stack.push(add_big(a, negate_big(b)))
+            } else {
+                stack.push(mul_big(a, b))
+            }
+        } else {
+            match parse_big(t) {
+                Some(n) => stack.push(n),
+                None => return Err("token ${pos}: bad token: ${t}"),
+            }
+        }
+    }
+    if stack.is_empty() { return Err("empty expression") }
+    if stack.len() > 1 {
+        let count = stack.len()
+        return Err("leftover values: ${count}")
+    }
+    Ok(show_big(stack[0]))
+}
+
+test "examples" {
+    expect rpn_big("12345678901234567890 98765432109876543210 *") == Ok("1219326311370217952237463801111263526900")
+    expect rpn_big("3 10 -") == Ok("-7")
+    expect rpn_big("1 2 + *") == Err("token 4: stack underflow")
+    expect rpn_big("-0 007 *") == Ok("0")
+}

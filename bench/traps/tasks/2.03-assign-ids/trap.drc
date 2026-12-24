@@ -1,0 +1,18 @@
+fn assign_ids(existing: List<Int>, count: Int) -> Result<List<Int>, Str> {
+    if count < 0 { return Err("count must not be negative") }
+    let mut seen: Map<Int, Bool> = Map()
+    for id in existing {
+        if id <= 0 { return Err("invalid id ${id}") }
+    }
+    for id in existing {
+        if seen.contains(id) { return Err("duplicate id ${id}") }
+        seen[id] = true
+    }
+    let mut out: List<Int> = []
+    let mut c = seen.len() + 1
+    while out.len() < count {
+        if not seen.contains(c) { out.push(c) }
+        c += 1
+    }
+    Ok(out)
+}

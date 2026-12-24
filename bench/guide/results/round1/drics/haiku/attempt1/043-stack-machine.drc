@@ -1,0 +1,136 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+fn valid_target(t: Int, n: Int) -> Bool {
+    t >= 0 and t <= n
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let n = program.len()
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+    while pc != n {
+        if steps == 100000 { return Err("step limit exceeded") }
+        let i = pc
+        let mut next = i + 1
+        steps += 1
+        let m = stack.len()
+        match program[i] {
+            Push(v) => { stack.push(v) },
+            Pop => {
+                if m < 1 { return Err("stack underflow at ${i}") }
+                stack = stack.slice(0, m - 1)
+            },
+            Add => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                stack = stack.slice(0, m - 2)
+                stack.push(a + b)
+            },
+            Sub => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                stack = stack.slice(0, m - 2)
+                stack.push(a - b)
+            },
+            Mul => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                stack = stack.slice(0, m - 2)
+                stack.push(a * b)
+            },
+            Div => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                if b == 0 { return Err("division by zero at ${i}") }
+                stack = stack.slice(0, m - 2)
+                stack.push(a / b)
+            },
+            Mod => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                if b == 0 { return Err("division by zero at ${i}") }
+                stack = stack.slice(0, m - 2)
+                stack.push(a % b)
+            },
+            Dup => {
+                if m < 1 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 1]
+                stack.push(a)
+            },
+            Swap => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                let b = stack[m - 1]
+                stack = stack.slice(0, m - 2)
+                stack.push(b)
+                stack.push(a)
+            },
+            Over => {
+                if m < 2 { return Err("stack underflow at ${i}") }
+                let a = stack[m - 2]
+                stack.push(a)
+            },
+            Jump(t) => {
+                if not valid_target(t, n) { return Err("bad jump target ${t} at ${i}") }
+                next = t
+            },
+            JumpIfZero(t) => {
+                if m < 1 { return Err("stack underflow at ${i}") }
+                let v = stack[m - 1]
+                stack = stack.slice(0, m - 1)
+                if not valid_target(t, n) { return Err("bad jump target ${t} at ${i}") }
+                if v == 0 { next = t }
+            },
+            Call(t) => {
+                if not valid_target(t, n) { return Err("bad jump target ${t} at ${i}") }
+                calls.push(i + 1)
+                next = t
+            },
+            Ret => {
+                let c = calls.len()
+                if c == 0 { return Err("return without call at ${i}") }
+                let r = calls[c - 1]
+                calls = calls.slice(0, c - 1)
+                next = r
+            },
+            Halt => { next = n },
+        }
+        pc = next
+    }
+    Ok(stack)
+}
+
+test "arithmetic" {
+    expect run([Push(6), Push(7), Mul, Push(2), Sub]) == Ok([40])
+}
+
+test "division by zero" {
+    expect run([Push(1), Push(0), Div]) == Err("division by zero at 2")
+}
+
+test "loop with dup and jump" {
+    expect run([Push(0), Push(10), Dup, JumpIfZero(11), Swap, Over, Add, Swap, Push(1), Sub, Jump(2), Pop]) == Ok([55])
+}

@@ -1,0 +1,156 @@
+// A tour of Drics 0.2: enums, function values, effect variables, maps,
+// string and list methods, and loop control. Run it with `drics test`.
+
+enum Shape {
+    Circle(Float),
+    Rect(Float, Float),
+    Empty,
+}
+
+fn area(s: Shape) -> Float {
+    match s {
+        Circle(r) => 3.0 * r * r,
+        Rect(w, h) => w * h,
+        Empty => 0.0,
+    }
+}
+
+// `e` is an effect variable: `apply` has whatever effects `f` has.
+fn apply_all(xs: List<Int>, f: Fn(Int) -> Int uses e) -> List<Int> uses e {
+    let mut out = []
+    for x in xs {
+        out.push(f(x))
+    }
+    out
+}
+
+fn make_adder(n: Int) -> Fn(Int) -> Int {
+    fn(x: Int) -> Int { x + n }
+}
+
+fn word_counts(text: Str) -> Map<Str, Int> {
+    let mut counts: Map<Str, Int> = Map()
+    for w in text.lower().words() {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    counts
+}
+
+fn first_negative(xs: List<Int>) -> Option<Int> {
+    for x in xs {
+        if x >= 0 {
+            continue
+        }
+        return Some(x)
+    }
+    None
+}
+
+fn parse_all(items: List<Str>) -> Result<List<Int>, Str> {
+    let mut out = []
+    for s in items {
+        match s.parse_int() {
+            Ok(n) => out.push(n),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(out)
+}
+
+fn caesar(text: Str, shift: Int) -> Str {
+    text.chars()
+        .map(fn(c) {
+            if c.is_alpha() {
+                from_code((c.lower().code() - 97 + shift) % 26 + 97)
+            } else {
+                c
+            }
+        })
+        .join("")
+}
+
+fn log_each(xs: List<Int>) uses Io {
+    apply_all(xs, fn(x: Int) -> Int uses Io {
+        print("saw ${x}")
+        x
+    });
+}
+
+test "enums and exhaustive match" {
+    expect area(Circle(1.0)) == 3.0
+    expect area(Rect(2.0, 3.0)) == 6.0
+    expect area(Empty) == 0.0
+    expect [Circle(1.0), Empty].map(area).sum() == 3.0
+}
+
+test "function values and closures" {
+    let add2 = make_adder(2)
+    expect add2(40) == 42
+    expect make_adder(1)(1) == 2
+    expect apply_all([1, 2, 3], fn(x) { x * 10 }) == [10, 20, 30]
+    expect apply_all([1, 2], add2) == [3, 4]
+}
+
+test "list methods taking functions" {
+    let xs = [5, 3, 8, 1]
+    expect xs.filter(fn(x) { x > 2 }) == [5, 3, 8]
+    expect xs.fold(0, fn(acc, x) { acc + x }) == 17
+    expect xs.any(fn(x) { x == 8 })
+    expect not xs.all(fn(x) { x > 1 })
+    expect xs.find(fn(x) { x < 4 }) == Some(3)
+    expect xs.count(fn(x) { x % 2 == 1 }) == 3
+    expect xs.sort() == [1, 3, 5, 8]
+    expect ["pear", "fig", "apple"].sort_by(fn(s) { s.len() }) == ["fig", "pear", "apple"]
+}
+
+test "maps" {
+    let counts = word_counts("the cat and The hat")
+    expect counts["the"] == 2
+    expect counts.get("dog") == None
+    expect counts.keys() == ["and", "cat", "hat", "the"]
+    let mut m = Map()
+    m.insert(3, "c")
+    m.insert(1, "a")
+    expect m.remove(3) == Some("c")
+    expect m.len() == 1
+}
+
+test "strings" {
+    expect "hello".chars() == ["h", "e", "l", "l", "o"]
+    expect "hello".slice(1, 4) == "ell"
+    expect "a-b-c".replace("-", "+") == "a+b+c"
+    expect "banana".index_of("na") == Some(2)
+    expect "ab".repeat(3) == "ababab"
+    expect "2026".is_digit()
+    expect "report.txt".ends_with(".txt")
+    expect caesar("abc xyz", 3) == "def abc"
+    expect "  two   words ".words() == ["two", "words"]
+}
+
+test "loop control and early return in match arms" {
+    expect first_negative([3, -2, -5]) == Some(-2)
+    expect first_negative([1]) == None
+    expect parse_all(["1", "2"]) == Ok([1, 2])
+    expect parse_all(["1", "x"]).is_err()
+    let mut total = 0
+    for i in range(0, 100) {
+        if i == 5 {
+            break
+        }
+        total = total + i
+    }
+    expect total == 10
+}
+
+test "an effectful function value needs the effect" uses Io {
+    log_each([1, 2])
+}
+
+test "lists keep their order of operations" {
+    let mut xs = [1, 2, 3]
+    expect xs.pop() == Some(3)
+    xs.insert(0, 0)
+    expect xs == [0, 1, 2]
+    expect xs.remove(1) == 1
+    expect xs.slice(0, 1) == [0]
+}

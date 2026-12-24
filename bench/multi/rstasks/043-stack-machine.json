@@ -1,0 +1,155 @@
+{
+  "id": "043-stack-machine",
+  "title": "A stack machine with calls and a step limit",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Instr {\n    Push(i64),\n    Pop,\n    Add,\n    Sub,\n    Mul,\n    Div,\n    Mod,\n    Dup,\n    Swap,\n    Over,\n    Jump(i64),\n    JumpIfZero(i64),\n    Call(i64),\n    Ret,\n    Halt,\n}\n\nRun the program on a stack machine and return the final stack as a Vec, bottom first, or return the first error. Errors are returned as Err(message), with exactly the given message.\n\nState: a value stack of i64 (empty at the start), a separate call stack of return addresses (empty at the start), and a program counter pc (0 at the start; instruction i is program[i]). The machine repeats: if pc == program.len(), it stops normally; otherwise it executes program[pc] and, unless the instruction says otherwise, continues at pc + 1.\n\nInstructions (\"top\" is the last value pushed, \"second\" the one below it):\n- Push(n): push n.\n- Pop: remove the top.\n- Add, Sub, Mul, Div, Mod: remove the top (b) and then the second (a), and push a + b, a - b, a * b, a / b or a % b. Div and Mod round toward zero, like Rust's / and % on i64. If b is 0, Div and Mod return Err(\"division by zero at I\"). The tests never overflow an i64.\n- Dup: push a copy of the top. Over: push a copy of the second. Swap: exchange the top and the second.\n- Jump(t): continue at t.\n- JumpIfZero(t): remove the top; if it was 0, continue at t, otherwise at pc + 1.\n- Call(t): push pc + 1 onto the call stack and continue at t.\n- Ret: remove the top of the call stack and continue there. If the call stack is empty: Err(\"return without call at I\").\n- Halt: stop normally now.\n\nIn every message I is the index of the instruction being executed. Errors, checked in this order for each instruction:\n1. Step limit: count every executed instruction, Halt included. If 100000 instructions have already been executed and the machine has not stopped, return Err(\"step limit exceeded\") instead of executing another one. (A program that executes exactly 100000 instructions and then runs off the end succeeds.)\n2. Underflow: Pop, Dup and JumpIfZero need at least 1 value on the stack, and Add, Sub, Mul, Div, Mod, Swap and Over need at least 2. With fewer: Err(\"stack underflow at I\"), before anything is removed.\n3. Targets: the t of Jump, JumpIfZero and Call must be between 0 and program.len(), both included (jumping to program.len() stops the machine normally). Otherwise Err(\"bad jump target T at I\"). JumpIfZero checks its target every time it runs, after removing the top, even when the value is not 0 and no jump happens.\n4. Division by zero, as above.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn run(program: &[Instr]) -> Result<Vec<i64>, String>"
+  ],
+  "functions": [
+    {
+      "name": "run",
+      "nparams": 1,
+      "params": [
+        "program"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(6), Instr::Push(7), Instr::Mul, Instr::Push(2), Instr::Sub]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![40])"
+      },
+      "display": "run(&[Instr::Push(6), Instr::Push(7), Instr::Mul, Instr::Push(2), Instr::Sub]) == Ok(vec![40])"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(1), Instr::Push(0), Instr::Div]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"division by zero at 2\".to_string())"
+      },
+      "display": "run(&[Instr::Push(1), Instr::Push(0), Instr::Div]) == Err(\"division by zero at 2\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(0), Instr::Push(10), Instr::Dup, Instr::JumpIfZero(11), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(2), Instr::Pop]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![55])"
+      },
+      "display": "run(&[Instr::Push(0), Instr::Push(10), Instr::Dup, Instr::JumpIfZero(11), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(2), Instr::Pop]) == Ok(vec![55])"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(1), Instr::Add]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"stack underflow at 1\".to_string())"
+      },
+      "display": "run(&[Instr::Push(1), Instr::Add]) == Err(\"stack underflow at 1\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::JumpIfZero(9)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"stack underflow at 0\".to_string())"
+      },
+      "display": "run(&[Instr::JumpIfZero(9)]) == Err(\"stack underflow at 0\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(1), Instr::JumpIfZero(7)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad jump target 7 at 1\".to_string())"
+      },
+      "display": "run(&[Instr::Push(1), Instr::JumpIfZero(7)]) == Err(\"bad jump target 7 at 1\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(-7), Instr::Push(3), Instr::Mod, Instr::Jump(5), Instr::Push(4)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![-1])"
+      },
+      "display": "run(&[Instr::Push(-7), Instr::Push(3), Instr::Mod, Instr::Jump(5), Instr::Push(4)]) == Ok(vec![-1])"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(5), Instr::Call(4), Instr::Push(1), Instr::Halt, Instr::Dup, Instr::Mul, Instr::Ret]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![25, 1])"
+      },
+      "display": "run(&[Instr::Push(5), Instr::Call(4), Instr::Push(1), Instr::Halt, Instr::Dup, Instr::Mul, Instr::Ret]) == Ok(vec![25, 1])"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(1), Instr::Ret]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"return without call at 1\".to_string())"
+      },
+      "display": "run(&[Instr::Push(1), Instr::Ret]) == Err(\"return without call at 1\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(1), Instr::Pop, Instr::Jump(0)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"step limit exceeded\".to_string())"
+      },
+      "display": "run(&[Instr::Push(1), Instr::Pop, Instr::Jump(0)]) == Err(\"step limit exceeded\".to_string())"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Push(0), Instr::Push(11110), Instr::Dup, Instr::JumpIfZero(16), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(7), Instr::Pop]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![7, 61721605])"
+      },
+      "display": "run(&[Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Push(0), Instr::Push(11110), Instr::Dup, Instr::JumpIfZero(16), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(7), Instr::Pop]) == Ok(vec![7, 61721605])"
+    },
+    {
+      "call": "run",
+      "args": [
+        "&[Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Push(0), Instr::Push(11110), Instr::Dup, Instr::JumpIfZero(16), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(7), Instr::Pop, Instr::Halt]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"step limit exceeded\".to_string())"
+      },
+      "display": "run(&[Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Pop, Instr::Push(7), Instr::Push(0), Instr::Push(11110), Instr::Dup, Instr::JumpIfZero(16), Instr::Swap, Instr::Over, Instr::Add, Instr::Swap, Instr::Push(1), Instr::Sub, Instr::Jump(7), Instr::Pop, Instr::Halt]) == Err(\"step limit exceeded\".to_string())"
+    }
+  ],
+  "spared": []
+}

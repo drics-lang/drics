@@ -1,0 +1,23 @@
+fn column(m: List<List<Int>>, c: Int) -> List<Int> {
+    range(0, m.len()).map(fn(r: Int) -> Int { m[r][c] })
+}
+
+fn transpose(m: List<List<Int>>) -> List<List<Int>> {
+    let cols = match m.first() {
+        Some(row) => row.len(),
+        None => 0,
+    }
+    range(0, cols).map(fn(c: Int) -> List<Int> { column(m, c) })
+}
+
+test "transpose 2x3" {
+    expect transpose([[1, 2, 3], [4, 5, 6]]) == [[1, 4], [2, 5], [3, 6]]
+}
+
+test "transpose empty" {
+    expect transpose([]) == []
+}
+
+test "transpose 1x1" {
+    expect transpose([[7]]) == [[7]]
+}

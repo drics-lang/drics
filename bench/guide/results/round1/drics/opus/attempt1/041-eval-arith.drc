@@ -1,0 +1,165 @@
+fn prec(op: Str) -> Int {
+    match op {
+        "neg" => 3,
+        "*" | "/" | "%" => 2,
+        "+" | "-" => 1,
+        _ => 0,
+    }
+}
+
+// Tokens are (kind, value, position); kind is "num" or the character itself.
+fn tokenize(src: Str) -> Result<List<(Str, Int, Int)>, Str> {
+    let mut toks: List<(Str, Int, Int)> = []
+    let mut in_num = false
+    let mut cur = 0
+    let mut start = 0
+    let mut i = 0
+    for c in src {
+        if c >= "0" and c <= "9" {
+            if not in_num {
+                in_num = true
+                cur = 0
+                start = i
+            }
+            cur = cur * 10 + (c.code() - 48)
+        } else {
+            if in_num {
+                toks.push(("num", cur, start))
+                in_num = false
+            }
+            if c != " " {
+                if not "+-*/%()".contains(c) {
+                    return Err("unexpected character '${c}' at ${i}")
+                }
+                toks.push((c, 0, i))
+            }
+        }
+        i += 1
+    }
+    if in_num {
+        toks.push(("num", cur, start))
+    }
+    Ok(toks)
+}
+
+// Checks the syntax and converts to postfix order, with an explicit stack.
+fn to_postfix(toks: List<(Str, Int, Int)>) -> Result<List<(Str, Int)>, Str> {
+    let mut out: List<(Str, Int)> = []
+    let mut ops: List<Str> = []
+    let mut depth = 0
+    let mut want = true
+    for t in toks {
+        let (kind, val, pos) = t
+        if want {
+            if kind == "num" {
+                out.push(("num", val))
+                want = false
+            } else if kind == "-" {
+                ops.push("neg")
+            } else if kind == "(" {
+                ops.push("(")
+                depth += 1
+            } else {
+                return Err("expected a number at ${pos}")
+            }
+        } else if kind == "num" or kind == "(" {
+            if depth > 0 {
+                return Err("expected ')' at ${pos}")
+            }
+            return Err("unexpected token at ${pos}")
+        } else {
+            if kind == ")" and depth == 0 {
+                return Err("unexpected token at ${pos}")
+            }
+            // for ")" pop everything down to the matching "("
+            let p = max(prec(kind), 1)
+            let mut going = true
+            while going {
+                let top = ops.last().unwrap_or("(")
+                if prec(top) >= p {
+                    let dropped = ops.pop()
+                    out.push((top, 0))
+                } else {
+                    going = false
+                }
+            }
+            if kind == ")" {
+                let opened = ops.pop()
+                depth -= 1
+            } else {
+                ops.push(kind)
+                want = true
+            }
+        }
+    }
+    if want or depth > 0 {
+        return Err("unexpected end of input")
+    }
+    for op in ops.reverse() {
+        out.push((op, 0))
+    }
+    Ok(out)
+}
+
+fn eval_postfix(code: List<(Str, Int)>) -> Result<Int, Str> {
+    let mut stack: List<Int> = []
+    for item in code {
+        let (kind, val) = item
+        if kind == "num" {
+            stack.push(val)
+        } else if kind == "neg" {
+            let x = stack.pop().unwrap_or(0)
+            stack.push(0 - x)
+        } else {
+            let b = stack.pop().unwrap_or(0)
+            let a = stack.pop().unwrap_or(0)
+            if kind == "+" {
+                stack.push(a + b)
+            } else if kind == "-" {
+                stack.push(a - b)
+            } else if kind == "*" {
+                stack.push(a * b)
+            } else {
+                if b == 0 {
+                    return Err("division by zero")
+                }
+                if kind == "/" {
+                    stack.push(a / b)
+                } else {
+                    stack.push(a % b)
+                }
+            }
+        }
+    }
+    Ok(stack.pop().unwrap_or(0))
+}
+
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    let toks = tokenize(src)?
+    let code = to_postfix(toks)?
+    eval_postfix(code)
+}
+
+test "values" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("-2 * 3") == Ok(-6)
+    expect eval_arith("7 % -3") == Ok(1)
+    expect eval_arith("10 - 3 - 2") == Ok(5)
+    expect eval_arith("-(1 + 2) * 2") == Ok(-6)
+}
+
+test "errors" {
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+    expect eval_arith("  ") == Err("unexpected end of input")
+    expect eval_arith("1 2") == Err("unexpected token at 2")
+    expect eval_arith("3 + 4)") == Err("unexpected token at 5")
+    expect eval_arith("(1 2)") == Err("expected ')' at 3")
+    expect eval_arith("1 + * 2") == Err("expected a number at 4")
+    expect eval_arith("()") == Err("expected a number at 1")
+    expect eval_arith("1 / 0 +") == Err("unexpected end of input")
+    expect eval_arith("1 / (2 - 2)") == Err("division by zero")
+    expect eval_arith(") + a") == Err("unexpected character 'a' at 4")
+}

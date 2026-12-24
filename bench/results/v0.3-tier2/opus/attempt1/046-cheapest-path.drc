@@ -1,0 +1,180 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+// A heap entry: the cost and number of edges from `node` to the goal.
+type Entry {
+    cost: Int
+    hops: Int
+    node: Int
+}
+
+fn edges_ok(n: Int, edges: List<Edge>) -> Bool {
+    for e in edges {
+        if e.from < 0 or e.from >= n { return false }
+        if e.to < 0 or e.to >= n { return false }
+        if e.cost < 0 { return false }
+    }
+    true
+}
+
+fn node_ok(n: Int, node: Int) -> Bool {
+    node >= 0 and node < n
+}
+
+fn filled(n: Int, value: Int) -> List<Int> {
+    range(0, n).map(fn(i: Int) -> Int { value })
+}
+
+fn before(a: Entry, b: Entry) -> Bool {
+    if a.cost != b.cost { return a.cost < b.cost }
+    a.hops < b.hops
+}
+
+// Dijkstra backwards from the goal, ordered by (cost, edges), then a walk
+// forwards from the start that always takes the smallest optimal next node.
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0
+    requires node_ok(n, start)
+    requires node_ok(n, goal)
+    requires edges_ok(n, edges)
+{
+    let max_int = 9223372036854775807
+
+    // Linked lists of edge indexes, by target node and by source node.
+    let mut in_head = filled(n, -1)
+    let mut out_head = filled(n, -1)
+    let mut in_next = filled(edges.len(), -1)
+    let mut out_next = filled(edges.len(), -1)
+    for k in range(0, edges.len()) {
+        let e = edges[k]
+        in_next[k] = in_head[e.to]
+        in_head[e.to] = k
+        out_next[k] = out_head[e.from]
+        out_head[e.from] = k
+    }
+
+    let mut dist = filled(n, -1)      // -1 means not reached
+    let mut hops = filled(n, -1)
+    dist[goal] = 0
+    hops[goal] = 0
+    let mut heap: List<Entry> = [Entry { cost: 0, hops: 0, node: goal }]
+
+    while heap.len() > 0 {
+        // Remove the smallest entry.
+        let top = heap[0]
+        let moved = heap.pop().unwrap_or(top)
+        let size = heap.len()
+        if size > 0 {
+            let mut i = 0
+            while 2 * i + 1 < size {
+                let mut child = 2 * i + 1
+                if child + 1 < size {
+                    if before(heap[child + 1], heap[child]) {
+                        child = child + 1
+                    }
+                }
+                if not before(heap[child], moved) { break }
+                heap[i] = heap[child]
+                i = child
+            }
+            heap[i] = moved
+        }
+
+        let v = top.node
+        if top.cost != dist[v] or top.hops != hops[v] { continue }
+        if v == start { break }
+
+        let mut k = in_head[v]
+        while k >= 0 {
+            let e = edges[k]
+            k = in_next[k]
+            // Skip sums that do not fit in an Int.
+            if e.cost > max_int - top.cost { continue }
+            let u = e.from
+            let c = top.cost + e.cost
+            let h = top.hops + 1
+            let better = dist[u] < 0 or c < dist[u] or (c == dist[u] and h < hops[u])
+            if not better { continue }
+            dist[u] = c
+            hops[u] = h
+
+            // Insert the new entry.
+            let item = Entry { cost: c, hops: h, node: u }
+            heap.push(item)
+            let mut i = heap.len() - 1
+            while i > 0 {
+                let parent = (i - 1) / 2
+                if not before(item, heap[parent]) { break }
+                heap[i] = heap[parent]
+                i = parent
+            }
+            heap[i] = item
+        }
+    }
+
+    if dist[start] < 0 { return None }
+
+    let mut path: List<Int> = [start]
+    let mut at = start
+    while hops[at] > 0 {
+        let mut best = n
+        let mut k = out_head[at]
+        while k >= 0 {
+            let e = edges[k]
+            k = out_next[k]
+            let v = e.to
+            if v < best and dist[v] >= 0 and hops[v] == hops[at] - 1 and dist[v] == dist[at] - e.cost {
+                best = v
+            }
+        }
+        path.push(best)
+        at = best
+    }
+    Some(Route { cost: dist[start], path: path })
+}
+
+test "smallest cost wins" {
+    let edges = [
+        Edge { from: 0, to: 1, cost: 1 },
+        Edge { from: 1, to: 3, cost: 1 },
+        Edge { from: 0, to: 2, cost: 5 },
+        Edge { from: 2, to: 3, cost: 1 },
+        Edge { from: 0, to: 3, cost: 7 }
+    ]
+    expect cheapest_path(4, edges, 0, 3) == Some(Route { cost: 2, path: [0, 1, 3] })
+}
+
+test "fewest edges breaks cost ties" {
+    let edges = [
+        Edge { from: 0, to: 1, cost: 2 },
+        Edge { from: 1, to: 2, cost: 2 },
+        Edge { from: 0, to: 2, cost: 4 }
+    ]
+    expect cheapest_path(3, edges, 0, 2) == Some(Route { cost: 4, path: [0, 2] })
+}
+
+test "smallest path breaks remaining ties" {
+    let edges = [
+        Edge { from: 0, to: 2, cost: 0 },
+        Edge { from: 2, to: 3, cost: 0 },
+        Edge { from: 0, to: 1, cost: 0 },
+        Edge { from: 1, to: 3, cost: 0 },
+        Edge { from: 1, to: 0, cost: 0 },
+        Edge { from: 1, to: 1, cost: 0 }
+    ]
+    expect cheapest_path(4, edges, 0, 3) == Some(Route { cost: 0, path: [0, 1, 3] })
+}
+
+test "unreachable goal and trivial route" {
+    let edges = [Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }]
+    expect cheapest_path(3, edges, 0, 2) == None
+    expect cheapest_path(3, edges, 2, 2) == Some(Route { cost: 0, path: [2] })
+}

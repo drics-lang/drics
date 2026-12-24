@@ -1,0 +1,19 @@
+fn censor_word(word: Str, banned: List<Str>) -> Str {
+    let lowered = word.lower()
+    if banned.any(fn(b: Str) -> Bool { b.lower() == lowered }) {
+        return "*".repeat(word.len())
+    }
+    word
+}
+
+fn censor(text: Str, banned: List<Str>) -> Str {
+    text.split(" ")
+        .map(fn(w: Str) -> Str { censor_word(w, banned) })
+        .join(" ")
+}
+
+test "censor" {
+    expect censor("this is bad", ["bad"]) == "this is ***"
+    expect censor("Bad BAD bad", ["bad"]) == "*** *** ***"
+    expect censor("", ["x"]) == ""
+}

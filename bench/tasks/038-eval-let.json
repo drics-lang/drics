@@ -1,0 +1,109 @@
+{
+  "id": "038-eval-let",
+  "title": "Evaluate an expression tree with let",
+  "difficulty": "hard",
+  "description": "Declare this enum exactly:\n\nenum Expr {\n    Num(Int),\n    Var(Str),\n    Add(Expr, Expr),\n    Sub(Expr, Expr),\n    Mul(Expr, Expr),\n    Div(Expr, Expr),\n    Let(Str, Expr, Expr),\n}\n\nEvaluate the expression. Num(n) is n. Add, Sub, Mul and Div are +, -, * and / on Ints; Div rounds toward zero like Drics's `/`, and a divisor of 0 gives Err(\"division by zero\"). Let(name, value, body) evaluates value, then evaluates body with name bound to that value; the binding is visible only inside body, and an inner Let with the same name hides the outer one inside its own body. value is evaluated even if body never uses name. Var(name) is the value of the innermost enclosing Let that binds name, or Err(\"unbound variable: NAME\") if there is none. Evaluate the left operand before the right one, and a Let's value before its body, and return the first error met. The tests never overflow. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "eval_expr",
+    "params": [
+      {
+        "name": "e",
+        "type": "Expr"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Expr {\n    Num(Int),\n    Var(Str),\n    Add(Expr, Expr),\n    Sub(Expr, Expr),\n    Mul(Expr, Expr),\n    Div(Expr, Expr),\n    Let(Str, Expr, Expr),\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Add(Num(2), Mul(Num(3), Num(4)))"
+      ],
+      "expected": "Ok(14)"
+    },
+    {
+      "args": [
+        "Div(Num(1), Num(0))"
+      ],
+      "expected": "Err(\"division by zero\")"
+    },
+    {
+      "args": [
+        "Let(\"x\", Num(5), Add(Var(\"x\"), Var(\"x\")))"
+      ],
+      "expected": "Ok(10)"
+    },
+    {
+      "args": [
+        "Var(\"y\")"
+      ],
+      "expected": "Err(\"unbound variable: y\")"
+    },
+    {
+      "args": [
+        "Div(Num(-7), Num(2))"
+      ],
+      "expected": "Ok(-3)"
+    },
+    {
+      "args": [
+        "Let(\"x\", Num(1), Let(\"x\", Num(2), Var(\"x\")))"
+      ],
+      "expected": "Ok(2)"
+    },
+    {
+      "args": [
+        "Add(Let(\"x\", Num(1), Var(\"x\")), Var(\"x\"))"
+      ],
+      "expected": "Err(\"unbound variable: x\")"
+    },
+    {
+      "args": [
+        "Sub(Var(\"a\"), Div(Num(1), Num(0)))"
+      ],
+      "expected": "Err(\"unbound variable: a\")"
+    },
+    {
+      "args": [
+        "Let(\"x\", Div(Num(4), Num(0)), Var(\"zz\"))"
+      ],
+      "expected": "Err(\"division by zero\")"
+    },
+    {
+      "args": [
+        "Let(\"x\", Num(3), Let(\"y\", Mul(Var(\"x\"), Num(2)), Sub(Var(\"y\"), Var(\"x\"))))"
+      ],
+      "expected": "Ok(3)"
+    },
+    {
+      "args": [
+        "Let(\"unused\", Var(\"q\"), Num(1))"
+      ],
+      "expected": "Err(\"unbound variable: q\")"
+    },
+    {
+      "args": [
+        "Div(Num(7), Sub(Num(2), Num(2)))"
+      ],
+      "expected": "Err(\"division by zero\")"
+    },
+    {
+      "args": [
+        "Let(\"a\", Num(10), Add(Let(\"a\", Num(1), Var(\"a\")), Var(\"a\")))"
+      ],
+      "expected": "Ok(11)"
+    }
+  ],
+  "tags": [
+    "enum",
+    "recursion",
+    "map",
+    "result",
+    "interpreter"
+  ]
+}

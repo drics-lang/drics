@@ -1,0 +1,361 @@
+//! `drics build` (RFC 0010, stage 3, an early stage): compiles a program to a native binary by
+//! emitting C (`interp::emit_c`) and running the system C compiler as a subprocess, the way
+//! `drics check --prove` runs z3. No crate is added, and `drics run` is unchanged.
+//!
+//! The compiler is `DRICS_CC` when set (a command, such as `gcc-14` or `zig cc`), else the
+//! first of `cc`, `gcc`, `clang` and `zig cc` found on the PATH.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+use crate::diag::{Diag, render_human};
+
+/// A C compiler: the program and the arguments before ours (`zig` and `cc`).
+#[derive(Debug, Clone)]
+pub struct Compiler {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    /// How the user named it: `cc`, `zig cc`, or DRICS_CC's value.
+    pub name: String,
+}
+
+/// The optimization levels `drics build` passes on.
+pub const OPT_LEVELS: [&str; 4] = ["-O0", "-O1", "-O2", "-O3"];
+
+/// How to install a C compiler, for E650.
+const INSTALL: &str = "install a C compiler: on Debian or Ubuntu `sudo apt install gcc`, on Fedora \
+`sudo dnf install gcc`, on Arch `sudo pacman -S gcc`, on Alpine `apk add gcc musl-dev`, on macOS \
+`xcode-select --install`, on Windows MinGW-w64 or `zig` (https://ziglang.org); or set DRICS_CC to \
+the compiler to use. `drics run` needs no C compiler";
+
+/// E650: no C compiler. `tried` says where `drics build` looked.
+pub fn no_compiler(tried: &str) -> Diag {
+    Diag::error(
+        "E650",
+        format!("`drics build` needs a C compiler, and none was found ({tried})"),
+        0,
+    )
+    .with_fix(INSTALL)
+}
+
+/// An executable named `name` on the PATH, or at `name` itself when it is a path.
+fn which(name: &str) -> Option<PathBuf> {
+    let is_exe = |p: &Path| -> bool {
+        let Ok(m) = std::fs::metadata(p) else {
+            return false;
+        };
+        if !m.is_file() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            m.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    };
+    if name.contains('/') || name.contains('\\') {
+        let p = PathBuf::from(name);
+        return is_exe(&p).then_some(p);
+    }
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        for ext in ["", ".exe"] {
+            let p = dir.join(format!("{name}{ext}"));
+            if is_exe(&p) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// The C compiler to use: DRICS_CC, else `cc`, `gcc`, `clang`, then `zig cc`.
+pub fn find_compiler() -> Result<Compiler, Diag> {
+    if let Some(v) = std::env::var_os("DRICS_CC") {
+        let v = v.to_string_lossy().into_owned();
+        let mut words = v.split_whitespace();
+        let Some(first) = words.next() else {
+            return Err(no_compiler("DRICS_CC is set but empty"));
+        };
+        return match which(first) {
+            Some(program) => Ok(Compiler {
+                program,
+                args: words.map(String::from).collect(),
+                name: v.trim().to_string(),
+            }),
+            None => Err(no_compiler(&format!(
+                "DRICS_CC is `{}`, and `{first}` is not a program on the PATH",
+                v.trim()
+            ))),
+        };
+    }
+    for name in ["cc", "gcc", "clang"] {
+        if let Some(program) = which(name) {
+            return Ok(Compiler {
+                program,
+                args: vec![],
+                name: name.to_string(),
+            });
+        }
+    }
+    if let Some(program) = which("zig") {
+        return Ok(Compiler {
+            program,
+            args: vec!["cc".into()],
+            name: "zig cc".into(),
+        });
+    }
+    Err(no_compiler(
+        "DRICS_CC is not set, and none of cc, gcc, clang and zig is on the PATH",
+    ))
+}
+
+impl Compiler {
+    /// The first line of `--version`, recorded in the build's output.
+    pub fn version(&self) -> String {
+        Command::new(&self.program)
+            .args(&self.args)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .next()
+                    .map(|l| l.trim().to_string())
+            })
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| self.name.clone())
+    }
+
+    /// Compiles the C source `c` into the executable `out`, at `opt` (one of
+    /// `OPT_LEVELS`). E652 when the compiler fails, which is a bug in Drics.
+    pub fn compile(&self, c: &str, out: &Path, opt: &str) -> Result<(), Diag> {
+        let rt = runtime_lib()?;
+        let mut cmd = Command::new(&self.program);
+        cmd.args(&self.args)
+            .args([
+                "-std=c11",
+                opt,
+                "-fno-strict-aliasing",
+                "-ffp-contract=off",
+                "-w",
+                "-o",
+            ])
+            .arg(out)
+            .args(["-x", "c", "-", "-x", "none"])
+            .arg(&rt)
+            .args(NATIVE_LIBS)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| failed(&self.name, &format!("it could not be started: {e}")))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            // A compiler that stops reading early reports why on stderr.
+            let _ = stdin.write_all(c.as_bytes());
+        }
+        let o = child
+            .wait_with_output()
+            .map_err(|e| failed(&self.name, &e.to_string()))?;
+        if o.status.success() {
+            return Ok(());
+        }
+        let err = String::from_utf8_lossy(&o.stderr);
+        let first: Vec<&str> = err.lines().take(12).collect();
+        Err(failed(&self.name, &first.join("\n")))
+    }
+}
+
+/// What `drics_rt` (a Rust static library) needs from the system, after it on the command line.
+/// `-S` leaves out the debug information of Rust's standard library, which is most of the size
+/// of a binary that uses the library; `drics build` never builds with `-g`.
+#[cfg(target_os = "macos")]
+const NATIVE_LIBS: &[&str] = &["-Wl,-dead_strip", "-Wl,-S", "-lm", "-lpthread", "-lc"];
+#[cfg(not(target_os = "macos"))]
+const NATIVE_LIBS: &[&str] = &[
+    "-Wl,--gc-sections",
+    "-Wl,-S",
+    "-pthread",
+    "-lgcc_s",
+    "-lutil",
+    "-lrt",
+    "-lpthread",
+    "-lm",
+    "-ldl",
+    "-lc",
+];
+
+/// `libdrics_rt.a`, the run-time library every native binary links (build.rs): `DRICS_RT`
+/// when set, else next to the `drics` executable, else where `cargo` built it. E653 when
+/// none of them exists.
+pub fn runtime_lib() -> Result<PathBuf, Diag> {
+    let name = "libdrics_rt.a";
+    let mut tried = vec![];
+    if let Some(p) = std::env::var_os("DRICS_RT") {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Ok(p);
+        }
+        tried.push(p);
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let p = dir.join(name);
+        if p.is_file() {
+            return Ok(p);
+        }
+        tried.push(p);
+    }
+    let built = PathBuf::from(env!("DRICS_RT_LIB"));
+    if built.is_file() {
+        return Ok(built);
+    }
+    tried.push(built);
+    let list: Vec<String> = tried.iter().map(|p| format!("`{}`", p.display())).collect();
+    Err(Diag::error(
+        "E653",
+        "`drics build` cannot find its run-time library, `libdrics_rt.a`",
+        0,
+    )
+    .with_note(format!("it looked at {}", list.join(", ")))
+    .with_fix(
+        "set DRICS_RT to the path of `libdrics_rt.a`, or put it next to the `drics` executable; \
+         building `drics` with `cargo build` makes it",
+    ))
+}
+
+/// E652: the C compiler did not compile what `drics build` made.
+fn failed(name: &str, why: &str) -> Diag {
+    let mut d = Diag::error(
+        "E652",
+        format!("the C compiler `{name}` failed on the C that `drics build` made: this is a bug in Drics"),
+        0,
+    )
+    .with_fix(
+        "please report it with the program; `drics run` runs the program meanwhile, and \
+         `drics build --emit-c` writes the C for the report",
+    );
+    if !why.trim().is_empty() {
+        d = d.with_note(format!("the compiler said: {}", why.trim()));
+    }
+    d
+}
+
+/// A diagnostic that has no place in the source, as main.rs prints them (E444, E445).
+fn print_cli(d: &Diag) {
+    let mut s = format!("error[{}]: {}\n --> drics build\n", d.code, d.msg);
+    for n in &d.notes {
+        s.push_str(&format!("  = note: {n}\n"));
+    }
+    if let Some(f) = &d.fix {
+        s.push_str(&format!("  = fix: {f}\n"));
+    }
+    eprint!("{s}");
+}
+
+/// `drics build <file.drc> [-o OUT] [-O0..-O3] [--release] [--emit-c]`. `args` are the
+/// words after `build`. `--release` is the release profile of contracts (RFC 0010, Section
+/// 3.2, Q7): only the `requires` of public functions are checked, and no `ensures`; the
+/// default, debug, checks every contract, as `drics run` does.
+pub fn command(args: &[&str], emit_c: bool, release: bool, usage: &str) -> ExitCode {
+    let mut path = None;
+    let mut out = None;
+    let mut opt = "-O2";
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match *a {
+            "-o" => match it.next() {
+                Some(o) => out = Some(o.to_string()),
+                None => {
+                    eprintln!("error: -o needs a value\n\n{usage}");
+                    return ExitCode::from(2);
+                }
+            },
+            o if OPT_LEVELS.contains(&o) => opt = o,
+            o if o.starts_with('-') && o.len() > 1 => {
+                eprintln!("error: unknown option `{o}`\n\n{usage}");
+                return ExitCode::from(2);
+            }
+            p if path.is_none() => path = Some(p.to_string()),
+            _ => {
+                eprintln!("error: `drics build` takes one file\n\n{usage}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("{usage}");
+        return ExitCode::from(2);
+    };
+    if let Err(e) = std::fs::read_to_string(&path) {
+        eprintln!("error: cannot read {path}: {e}");
+        return ExitCode::from(2);
+    }
+    let loaded = match crate::modules::load(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let (file, prog, diags) = (loaded.file, loaded.prog, loaded.diags);
+    let report = |ds: &[Diag]| {
+        if !ds.is_empty() {
+            let text: Vec<String> = ds.iter().map(|d| render_human(d, &file)).collect();
+            eprintln!("{}", text.join("\n"));
+        }
+    };
+    report(&diags);
+    let Some(mut prog) = prog.filter(|_| !diags.iter().any(|d| d.is_error())) else {
+        return ExitCode::FAILURE;
+    };
+    // Native code runs std.json's Drics reference: the Rust fast path is not linked into
+    // `drics_rt` (stdjson.rs).
+    crate::stdjson::use_reference(&mut prog);
+    let c = match crate::interp::emit_c(&prog, &file, release) {
+        Ok(c) => c,
+        Err(d) => {
+            report(&[d]);
+            return ExitCode::FAILURE;
+        }
+    };
+    let stem = path.strip_suffix(".drc").unwrap_or(&path).to_string();
+    if emit_c {
+        let out = out.unwrap_or(format!("{stem}.c"));
+        if let Err(e) = std::fs::write(&out, c) {
+            eprintln!("error: cannot write {out}: {e}");
+            return ExitCode::from(2);
+        }
+        eprintln!("wrote {out} (C, from `drics build`)");
+        return ExitCode::SUCCESS;
+    }
+    let out = out.unwrap_or(if cfg!(windows) {
+        format!("{stem}.exe")
+    } else if stem == path {
+        format!("{stem}.out")
+    } else {
+        stem
+    });
+    let cc = match find_compiler() {
+        Ok(cc) => cc,
+        Err(d) => {
+            print_cli(&d);
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(d) = cc.compile(&c, Path::new(&out), opt) {
+        print_cli(&d);
+        return ExitCode::from(2);
+    }
+    eprintln!("built {out} (native; {opt}, with {})", cc.version());
+    ExitCode::SUCCESS
+}

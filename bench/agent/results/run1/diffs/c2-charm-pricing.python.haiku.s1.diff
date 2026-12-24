@@ -1,0 +1,129 @@
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -8,7 +8,7 @@
+ from shop.discounts import total_discount
+ from shop.inventory import reserve
+ from shop.orders import Order
+-from shop.pricing import PricedLine, price_line, subtotal, tax
++from shop.pricing import PricedLine, charm, price_line, subtotal, tax
+ 
+ 
+ @dataclass
+@@ -19,7 +19,7 @@
+     subtotal: int
+     discount: int
+     tax: int
+-    total: int          # subtotal - discount + tax
++    total: int          # charm(subtotal - discount + tax): at most that, at least subtotal - discount
+ 
+ 
+ @dataclass
+@@ -50,9 +50,10 @@
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+     off = total_discount(lines, order.codes)
+-    t = tax(sub - off, tax_bps)
++    pre_tax = sub - off
++    t = tax(pre_tax, tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+-                discount=off, tax=t, total=sub - off + t)
++                discount=off, tax=t, total=charm(pre_tax + t, pre_tax))
+     return r, left
+ 
+ 
+--- a/shop/pricing.py
++++ b/shop/pricing.py
+@@ -1,4 +1,4 @@
+-"""Line totals and tax. Pure."""
++"""Line totals, tax and charm prices. Pure."""
+ 
+ from __future__ import annotations
+ 
+@@ -29,6 +29,20 @@
+     return sum(l.total for l in lines)
+ 
+ 
++def charm(total: int, floor: int) -> int:
++    """The charm price of ``total``: the largest amount that ends in 99 cents, is at most ``total``
++    and is at least ``floor``. If no amount meets all three, ``total`` itself. Pure.
++
++    Requires total >= 0. The result is never negative, never above ``total`` and, when it is
++    not ``total``, never below ``floor``.
++    """
++    assert total >= 0, "charm requires total >= 0"
++    candidate = total - (total - 99) % 100
++    if candidate >= max(floor, 0):
++        return candidate
++    return total
++
++
+ def tax(amount: int, bps: int) -> int:
+     """Tax on ``amount`` at ``bps`` basis points, rounded half up to a whole cent. Pure.
+ 
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -9,7 +9,7 @@
+ class CheckoutTest(unittest.TestCase):
+     def test_placing_an_order(self):
+         r, left = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)
+-        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6606))
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6599))
+         self.assertEqual((left["KB-01"], left["CB-02"]), (4, 17))
+         with self.assertRaisesRegex(ValueError, "^not enough BK-04: have 2, need 3$"):
+             place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+@@ -22,15 +22,15 @@
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3699", "REJECT A2 not enough BK-04: have 1, need 5",
++                                                "ORDER A3 test 3699"])
+ 
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+         text = render_report(b, 3)
+         self.assertIn("Orders: 1 accepted, 1 rejected\n", text)
+-        self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
++        self.assertIn("Revenue: $65.99 (tax $4.89, discounts $6.79)\n", text)
+         self.assertIn("Units sold:\n  CB-02: 3\n  KB-01: 1\n", text)
+         self.assertIn("Low stock:\n  BK-04: 2\n", text)
+         self.assertEqual(money(5), "$0.05")
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,11 +1,33 @@
+ import unittest
+ 
+ from shop.discounts import total_discount
+-from shop.pricing import price_line, subtotal, tax
++from shop.pricing import charm, price_line, subtotal, tax
+ from tests.helpers import test_catalog
+ 
+ 
+ class PricingTest(unittest.TestCase):
++    def test_charm_prices(self):
++        self.assertEqual(charm(6606, 6117), 6599)   # the largest 99-cent price at most the total
++        self.assertEqual(charm(3780, 3500), 3699)
++        self.assertEqual(charm(6599, 6599), 6599)   # already charmed, and exactly at the floor
++        self.assertEqual(charm(99, 0), 99)
++        self.assertEqual(charm(100, 0), 99)
++        self.assertEqual(charm(1000, 1000), 1000)   # 999 is below the floor, so the total stays
++        self.assertEqual(charm(6606, 6600), 6606)   # 6599 is below the floor, so the total stays
++        self.assertEqual(charm(50, 0), 50)          # no 99-cent amount at most 50
++        self.assertEqual(charm(0, 0), 0)
++
++    def test_charm_matches_a_brute_force_search(self):
++        def reference(total: int, floor: int) -> int:
++            fits = [x for x in range(0, total + 1) if x % 100 == 99 and x >= floor]
++            return max(fits) if fits else total
++
++        for total in range(0, 600):
++            for floor in range(0, total + 1, 37):
++                c = charm(total, floor)
++                self.assertEqual(c, reference(total, floor), (total, floor))
++                self.assertTrue(0 <= c <= total and (c == total or c >= floor), (total, floor, c))
++
+     def test_pricing_and_tax(self):
+         l = price_line(test_catalog()[0], 2)
+         self.assertEqual(l.total, 9998)

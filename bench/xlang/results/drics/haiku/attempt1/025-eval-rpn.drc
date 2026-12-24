@@ -1,0 +1,50 @@
+fn is_op(t: Str) -> Bool {
+    t == "+" or t == "-" or t == "*" or t == "/"
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.words()
+    if tokens.is_empty() {
+        return Err("empty expression")
+    }
+    let mut stack: List<Int> = []
+    for tok in tokens {
+        if is_op(tok) {
+            let b = stack.pop().ok_or("stack underflow")?
+            let a = stack.pop().ok_or("stack underflow")?
+            if tok == "/" and b == 0 {
+                return Err("division by zero")
+            }
+            let value = match tok {
+                "+" => a + b,
+                "-" => a - b,
+                "*" => a * b,
+                _ => a / b,
+            }
+            stack.push(value)
+        } else {
+            match tok.parse_int() {
+                Ok(n) => stack.push(n),
+                Err(_) => return Err("invalid token: ${tok}"),
+            }
+        }
+    }
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    Ok(stack[0])
+}
+
+test "rpn examples" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+}
+
+test "rpn errors" {
+    expect eval_rpn("") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 x +") == Err("invalid token: x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

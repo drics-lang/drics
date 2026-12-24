@@ -1,0 +1,37 @@
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.words()
+    if tokens.is_empty() { return Err("empty expression") }
+    let mut stack: List<Int> = range(0, 0)
+    for tok in tokens {
+        if tok == "+" or tok == "-" or tok == "*" or tok == "/" {
+            if stack.len() < 2 { return Err("stack underflow") }
+            let b = stack.pop().unwrap_or(0)
+            let a = stack.pop().unwrap_or(0)
+            if tok == "/" and b == 0 { return Err("division by zero") }
+            let mut r = 0
+            if tok == "+" {
+                r = a + b
+            } else if tok == "-" {
+                r = a - b
+            } else if tok == "*" {
+                r = a * b
+            } else {
+                r = a / b
+            }
+            stack.push(r)
+        } else {
+            match tok.parse_int() {
+                Ok(n) => stack.push(n),
+                Err(_) => return Err("invalid token: {tok}"),
+            }
+        }
+    }
+    if stack.len() != 1 { return Err("leftover values") }
+    Ok(stack.pop().unwrap_or(0))
+}
+
+test "rpn examples" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+}

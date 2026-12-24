@@ -1,0 +1,42 @@
+// jsonfmt/bench.drc: times std.json on generated JSON, for `drics run` against `drics build`.
+// No file and no clock, so time it from outside.
+import std.json
+
+fn nodes(v: json.Value) -> Int {
+    match v {
+        json.Arr(xs) => {
+            let mut n = 1
+            for x in xs {
+                n += nodes(x)
+            }
+            n
+        },
+        json.Obj(m) => {
+            let mut n = 1
+            for (_, x) in m {
+                n += nodes(x)
+            }
+            n
+        },
+        _ => 1,
+    }
+}
+
+fn main() uses Io {
+    let mut parts = ["["]
+    for i in range(0, 20000) {
+        if i > 0 {
+            parts.push(",")
+        }
+        parts.push(
+            "{\"id\": ${i}, \"name\": \"item \\\"${i}\\\" \\u00e9\", \"tags\": [true, false, null, -${i}.5e-3], \"sub\": {\"k\": []}}",
+        )
+    }
+    parts.push("]")
+    let text = parts.join("")
+    let r: Result<json.Value, Str> = json.decode(text)
+    match r {
+        Ok(v) => print("${nodes(v)} nodes in ${text.len()} characters"),
+        Err(e) => print(e),
+    }
+}

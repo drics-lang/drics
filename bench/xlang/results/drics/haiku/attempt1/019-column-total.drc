@@ -1,0 +1,46 @@
+fn column_total(csv: Str, column: Str) -> Result<Int, Str> {
+    if csv.replace(" ", "").is_empty() {
+        return Err("empty input")
+    }
+    let lines: List<Str> = csv.split("\n")
+    let names: List<Str> = lines[0].split(",").map(fn(s: Str) -> Str { s.trim() })
+    let found = names.index_of(column.trim())
+    if found.is_none() {
+        return Err("no column " + column)
+    }
+    let idx = found.unwrap_or(0)
+    let rows: List<Str> = lines.slice(1, lines.len())
+    let mut total = 0
+    let mut row = 0
+    for line in rows {
+        if line.replace(" ", "").is_empty() {
+            continue
+        }
+        row += 1
+        let cells: List<Str> = line.split(",").map(fn(s: Str) -> Str { s.trim() })
+        if cells.len() <= idx {
+            return Err("row " + row.to_str() + ": missing value")
+        }
+        match cells[idx].parse_int() {
+            Ok(v) => total = total + v,
+            Err(_) => return Err("row " + row.to_str() + ": not a number"),
+        }
+    }
+    Ok(total)
+}
+
+test "sums a column" {
+    expect column_total("name,qty\napple,3\npear,4", "qty") == Ok(7)
+}
+
+test "header only gives zero" {
+    expect column_total("name,qty\n", "qty") == Ok(0)
+}
+
+test "spaces and blank lines are ignored" {
+    expect column_total("name, qty\napple, 3\n\npear ,  10 \n", "qty") == Ok(13)
+}
+
+test "empty input is an error" {
+    expect column_total("   ", "qty") == Err("empty input")
+}

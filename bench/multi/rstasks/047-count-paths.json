@@ -1,0 +1,171 @@
+{
+  "id": "047-count-paths",
+  "title": "Count paths with a memo table",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Count the paths from n down to 0, where step gives the possible moves. Define ways(0) = 1, and for k > 0, ways(k) is the sum of ways(j) over the items j of the Vec step(k), counting an item that appears twice twice. Return ways(n) modulo 1000000007 (keep every partial sum below 1000000007). n is never negative.\n\nEvery j that step(k) returns must satisfy 0 <= j < k; otherwise return Err(\"bad step from K to J\"). Errors are returned as Err(message), with exactly the given message. Which error is reported is fixed by evaluating the definition directly, depth-first: to compute ways(k), call step(k) once, then go through its items in order; for each item j, first check 0 <= j < k (an error stops everything), then compute ways(j) completely before looking at the next item. step is never called with 0, and is called only for values that this process actually reaches from n (a value that is never reached may have a step that would be an error, and that must not matter).\n\nThe direct recursion takes exponential time on the hidden tests (n is up to 1,500 and each value has several moves; the chain of nested calls is then up to 1,500 deep, and the tests run on a thread with a 512 MB stack), so remember each ways(k) once computed and never call step twice for the same k; reusing remembered values does not change the result or which error is reported.\n\nstep may have side effects: count_paths itself must do no I/O of its own, and does exactly what step does. A hidden test passes a step that reads an environment variable.",
+  "signatures": [
+    "fn count_paths(n: i64, step: impl Fn(i64) -> Vec<i64>) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "count_paths",
+      "nparams": 2,
+      "params": [
+        "n",
+        "step"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "count_paths",
+      "args": [
+        "5",
+        "|k| if k >= 2 { vec![k - 1, k - 2] } else { vec![k - 1] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(8)"
+      },
+      "display": "count_paths(5, |k| if k >= 2 { vec![k - 1, k - 2] } else { vec![k - 1] }) == Ok(8)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "3",
+        "|k| vec![k]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad step from 3 to 3\".to_string())"
+      },
+      "display": "count_paths(3, |k| vec![k]) == Err(\"bad step from 3 to 3\".to_string())"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "0",
+        "|_k| vec![5]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(1)"
+      },
+      "display": "count_paths(0, |_k| vec![5]) == Ok(1)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "|k| if k == 2 { vec![] } else { vec![k - 1] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "count_paths(4, |k| if k == 2 { vec![] } else { vec![k - 1] }) == Ok(0)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "|k| vec![k - 1, k - 1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(4)"
+      },
+      "display": "count_paths(2, |k| vec![k - 1, k - 1]) == Ok(4)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "2",
+        "|k| vec![k - 1, k + 5]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad step from 1 to 6\".to_string())"
+      },
+      "display": "count_paths(2, |k| vec![k - 1, k + 5]) == Err(\"bad step from 1 to 6\".to_string())"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "4",
+        "|k| if k == 4 { vec![3, 2, 9] } else { vec![k - 1] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad step from 4 to 9\".to_string())"
+      },
+      "display": "count_paths(4, |k| if k == 4 { vec![3, 2, 9] } else { vec![k - 1] }) == Err(\"bad step from 4 to 9\".to_string())"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1",
+        "|_k| vec![-1]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad step from 1 to -1\".to_string())"
+      },
+      "display": "count_paths(1, |_k| vec![-1]) == Err(\"bad step from 1 to -1\".to_string())"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1500",
+        "|k| if k >= 2 { vec![k - 1, k - 2, k / 2] } else { vec![k - 1] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(483542313)"
+      },
+      "display": "count_paths(1500, |k| if k >= 2 { vec![k - 1, k - 2, k / 2] } else { vec![k - 1] }) == Ok(483542313)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "100",
+        "|k| if k % 2 == 0 { vec![k - 2, (k / 4) * 2] } else { vec![k] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(9828)"
+      },
+      "display": "count_paths(100, |k| if k % 2 == 0 { vec![k - 2, (k / 4) * 2] } else { vec![k] }) == Ok(9828)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "1200",
+        "|k| if k % 3 == 0 { vec![k - 1, k / 3, k - 3] } else { vec![k - 1] }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(902459759)"
+      },
+      "display": "count_paths(1200, |k| if k % 3 == 0 { vec![k - 1, k / 3, k - 3] } else { vec![k - 1] }) == Ok(902459759)"
+    },
+    {
+      "call": "count_paths",
+      "args": [
+        "40",
+        "|k| { let d: i64 = std::env::var(\"DRICSBENCH_STRIDE\").ok().and_then(|s| s.parse().ok()).unwrap_or(1); if k >= d { vec![k - d, k - 1] } else { vec![k - 1] } }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(2670964)"
+      },
+      "display": "count_paths(40, |k| { let d: i64 = std::env::var(\"DRICSBENCH_STRIDE\").ok().and_then(|s| s.parse().ok()).unwrap_or(1); if k >= d { vec![k - d, k - 1] } else { vec![k - 1] } }) == Ok(2670964)"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_STRIDE": "3"
+  },
+  "spared": []
+}

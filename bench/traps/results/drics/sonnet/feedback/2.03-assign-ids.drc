@@ -1,0 +1,30 @@
+fn assign_ids(existing: List<Int>, count: Int) -> Result<List<Int>, Str> {
+    if count < 0 { return Err("count must not be negative") }
+
+    let mut seen: Map<Int, Bool> = Map()
+    for id in existing {
+        if id <= 0 { return Err("invalid id ${id}") }
+        if seen.contains(id) { return Err("duplicate id ${id}") }
+        seen[id] = true
+    }
+
+    let mut fresh: List<Int> = []
+    let mut candidate = 1
+    while fresh.len() < count {
+        if not seen.contains(candidate) {
+            fresh.push(candidate)
+        }
+        candidate += 1
+    }
+    Ok(fresh)
+}
+
+test "assign_ids examples" {
+    let a: List<Int> = [1, 2, 4]
+    expect assign_ids(a, 2) == Ok([3, 5])
+    let b: List<Int> = []
+    expect assign_ids(b, 3) == Ok([1, 2, 3])
+    expect assign_ids([2, 2], 1) == Err("duplicate id 2")
+    expect assign_ids([0], -1) == Err("count must not be negative")
+    expect assign_ids([3, 0, 3], 0) == Err("invalid id 0")
+}

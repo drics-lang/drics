@@ -1,0 +1,43 @@
+// Merge sort: O(n log n), with recursion depth of only O(log n).
+fn sort_ints(xs: List<Int>) -> List<Int>
+    ensures result.len() == xs.len()
+{
+    if xs.len() <= 1 {
+        return xs
+    }
+    let mid = xs.len() / 2
+    let left = sort_ints(xs.slice(0, mid))
+    let right = sort_ints(xs.slice(mid, xs.len()))
+    merge(left, right)
+}
+
+// Merge two ascending lists into one ascending list.
+fn merge(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut i = 0
+    let mut j = 0
+    for k in range(0, a.len() + b.len()) {
+        let mut take_a = false
+        if i < a.len() {
+            if j >= b.len() {
+                take_a = true
+            } else {
+                take_a = a[i] <= b[j]
+            }
+        }
+        if take_a {
+            out.push(a[i])
+            i = i + 1
+        } else {
+            out.push(b[j])
+            j = j + 1
+        }
+    }
+    out
+}
+
+test "sorts integers" {
+    expect sort_ints([3, 1, 2]) == [1, 2, 3]
+    expect sort_ints([]) == []
+    expect sort_ints([5, -1, 5, 0]) == [-1, 0, 5, 5]
+}

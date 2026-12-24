@@ -1,0 +1,128 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -110,7 +110,7 @@
+                 None => {
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(cfg.audit_path, checkout.accept_events(placed))?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -62,7 +62,15 @@
+         tax: t,
+         total: sub - off + ship + t,
+     }
+-    Ok(model.Placed { receipt: r, stock: left })
++    let parts = discounts.breakdown(order.codes, priced)
++    Ok(model.Placed { receipt: r, discounts: parts, stock: left })
++}
++
++// The audit lines of an accepted order: one per discount, then the order itself.
++pub fn accept_events(p: model.Placed) -> List<Str> {
++    let mut out = p.discounts.map(fn(d) { "DISCOUNT ${p.receipt.order_id} ${d.0} ${d.1}" })
++    out.push(receipt_event(p.receipt))
++    out
+ }
+ 
+ // The audit line of an accepted order.
+--- a/shop/discounts.drc
++++ b/shop/discounts.drc
+@@ -93,22 +93,30 @@
+     Ok(())
+ }
+ 
+-// The total discount of the order's codes on its priced lines.
+-pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
+-    let codes = normalize(order.codes)
+-    check_codes(codes, strict)?
+-    let sub = pricing.subtotal(lines)
+-    let mut remaining = sub
+-    for c in codes {
++// What each code takes off the lines, as (CODE, cents) in the order applied. Codes that take
++// nothing off (and unknown codes) are left out.
++pub fn breakdown(codes: List<Str>, lines: List<model.PricedLine>) -> List<(Str, Int)> {
++    let mut out = []
++    let mut remaining = pricing.subtotal(lines)
++    for c in normalize(codes) {
+         match lookup(c) {
+             Some(d) => {
+                 let off = amount(d, lines, remaining)
+                 remaining -= off
++                if off > 0 {
++                    out.push((c, off))
++                }
+             },
+             None => continue,
+         }
+     }
+-    Ok(sub - remaining)
++    out
++}
++
++// The total discount of the order's codes on its priced lines.
++pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
++    check_codes(order.codes, strict)?
++    Ok(breakdown(order.codes, lines).fold(0, fn(acc, part) { acc + part.1 }))
+ }
+ 
+ // Whether one of the codes gives free standard shipping.
+@@ -156,6 +164,16 @@
+     expect apply(with_codes(["TENOFF"]), [priced("ST-05", "accessory", 299, 1)], false) == Ok(299)
+ }
+ 
++test "breakdown per code" {
++    let lines = [priced("KB-01", "hardware", 4999, 2)]
++    expect breakdown(["tenoff", "NOPE", "SHIPFREE", "CABLES", "save10", "TENOFF"], lines) == [
++        ("TENOFF", 1000),
++        ("SAVE10", 900),
++    ]
++    let cheap = [priced("ST-05", "accessory", 299, 1)]
++    expect breakdown(["TENOFF", "SAVE10"], cheap) == [("TENOFF", 299)]
++}
++
+ test "free shipping" {
+     expect free_shipping(["shipfree"])
+     expect not free_shipping(["SAVE10"])
+--- a/shop/model.drc
++++ b/shop/model.drc
+@@ -87,9 +87,10 @@
+     total: Int // subtotal - discount + shipping + tax
+ }
+ 
+-// A placed order: its receipt and the stock that is left.
++// A placed order: its receipt, what each discount code took off and the stock that is left.
+ pub type Placed {
+     receipt: Receipt
++    discounts: List<(Str, Int)> // (CODE, cents), in the order applied, none zero
+     stock: Map<Str, StockItem>
+ }
+ 
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -91,6 +91,23 @@
+     expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+ }
+ 
++test "discount audit lines come before the order line" {
++    let o = order("A1", "ann", [("KB-01", 1)], ["tenoff", "shipfree", "save10"], "standard")
++    let p = checkout.place(context(false), o, stock())?
++    expect checkout.accept_events(p) == [
++        "DISCOUNT A1 TENOFF 1000",
++        "DISCOUNT A1 SAVE10 350",
++        "ORDER A1 ann ${p.receipt.total}",
++    ]
++    expect p.receipt.discount == 1350
++    let plain = checkout.place(
++        context(false),
++        order("A2", "cat", one("CB-02", 1), [], "standard"),
++        stock(),
++    )?
++    expect checkout.accept_events(plain) == [checkout.receipt_event(plain.receipt)]
++}
++
+ test "rejections" {
+     let ctx = context(false)
+     expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()

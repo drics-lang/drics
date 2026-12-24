@@ -1,0 +1,87 @@
+type Member {
+    key: Str,
+    value: Json,
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn esc(s: Str) -> Str {
+    let hex = "0123456789abcdef"
+    let mut out = "\""
+    for c in s {
+        if c == "\"" {
+            out += "\\\""
+        } else if c == "\\" {
+            out += "\\\\"
+        } else if c == "\n" {
+            out += "\\n"
+        } else if c == "\t" {
+            out += "\\t"
+        } else if c.code() < 32 {
+            let k = c.code()
+            out += "\\u00" + hex[k / 16] + hex[k % 16]
+        } else {
+            out += c
+        }
+    }
+    out += "\""
+    out
+}
+
+fn pretty_at(j: Json, d: Int) -> Str {
+    match j {
+        Null => {
+            "null"
+        },
+        Bool(b) => {
+            if b { "true" } else { "false" }
+        },
+        Num(n) => {
+            n.to_str()
+        },
+        Text(s) => {
+            esc(s)
+        },
+        Arr(xs) => {
+            if xs.is_empty() {
+                return "[]"
+            }
+            let inner = " ".repeat(2 * (d + 1))
+            let mut parts: List<Str> = []
+            for x in xs {
+                parts.push(inner + pretty_at(x, d + 1))
+            }
+            "[\n" + parts.join(",\n") + "\n" + " ".repeat(2 * d) + "]"
+        },
+        Obj(ms) => {
+            if ms.is_empty() {
+                return "{}"
+            }
+            let inner = " ".repeat(2 * (d + 1))
+            let mut parts: List<Str> = []
+            for m in ms {
+                parts.push(inner + esc(m.key) + ": " + pretty_at(m.value, d + 1))
+            }
+            "{\n" + parts.join(",\n") + "\n" + " ".repeat(2 * d) + "}"
+        },
+    }
+}
+
+fn pretty(j: Json) -> Str {
+    pretty_at(j, 0)
+}
+
+test "pretty nested" {
+    expect pretty(Arr([Num(1), Arr([]), Arr([Bool(true), Null])])) == "[\n  1,\n  [],\n  [\n    true,\n    null\n  ]\n]"
+}
+
+test "pretty escapes" {
+    expect pretty(Text("say \"hi\"\n\tok\\")) == "\"say \\\"hi\\\"\\n\\tok\\\\\""
+}

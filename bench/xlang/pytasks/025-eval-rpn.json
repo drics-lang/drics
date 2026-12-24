@@ -1,0 +1,144 @@
+{
+  "id": "025-eval-rpn",
+  "title": "Evaluate a reverse Polish expression",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Evaluate an integer expression in reverse Polish notation. Tokens are separated by one or more spaces; leading and trailing spaces are ignored. A token is one of the operators + - * / or an integer (an optional + or - sign followed by digits, so \"-7\" is a number but \"-\" alone is the operator). An operator pops the top value b, then the next value a, and pushes a op b. Division truncates toward zero. Errors, reported for the first problem met while reading tokens left to right: no tokens at all raises ValueError(\"empty expression\"); an operator with fewer than two values available raises ValueError(\"stack underflow\"); dividing by zero raises ValueError(\"division by zero\"); a token that is neither an operator nor an integer raises ValueError(\"invalid token: T\") where T is the token. If, after the last token, the stack does not hold exactly one value, raise ValueError(\"leftover values\"). Errors are reported by raising ValueError with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def eval_rpn(expr: str) -> int:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "eval_rpn",
+      "nparams": 1,
+      "params": [
+        "expr"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'3 4 +'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "7"
+      },
+      "display": "eval_rpn('3 4 +') == 7"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'5 1 2 + 4 * + 3 -'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "14"
+      },
+      "display": "eval_rpn('5 1 2 + 4 * + 3 -') == 14"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'7 2 /'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "3"
+      },
+      "display": "eval_rpn('7 2 /') == 3"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'-7 2 /'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-3"
+      },
+      "display": "eval_rpn('-7 2 /') == -3"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "''"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'empty expression'"
+      },
+      "display": "eval_rpn('')  # raises ValueError('empty expression')"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'1 +'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'stack underflow'"
+      },
+      "display": "eval_rpn('1 +')  # raises ValueError('stack underflow')"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'4 0 /'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'division by zero'"
+      },
+      "display": "eval_rpn('4 0 /')  # raises ValueError('division by zero')"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'2 x +'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'invalid token: x'"
+      },
+      "display": "eval_rpn('2 x +')  # raises ValueError('invalid token: x')"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'1 2'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'leftover values'"
+      },
+      "display": "eval_rpn('1 2')  # raises ValueError('leftover values')"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'  42  '"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "42"
+      },
+      "display": "eval_rpn('  42  ') == 42"
+    },
+    {
+      "call": "eval_rpn",
+      "args": [
+        "'2 3 -'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-1"
+      },
+      "display": "eval_rpn('2 3 -') == -1"
+    }
+  ],
+  "spared": []
+}

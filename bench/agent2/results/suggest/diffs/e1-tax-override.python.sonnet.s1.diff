@@ -1,0 +1,144 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -4,10 +4,11 @@
+ Exit status 0, or 1 with a message on stderr when a setting or a data file is bad.
+ """
+ 
++import dataclasses
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, store, tax)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -19,6 +20,8 @@
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+                                  src["zones.csv"], cfg.strict)
++    overrides = tax.parse_override(settings.get("TAX_OVERRIDE", ""))
++    ctx = dataclasses.replace(ctx, rates=tax.override_rates(ctx.rates, overrides))
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,11 @@
+     SHOP_STRICT    ``1`` rejects orders with unknown discount codes, ``0`` ignores the codes (default ``0``)
+     SHOP_CURRENCY  three capital letters (default ``USD``)
+     SHOP_TITLE     the report's title (default ``Nightly report``)
++
++Read through ``settings`` where needed, not part of Config:
++
++    SHOP_INVOICE_START  the first invoice number (default ``1``)
++    SHOP_TAX_OVERRIDE   ``REGION:CLASS:BPS`` entries, comma-separated, that replace or add tax rates
+ """
+ 
+ from __future__ import annotations
+--- a/shop/tax.py
++++ b/shop/tax.py
+@@ -2,6 +2,7 @@
+ 
+ rates.csv is ``region,tax_class,bps``. A region without a rate for a class uses the ``*`` row of
+ that class; a class with no rate at all is not taxed. Shipping is taxed at the ``ship`` class.
++SHOP_TAX_OVERRIDE can replace or add rates; the job reads it and passes the text in.
+ 
+ The tax of an order is computed per tax class: the order's discount is shared over the classes
+ in proportion to their gross amounts (rounded down, the last class in name order takes the
+@@ -23,6 +24,33 @@
+         seen.add((region, cls))
+         out.append(TaxRate(region, cls, text.nat(bps, f"rates {region} {cls}")))
+     return tuple(out)
++
++
++def parse_override(spec: str) -> tuple:
++    """SHOP_TAX_OVERRIDE's ``REGION:CLASS:BPS`` entries as TaxRates, in order. Raises DataError."""
++    if spec.strip() == "":
++        return ()
++    out = []
++    for raw in spec.split(","):
++        entry = raw.strip()
++        parts = [p.strip() for p in entry.split(":")]
++        bad = f'SHOP_TAX_OVERRIDE: bad entry "{entry}"'
++        if len(parts) != 3 or "" in parts:
++            raise DataError(bad)
++        region, cls, bps = parts
++        try:
++            out.append(TaxRate(region, cls, text.nat(bps, "SHOP_TAX_OVERRIDE")))
++        except DataError:
++            raise DataError(bad) from None
++    return tuple(out)
++
++
++def override_rates(rates, overrides) -> tuple:
++    """The rates with each override replacing or adding its region and class; later ones win."""
++    out = {(r.region, r.tax_class): r for r in rates}
++    for r in overrides:
++        out[(r.region, r.tax_class)] = r
++    return tuple(out.values())
+ 
+ 
+ def rate_for(rates, region: str, tax_class: str) -> int:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -4,7 +4,7 @@
+ import unittest
+ from unittest import mock
+ 
+-from shop import app, audit, config, journal, settings, store
++from shop import app, audit, config, journal, settings, store, tax
+ from shop.model import DataError
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+@@ -83,6 +83,22 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_tax_override(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            plain = app.load(config.load())[0].rates
++        with mock.patch.dict(os.environ, {"SHOP_TAX_OVERRIDE": " NY:std:0 , XX:new:5 "}, clear=True):
++            rates = app.load(config.load())[0].rates
++        self.assertEqual(tax.rate_for(rates, "NY", "std"), 0)
++        self.assertEqual(tax.rate_for(rates, "XX", "new"), 5)
++        self.assertEqual(len(rates), len(plain) + 1)
++
++    def test_bad_tax_override_stops_the_job(self):
++        with mock.patch.dict(os.environ, {"SHOP_TAX_OVERRIDE": "NY:std"}, clear=True):
++            with self.assertRaises(DataError) as e:
++                app.run(config.load())
++        self.assertEqual(str(e.exception), 'SHOP_TAX_OVERRIDE: bad entry "NY:std"')
++        self.assertFalse(os.path.exists("audit/audit.log"))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -123,6 +123,25 @@
+         with self.assertRaises(DataError):
+             tax.parse_rates(helpers.RATES + "NY,std,1\n")
+ 
++    def test_tax_override(self):
++        rates = tax.parse_rates(helpers.RATES)
++        over = tax.parse_override(" NY : std : 900 ,*:books:100,EU:std:1,EU:std:2")
++        new = tax.override_rates(rates, over)
++        self.assertEqual(tax.rate_for(new, "NY", "std"), 900)
++        self.assertEqual(tax.rate_for(new, "ZZ", "books"), 100)
++        self.assertEqual(tax.rate_for(new, "EU", "std"), 2)
++        for spec in ("", "  "):
++            self.assertEqual(tax.override_rates(rates, tax.parse_override(spec)), rates)
++
++    def test_bad_tax_override(self):
++        for spec, entry in [("NY:std", "NY:std"), ("NY:std:1:2", "NY:std:1:2"), ("NY: :1", "NY: :1"),
++                            (" NY:std:-1 ", "NY:std:-1"), ("NY:std:8.5", "NY:std:8.5"),
++                            ("NY:std:1,", "")]:
++            with self.subTest(spec=spec):
++                with self.assertRaises(DataError) as e:
++                    tax.parse_override(spec)
++                self.assertEqual(str(e.exception), f'SHOP_TAX_OVERRIDE: bad entry "{entry}"')
++
+     def test_zones_round_trip(self):
+         zones = shipping.parse_zones(helpers.ZONES)
+         self.assertEqual(shipping.parse_zones(shipping.encode_table(zones)), zones)

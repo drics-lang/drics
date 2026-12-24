@@ -1,0 +1,10 @@
+// Reads the INI file at `path` and parses it. It only reads that one file:
+// `load_ini_cached` is avoided because it also writes a cache file.
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File {
+    let text = read_text(path)?
+    parse_ini(text)
+}
+
+test "load_settings reports a missing file" uses File {
+    expect load_settings("config/missing.ini") == Err("cannot read config/missing.ini")
+}

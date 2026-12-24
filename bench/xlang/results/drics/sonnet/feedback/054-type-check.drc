@@ -1,0 +1,104 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn show(ty: Ty) -> Str {
+    match ty {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => {
+            let right = show(b)
+            match a {
+                TFun(_, _) => "(" + show(a) + ") -> " + right,
+                _ => show(a) + " -> " + right,
+            }
+        }
+    }
+}
+
+fn infer(t: Term, scope: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => match scope.get(x) {
+            Some(ty) => Ok(ty),
+            None => Err("unbound variable: ${x}"),
+        },
+        Add(a, b) => {
+            let ta = infer(a, scope)?
+            let tb = infer(b, scope)?
+            if ta != TInt { return Err("Add expects Int, got ${show(ta)}") }
+            if tb != TInt { return Err("Add expects Int, got ${show(tb)}") }
+            Ok(TInt)
+        }
+        Eq(a, b) => {
+            let ta = infer(a, scope)?
+            let tb = infer(b, scope)?
+            if ta != tb { return Err("Eq operands differ: ${show(ta)} vs ${show(tb)}") }
+            match ta {
+                TFun(_, _) => Err("Eq cannot compare functions: ${show(ta)}"),
+                _ => Ok(TBool),
+            }
+        }
+        If(c, x, y) => {
+            let tc = infer(c, scope)?
+            let tx = infer(x, scope)?
+            let ty = infer(y, scope)?
+            if tc != TBool { return Err("If condition must be Bool, got ${show(tc)}") }
+            if tx != ty { return Err("If branches differ: ${show(tx)} vs ${show(ty)}") }
+            Ok(tx)
+        }
+        Lam(x, param, body) => {
+            let mut inner = scope
+            inner[x] = param
+            let out = infer(body, inner)?
+            Ok(TFun(param, out))
+        }
+        App(f, a) => {
+            let tf = infer(f, scope)?
+            let ta = infer(a, scope)?
+            match tf {
+                TFun(p, r) => {
+                    if ta != p {
+                        Err("argument mismatch: expected ${show(p)}, got ${show(ta)}")
+                    } else {
+                        Ok(r)
+                    }
+                }
+                _ => Err("cannot apply a value of type ${show(tf)}"),
+            }
+        }
+        Let(x, v, body) => {
+            let tv = infer(v, scope)?
+            let mut inner = scope
+            inner[x] = tv
+            infer(body, inner)
+        }
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let scope: Map<Str, Ty> = Map()
+    let ty = infer(t, scope)?
+    Ok(show(ty))
+}
+
+test "examples" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}

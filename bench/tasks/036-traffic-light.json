@@ -1,0 +1,97 @@
+{
+  "id": "036-traffic-light",
+  "title": "Traffic light state machine",
+  "difficulty": "medium",
+  "description": "Declare these two enums exactly:\n\nenum Light {\n    Red,\n    Green,\n    Yellow,\n    Off,\n}\n\nenum Event {\n    Tick,\n    Fault,\n    Repair,\n}\n\nA traffic light starts in the state start and handles the events in order; return its final state. Tick moves Red to Green, Green to Yellow and Yellow to Red, and leaves Off as Off. Fault turns any light Off. Repair turns Off into Red and leaves any other state unchanged. An empty event list leaves the light in start. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "run_light",
+    "params": [
+      {
+        "name": "start",
+        "type": "Light"
+      },
+      {
+        "name": "events",
+        "type": "List<Event>"
+      }
+    ],
+    "returns": "Light"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Light {\n    Red,\n    Green,\n    Yellow,\n    Off,\n}",
+    "enum Event {\n    Tick,\n    Fault,\n    Repair,\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "Red",
+        "[Tick]"
+      ],
+      "expected": "Green"
+    },
+    {
+      "args": [
+        "Red",
+        "[]"
+      ],
+      "expected": "Red"
+    },
+    {
+      "args": [
+        "Green",
+        "[Tick, Tick]"
+      ],
+      "expected": "Red"
+    },
+    {
+      "args": [
+        "Yellow",
+        "[Fault, Tick]"
+      ],
+      "expected": "Off"
+    },
+    {
+      "args": [
+        "Off",
+        "[Repair, Tick]"
+      ],
+      "expected": "Green"
+    },
+    {
+      "args": [
+        "Green",
+        "[Repair]"
+      ],
+      "expected": "Green"
+    },
+    {
+      "args": [
+        "Red",
+        "[Tick, Fault, Repair, Tick, Tick, Tick]"
+      ],
+      "expected": "Red"
+    },
+    {
+      "args": [
+        "Off",
+        "[Tick]"
+      ],
+      "expected": "Off"
+    },
+    {
+      "args": [
+        "Off",
+        "[Fault]"
+      ],
+      "expected": "Off"
+    }
+  ],
+  "tags": [
+    "enum",
+    "match",
+    "state-machine"
+  ]
+}

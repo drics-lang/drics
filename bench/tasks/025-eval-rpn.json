@@ -1,0 +1,94 @@
+{
+  "id": "025-eval-rpn",
+  "title": "Evaluate a reverse Polish expression",
+  "difficulty": "hard",
+  "description": "Evaluate an integer expression in reverse Polish notation. Tokens are separated by one or more spaces; leading and trailing spaces are ignored. A token is one of the operators + - * / or an integer (an optional + or - sign followed by digits, so \"-7\" is a number but \"-\" alone is the operator). An operator pops the top value b, then the next value a, and pushes a op b. Division truncates toward zero. Errors, reported for the first problem met while reading tokens left to right: no tokens at all gives Err(\"empty expression\"); an operator with fewer than two values available gives Err(\"stack underflow\"); dividing by zero gives Err(\"division by zero\"); a token that is neither an operator nor an integer gives Err(\"invalid token: T\") where T is the token. If, after the last token, the stack does not hold exactly one value, return Err(\"leftover values\"). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "eval_rpn",
+    "params": [
+      {
+        "name": "expr",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"3 4 +\""
+      ],
+      "expected": "Ok(7)"
+    },
+    {
+      "args": [
+        "\"5 1 2 + 4 * + 3 -\""
+      ],
+      "expected": "Ok(14)"
+    },
+    {
+      "args": [
+        "\"7 2 /\""
+      ],
+      "expected": "Ok(3)"
+    },
+    {
+      "args": [
+        "\"-7 2 /\""
+      ],
+      "expected": "Ok(-3)"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"empty expression\")"
+    },
+    {
+      "args": [
+        "\"1 +\""
+      ],
+      "expected": "Err(\"stack underflow\")"
+    },
+    {
+      "args": [
+        "\"4 0 /\""
+      ],
+      "expected": "Err(\"division by zero\")"
+    },
+    {
+      "args": [
+        "\"2 x +\""
+      ],
+      "expected": "Err(\"invalid token: x\")"
+    },
+    {
+      "args": [
+        "\"1 2\""
+      ],
+      "expected": "Err(\"leftover values\")"
+    },
+    {
+      "args": [
+        "\"  42  \""
+      ],
+      "expected": "Ok(42)"
+    },
+    {
+      "args": [
+        "\"2 3 -\""
+      ],
+      "expected": "Ok(-1)"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "algorithm",
+    "result",
+    "string"
+  ]
+}

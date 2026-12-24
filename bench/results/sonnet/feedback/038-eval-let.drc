@@ -1,0 +1,57 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    let env: Map<Str, Int> = Map()
+    eval_in(e, env)
+}
+
+fn eval_in(e: Expr, env: Map<Str, Int>) -> Result<Int, Str> {
+    match e {
+        Num(n) => Ok(n),
+        Var(name) => lookup(env, name),
+        Add(a, b) => Ok(eval_in(a, env)? + eval_in(b, env)?),
+        Sub(a, b) => Ok(eval_in(a, env)? - eval_in(b, env)?),
+        Mul(a, b) => Ok(eval_in(a, env)? * eval_in(b, env)?),
+        Div(a, b) => divide(eval_in(a, env)?, eval_in(b, env)?),
+        Let(name, bound, body) => eval_in(body, bind(env, name, eval_in(bound, env)?)),
+    }
+}
+
+fn lookup(env: Map<Str, Int>, name: Str) -> Result<Int, Str> {
+    match env.get(name) {
+        Some(v) => Ok(v),
+        None => Err("unbound variable: {name}"),
+    }
+}
+
+fn divide(a: Int, b: Int) -> Result<Int, Str> {
+    if b == 0 { return Err("division by zero") }
+    Ok(a / b)
+}
+
+// Returns a copy of `env` with `name` bound to `v`; the caller's map is unchanged.
+fn bind(env: Map<Str, Int>, name: Str, v: Int) -> Map<Str, Int> {
+    let mut inner = env
+    inner[name] = v
+    inner
+}
+
+test "arithmetic and let" {
+    expect eval_expr(Add(Num(2), Mul(Num(3), Num(4)))) == Ok(14)
+    expect eval_expr(Div(Num(1), Num(0))) == Err("division by zero")
+    expect eval_expr(Let("x", Num(5), Add(Var("x"), Var("x")))) == Ok(10)
+}
+
+test "scoping and errors" {
+    expect eval_expr(Let("x", Num(1), Add(Let("x", Num(2), Var("x")), Var("x")))) == Ok(3)
+    expect eval_expr(Add(Var("y"), Div(Num(1), Num(0)))) == Err("unbound variable: y")
+    expect eval_expr(Let("x", Div(Num(1), Num(0)), Num(3))) == Err("division by zero")
+}

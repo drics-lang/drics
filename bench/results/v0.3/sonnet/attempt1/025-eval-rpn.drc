@@ -1,0 +1,65 @@
+fn is_number(t: Str) -> Bool {
+    let mut digits = t
+    if t.starts_with("+") or t.starts_with("-") {
+        digits = t.slice(1, t.len())
+    }
+    not digits.is_empty() and digits.chars().all(fn(c: Str) -> Bool { c.is_digit() })
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.split(" ").filter(fn(t: Str) -> Bool { not t.is_empty() })
+    if tokens.is_empty() {
+        return Err("empty expression")
+    }
+
+    let mut stack: List<Int> = []
+    for t in tokens {
+        if t == "+" or t == "-" or t == "*" or t == "/" {
+            if stack.len() < 2 {
+                return Err("stack underflow")
+            }
+            let b = stack.remove(stack.len() - 1)
+            let a = stack.remove(stack.len() - 1)
+            if t == "+" {
+                stack.push(a + b)
+            } else if t == "-" {
+                stack.push(a - b)
+            } else if t == "*" {
+                stack.push(a * b)
+            } else {
+                if b == 0 {
+                    return Err("division by zero")
+                }
+                stack.push(a / b)
+            }
+        } else {
+            if not is_number(t) {
+                return Err("invalid token: " + t)
+            }
+            match t.parse_int() {
+                Ok(n) => stack.push(n),
+                Err(_) => return Err("invalid token: " + t),
+            }
+        }
+    }
+
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    Ok(stack[0])
+}
+
+test "evaluates expressions" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("  7   2 / ") == Ok(3)
+    expect eval_rpn("-7 2 /") == Ok(-3)
+}
+
+test "reports errors" {
+    expect eval_rpn("   ") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 2x") == Err("invalid token: 2x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

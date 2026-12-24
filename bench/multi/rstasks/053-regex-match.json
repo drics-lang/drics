@@ -1,0 +1,168 @@
+{
+  "id": "053-regex-match",
+  "title": "Match a small regular-expression language",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Decide whether the whole of text matches pattern, a small regular-expression language. Return Ok(true) or Ok(false), or Err with the first error in the pattern. Implement the language described here yourself (Rust's standard library has no regular expressions, and no crates are available).\n\nPattern syntax. A pattern is a sequence of atoms, each optionally followed by one quantifier:\n- `.` matches any one character.\n- `\\` followed by any character matches exactly that character (so `\\.`, `\\*`, `\\[`, `\\\\` match a literal . * [ \\).\n- `[...]` is a class, matching one character that is in it, or with `[^...]` one character that is not in it. Inside the brackets each member is one character, or `\\` and any character (an escaped character; use `\\]` for a `]` and `\\\\` for a backslash). Two members joined by `-`, as in `a-z` or `\\[-\\]`, form a range: every character whose code is from the first's code to the second's, both included. A `-` is an ordinary member when it comes first or when it is followed by the closing `]` (`[-a]` and `[a-]` both contain `-` and `a`). The `^` is special only directly after `[`. The class ends at the first `]` that is not escaped.\n- Every other character, including `]`, `(`, `)`, `|`, `{`, `^` and `$` outside a class, is a literal that matches itself. There are no groups, alternatives or anchors.\n- A quantifier applies to the atom just before it: `*` means zero or more, `+` one or more, `?` zero or one.\nThe examples are written as Rust string literals, so the source \"colou?r\\\\.\" is the pattern colou?r\\. (one backslash). The match must cover the whole text (text \"ab\" does not match pattern \"a\"). Characters are compared exactly, case included. The empty pattern matches only the empty text.\n\nErrors. Read the pattern from left to right and return the first error met, where P is a 0-based character position in the pattern (Errors are returned as Err(message), with exactly the given message.):\n- a quantifier at the start of the pattern or directly after another quantifier: Err(\"bad pattern: nothing to repeat at P\"), P being the quantifier's position (\"a**\" gives position 2);\n- a `\\` that is the last character of the pattern, inside a class or not: Err(\"bad pattern: trailing \\\\ at P\"), P being that backslash's position (the message contains one backslash);\n- a range whose second character has a smaller code than its first: Err(\"bad pattern: bad range at P\"), P being the position where the range starts;\n- a class with no closing `]`: Err(\"bad pattern: unclosed [ at P\"), P being the position of its `[`;\n- a class with no members, `[]` or `[^]`: Err(\"bad pattern: empty class at P\"), P being the position of its `[`.\n\nThe hidden tests include patterns with many quantifiers, such as 15 copies of `a*` followed by `c` against 40 a's, so trying every way to split the text is far too slow: remember which (atom, text position) pairs you have already decided, or compute a table. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn matches(pattern: &str, text: &str) -> Result<bool, String>"
+  ],
+  "functions": [
+    {
+      "name": "matches",
+      "nparams": 2,
+      "params": [
+        "pattern",
+        "text"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "matches",
+      "args": [
+        "\"[a-z_][a-z0-9_]*\"",
+        "\"max_value2\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(\"[a-z_][a-z0-9_]*\", \"max_value2\") == Ok(true)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"colou?r\\\\.\"",
+        "\"color.\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(\"colou?r\\\\.\", \"color.\") == Ok(true)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"a**\"",
+        "\"aa\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pattern: nothing to repeat at 2\".to_string())"
+      },
+      "display": "matches(\"a**\", \"aa\") == Err(\"bad pattern: nothing to repeat at 2\".to_string())"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"[^0-9]+-.\"",
+        "\"ab-x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(\"[^0-9]+-.\", \"ab-x\") == Ok(true)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"[]\"",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pattern: empty class at 0\".to_string())"
+      },
+      "display": "matches(\"[]\", \"\") == Err(\"bad pattern: empty class at 0\".to_string())"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"ab[c-a]\"",
+        "\"abc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pattern: bad range at 3\".to_string())"
+      },
+      "display": "matches(\"ab[c-a]\", \"abc\") == Err(\"bad pattern: bad range at 3\".to_string())"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"x[a-\"",
+        "\"x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pattern: unclosed [ at 1\".to_string())"
+      },
+      "display": "matches(\"x[a-\", \"x\") == Err(\"bad pattern: unclosed [ at 1\".to_string())"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"\\\\[[\\\\]\\\\\\\\]+\\\\]\"",
+        "\"[]\\\\]]\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(\"\\\\[[\\\\]\\\\\\\\]+\\\\]\", \"[]\\\\]]\") == Ok(true)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"a.c\\\\\"",
+        "\"abc\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"bad pattern: trailing \\\\ at 3\".to_string())"
+      },
+      "display": "matches(\"a.c\\\\\", \"abc\") == Err(\"bad pattern: trailing \\\\ at 3\".to_string())"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "\"[-a-c]+(\"",
+        "\"-ba-(\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(\"[-a-c]+(\", \"-ba-(\") == Ok(true)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "&format!(\"{}{}\", &\"a*\".repeat(15 as usize), \"c\")",
+        "&\"a\".repeat(40 as usize)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(false)"
+      },
+      "display": "matches(&format!(\"{}{}\", &\"a*\".repeat(15 as usize), \"c\"), &\"a\".repeat(40 as usize)) == Ok(false)"
+    },
+    {
+      "call": "matches",
+      "args": [
+        "&format!(\"{}{}\", &\"a?\".repeat(30 as usize), &\"a\".repeat(30 as usize))",
+        "&\"a\".repeat(30 as usize)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(true)"
+      },
+      "display": "matches(&format!(\"{}{}\", &\"a?\".repeat(30 as usize), &\"a\".repeat(30 as usize)), &\"a\".repeat(30 as usize)) == Ok(true)"
+    }
+  ],
+  "spared": []
+}

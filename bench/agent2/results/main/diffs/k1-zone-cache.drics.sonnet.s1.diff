@@ -1,0 +1,129 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -16,6 +16,7 @@
+ import shop.returns
+ import shop.risk
+ import shop.settings
++import shop.shipping
+ import shop.store
+ 
+ // The parsed data files.
+@@ -34,7 +35,8 @@
+     refused: List<(Str, Str)>
+ }
+ 
+-// The parsed data files: context, stock, orders, point balances, returns.
++// The parsed data files: context, stock, orders, point balances, returns. The zones come from
++// the `zones` cache when it matches zones.csv; otherwise the cache is (re)written.
+ fn load(cfg: config.Config) -> Result<Loaded, Str> uses File {
+     let dir = cfg.data_dir
+     let catalog_src = store.read_data(dir, "catalog.csv")?
+@@ -45,7 +47,18 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let cached = store.read_cache("zones").and_then(fn(c) { shipping.cached_table(c, zones_src) })
++    // On a hit the cached table stands in for zones.csv, which is then not parsed.
++    let ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        cached.unwrap_or(zones_src),
++        cfg.strict,
++    )?
++    if cached.is_none() {
++        store.write_cache("zones", shipping.cache_file(zones_src, ctx.zones))?
++    }
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+@@ -145,6 +158,36 @@
+     )
+ }
+ 
++test "load writes and uses the zones cache" uses File {
++    let cfg = config.Config {
++        data_dir: "data",
++        audit_path: "audit/test-app.log",
++        run_id: "t",
++        strict: false,
++        currency: "USD",
++        title: "T",
++    }
++    let src = store.read_data("data", "zones.csv")?
++    let zones = shipping.parse_zones(src)?
++    let good = shipping.cache_file(src, zones)
++
++    // a stale cache is replaced
++    store.write_cache("zones", "checksum=0\n")?
++    expect load(cfg)?.ctx.zones == zones
++    expect store.read_cache("zones") == Some(good)
++
++    // a matching cache is used instead of zones.csv, and left as it is
++    let mut other = Map()
++    other["*"] = model.Zone { region: "*", zone: "cached", base: 1, per_kg: 2 }
++    let marked = shipping.cache_file(src, other)
++    store.write_cache("zones", marked)?
++    expect load(cfg)?.ctx.zones == other
++    expect store.read_cache("zones") == Some(marked)
++
++    // leave the real cache behind
++    store.write_cache("zones", good)?
++}
++
+ fn main() -> Result<Unit, Str> uses Io, File, Env {
+     let cfg = config.load()?
+     let out = run(cfg)?
+--- a/shop/shipping.drc
++++ b/shop/shipping.drc
+@@ -32,6 +32,29 @@
+     }
+     let nl = "\n"
+     rows.join(nl) + nl
++}
++
++// The first line of a zones cache made from this zones.csv text.
++fn cache_header(src: Str) -> Str {
++    "checksum=${text.checksum(src)}"
++}
++
++// The zones cache file for zones.csv text `src`, parsed as `zones`.
++pub fn cache_file(src: Str, zones: Map<Str, model.Zone>) -> Str {
++    let nl = "\n"
++    cache_header(src) + nl + encode_table(zones)
++}
++
++// The zones table held by the cache file `cache`, in zones.csv form, if it was made from the
++// zones.csv text `src`.
++pub fn cached_table(cache: Str, src: Str) -> Option<Str> {
++    let nl = "\n"
++    let first = cache_header(src) + nl
++    if cache.starts_with(first) {
++        Some(cache.slice(first.len(), cache.len()))
++    } else {
++        None
++    }
+ }
+ 
+ // The zone of a region. Fails with "no shipping zone for REGION".
+@@ -88,6 +111,19 @@
+     expect tx.zone == "intl"
+ }
+ 
++test "zones cache" {
++    let zs = zones()
++    let src = encode_table(zs)
++    let cache = cache_file(src, zs)
++    expect cache.starts_with("checksum=${text.checksum(src)}\n")
++    let table = cached_table(cache, src).ok_or("no hit")?
++    expect parse_zones(table) == Ok(zs)
++    // zones.csv changed since the cache was written
++    expect cached_table(cache, src + "TX,south,550,130\n").is_none()
++    expect cached_table("", src).is_none()
++    expect cached_table("checksum=1\n" + src, src).is_none()
++}
++
+ test "shipping costs" {
+     let ny = zone_for(zones(), "NY")?
+     expect cost(ny, 1000, "standard", 5000, false) == 620

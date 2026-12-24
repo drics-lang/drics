@@ -1,0 +1,166 @@
+{
+  "id": "044-topo-order",
+  "title": "Order jobs by their dependencies",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Job {\n    name: String,\n    deps: Vec<String>,\n}\n\nEach job has a name and the names of the jobs it depends on. Return an order in which to run all the jobs, where every job comes after all of its dependencies. When several jobs could run next (all their dependencies have already been placed), always take the one whose name is smallest by Rust's `<` on strings (so \"job10\" < \"job9\" < \"jobb\"). This gives exactly one answer: the smallest valid order, compared item by item. An empty list of jobs gives an empty Vec. A job can list the same dependency more than once; that counts as one dependency.\n\nCheck for errors in this order, and return the first one found (Errors are returned as Err(message), with exactly the given message.):\n1. Duplicate names: scan the jobs from first to last; the first job whose name already appeared earlier gives Err(\"duplicate job: NAME\").\n2. Unknown dependencies: scan the jobs from first to last, and each job's deps in the order listed; the first dependency that is not the name of any job gives Err(\"unknown dependency: DEP of NAME\"), where NAME is the job that lists it.\n3. Cycles: if the jobs cannot all be ordered (some depend, directly or indirectly, on themselves; a job that lists itself is such a case), place jobs by the rule above until no job can run next, then return Err(\"cannot order: A, B, C\"): the names of every job not yet placed, sorted by `<` and joined with \", \". This includes jobs that are not on a cycle themselves but depend on one.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. The hidden tests include several hundred jobs.",
+  "signatures": [
+    "fn build_order(jobs: &[Job]) -> Result<Vec<String>, String>"
+  ],
+  "functions": [
+    {
+      "name": "build_order",
+      "nparams": 1,
+      "params": [
+        "jobs"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"a\".to_string(), deps: Vec::<String>::new() }, Job { name: \"c\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"a\".to_string(), \"b\".to_string(), \"c\".to_string()])"
+      },
+      "display": "build_order(&[Job { name: \"a\".to_string(), deps: Vec::<String>::new() }, Job { name: \"c\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }]) == Ok(vec![\"a\".to_string(), \"b\".to_string(), \"c\".to_string()])"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"app\".to_string(), deps: vec![\"lib\".to_string(), \"net\".to_string()] }, Job { name: \"lib\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unknown dependency: net of app\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"app\".to_string(), deps: vec![\"lib\".to_string(), \"net\".to_string()] }, Job { name: \"lib\".to_string(), deps: Vec::<String>::new() }]) == Err(\"unknown dependency: net of app\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"a\".to_string(), deps: vec![\"b\".to_string()] }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"c\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"d\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot order: a, b, c\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"a\".to_string(), deps: vec![\"b\".to_string()] }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"c\".to_string(), deps: vec![\"a\".to_string()] }, Job { name: \"d\".to_string(), deps: Vec::<String>::new() }]) == Err(\"cannot order: a, b, c\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Vec::<String>::new())"
+      },
+      "display": "build_order(&[]) == Ok(Vec::<String>::new())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"x\".to_string(), deps: vec![\"zz\".to_string()] }, Job { name: \"y\".to_string(), deps: Vec::<String>::new() }, Job { name: \"x\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"duplicate job: x\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"x\".to_string(), deps: vec![\"zz\".to_string()] }, Job { name: \"y\".to_string(), deps: Vec::<String>::new() }, Job { name: \"x\".to_string(), deps: Vec::<String>::new() }]) == Err(\"duplicate job: x\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"s\".to_string(), deps: vec![\"s\".to_string()] }, Job { name: \"t\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot order: s\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"s\".to_string(), deps: vec![\"s\".to_string()] }, Job { name: \"t\".to_string(), deps: Vec::<String>::new() }]) == Err(\"cannot order: s\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"b\".to_string(), deps: vec![\"a\".to_string(), \"a\".to_string()] }, Job { name: \"a\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"a\".to_string(), \"b\".to_string()])"
+      },
+      "display": "build_order(&[Job { name: \"b\".to_string(), deps: vec![\"a\".to_string(), \"a\".to_string()] }, Job { name: \"a\".to_string(), deps: Vec::<String>::new() }]) == Ok(vec![\"a\".to_string(), \"b\".to_string()])"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"b\".to_string(), deps: Vec::<String>::new() }, Job { name: \"a\".to_string(), deps: vec![\"c\".to_string()] }, Job { name: \"c\".to_string(), deps: Vec::<String>::new() }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"b\".to_string(), \"c\".to_string(), \"a\".to_string()])"
+      },
+      "display": "build_order(&[Job { name: \"b\".to_string(), deps: Vec::<String>::new() }, Job { name: \"a\".to_string(), deps: vec![\"c\".to_string()] }, Job { name: \"c\".to_string(), deps: Vec::<String>::new() }]) == Ok(vec![\"b\".to_string(), \"c\".to_string(), \"a\".to_string()])"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"job9\".to_string(), deps: Vec::<String>::new() }, Job { name: \"job10\".to_string(), deps: Vec::<String>::new() }, Job { name: \"job1\".to_string(), deps: vec![\"job9\".to_string(), \"job10\".to_string()] }, Job { name: \"job2\".to_string(), deps: vec![\"job1\".to_string()] }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"job10\".to_string(), \"job9\".to_string(), \"job1\".to_string(), \"job2\".to_string()])"
+      },
+      "display": "build_order(&[Job { name: \"job9\".to_string(), deps: Vec::<String>::new() }, Job { name: \"job10\".to_string(), deps: Vec::<String>::new() }, Job { name: \"job1\".to_string(), deps: vec![\"job9\".to_string(), \"job10\".to_string()] }, Job { name: \"job2\".to_string(), deps: vec![\"job1\".to_string()] }]) == Ok(vec![\"job10\".to_string(), \"job9\".to_string(), \"job1\".to_string(), \"job2\".to_string()])"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"p\".to_string(), deps: vec![\"q\".to_string()] }, Job { name: \"q\".to_string(), deps: vec![\"missing2\".to_string()] }, Job { name: \"r\".to_string(), deps: vec![\"missing1\".to_string()] }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unknown dependency: missing2 of q\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"p\".to_string(), deps: vec![\"q\".to_string()] }, Job { name: \"q\".to_string(), deps: vec![\"missing2\".to_string()] }, Job { name: \"r\".to_string(), deps: vec![\"missing1\".to_string()] }]) == Err(\"unknown dependency: missing2 of q\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&(0..400i64).map(|k| 399 - k).map(|i| if i == 0 { Job { name: \"n0\".to_string(), deps: vec![] } } else { Job { name: format!(\"n{i}\"), deps: vec![format!(\"n{}\", i / 2), format!(\"n{}\", i / 3)] } }).collect::<Vec<_>>()"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(vec![\"n0\".to_string(), \"n1\".to_string(), \"n2\".to_string(), \"n3\".to_string(), \"n4\".to_string(), \"n5\".to_string(), \"n10\".to_string(), \"n11\".to_string(), \"n6\".to_string(), \"n12\".to_string(), \"n13\".to_string(), \"n20\".to_string(), \"n40\".to_string(), \"n41\".to_string(), \"n7\".to_string(), \"n14\".to_string(), \"n15\".to_string(), \"n21\".to_string(), \"n22\".to_string(), \"n23\".to_string(), \"n30\".to_string(), \"n31\".to_string(), \"n42\".to_string(), \"n43\".to_string(), \"n44\".to_string(), \"n45\".to_string(), \"n46\".to_string(), \"n47\".to_string(), \"n60\".to_string(), \"n120\".to_string(), \"n121\".to_string(), \"n61\".to_string(), \"n122\".to_string(), \"n123\".to_string(), \"n62\".to_string(), \"n124\".to_string(), \"n125\".to_string(), \"n63\".to_string(), \"n126\".to_string(), \"n127\".to_string(), \"n8\".to_string(), \"n16\".to_string(), \"n17\".to_string(), \"n24\".to_string(), \"n25\".to_string(), \"n26\".to_string(), \"n32\".to_string(), \"n33\".to_string(), \"n34\".to_string(), \"n35\".to_string(), \"n48\".to_string(), \"n49\".to_string(), \"n50\".to_string(), \"n100\".to_string(), \"n101\".to_string(), \"n51\".to_string(), \"n102\".to_string(), \"n103\".to_string(), \"n52\".to_string(), \"n104\".to_string(), \"n105\".to_string(), \"n53\".to_string(), \"n106\".to_string(), \"n107\".to_string(), \"n64\".to_string(), \"n128\".to_string(), \"n129\".to_string(), \"n65\".to_string(), \"n130\".to_string(), \"n131\".to_string(), \"n66\".to_string(), \"n132\".to_string(), \"n133\".to_string(), \"n200\".to_string(), \"n67\".to_string(), \"n134\".to_string(), \"n135\".to_string(), \"n201\".to_string(), \"n202\".to_string(), \"n203\".to_string(), \"n68\".to_string(), \"n136\".to_string(), \"n137\".to_string(), \"n204\".to_string(), \"n205\".to_string(), \"n206\".to_string(), \"n69\".to_string(), \"n138\".to_string(), \"n139\".to_string(), \"n207\".to_string(), \"n208\".to_string(), \"n209\".to_string(), \"n70\".to_string(), \"n140\".to_string(), \"n141\".to_string(), \"n210\".to_string(), \"n211\".to_string(), \"n212\".to_string(), \"n71\".to_string(), \"n142\".to_string(), \"n143\".to_string(), \"n213\".to_string(), \"n214\".to_string(), \"n215\".to_string(), \"n80\".to_string(), \"n160\".to_string(), \"n161\".to_string(), \"n240\".to_string(), \"n241\".to_string(), \"n242\".to_string(), \"n320\".to_string(), \"n321\".to_string(), \"n322\".to_string(), \"n323\".to_string(), \"n9\".to_string(), \"n18\".to_string(), \"n19\".to_string(), \"n27\".to_string(), \"n28\".to_string(), \"n29\".to_string(), \"n36\".to_string(), \"n37\".to_string(), \"n38\".to_string(), \"n39\".to_string(), \"n54\".to_string(), \"n108\".to_string(), \"n109\".to_string(), \"n55\".to_string(), \"n110\".to_string(), \"n111\".to_string(), \"n56\".to_string(), \"n112\".to_string(), \"n113\".to_string(), \"n57\".to_string(), \"n114\".to_string(), \"n115\".to_string(), \"n58\".to_string(), \"n116\".to_string(), \"n117\".to_string(), \"n59\".to_string(), \"n118\".to_string(), \"n119\".to_string(), \"n72\".to_string(), \"n144\".to_string(), \"n145\".to_string(), \"n216\".to_string(), \"n217\".to_string(), \"n218\".to_string(), \"n73\".to_string(), \"n146\".to_string(), \"n147\".to_string(), \"n219\".to_string(), \"n220\".to_string(), \"n221\".to_string(), \"n74\".to_string(), \"n148\".to_string(), \"n149\".to_string(), \"n222\".to_string(), \"n223\".to_string(), \"n224\".to_string(), \"n75\".to_string(), \"n150\".to_string(), \"n151\".to_string(), \"n225\".to_string(), \"n226\".to_string(), \"n227\".to_string(), \"n300\".to_string(), \"n301\".to_string(), \"n302\".to_string(), \"n303\".to_string(), \"n76\".to_string(), \"n152\".to_string(), \"n153\".to_string(), \"n228\".to_string(), \"n229\".to_string(), \"n230\".to_string(), \"n304\".to_string(), \"n305\".to_string(), \"n306\".to_string(), \"n307\".to_string(), \"n77\".to_string(), \"n154\".to_string(), \"n155\".to_string(), \"n231\".to_string(), \"n232\".to_string(), \"n233\".to_string(), \"n308\".to_string(), \"n309\".to_string(), \"n310\".to_string(), \"n311\".to_string(), \"n78\".to_string(), \"n156\".to_string(), \"n157\".to_string(), \"n234\".to_string(), \"n235\".to_string(), \"n236\".to_string(), \"n312\".to_string(), \"n313\".to_string(), \"n314\".to_string(), \"n315\".to_string(), \"n79\".to_string(), \"n158\".to_string(), \"n159\".to_string(), \"n237\".to_string(), \"n238\".to_string(), \"n239\".to_string(), \"n316\".to_string(), \"n317\".to_string(), \"n318\".to_string(), \"n319\".to_string(), \"n81\".to_string(), \"n162\".to_string(), \"n163\".to_string(), \"n243\".to_string(), \"n244\".to_string(), \"n245\".to_string(), \"n324\".to_string(), \"n325\".to_string(), \"n326\".to_string(), \"n327\".to_string(), \"n82\".to_string(), \"n164\".to_string(), \"n165\".to_string(), \"n246\".to_string(), \"n247\".to_string(), \"n248\".to_string(), \"n328\".to_string(), \"n329\".to_string(), \"n330\".to_string(), \"n331\".to_string(), \"n83\".to_string(), \"n166\".to_string(), \"n167\".to_string(), \"n249\".to_string(), \"n250\".to_string(), \"n251\".to_string(), \"n332\".to_string(), \"n333\".to_string(), \"n334\".to_string(), \"n335\".to_string(), \"n84\".to_string(), \"n168\".to_string(), \"n169\".to_string(), \"n252\".to_string(), \"n253\".to_string(), \"n254\".to_string(), \"n336\".to_string(), \"n337\".to_string(), \"n338\".to_string(), \"n339\".to_string(), \"n85\".to_string(), \"n170\".to_string(), \"n171\".to_string(), \"n255\".to_string(), \"n256\".to_string(), \"n257\".to_string(), \"n340\".to_string(), \"n341\".to_string(), \"n342\".to_string(), \"n343\".to_string(), \"n86\".to_string(), \"n172\".to_string(), \"n173\".to_string(), \"n258\".to_string(), \"n259\".to_string(), \"n260\".to_string(), \"n344\".to_string(), \"n345\".to_string(), \"n346\".to_string(), \"n347\".to_string(), \"n87\".to_string(), \"n174\".to_string(), \"n175\".to_string(), \"n261\".to_string(), \"n262\".to_string(), \"n263\".to_string(), \"n348\".to_string(), \"n349\".to_string(), \"n350\".to_string(), \"n351\".to_string(), \"n88\".to_string(), \"n176\".to_string(), \"n177\".to_string(), \"n264\".to_string(), \"n265\".to_string(), \"n266\".to_string(), \"n352\".to_string(), \"n353\".to_string(), \"n354\".to_string(), \"n355\".to_string(), \"n89\".to_string(), \"n178\".to_string(), \"n179\".to_string(), \"n267\".to_string(), \"n268\".to_string(), \"n269\".to_string(), \"n356\".to_string(), \"n357\".to_string(), \"n358\".to_string(), \"n359\".to_string(), \"n90\".to_string(), \"n180\".to_string(), \"n181\".to_string(), \"n270\".to_string(), \"n271\".to_string(), \"n272\".to_string(), \"n360\".to_string(), \"n361\".to_string(), \"n362\".to_string(), \"n363\".to_string(), \"n91\".to_string(), \"n182\".to_string(), \"n183\".to_string(), \"n273\".to_string(), \"n274\".to_string(), \"n275\".to_string(), \"n364\".to_string(), \"n365\".to_string(), \"n366\".to_string(), \"n367\".to_string(), \"n92\".to_string(), \"n184\".to_string(), \"n185\".to_string(), \"n276\".to_string(), \"n277\".to_string(), \"n278\".to_string(), \"n368\".to_string(), \"n369\".to_string(), \"n370\".to_string(), \"n371\".to_string(), \"n93\".to_string(), \"n186\".to_string(), \"n187\".to_string(), \"n279\".to_string(), \"n280\".to_string(), \"n281\".to_string(), \"n372\".to_string(), \"n373\".to_string(), \"n374\".to_string(), \"n375\".to_string(), \"n94\".to_string(), \"n188\".to_string(), \"n189\".to_string(), \"n282\".to_string(), \"n283\".to_string(), \"n284\".to_string(), \"n376\".to_string(), \"n377\".to_string(), \"n378\".to_string(), \"n379\".to_string(), \"n95\".to_string(), \"n190\".to_string(), \"n191\".to_string(), \"n285\".to_string(), \"n286\".to_string(), \"n287\".to_string(), \"n380\".to_string(), \"n381\".to_string(), \"n382\".to_string(), \"n383\".to_string(), \"n96\".to_string(), \"n192\".to_string(), \"n193\".to_string(), \"n288\".to_string(), \"n289\".to_string(), \"n290\".to_string(), \"n384\".to_string(), \"n385\".to_string(), \"n386\".to_string(), \"n387\".to_string(), \"n97\".to_string(), \"n194\".to_string(), \"n195\".to_string(), \"n291\".to_string(), \"n292\".to_string(), \"n293\".to_string(), \"n388\".to_string(), \"n389\".to_string(), \"n390\".to_string(), \"n391\".to_string(), \"n98\".to_string(), \"n196\".to_string(), \"n197\".to_string(), \"n294\".to_string(), \"n295\".to_string(), \"n296\".to_string(), \"n392\".to_string(), \"n393\".to_string(), \"n394\".to_string(), \"n395\".to_string(), \"n99\".to_string(), \"n198\".to_string(), \"n199\".to_string(), \"n297\".to_string(), \"n298\".to_string(), \"n299\".to_string(), \"n396\".to_string(), \"n397\".to_string(), \"n398\".to_string(), \"n399\".to_string()])"
+      },
+      "display": "build_order(&(0..400i64).map(|k| 399 - k).map(|i| if i == 0 { Job { name: \"n0\".to_string(), deps: vec![] } } else { Job { name: format!(\"n{i}\"), deps: vec![format!(\"n{}\", i / 2), format!(\"n{}\", i / 3)] } }).collect::<Vec<_>>()) == Ok(vec![\"n0\".to_string(), \"n1\".to_string(), \"n2\".to_string(), \"n3\".to_string(), \"n4\".to_string(), \"n5\".to_string(), \"n10\".to_string(), \"n11\".to_string(), \"n6\".to_string(), \"n12\".to_string(), \"n13\".to_string(), \"n20\".to_string(), \"n40\".to_string(), \"n41\".to_string(), \"n7\".to_string(), \"n14\".to_string(), \"n15\".to_string(), \"n21\".to_string(), \"n22\".to_string(), \"n23\".to_string(), \"n30\".to_string(), \"n31\".to_string(), \"n42\".to_string(), \"n43\".to_string(), \"n44\".to_string(), \"n45\".to_string(), \"n46\".to_string(), \"n47\".to_string(), \"n60\".to_string(), \"n120\".to_string(), \"n121\".to_string(), \"n61\".to_string(), \"n122\".to_string(), \"n123\".to_string(), \"n62\".to_string(), \"n124\".to_string(), \"n125\".to_string(), \"n63\".to_string(), \"n126\".to_string(), \"n127\".to_string(), \"n8\".to_string(), \"n16\".to_string(), \"n17\".to_string(), \"n24\".to_string(), \"n25\".to_string(), \"n26\".to_string(), \"n32\".to_string(), \"n33\".to_string(), \"n34\".to_string(), \"n35\".to_string(), \"n48\".to_string(), \"n49\".to_string(), \"n50\".to_string(), \"n100\".to_string(), \"n101\".to_string(), \"n51\".to_string(), \"n102\".to_string(), \"n103\".to_string(), \"n52\".to_string(), \"n104\".to_string(), \"n105\".to_string(), \"n53\".to_string(), \"n106\".to_string(), \"n107\".to_string(), \"n64\".to_string(), \"n128\".to_string(), \"n129\".to_string(), \"n65\".to_string(), \"n130\".to_string(), \"n131\".to_string(), \"n66\".to_string(), \"n132\".to_string(), \"n133\".to_string(), \"n200\".to_string(), \"n67\".to_string(), \"n134\".to_string(), \"n135\".to_string(), \"n201\".to_string(), \"n202\".to_string(), \"n203\".to_string(), \"n68\".to_string(), \"n136\".to_string(), \"n137\".to_string(), \"n204\".to_string(), \"n205\".to_string(), \"n206\".to_string(), \"n69\".to_string(), \"n138\".to_string(), \"n139\".to_string(), \"n207\".to_string(), \"n208\".to_string(), \"n209\".to_string(), \"n70\".to_string(), \"n140\".to_string(), \"n141\".to_string(), \"n210\".to_string(), \"n211\".to_string(), \"n212\".to_string(), \"n71\".to_string(), \"n142\".to_string(), \"n143\".to_string(), \"n213\".to_string(), \"n214\".to_string(), \"n215\".to_string(), \"n80\".to_string(), \"n160\".to_string(), \"n161\".to_string(), \"n240\".to_string(), \"n241\".to_string(), \"n242\".to_string(), \"n320\".to_string(), \"n321\".to_string(), \"n322\".to_string(), \"n323\".to_string(), \"n9\".to_string(), \"n18\".to_string(), \"n19\".to_string(), \"n27\".to_string(), \"n28\".to_string(), \"n29\".to_string(), \"n36\".to_string(), \"n37\".to_string(), \"n38\".to_string(), \"n39\".to_string(), \"n54\".to_string(), \"n108\".to_string(), \"n109\".to_string(), \"n55\".to_string(), \"n110\".to_string(), \"n111\".to_string(), \"n56\".to_string(), \"n112\".to_string(), \"n113\".to_string(), \"n57\".to_string(), \"n114\".to_string(), \"n115\".to_string(), \"n58\".to_string(), \"n116\".to_string(), \"n117\".to_string(), \"n59\".to_string(), \"n118\".to_string(), \"n119\".to_string(), \"n72\".to_string(), \"n144\".to_string(), \"n145\".to_string(), \"n216\".to_string(), \"n217\".to_string(), \"n218\".to_string(), \"n73\".to_string(), \"n146\".to_string(), \"n147\".to_string(), \"n219\".to_string(), \"n220\".to_string(), \"n221\".to_string(), \"n74\".to_string(), \"n148\".to_string(), \"n149\".to_string(), \"n222\".to_string(), \"n223\".to_string(), \"n224\".to_string(), \"n75\".to_string(), \"n150\".to_string(), \"n151\".to_string(), \"n225\".to_string(), \"n226\".to_string(), \"n227\".to_string(), \"n300\".to_string(), \"n301\".to_string(), \"n302\".to_string(), \"n303\".to_string(), \"n76\".to_string(), \"n152\".to_string(), \"n153\".to_string(), \"n228\".to_string(), \"n229\".to_string(), \"n230\".to_string(), \"n304\".to_string(), \"n305\".to_string(), \"n306\".to_string(), \"n307\".to_string(), \"n77\".to_string(), \"n154\".to_string(), \"n155\".to_string(), \"n231\".to_string(), \"n232\".to_string(), \"n233\".to_string(), \"n308\".to_string(), \"n309\".to_string(), \"n310\".to_string(), \"n311\".to_string(), \"n78\".to_string(), \"n156\".to_string(), \"n157\".to_string(), \"n234\".to_string(), \"n235\".to_string(), \"n236\".to_string(), \"n312\".to_string(), \"n313\".to_string(), \"n314\".to_string(), \"n315\".to_string(), \"n79\".to_string(), \"n158\".to_string(), \"n159\".to_string(), \"n237\".to_string(), \"n238\".to_string(), \"n239\".to_string(), \"n316\".to_string(), \"n317\".to_string(), \"n318\".to_string(), \"n319\".to_string(), \"n81\".to_string(), \"n162\".to_string(), \"n163\".to_string(), \"n243\".to_string(), \"n244\".to_string(), \"n245\".to_string(), \"n324\".to_string(), \"n325\".to_string(), \"n326\".to_string(), \"n327\".to_string(), \"n82\".to_string(), \"n164\".to_string(), \"n165\".to_string(), \"n246\".to_string(), \"n247\".to_string(), \"n248\".to_string(), \"n328\".to_string(), \"n329\".to_string(), \"n330\".to_string(), \"n331\".to_string(), \"n83\".to_string(), \"n166\".to_string(), \"n167\".to_string(), \"n249\".to_string(), \"n250\".to_string(), \"n251\".to_string(), \"n332\".to_string(), \"n333\".to_string(), \"n334\".to_string(), \"n335\".to_string(), \"n84\".to_string(), \"n168\".to_string(), \"n169\".to_string(), \"n252\".to_string(), \"n253\".to_string(), \"n254\".to_string(), \"n336\".to_string(), \"n337\".to_string(), \"n338\".to_string(), \"n339\".to_string(), \"n85\".to_string(), \"n170\".to_string(), \"n171\".to_string(), \"n255\".to_string(), \"n256\".to_string(), \"n257\".to_string(), \"n340\".to_string(), \"n341\".to_string(), \"n342\".to_string(), \"n343\".to_string(), \"n86\".to_string(), \"n172\".to_string(), \"n173\".to_string(), \"n258\".to_string(), \"n259\".to_string(), \"n260\".to_string(), \"n344\".to_string(), \"n345\".to_string(), \"n346\".to_string(), \"n347\".to_string(), \"n87\".to_string(), \"n174\".to_string(), \"n175\".to_string(), \"n261\".to_string(), \"n262\".to_string(), \"n263\".to_string(), \"n348\".to_string(), \"n349\".to_string(), \"n350\".to_string(), \"n351\".to_string(), \"n88\".to_string(), \"n176\".to_string(), \"n177\".to_string(), \"n264\".to_string(), \"n265\".to_string(), \"n266\".to_string(), \"n352\".to_string(), \"n353\".to_string(), \"n354\".to_string(), \"n355\".to_string(), \"n89\".to_string(), \"n178\".to_string(), \"n179\".to_string(), \"n267\".to_string(), \"n268\".to_string(), \"n269\".to_string(), \"n356\".to_string(), \"n357\".to_string(), \"n358\".to_string(), \"n359\".to_string(), \"n90\".to_string(), \"n180\".to_string(), \"n181\".to_string(), \"n270\".to_string(), \"n271\".to_string(), \"n272\".to_string(), \"n360\".to_string(), \"n361\".to_string(), \"n362\".to_string(), \"n363\".to_string(), \"n91\".to_string(), \"n182\".to_string(), \"n183\".to_string(), \"n273\".to_string(), \"n274\".to_string(), \"n275\".to_string(), \"n364\".to_string(), \"n365\".to_string(), \"n366\".to_string(), \"n367\".to_string(), \"n92\".to_string(), \"n184\".to_string(), \"n185\".to_string(), \"n276\".to_string(), \"n277\".to_string(), \"n278\".to_string(), \"n368\".to_string(), \"n369\".to_string(), \"n370\".to_string(), \"n371\".to_string(), \"n93\".to_string(), \"n186\".to_string(), \"n187\".to_string(), \"n279\".to_string(), \"n280\".to_string(), \"n281\".to_string(), \"n372\".to_string(), \"n373\".to_string(), \"n374\".to_string(), \"n375\".to_string(), \"n94\".to_string(), \"n188\".to_string(), \"n189\".to_string(), \"n282\".to_string(), \"n283\".to_string(), \"n284\".to_string(), \"n376\".to_string(), \"n377\".to_string(), \"n378\".to_string(), \"n379\".to_string(), \"n95\".to_string(), \"n190\".to_string(), \"n191\".to_string(), \"n285\".to_string(), \"n286\".to_string(), \"n287\".to_string(), \"n380\".to_string(), \"n381\".to_string(), \"n382\".to_string(), \"n383\".to_string(), \"n96\".to_string(), \"n192\".to_string(), \"n193\".to_string(), \"n288\".to_string(), \"n289\".to_string(), \"n290\".to_string(), \"n384\".to_string(), \"n385\".to_string(), \"n386\".to_string(), \"n387\".to_string(), \"n97\".to_string(), \"n194\".to_string(), \"n195\".to_string(), \"n291\".to_string(), \"n292\".to_string(), \"n293\".to_string(), \"n388\".to_string(), \"n389\".to_string(), \"n390\".to_string(), \"n391\".to_string(), \"n98\".to_string(), \"n196\".to_string(), \"n197\".to_string(), \"n294\".to_string(), \"n295\".to_string(), \"n296\".to_string(), \"n392\".to_string(), \"n393\".to_string(), \"n394\".to_string(), \"n395\".to_string(), \"n99\".to_string(), \"n198\".to_string(), \"n199\".to_string(), \"n297\".to_string(), \"n298\".to_string(), \"n299\".to_string(), \"n396\".to_string(), \"n397\".to_string(), \"n398\".to_string(), \"n399\".to_string()])"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&[Job { name: \"m\".to_string(), deps: vec![\"k\".to_string()] }, Job { name: \"k\".to_string(), deps: vec![\"l\".to_string()] }, Job { name: \"l\".to_string(), deps: vec![\"m\".to_string()] }, Job { name: \"z\".to_string(), deps: vec![\"k\".to_string()] }, Job { name: \"a\".to_string(), deps: Vec::<String>::new() }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot order: k, l, m, z\".to_string())"
+      },
+      "display": "build_order(&[Job { name: \"m\".to_string(), deps: vec![\"k\".to_string()] }, Job { name: \"k\".to_string(), deps: vec![\"l\".to_string()] }, Job { name: \"l\".to_string(), deps: vec![\"m\".to_string()] }, Job { name: \"z\".to_string(), deps: vec![\"k\".to_string()] }, Job { name: \"a\".to_string(), deps: Vec::<String>::new() }, Job { name: \"b\".to_string(), deps: vec![\"a\".to_string()] }]) == Err(\"cannot order: k, l, m, z\".to_string())"
+    },
+    {
+      "call": "build_order",
+      "args": [
+        "&{ let mut js: Vec<Job> = (0..300).map(|i| Job { name: format!(\"c{i}\"), deps: vec![format!(\"c{}\", i + 1)] }).collect(); js.push(Job { name: \"c300\".to_string(), deps: vec![\"c0\".to_string()] }); js.push(Job { name: \"free\".to_string(), deps: vec![] }); js }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot order: c0, c1, c10, c100, c101, c102, c103, c104, c105, c106, c107, c108, c109, c11, c110, c111, c112, c113, c114, c115, c116, c117, c118, c119, c12, c120, c121, c122, c123, c124, c125, c126, c127, c128, c129, c13, c130, c131, c132, c133, c134, c135, c136, c137, c138, c139, c14, c140, c141, c142, c143, c144, c145, c146, c147, c148, c149, c15, c150, c151, c152, c153, c154, c155, c156, c157, c158, c159, c16, c160, c161, c162, c163, c164, c165, c166, c167, c168, c169, c17, c170, c171, c172, c173, c174, c175, c176, c177, c178, c179, c18, c180, c181, c182, c183, c184, c185, c186, c187, c188, c189, c19, c190, c191, c192, c193, c194, c195, c196, c197, c198, c199, c2, c20, c200, c201, c202, c203, c204, c205, c206, c207, c208, c209, c21, c210, c211, c212, c213, c214, c215, c216, c217, c218, c219, c22, c220, c221, c222, c223, c224, c225, c226, c227, c228, c229, c23, c230, c231, c232, c233, c234, c235, c236, c237, c238, c239, c24, c240, c241, c242, c243, c244, c245, c246, c247, c248, c249, c25, c250, c251, c252, c253, c254, c255, c256, c257, c258, c259, c26, c260, c261, c262, c263, c264, c265, c266, c267, c268, c269, c27, c270, c271, c272, c273, c274, c275, c276, c277, c278, c279, c28, c280, c281, c282, c283, c284, c285, c286, c287, c288, c289, c29, c290, c291, c292, c293, c294, c295, c296, c297, c298, c299, c3, c30, c300, c31, c32, c33, c34, c35, c36, c37, c38, c39, c4, c40, c41, c42, c43, c44, c45, c46, c47, c48, c49, c5, c50, c51, c52, c53, c54, c55, c56, c57, c58, c59, c6, c60, c61, c62, c63, c64, c65, c66, c67, c68, c69, c7, c70, c71, c72, c73, c74, c75, c76, c77, c78, c79, c8, c80, c81, c82, c83, c84, c85, c86, c87, c88, c89, c9, c90, c91, c92, c93, c94, c95, c96, c97, c98, c99\".to_string())"
+      },
+      "display": "build_order(&{ let mut js: Vec<Job> = (0..300).map(|i| Job { name: format!(\"c{i}\"), deps: vec![format!(\"c{}\", i + 1)] }).collect(); js.push(Job { name: \"c300\".to_string(), deps: vec![\"c0\".to_string()] }); js.push(Job { name: \"free\".to_string(), deps: vec![] }); js }) == Err(\"cannot order: c0, c1, c10, c100, c101, c102, c103, c104, c105, c106, c107, c108, c109, c11, c110, c111, c112, c113, c114, c115, c116, c117, c118, c119, c12, c120, c121, c122, c123, c124, c125, c126, c127, c128, c129, c13, c130, c131, c132, c133, c134, c135, c136, c137, c138, c139, c14, c140, c141, c142, c143, c144, c145, c146, c147, c148, c149, c15, c150, c151, c152, c153, c154, c155, c156, c157, c158, c159, c16, c160, c161, c162, c163, c164, c165, c166, c167, c168, c169, c17, c170, c171, c172, c173, c174, c175, c176, c177, c178, c179, c18, c180, c181, c182, c183, c184, c185, c186, c187, c188, c189, c19, c190, c191, c192, c193, c194, c195, c196, c197, c198, c199, c2, c20, c200, c201, c202, c203, c204, c205, c206, c207, c208, c209, c21, c210, c211, c212, c213, c214, c215, c216, c217, c218, c219, c22, c220, c221, c222, c223, c224, c225, c226, c227, c228, c229, c23, c230, c231, c232, c233, c234, c235, c236, c237, c238, c239, c24, c240, c241, c242, c243, c244, c245, c246, c247, c248, c249, c25, c250, c251, c252, c253, c254, c255, c256, c257, c258, c259, c26, c260, c261, c262, c263, c264, c265, c266, c267, c268, c269, c27, c270, c271, c272, c273, c274, c275, c276, c277, c278, c279, c28, c280, c281, c282, c283, c284, c285, c286, c287, c288, c289, c29, c290, c291, c292, c293, c294, c295, c296, c297, c298, c299, c3, c30, c300, c31, c32, c33, c34, c35, c36, c37, c38, c39, c4, c40, c41, c42, c43, c44, c45, c46, c47, c48, c49, c5, c50, c51, c52, c53, c54, c55, c56, c57, c58, c59, c6, c60, c61, c62, c63, c64, c65, c66, c67, c68, c69, c7, c70, c71, c72, c73, c74, c75, c76, c77, c78, c79, c8, c80, c81, c82, c83, c84, c85, c86, c87, c88, c89, c9, c90, c91, c92, c93, c94, c95, c96, c97, c98, c99\".to_string())"
+    }
+  ],
+  "spared": []
+}

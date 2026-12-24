@@ -1,0 +1,143 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn show_ty(t: Ty) -> Str {
+    match t {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => {
+            let left = show_ty(a)
+            let right = show_ty(b)
+            if is_fun(a) { "(${left}) -> ${right}" } else { "${left} -> ${right}" }
+        },
+    }
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+fn is_int(t: Ty) -> Bool {
+    match t {
+        TInt => true,
+        _ => false,
+    }
+}
+
+fn is_bool(t: Ty) -> Bool {
+    match t {
+        TBool => true,
+        _ => false,
+    }
+}
+
+fn same_ty(a: Ty, b: Ty) -> Bool {
+    match a {
+        TInt => is_int(b),
+        TBool => is_bool(b),
+        TFun(p, r) => {
+            match b {
+                TFun(q, s) => same_ty(p, q) and same_ty(r, s),
+                _ => false,
+            }
+        },
+    }
+}
+
+fn check(t: Term, env: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => env.get(x).ok_or("unbound variable: ${x}"),
+        Add(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if not is_int(ta) { return Err("Add expects Int, got ${show_ty(ta)}") }
+            if not is_int(tb) { return Err("Add expects Int, got ${show_ty(tb)}") }
+            Ok(TInt)
+        },
+        Eq(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if not same_ty(ta, tb) {
+                return Err("Eq operands differ: ${show_ty(ta)} vs ${show_ty(tb)}")
+            }
+            if is_fun(ta) { return Err("Eq cannot compare functions: ${show_ty(ta)}") }
+            Ok(TBool)
+        },
+        If(c, x, y) => {
+            let tc = check(c, env)?
+            let tx = check(x, env)?
+            let ty = check(y, env)?
+            if not is_bool(tc) {
+                return Err("If condition must be Bool, got ${show_ty(tc)}")
+            }
+            if not same_ty(tx, ty) {
+                return Err("If branches differ: ${show_ty(tx)} vs ${show_ty(ty)}")
+            }
+            Ok(tx)
+        },
+        Lam(x, ty, body) => {
+            let mut inner = env
+            inner[x] = ty
+            let tb = check(body, inner)?
+            Ok(TFun(ty, tb))
+        },
+        App(f, a) => {
+            let tf = check(f, env)?
+            let ta = check(a, env)?
+            match tf {
+                TFun(p, r) => {
+                    if not same_ty(p, ta) {
+                        return Err("argument mismatch: expected ${show_ty(p)}, got ${show_ty(ta)}")
+                    }
+                    Ok(r)
+                },
+                _ => Err("cannot apply a value of type ${show_ty(tf)}"),
+            }
+        },
+        Let(x, v, body) => {
+            let tv = check(v, env)?
+            let mut inner = env
+            inner[x] = tv
+            check(body, inner)
+        },
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: Map<Str, Ty> = Map()
+    let ty = check(t, env)?
+    Ok(show_ty(ty))
+}
+
+test "examples" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}
+
+test "printing and scope" {
+    expect type_of(Lam("f", TFun(TInt, TInt), Lit(1))) == Ok("(Int -> Int) -> Int")
+    expect type_of(Lam("x", TInt, Lam("y", TInt, Eq(Var("x"), Var("y"))))) == Ok("Int -> Int -> Bool")
+    expect type_of(Let("x", Var("x"), Lit(1))) == Err("unbound variable: x")
+    expect type_of(Let("x", Lit(1), Add(Let("x", BoolLit(true), Lit(2)), Var("x")))) == Ok("Int")
+}

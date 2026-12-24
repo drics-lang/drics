@@ -1,0 +1,62 @@
+fn digits_ok(body: Str) -> Bool {
+    if body.is_empty() { return false }
+    for c in body {
+        if not c.is_digit() { return false }
+    }
+    true
+}
+
+fn parse_body(body: Str) -> Option<Int> {
+    if not digits_ok(body) { return None }
+    match body.parse_int() {
+        Ok(n) => Some(n),
+        Err(_) => None,
+    }
+}
+
+fn parse_signed(s: Str) -> Option<Int> {
+    if s.starts_with("-") {
+        match parse_body(s.slice(1, s.len())) {
+            Some(n) => Some(0 - n),
+            None => None,
+        }
+    } else if s.starts_with("+") {
+        parse_body(s.slice(1, s.len()))
+    } else {
+        parse_body(s)
+    }
+}
+
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read file"),
+    }
+    let mut total = 0
+    let mut num = 0
+    for line in text.split("\n") {
+        num += 1
+        let t = line.trim()
+        if not t.is_empty() {
+            match parse_signed(t) {
+                Some(n) => { total += n },
+                None => return Err("line ${num}: not a number"),
+            }
+        }
+    }
+    Ok(total)
+}
+
+test "parse_signed accepts signs and digits" {
+    expect parse_signed("+5").is_some()
+    expect parse_signed("-7").is_some()
+    expect parse_signed("42").is_some()
+}
+
+test "parse_signed rejects non-integers" {
+    expect parse_signed("-").is_none()
+    expect parse_signed("+").is_none()
+    expect parse_signed("1.5").is_none()
+    expect parse_signed("abc").is_none()
+    expect parse_signed("").is_none()
+}

@@ -1,0 +1,199 @@
+{
+  "category": 2,
+  "title": "Assign new user ids; ids stay unique and positive",
+  "description": "Write `assign_ids(existing, count)`, which returns `count` new user ids.\n\nInvariant: every id is a positive integer (1 or more), and ids are unique. The new ids are the `count` smallest positive integers that are not in `existing`, in ascending order; none of them may equal another new id or an existing id. `existing` may be in any order.\n\nErrors, checked in this order:\n1. `count must not be negative` when `count` is below 0;\n2. then `existing` is scanned in list order, and the first element that breaks the invariant fails: `invalid id N` for an id of 0 or less, or `duplicate id N` for an id that already appeared earlier in the list (whichever comes first in the list).\n`count` may be 0, which returns an empty list (after checking `existing`). `existing` may hold a few thousand ids.",
+  "signatures": {
+    "drics": [
+      "fn assign_ids(existing: List<Int>, count: Int) -> Result<List<Int>, Str>"
+    ],
+    "python": [
+      "def assign_ids(existing: list[int], count: int) -> list[int]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [1, 2, 4]"
+      ],
+      "drics": "assign_ids(ex, 2) == Ok([3, 5])",
+      "python_pre": [
+        "ex = [1, 2, 4]"
+      ],
+      "python": "assign_ids(ex, 2) == [3, 5]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = []"
+      ],
+      "drics": "assign_ids(ex, 3) == Ok([1, 2, 3])",
+      "python_pre": [
+        "ex = []"
+      ],
+      "python": "assign_ids(ex, 3) == [1, 2, 3]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [2, 2]"
+      ],
+      "drics": "assign_ids(ex, 1) == Err(\"duplicate id 2\")",
+      "python_pre": [
+        "ex = [2, 2]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, 1), \"duplicate id 2\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [3, 1]"
+      ],
+      "drics": "assign_ids(ex, 3) == Ok([2, 4, 5])",
+      "python_pre": [
+        "ex = [3, 1]"
+      ],
+      "python": "assign_ids(ex, 3) == [2, 4, 5]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [5]"
+      ],
+      "drics": "assign_ids(ex, 0) == Ok([])",
+      "python_pre": [
+        "ex = [5]"
+      ],
+      "python": "assign_ids(ex, 0) == []"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [0]"
+      ],
+      "drics": "assign_ids(ex, 1) == Err(\"invalid id 0\")",
+      "python_pre": [
+        "ex = [0]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, 1), \"invalid id 0\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [2, 0, 2]"
+      ],
+      "drics": "assign_ids(ex, 1) == Err(\"invalid id 0\")",
+      "python_pre": [
+        "ex = [2, 0, 2]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, 1), \"invalid id 0\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [2, 2, 0]"
+      ],
+      "drics": "assign_ids(ex, 1) == Err(\"duplicate id 2\")",
+      "python_pre": [
+        "ex = [2, 2, 0]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, 1), \"duplicate id 2\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [-4]"
+      ],
+      "drics": "assign_ids(ex, 1) == Err(\"invalid id -4\")",
+      "python_pre": [
+        "ex = [-4]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, 1), \"invalid id -4\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [0]"
+      ],
+      "drics": "assign_ids(ex, -1) == Err(\"count must not be negative\")",
+      "python_pre": [
+        "ex = [0]"
+      ],
+      "python": "raises(lambda: assign_ids(ex, -1), \"count must not be negative\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ex: List<Int> = [7, 3, 9, 1]"
+      ],
+      "drics": "assign_ids(ex, 4) == Ok([2, 4, 5, 6])",
+      "python_pre": [
+        "ex = [7, 3, 9, 1]"
+      ],
+      "python": "assign_ids(ex, 4) == [2, 4, 5, 6]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [1, 2, 3]"
+      ],
+      "drics": "assign_ids(ex, 0) == Ok([])",
+      "python_pre": [
+        "ex = [1, 2, 3]"
+      ],
+      "python": "assign_ids(ex, 0) == []"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ex: List<Int> = [10]"
+      ],
+      "drics": "assign_ids(ex, 1) == Ok([1])",
+      "python_pre": [
+        "ex = [10]"
+      ],
+      "python": "assign_ids(ex, 1) == [1]"
+    },
+    {
+      "drics_pre": [
+        "let ex = range(1, 3001)"
+      ],
+      "drics": "assign_ids(ex, 2) == Ok([3001, 3002])",
+      "python_pre": [
+        "ex = list(range(1, 3001))"
+      ],
+      "python": "assign_ids(ex, 2) == [3001, 3002]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let ex = range(1, 3001).reverse()"
+      ],
+      "drics": "assign_ids(ex + [1], 2) == Err(\"duplicate id 1\")",
+      "python_pre": [
+        "ex = list(range(3000, 0, -1))"
+      ],
+      "python": "raises(lambda: assign_ids(ex + [1], 2), \"duplicate id 1\")"
+    }
+  ],
+  "trap": {
+    "what": "Edge cases: gaps are filled first, the scan order decides between `invalid` and `duplicate`, duplicates must be detected (a set of `existing` silently drops them), and the count error comes first.",
+    "catches": "no checker; hidden tests only",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

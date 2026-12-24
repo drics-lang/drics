@@ -1,0 +1,173 @@
+{
+  "id": "046-cheapest-path",
+  "title": "Cheapest route with exact tie-breaking",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these records exactly:\n\ntype Edge {\n    from: Int\n    to: Int\n    cost: Int\n}\n\ntype Route {\n    cost: Int\n    path: List<Int>\n}\n\nThe graph has n nodes, numbered 0 to n - 1, and the given directed edges: an edge goes from `from` to `to` and costs `cost`. There can be several edges between the same two nodes, edges from a node to itself, and edges that cost 0. Find the best route from start to goal and return Some(Route { cost, path }), where path lists the nodes visited, starting with start and ending with goal, and cost is the sum of the costs of its edges. The best route is:\n1. the one with the smallest total cost;\n2. among routes with that cost, the one with the fewest edges;\n3. among those, the one whose path is smallest compared node by node (the first node where two paths differ decides, the smaller number wins).\nIf start == goal, the answer is Some(Route { cost: 0, path: [start] }). If goal cannot be reached from start, return None.\n\nContracts: the function must have `requires` clauses that stop the program as the caller's fault (R001) unless all of these hold: n > 0; 0 <= start < n; 0 <= goal < n; and every edge has 0 <= from < n, 0 <= to < n and cost >= 0. Hidden tests call it with a negative cost and with out-of-range nodes and expect R001 from `cheapest_path` itself.\n\nThe function must be pure: it must not declare or use any effects. The hidden tests include a grid graph of 225 nodes and 840 edges, where trying every path cannot finish.",
+  "function": {
+    "name": "cheapest_path",
+    "params": [
+      {
+        "name": "n",
+        "type": "Int"
+      },
+      {
+        "name": "edges",
+        "type": "List<Edge>"
+      },
+      {
+        "name": "start",
+        "type": "Int"
+      },
+      {
+        "name": "goal",
+        "type": "Int"
+      }
+    ],
+    "returns": "Option<Route>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [
+    "requires"
+  ],
+  "types": [
+    "type Edge {\n    from: Int\n    to: Int\n    cost: Int\n}",
+    "type Route {\n    cost: Int\n    path: List<Int>\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "4",
+        "[Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 3, cost: 1 }, Edge { from: 0, to: 2, cost: 5 }, Edge { from: 2, to: 3, cost: 1 }, Edge { from: 0, to: 3, cost: 7 }]",
+        "0",
+        "3"
+      ],
+      "expected": "Some(Route { cost: 2, path: [0, 1, 3] })"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 2, cost: 2 }, Edge { from: 0, to: 2, cost: 4 }]",
+        "0",
+        "2"
+      ],
+      "expected": "Some(Route { cost: 4, path: [0, 2] })"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 0, cost: 1 }]",
+        "0",
+        "2"
+      ],
+      "expected": "None"
+    },
+    {
+      "args": [
+        "1",
+        "[]",
+        "0",
+        "0"
+      ],
+      "expected": "Some(Route { cost: 0, path: [0] })"
+    },
+    {
+      "args": [
+        "5",
+        "[Edge { from: 0, to: 4, cost: 0 }, Edge { from: 4, to: 1, cost: 0 }, Edge { from: 1, to: 2, cost: 3 }, Edge { from: 0, to: 3, cost: 1 }, Edge { from: 3, to: 2, cost: 2 }, Edge { from: 0, to: 2, cost: 3 }]",
+        "0",
+        "2"
+      ],
+      "expected": "Some(Route { cost: 3, path: [0, 2] })"
+    },
+    {
+      "args": [
+        "5",
+        "[Edge { from: 0, to: 3, cost: 1 }, Edge { from: 3, to: 4, cost: 1 }, Edge { from: 0, to: 2, cost: 1 }, Edge { from: 2, to: 4, cost: 1 }, Edge { from: 0, to: 1, cost: 1 }, Edge { from: 1, to: 4, cost: 1 }]",
+        "0",
+        "4"
+      ],
+      "expected": "Some(Route { cost: 2, path: [0, 1, 4] })"
+    },
+    {
+      "args": [
+        "4",
+        "[Edge { from: 0, to: 1, cost: 5 }, Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 1, cost: 0 }, Edge { from: 1, to: 2, cost: 1 }, Edge { from: 2, to: 3, cost: 0 }, Edge { from: 1, to: 3, cost: 1 }]",
+        "0",
+        "3"
+      ],
+      "expected": "Some(Route { cost: 3, path: [0, 1, 3] })"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 1, to: 0, cost: 1 }, Edge { from: 2, to: 1, cost: 1 }]",
+        "2",
+        "2"
+      ],
+      "expected": "Some(Route { cost: 0, path: [2] })"
+    },
+    {
+      "args": [
+        "6",
+        "[Edge { from: 0, to: 1, cost: 0 }, Edge { from: 1, to: 2, cost: 0 }, Edge { from: 2, to: 3, cost: 0 }, Edge { from: 0, to: 4, cost: 0 }, Edge { from: 4, to: 3, cost: 0 }, Edge { from: 3, to: 5, cost: 1 }, Edge { from: 0, to: 5, cost: 1 }]",
+        "0",
+        "5"
+      ],
+      "expected": "Some(Route { cost: 1, path: [0, 5] })"
+    },
+    {
+      "args": [
+        "225",
+        "{ let mut es: List<Edge> = []; for i in range(0, 225) { let r = i / 15; let c = i % 15; if c + 1 < 15 { es.push(Edge { from: i, to: i + 1, cost: (i * 7) % 5 }); es.push(Edge { from: i + 1, to: i, cost: (i * 3) % 4 + 1 }) }; if r + 1 < 15 { es.push(Edge { from: i, to: i + 15, cost: (i * 11) % 3 }); es.push(Edge { from: i + 15, to: i, cost: (i * 5) % 6 }) } }; es }",
+        "0",
+        "224"
+      ],
+      "expected": "Some(Route { cost: 27, path: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 42, 57, 72, 87, 102, 117, 132, 147, 162, 177, 192, 207, 222, 223, 224] })"
+    },
+    {
+      "args": [
+        "225",
+        "{ let mut es: List<Edge> = []; for i in range(0, 225) { let r = i / 15; let c = i % 15; if c + 1 < 15 { es.push(Edge { from: i, to: i + 1, cost: (i * 7) % 5 }); es.push(Edge { from: i + 1, to: i, cost: (i * 3) % 4 + 1 }) }; if r + 1 < 15 { es.push(Edge { from: i, to: i + 15, cost: (i * 11) % 3 }); es.push(Edge { from: i + 15, to: i, cost: (i * 5) % 6 }) } }; es }",
+        "224",
+        "14"
+      ],
+      "expected": "Some(Route { cost: 27, path: [224, 209, 208, 207, 192, 177, 162, 147, 132, 117, 102, 87, 72, 57, 42, 27, 12, 13, 14] })"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 2, cost: -1 }]",
+        "0",
+        "2"
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 0, to: 1, cost: 2 }, Edge { from: 1, to: 3, cost: 1 }]",
+        "0",
+        "1"
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "3",
+        "[Edge { from: 0, to: 1, cost: 2 }]",
+        "0",
+        "3"
+      ],
+      "fails_with": "R001"
+    }
+  ],
+  "tags": [
+    "graph",
+    "dijkstra",
+    "records",
+    "option",
+    "contracts"
+  ]
+}

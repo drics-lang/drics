@@ -1,0 +1,179 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,18 +7,28 @@
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, shipping, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+               "points.csv", "returns.csv")
+ 
+ 
++def zones_of(src: str) -> dict:
++    """The zones of zones.csv text ``src``: from the zones cache when it was made from this text,
++    otherwise parsed and written to the cache. Raises DataError."""
++    zones = shipping.zones_from_cache(store.read_cache("zones"), src)
++    if zones is None:
++        zones = shipping.parse_zones(src)
++        store.write_cache("zones", shipping.cache_text(src, zones))
++    return zones
++
++
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 zones_of(src["zones.csv"]), cfg.strict)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -9,14 +9,14 @@
+ from shop.model import Context, Order, Placed, Receipt, Reject, Rejected
+ 
+ 
+-def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
++def build_context(catalog_src: str, customers_src: str, rates_src: str, zones: dict,
+                   strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++    """The parsed reference data, the zones already parsed. Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+         customers=catalog.parse_customers(customers_src),
+         rates=tax.parse_rates(rates_src),
+-        zones=shipping.parse_zones(zones_src),
++        zones=zones,
+         strict=strict,
+     )
+ 
+--- a/shop/shipping.py
++++ b/shop/shipping.py
+@@ -29,6 +29,22 @@
+         z = zones[region]
+         rows.append(f"{z.region},{z.zone},{z.base},{z.per_kg}")
+     return "\n".join(rows) + "\n"
++
++
++def cache_text(src: str, zones: dict) -> str:
++    """The zones cache made from zones.csv text ``src``: a ``checksum=N`` line, then the zones."""
++    return f"checksum={text.checksum(src)}\n" + encode_table(zones)
++
++
++def zones_from_cache(cache, src: str):
++    """The zones of a cache text made from zones.csv text ``src``, or None if there is no cache or
++    it was made from other text. Raises DataError if the cached zones are bad."""
++    if cache is None:
++        return None
++    head, _, body = cache.partition("\n")
++    if head != f"checksum={text.checksum(src)}":
++        return None
++    return parse_zones(body)
+ 
+ 
+ def zone_for(zones: dict, region: str) -> Zone:
+--- a/tests/helpers.py
++++ b/tests/helpers.py
+@@ -1,6 +1,6 @@
+ """Shared test data: small catalogs, customers and contexts built in code (no files)."""
+ 
+-from shop import checkout
++from shop import checkout, shipping
+ from shop.model import Line, Order
+ 
+ CATALOG = """sku,name,category,price,weight_g,tax_class
+@@ -47,7 +47,7 @@
+ 
+ 
+ def context(strict=False):
+-    return checkout.build_context(CATALOG, CUSTOMERS, RATES, ZONES, strict)
++    return checkout.build_context(CATALOG, CUSTOMERS, RATES, shipping.parse_zones(ZONES), strict)
+ 
+ 
+ def order(oid, customer, items, codes=(), ship="standard"):
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -4,7 +4,7 @@
+ import unittest
+ from unittest import mock
+ 
+-from shop import app, audit, config, journal, settings, store
++from shop import app, audit, config, journal, settings, shipping, store, text
+ from shop.model import DataError
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+@@ -90,6 +90,52 @@
+             with self.assertRaises(DataError):
+                 app.run(config.load())
+ 
++    def test_cached_run_gives_the_same_report(self):
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            first = app.run(config.load())
++            self.assertTrue(os.path.exists("audit/cache-zones.txt"))
++            second = app.run(config.load())
++        self.assertEqual(first, second)
++
++
++class ZonesCacheTest(unittest.TestCase):
++    def setUp(self):
++        self.dir = tempfile.mkdtemp()
++        shutil.copytree(DATA, os.path.join(self.dir, "data"))
++        os.mkdir(os.path.join(self.dir, "audit"))
++        self.cwd = os.getcwd()
++        os.chdir(self.dir)
++        with open("data/zones.csv", encoding="utf-8") as f:
++            self.src = f.read()
++
++    def tearDown(self):
++        os.chdir(self.cwd)
++        shutil.rmtree(self.dir)
++
++    def test_no_cache_parses_and_writes_it(self):
++        zones = app.zones_of(self.src)
++        self.assertEqual(zones["NY"].base, 500)
++        self.assertEqual(store.read_cache("zones"), shipping.cache_text(self.src, zones))
++
++    def test_matching_cache_is_used(self):
++        # The cached body differs from zones.csv on purpose: the result shows which one was read.
++        cached = f"checksum={text.checksum(self.src)}\nregion,zone,base,per_kg\nNY,cached,1,1\n"
++        store.write_cache("zones", cached)
++        self.assertEqual(app.zones_of(self.src)["NY"].zone, "cached")
++        self.assertEqual(store.read_cache("zones"), cached)
++
++    def test_changed_zones_csv_is_parsed_and_cache_replaced(self):
++        store.write_cache("zones", shipping.cache_text(self.src, {}))
++        changed = self.src + "EU,north,900,300\n"
++        zones = app.zones_of(changed)
++        self.assertEqual(zones["EU"].base, 900)
++        self.assertEqual(store.read_cache("zones"), shipping.cache_text(changed, zones))
++
++    def test_bad_zones_csv_writes_no_cache(self):
++        with self.assertRaises(DataError):
++            app.zones_of("region,zone,base,per_kg\nNY,east,x,120\n")
++        self.assertIsNone(store.read_cache("zones"))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -128,6 +128,15 @@
+         self.assertEqual(shipping.parse_zones(shipping.encode_table(zones)), zones)
+         self.assertEqual(shipping.zone_for(zones, "TX").zone, "intl")
+ 
++    def test_zones_cache_matches_only_its_own_text(self):
++        zones = shipping.parse_zones(helpers.ZONES)
++        cache = shipping.cache_text(helpers.ZONES, zones)
++        self.assertTrue(cache.startswith(f"checksum={text.checksum(helpers.ZONES)}\n"))
++        self.assertEqual(shipping.zones_from_cache(cache, helpers.ZONES), zones)
++        self.assertIsNone(shipping.zones_from_cache(None, helpers.ZONES))
++        self.assertIsNone(shipping.zones_from_cache(cache, helpers.ZONES + "EU,x,1,1\n"))
++        self.assertIsNone(shipping.zones_from_cache("checksum=1\n", helpers.ZONES))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

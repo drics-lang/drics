@@ -1,0 +1,216 @@
+// mdlint: a Markdown checker for this repository's docs, written in Drics 0.9.6 for dogfooding.
+//
+//   drics run programs/mdlint/mdlint.drc --allow Io,File.read:docs,Env -- docs
+//   drics run programs/mdlint/mdlint.drc --allow Io,File.read:docs,Env -- [--root DIR] PATH...
+//   find docs -name '*.md' | drics run programs/mdlint/mdlint.drc --allow Io,File.read:docs,Env
+//
+// It checks heading levels (M002), a second `#` title (M003), duplicate headings (M004), trailing
+// whitespace (M001), unclosed code fences (M005), links to missing files (M006), anchors no
+// heading makes (M007) and empty links (M008), and reports a file or folder it cannot read
+// (M009). Each PATH is a Markdown file or a folder, which it walks for `.md` files (`fs.walk`,
+// since 0.9.12; past a folder it cannot read, since 0.9.13); with no PATH, it takes the paths on standard input. From those, it
+// follows every relative link inside the root (`--root`, default `docs`). Links that leave the
+// root are counted, not read: reading them would stop the run (R015) under `--allow
+// File.read:docs`, since a sandbox denial is not an `Err` (RFC 0011, 3.3). Any problem ends the
+// run with status 1 (`exit`), a bad command line with 2, so mdlint can fail CI.
+import check
+import paths
+import scan
+import std.fs
+import std.path
+
+pub fn usage() -> Str {
+    "usage: mdlint [--root DIR] PATH...  (a PATH is a file or a folder; none: the paths on standard input)"
+}
+
+// The command line, read: the root and the files to start from. Pure, so the tests use it.
+pub fn options(words: List<Str>) -> Result<(Str, List<Str>), Str> {
+    let mut root = "docs"
+    let mut files = []
+    let mut i = 0
+    while i < words.len() {
+        let w = words[i]
+        i += 1
+        if w == "--root" {
+            if i == words.len() {
+                return Err("--root needs a directory")
+            }
+            root = words[i]
+            i += 1
+        } else if w.starts_with("--") {
+            return Err("unknown option `${w}`")
+        } else {
+            files.push(w)
+        }
+    }
+    Ok((root, files))
+}
+
+// M009 for an error of `std.fs`, which reads `PATH: WHAT`.
+fn unreadable(why: Str) -> scan.Issue {
+    let (file, what) = match why.split_once(": ") {
+        Some((f, w)) => (f, w),
+        None => ("?", why),
+    }
+    scan.Issue {
+        file,
+        line: 1,
+        column: 1,
+        kind: scan.Unreadable,
+        message: "cannot be read: ${what}",
+    }
+}
+
+// Every `.md` file under the folder `dir`, sorted, from `fs.walk`. A folder it cannot read is
+// M009, and the walk goes on: since 0.9.13 `fs.walk` gives each entry as a `Result`
+// (programs/DOGFOOD.md, F18), so mdlint no longer walks with `fs.list` and `fs.stat` itself.
+fn walk_md(dir: Str) -> (List<Str>, List<scan.Issue>) uses File {
+    let mut files = []
+    let mut problems = []
+    match fs.walk(dir) {
+        Err(why) => problems.push(unreadable(why)),
+        Ok(entries) => for r in entries {
+            match r {
+                Ok(p) => if path.ext(p) == ".md" {
+                    files.push(p)
+                },
+                Err(why) => problems.push(unreadable(why)),
+            }
+        },
+    }
+    (files, problems)
+}
+
+// The Markdown files a PATH names: itself, or for a folder every `.md` file under it; and the
+// M009s of what could not be looked at.
+fn files_of(arg: Str) -> (List<Str>, List<scan.Issue>) uses File {
+    let p = path.normalize(arg)
+    // One `match` over `Result<Option<Stat>, Str>` (0.9.13: E009 sees nested patterns, F17).
+    match fs.stat(p) {
+        Ok(Some(st)) => if st.is_dir { walk_md(p) } else { ([p], []) },
+        Ok(None) => ([p], []),
+        Err(why) => ([], [unreadable(why)]),
+    }
+}
+
+// A Markdown file's text; `Ok(None)` if there is no such file, so a link to it is broken.
+fn read_doc(p: Str) -> Result<Option<Str>, Str> uses File {
+    if fs.stat(p)?.is_none() {
+        return Ok(None)
+    }
+    let b = fs.read_bytes(p)?
+    match b.utf8() {
+        Ok(text) => Ok(Some(text)),
+        Err(why) => Err("${p}: ${why}"),
+    }
+}
+
+pub fn summary(r: check.Report) -> Str {
+    let problems = if r.issues.len() == 1 { "1 problem" } else { "${r.issues.len()} problems" }
+    "${problems} in ${r.files} files (${r.links} links: ${r.external} web, ${r.outside} outside the root, not checked)"
+}
+
+fn main() uses Io, File, Env {
+    let (root_arg, files) = match options(args()) {
+        Ok(o) => o,
+        Err(e) => {
+            eprint("mdlint: ${e}")
+            eprint(usage())
+            exit(2)
+        },
+    }
+    let root = paths.normalize(root_arg)
+    let start = if files.is_empty() {
+        match read_stdin() {
+            Ok(text) => text.words(),
+            Err(why) => {
+                eprint("mdlint: ${why}")
+                exit(2)
+            },
+        }
+    } else {
+        files
+    }
+    if start.is_empty() {
+        eprint("mdlint: no files given")
+        eprint(usage())
+        exit(2)
+    }
+    let mut problems = []
+    let mut queue = []
+    for a in start {
+        let (more, bad) = files_of(a)
+        queue = queue + more
+        problems = problems + bad
+    }
+    let mut docs: Map<Str, scan.Doc> = Map()
+    let mut found: Map<Str, Bool> = Map()
+    let mut i = 0
+    while i < queue.len() {
+        let p = queue[i]
+        i += 1
+        if docs.contains(p) or found.contains(p) {
+            continue
+        }
+        if not p.ends_with(".md") {
+            found[p] = fs.exists(p)
+            continue
+        }
+        match read_doc(p) {
+            Ok(text) => match text {
+                Some(t) => {
+                    let d = scan.scan(p, t)
+                    queue = queue + check.wanted(d, root)
+                    docs[p] = d
+                },
+                None => found[p] = false,
+            },
+            Err(why) => {
+                problems.push(unreadable(why))
+                found[p] = true
+            },
+        }
+    }
+    let mut r = check.check(docs, found, root)
+    r.issues = problems + r.issues
+    for issue in r.issues {
+        print(scan.show(issue))
+    }
+    print(summary(r))
+    if not r.issues.is_empty() {
+        exit(1)
+    }
+}
+
+test "the summary" {
+    let r = check.Report { issues: [], files: 2, links: 5, external: 1, outside: 2 }
+    expect summary(r) == "0 problems in 2 files (5 links: 1 web, 2 outside the root, not checked)"
+}
+
+test "the fixture" uses File {
+    let text = read_file("programs/mdlint/fixture.md")?
+    let d = scan.scan("programs/mdlint/fixture.md", text)
+    expect d.issues.len() == 3
+    expect d.links.len() == 3
+}
+
+test "a folder is walked for its Markdown files" uses File {
+    expect files_of("programs/mdlint/") == (["programs/mdlint/fixture.md"], [])
+    expect files_of("programs/mdlint/fixture.md") == (["programs/mdlint/fixture.md"], [])
+    expect files_of("programs/mdlint/nothing.md") == (["programs/mdlint/nothing.md"], [])
+    expect read_doc("programs/mdlint/nothing.md") == Ok(None)
+    expect read_doc("programs/mdlint/fixture.md")?.is_some()
+}
+
+test "an error of std.fs is M009" {
+    let i = unreadable("docs/x.md: permission denied")
+    expect scan.show(i) == "docs/x.md:1:1: M009 cannot be read: permission denied"
+}
+
+test "the command line" {
+    expect options(["a.md", "b.md"]) == Ok(("docs", ["a.md", "b.md"]))
+    expect options(["--root", ".", "README.md"]) == Ok((".", ["README.md"]))
+    expect options(["--root"]) == Err("--root needs a directory")
+    expect options(["-x"]) == Ok(("docs", ["-x"]))
+    expect options(["--fix"]) == Err("unknown option `--fix`")
+}

@@ -1,0 +1,142 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,7 +1,7 @@
+ """The order, inventory and billing service: a nightly batch job.
+ 
+ It reads the catalog, the customers, the stock, the tax rates, the shipping zones and the day's
+-orders from the data folder, prices each order (tier prices, bulk breaks, discount codes,
++orders from the data folder (and overrides.csv, flash list prices, if there is one), prices each order (tier prices, bulk breaks, discount codes,
+ shipping, tax per tax class), reserves stock all-or-nothing, writes one audit line per order and
+ per invoice, numbers the invoices and prints a daily report.
+ 
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -5,9 +5,10 @@
+ """
+ 
+ import sys
++from dataclasses import replace
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, billing, catalog, checkout, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -19,6 +20,9 @@
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+                                  src["zones.csv"], cfg.strict)
++    flash = store.read_optional(cfg.data_dir, "overrides.csv")
++    if flash is not None:
++        ctx = replace(ctx, catalog=catalog.apply_overrides(ctx.catalog, flash))
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/catalog.py
++++ b/shop/catalog.py
+@@ -1,7 +1,9 @@
+-"""Products and customers: parsing ``catalog.csv`` and ``customers.csv``, and lookups.
++"""Products and customers: parsing ``catalog.csv``, ``overrides.csv`` and ``customers.csv``, and lookups.
+ 
+ Pure functions only: the texts are read by ``store`` and passed in.
+ """
++
++from dataclasses import replace
+ 
+ from shop import text
+ from shop.model import Customer, DataError, Product
+@@ -26,6 +28,17 @@
+         if p.sku in out:
+             raise DataError(f"catalog: duplicate sku {p.sku}")
+         out[p.sku] = p
++    return out
++
++
++def apply_overrides(catalog: dict, src: str) -> dict:
++    """A copy of the catalog with the list prices of overrides.csv (``sku,price``). Raises DataError."""
++    out = dict(catalog)
++    for line in text.data_lines(src):
++        sku, price = text.fields(line, 2, "overrides")
++        if sku not in out:
++            raise DataError(f"overrides: unknown sku {sku}")
++        out[sku] = replace(out[sku], price=text.nat(price, f"overrides {sku} price"))
+     return out
+ 
+ 
+--- a/shop/store.py
++++ b/shop/store.py
+@@ -18,12 +18,15 @@
+ 
+ 
+ def read_optional(data_dir: str, name: str):
+-    """The text of ``data_dir/name``, or None if there is no such file."""
++    """The text of ``data_dir/name``, or None if there is no such file. Raises DataError if it cannot be read."""
++    path = os.path.join(data_dir, name)
+     try:
+-        with open(os.path.join(data_dir, name), encoding="utf-8") as f:
++        with open(path, encoding="utf-8") as f:
+             return f.read()
++    except FileNotFoundError:
++        return None
+     except OSError:
+-        return None
++        raise DataError(f"cannot read {path}") from None
+ 
+ 
+ def cache_path(name: str) -> str:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,51 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def write_overrides(self, body):
++        with open("data/overrides.csv", "w") as f:
++            f.write("sku,price\n" + body)
++
++    def test_overrides_replace_list_prices(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            cfg = config.load()
++            before = app.load(cfg)[0].catalog
++            self.write_overrides("# flash\n\nKB-01, 100\n")
++            after = app.load(cfg)[0].catalog
++        self.assertEqual(after["KB-01"].price, 100)
++        self.assertEqual(after["MS-03"], before["MS-03"])
++
++    def test_overrides_reach_orders_and_refunds(self):
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\nF1,cat,KB-01x1,,standard\n")
++        with open("data/returns.csv", "w") as f:
++            f.write("ref,customer,sku,qty,reason\n")
++            f.write("R1,cat,KB-01,1,damaged\n")
++        with open("data/customers.csv", "w") as f:
++            f.write("id,name,tier,region,exempt\ncat,Cat Cole,basic,TX,yes\n")
++        self.write_overrides("KB-01,100000\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        self.assertIn("ORDER F1 cat 100000", log)
++        self.assertIn("REFUND R1 cat KB-01 1 100000", log)
++
++    def test_bad_overrides_stop_the_job(self):
++        for body, want in [("NO-1,5\n", "overrides: unknown sku NO-1"),
++                           ("KB-01,4.5\n", 'overrides KB-01 price: not a whole number: "4.5"'),
++                           ("KB-01\n", "overrides: expected 2 fields, got 1: KB-01")]:
++            with self.subTest(body=body):
++                self.write_overrides(body)
++                with mock.patch.dict(os.environ, {}, clear=True):
++                    with self.assertRaises(DataError) as e:
++                        app.run(config.load())
++                self.assertEqual(str(e.exception), want)
++
++    def test_unreadable_overrides_stop_the_job(self):
++        os.mkdir("data/overrides.csv")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            with self.assertRaises(DataError):
++                app.run(config.load())
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")

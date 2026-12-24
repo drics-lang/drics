@@ -1,0 +1,58 @@
+fn is_op(t: Str) -> Bool {
+    t == "+" or t == "-" or t == "*" or t == "/"
+}
+
+fn is_int_token(t: Str) -> Bool {
+    let body = if t.starts_with("+") or t.starts_with("-") { t.slice(1, t.len()) } else { t }
+    body.len() > 0 and body.chars().all(fn(c) { c.is_digit() })
+}
+
+fn token_value(t: Str) -> Int {
+    let neg = t.starts_with("-")
+    let body = if t.starts_with("+") or neg { t.slice(1, t.len()) } else { t }
+    let v = body.parse_int().unwrap_or(0)
+    if neg { 0 - v } else { v }
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.words()
+    if tokens.len() == 0 { return Err("empty expression") }
+    let mut st: List<Int> = []
+    for t in tokens {
+        if is_op(t) {
+            let n = st.len()
+            if n < 2 { return Err("stack underflow") }
+            let a = st[n - 2]
+            let b = st[n - 1]
+            st = st.slice(0, n - 2)
+            if t == "/" and b == 0 { return Err("division by zero") }
+            let r = match t {
+                "+" => a + b,
+                "-" => a - b,
+                "*" => a * b,
+                _ => a / b,
+            }
+            st.push(r)
+        } else if is_int_token(t) {
+            st.push(token_value(t))
+        } else {
+            return Err("invalid token: ${t}")
+        }
+    }
+    if st.len() != 1 { return Err("leftover values") }
+    Ok(st[0])
+}
+
+test "examples" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+}
+
+test "errors" {
+    expect eval_rpn("") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 x +") == Err("invalid token: x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

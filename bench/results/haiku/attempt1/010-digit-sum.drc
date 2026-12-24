@@ -1,0 +1,34 @@
+// Helper: sums the decimal digits of m, ignoring sign.
+// Works on the negative side too, so Int's smallest value never needs abs().
+fn digit_sum_abs(m: Int) -> Int {
+    if m == 0 { return 0 }
+    (m % 10).abs() + digit_sum_abs(m / 10)
+}
+
+fn digit_sum(n: Int) -> Int
+    ensures result >= 0
+{
+    digit_sum_abs(n)
+}
+
+test "digit_sum of zero" {
+    expect digit_sum(0) == 0
+}
+
+test "digit_sum of a positive number" {
+    expect digit_sum(123) == 6
+}
+
+test "digit_sum ignores the sign" {
+    expect digit_sum(-45) == 9
+}
+
+test "digit_sum of a single digit" {
+    expect digit_sum(7) == 7
+    expect digit_sum(-7) == 7
+}
+
+test "digit_sum of repeated digits" {
+    expect digit_sum(9999) == 36
+    expect digit_sum(-10000) == 1
+}

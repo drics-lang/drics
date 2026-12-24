@@ -1,0 +1,35 @@
+// Sum of the decimal digits of |m|, computed on the remainders so that
+// negative numbers never need to be negated (this also works for the smallest Int).
+fn sum_digits(m: Int) -> Int {
+    if m == 0 { return 0 }
+    let d = (m % 10).abs()
+    d + sum_digits(m / 10)
+}
+
+fn digit_sum(n: Int) -> Int
+    ensures result >= 0
+{
+    sum_digits(n)
+}
+
+test "digit_sum of zero" {
+    expect digit_sum(0) == 0
+}
+
+test "digit_sum of positive number" {
+    expect digit_sum(123) == 6
+}
+
+test "digit_sum ignores sign" {
+    expect digit_sum(-45) == 9
+}
+
+test "digit_sum of single digit" {
+    expect digit_sum(7) == 7
+    expect digit_sum(-7) == 7
+}
+
+test "digit_sum of large numbers" {
+    expect digit_sum(9999) == 36
+    expect digit_sum(1000000) == 1
+}

@@ -1,0 +1,95 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,6 +7,7 @@
+ from __future__ import annotations
+ 
+ import sys
++import time
+ 
+ from shop.audit import append_audit, batch_events
+ from shop.catalog import parse_catalog
+@@ -29,13 +30,14 @@
+ 
+ def main() -> int:
+     """Run the job. Returns the exit status: 0, or 1 after printing the error to stderr."""
++    ts_ms = time.time_ns() // 1_000_000  # read once; every audit line of this run carries it
+     try:
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-        append_audit(cfg.audit_path, batch_events(orders, b))
++        append_audit(cfg.audit_path, batch_events(orders, b, ts_ms))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -20,17 +20,26 @@
+     return f"REJECT {order_id} {why}"
+ 
+ 
+-def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++def stamp(ts_ms: int, line: str) -> str:
++    """The line with the run's time in front: ``ts=<ms> <line>``. Pure."""
++    return f"ts={ts_ms} {line}"
++
++
++def batch_events(orders: list[Order], b: Batch, ts_ms: int) -> list[str]:
++    """The batch's audit lines: accepted and rejected orders, in the order they were read.
++
++    Every line starts with the run's time ``ts_ms`` (milliseconds since the Unix epoch), which
++    the caller reads once when the job starts. Pure.
++    """
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+-            out.append(receipt_event(r))
++            out.append(stamp(ts_ms, receipt_event(r)))
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+-            out.append(reject_event(rej[0], rej[1]))
++            out.append(stamp(ts_ms, reject_event(rej[0], rej[1])))
+     return out
+ 
+ 
+--- a/tests/test_audit.py
++++ b/tests/test_audit.py
+@@ -1,10 +1,17 @@
+ import os
+ import unittest
+ 
+-from shop.audit import append_audit
++from shop.audit import append_audit, stamp
+ 
+ 
+ class AuditTest(unittest.TestCase):
++    def test_every_line_starts_with_the_run_time(self):
++        self.assertEqual(stamp(1700000000123, "ORDER A100 alice 6606"),
++                         "ts=1700000000123 ORDER A100 alice 6606")
++        self.assertEqual(stamp(0, "REJECT A2 not enough BK-04: have 1, need 5"),
++                         "ts=0 REJECT A2 not enough BK-04: have 1, need 5")
++
++
+     def test_the_audit_log_is_appended_to(self):
+         path = "audit/test-audit.log"
+         with open(path, "w", encoding="utf-8") as f:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -22,8 +22,10 @@
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        self.assertEqual(batch_events(os_, b, 1700000000000),
++                         ["ts=1700000000000 ORDER A1 test 3780",
++                          "ts=1700000000000 REJECT A2 not enough BK-04: have 1, need 5",
++                          "ts=1700000000000 ORDER A3 test 3780"])
+ 
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]

@@ -1,0 +1,65 @@
+fn lcs_table(a: List<Str>, b: List<Str>) -> List<Int> {
+    let n = a.len()
+    let m = b.len()
+    let width = m + 1
+    let mut table: List<Int> = []
+    for k in range(0, (n + 1) * width) {
+        table.push(0)
+    }
+    let mut i = n
+    while i > 0 {
+        i -= 1
+        let mut j = m
+        while j > 0 {
+            j -= 1
+            if a[i] == b[j] {
+                table[i * width + j] = table[(i + 1) * width + j + 1] + 1
+            } else {
+                let down = table[(i + 1) * width + j]
+                let right = table[i * width + j + 1]
+                table[i * width + j] = max(down, right)
+            }
+        }
+    }
+    table
+}
+
+fn diff(a: List<Str>, b: List<Str>) -> List<Str> {
+    let n = a.len()
+    let m = b.len()
+    let width = m + 1
+    let table = lcs_table(a, b)
+    let mut out: List<Str> = []
+    let mut i = 0
+    let mut j = 0
+    while i < n and j < m {
+        if a[i] == b[j] {
+            out.push("  " + a[i])
+            i += 1
+            j += 1
+        } else if table[(i + 1) * width + j] >= table[i * width + j + 1] {
+            out.push("- " + a[i])
+            i += 1
+        } else {
+            out.push("+ " + b[j])
+            j += 1
+        }
+    }
+    while i < n {
+        out.push("- " + a[i])
+        i += 1
+    }
+    while j < m {
+        out.push("+ " + b[j])
+        j += 1
+    }
+    out
+}
+
+test "diff examples" {
+    expect diff(["a", "b", "c", "d"], ["a", "c", "d", "e"]) == ["  a", "- b", "  c", "  d", "+ e"]
+    expect diff(["x", "y"], ["y", "x"]) == ["- x", "  y", "+ x"]
+    expect diff([], ["new"]) == ["+ new"]
+    expect diff(["old"], []) == ["- old"]
+    expect diff([""], ["", " "]) == ["  ", "+  "]
+}

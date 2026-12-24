@@ -1,0 +1,86 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn parse_port(text: Str) -> Option<Int> {
+    let n = text.parse_int().ok()?
+    if n < 1 or n > 65535 { return None }
+    Some(n)
+}
+
+fn parse_bool(text: Str) -> Option<Bool> {
+    match text {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+// Splits "key = value" at the first "="; None if there is no "=" or the key is empty.
+fn split_entry(line: Str) -> Option<(Str, Str)> {
+    let eq = line.index_of("=")?
+    let key = line.slice(0, eq).trim()
+    if key.is_empty() { return None }
+    let value = line.slice(eq + 1, line.len()).trim()
+    Some((key, value))
+}
+
+fn parse_config(text: Str) -> Result<Config, Str> {
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut n = 0
+    for raw in text.split("\n") {
+        n = n + 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let entry = split_entry(line).ok_or("line ${n}: expected key = value")?
+        let (key, value) = entry
+        match key {
+            "name" => {
+                name = Some(value)
+            },
+            "port" => {
+                let p = parse_port(value).ok_or("line ${n}: invalid port")?
+                port = Some(p)
+            },
+            "debug" => {
+                let b = parse_bool(value).ok_or("line ${n}: invalid bool")?
+                debug = Some(b)
+            },
+            _ => return Err("line ${n}: unknown key ${key}"),
+        }
+    }
+    let final_name = name.ok_or("missing key name")?
+    let final_port = port.ok_or("missing key port")?
+    let final_debug = debug.ok_or("missing key debug")?
+    Ok(Config { name: final_name, port: final_port, debug: final_debug })
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+    parse_config(text)
+}
+
+test "parses a valid config" {
+    let c = parse_config("# comment\n\nname = a=b\nport = 1\nport = 8080\n debug = true \n")?
+    expect c.name == "a=b"
+    expect c.port == 8080
+    expect c.debug
+}
+
+test "reports errors with line numbers" {
+    expect parse_config("\nname") == Err("line 2: expected key = value")
+    expect parse_config("= x") == Err("line 1: expected key = value")
+    expect parse_config("host = x") == Err("line 1: unknown key host")
+    expect parse_config("port = 65536") == Err("line 1: invalid port")
+    expect parse_config("debug = True") == Err("line 1: invalid bool")
+}
+
+test "reports missing keys in order" {
+    expect parse_config("") == Err("missing key name")
+    expect parse_config("name = x") == Err("missing key port")
+    expect parse_config("name = x\nport = 80") == Err("missing key debug")
+}

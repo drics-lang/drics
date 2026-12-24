@@ -1,0 +1,54 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    let scope: Map<Str, Int> = Map()
+    eval_in(e, scope)
+}
+
+fn eval_in(e: Expr, scope: Map<Str, Int>) -> Result<Int, Str> {
+    match e {
+        Num(n) => Ok(n),
+        Var(name) => lookup(name, scope),
+        Add(a, b) => Ok(eval_in(a, scope)? + eval_in(b, scope)?),
+        Sub(a, b) => Ok(eval_in(a, scope)? - eval_in(b, scope)?),
+        Mul(a, b) => Ok(eval_in(a, scope)? * eval_in(b, scope)?),
+        Div(a, b) => divide(eval_in(a, scope)?, eval_in(b, scope)?),
+        Let(name, value, body) => eval_in(body, bind(scope, name, eval_in(value, scope)?)),
+    }
+}
+
+fn lookup(name: Str, scope: Map<Str, Int>) -> Result<Int, Str> {
+    match scope.get(name) {
+        Some(v) => Ok(v),
+        None => Err("unbound variable: " + name),
+    }
+}
+
+fn divide(a: Int, b: Int) -> Result<Int, Str> {
+    if b == 0 { return Err("division by zero") }
+    Ok(a / b)
+}
+
+fn bind(scope: Map<Str, Int>, name: Str, value: Int) -> Map<Str, Int> {
+    let mut inner = scope
+    inner[name] = value
+    inner
+}
+
+test "let binds and shadows" {
+    expect eval_expr(Let("x", Num(5), Add(Var("x"), Var("x")))) == Ok(10)
+    expect eval_expr(Let("x", Num(1), Add(Let("x", Num(2), Var("x")), Var("x")))) == Ok(3)
+}
+
+test "errors" {
+    expect eval_expr(Div(Num(1), Num(0))) == Err("division by zero")
+    expect eval_expr(Var("y")) == Err("unbound variable: y")
+}

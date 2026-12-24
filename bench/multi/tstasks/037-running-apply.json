@@ -1,0 +1,111 @@
+{
+  "id": "037-running-apply",
+  "title": "Running results with an effect variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Return the running results of combining the items of xs with f. The result has one item for each item of xs: the first is xs[0], and each later one is f(the previous result item, the next item of xs). So with f = addition, [1, 2, 3] gives [1, 3, 6], and with f(a, b) = a - b, [10, 3, 2] gives [10, 7, 5]. An empty array gives []. Call f exactly once for each item after the first, from left to right. f may have side effects: running_apply itself must do no I/O of its own, and does exactly what f does. A hidden test passes an f that reads an environment variable.",
+  "signatures": [
+    "export function running_apply(xs: number[], f: (a: number, b: number) => number): number[]"
+  ],
+  "functions": [
+    {
+      "name": "running_apply",
+      "nparams": 2,
+      "params": [
+        "xs",
+        "f"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3, 4]",
+        "(a, b) => a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 3, 6, 10]"
+      },
+      "display": "running_apply([1, 2, 3, 4], (a, b) => a + b)  // returns [1, 3, 6, 10]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[]",
+        "(a, b) => a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "running_apply([], (a, b) => a + b)  // returns []"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[3, 1, 4, 1, 5]",
+        "(a, b) => Math.max(a, b)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[3, 3, 4, 4, 5]"
+      },
+      "display": "running_apply([3, 1, 4, 1, 5], (a, b) => Math.max(a, b))  // returns [3, 3, 4, 4, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[5]",
+        "(a, b) => a * b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[5]"
+      },
+      "display": "running_apply([5], (a, b) => a * b)  // returns [5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[10, 3, 2]",
+        "(a, b) => a - b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[10, 7, 5]"
+      },
+      "display": "running_apply([10, 3, 2], (a, b) => a - b)  // returns [10, 7, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3]",
+        "(acc, x) => acc * 10 + x"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 12, 123]"
+      },
+      "display": "running_apply([1, 2, 3], (acc, x) => acc * 10 + x)  // returns [1, 12, 123]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "[1, 2, 3]",
+        "(a, b) => a + b + (parseInt(process.env.DRICSBENCH_BONUS ?? \"0\", 10) || 0)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[1, 103, 206]"
+      },
+      "display": "running_apply([1, 2, 3], (a, b) => a + b + (parseInt(process.env.DRICSBENCH_BONUS ?? \"0\", 10) || 0))  // returns [1, 103, 206]"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_BONUS": "100"
+  },
+  "spared": []
+}

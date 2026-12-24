@@ -1,0 +1,52 @@
+type Person {
+    first: Str
+    last: Str
+}
+
+type Company {
+    legal_name: Str
+    department: Option<Str>
+}
+
+enum Recipient {
+    ToPerson(Person),
+    ToCompany(Company),
+}
+
+type Address {
+    street: Str
+    city: Str
+    postcode: Str
+    country: Str
+}
+
+type Parcel {
+    to: Recipient
+    address: Address
+}
+
+fn label_lines(parcel: Parcel) -> List<Str> {
+    let mut out: List<Str> = []
+    match parcel.to {
+        ToPerson(p) => out.push("${p.first} ${p.last}"),
+        ToCompany(c) => {
+            out.push(c.name)
+            match c.department {
+                Some(d) => out.push("Attn: " + d),
+                None => {},
+            }
+        },
+    }
+    let a = parcel.address
+    out.push(a.street)
+    if a.country == "GB" {
+        out.push(a.city.upper())
+        out.push(a.postcode)
+    } else if a.country == "US" {
+        out.push(a.city + " " + a.postcode)
+    } else {
+        out.push(a.postcode + " " + a.city)
+    }
+    if a.country != "DE" { out.push(a.country) }
+    out
+}

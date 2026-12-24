@@ -1,0 +1,460 @@
+# 13. Modules
+
+*The Drics Reference, 0.9.3: new for 0.9.0 (RFC 0009, "Modules, imports and effect budgets"),
+revised for 0.9.1 (the narrower E606 with the edit `rename-import`, and tests that must declare an
+effect their module's budget does not allow, E610 with the edit `add-uses`) and 0.9.2 (a module's
+function shadows a built-in function). Ground truth: `src/modules.rs` (the loader, cycles, the
+resolver that merges the modules into one program, privacy, E606, budgets and the per-module view of
+`drics capabilities`), `src/manifest.rs` (`drics.toml`), `src/parser.rs` (`import`, `pub`, E604,
+E614), `src/fix.rs` (`fix_program`), `src/diag.rs` (`edit_json`), `src/journal.rs` and
+`src/interp.rs` (`calling_module`), `src/main.rs` (`print_module_table`, `module_json`) and
+`src/fmt.rs`; tests in `tests/modules.rs`. Checked against `target/release/drics` (the build that
+says 0.9.3). Where the code differs from the RFC, this chapter documents the code; the differences
+are listed in [index.md](index.md).*
+
+A program can be split into files. One file is one module; `import` names a module by its path from
+the program's root, items are private unless marked `pub`, and `drics.toml` can give each module an
+**effect budget** that the checker enforces. The commands of [tooling.md](tooling.md) take the entry
+file and work on the whole program.
+
+```drics
+// shop.drc, the entry module
+import catalog                 // loads catalog.drc
+import pricing as price        // `as` gives the module another name in this file
+
+fn main() uses Io, File {
+    match catalog.load("data/prices.txt") {
+        Ok(prices) => print(price.order_total([])),
+        Err(catalog.Missing(sku)) => print("unknown product ${sku}"),
+        Err(_) => print("bad price list"),
+    }
+}
+```
+
+## 13.1 Programs, files and roots
+
+[mod.file]
+A **module** is one `.drc` file. A **program** is the entry file (the file given to `drics run`,
+`test`, `check`, `capabilities`, `fix` or `replay`) together with every module it imports, directly
+or not. Each module is read and parsed once, however many modules import it.
+
+[mod.single]
+A file with no `import` line whose directory and the directories above it have no `drics.toml` is a
+program of one file, loaded and checked exactly as before 0.9.0: its diagnostics, offsets and output
+are unchanged, and a name such as `util.twice(2)` is an ordinary expression (E001 for an unknown
+`util`), not a module name. A file with an `import` (even a misplaced one, E604), or under a
+`drics.toml`, is a program of modules, even when it is the only file: it then gets a row in the
+module table of `drics capabilities` ([mod.capabilities]) and the `"module"` field in a trace
+([mod.trace]).
+
+[mod.root]
+The **root** of a program is the nearest directory, starting at the entry file's directory and going
+up, that contains a `drics.toml`. If there is none, the root is the entry file's directory. Module
+paths are relative to the root, and diagnostics show a module's file as the root joined with its path
+under it (`lib.drc`, `examples/modules/pricing.drc`); with no `drics.toml`, E600 adds the note "with
+no drics.toml, the root is the entry file's directory; a drics.toml in a directory above makes that
+the root".
+
+[mod.path]
+The module path of `ROOT/a/b/c.drc` is `a.b.c`. A **module name** is a lowercase ASCII letter
+followed by lowercase ASCII letters, digits and `_`, and not a keyword ([lex.keyword]). A file and a
+directory with the same name may both exist: `import util` is `util.drc`, and `import util.text` is
+`util/text.drc`.
+
+[mod.entry]
+The entry file is a module like any other, with the path given by its place under the root
+(`app/cli/main.drc` under the root is `app.cli.main`); unlike an imported module, its file name need
+not be a module name. Only the entry may declare `main`: an import of a module that declares `main`
+is E609, "module `tool` declares `main`, so it is a program and cannot be imported", at the `import`,
+with the note "`fn main` is at tool.drc line 5" and the fix "move the code you need into a module
+without `main`, and import that module from both". `drics run` on a module without `main` is R000, as
+for one file.
+
+[mod.order]
+The modules are loaded depth first from the entry, each module's imports in the order of their paths,
+and kept in **dependency order**: each module after every module it imports, the entry last. So for
+an entry that imports `a` and `b`, which both import `c`, the order is `c`, `a`, `b`, then the entry.
+This order is the order of the merged program, so of the tests ([mod.test]), the module table of
+`drics capabilities` and the diagnostics of the checker.
+
+## 13.2 Imports
+
+[mod.import]
+An import is `import a.b.c` or `import a.b.c as name`, written on one line (a `.` or `as` on the next
+line ends the import). Imports come first in a file, after any comments: an `import` after a `fn`,
+`type`, `enum` or `test` is E604, "`import` must come before the first declaration", with the fix
+"move `import a` to the top of the file". It is reported by the parser, so it stops the parsing of
+that file. When the import is alone on its line, E604 carries the edit `move-import`, which moves the
+line after the last import above it, or to the line of the first declaration. There is no relative
+import, no wildcard and no list of names; `from pricing import line_total` is P001 with the fix
+"Drics has no `from ... import ...`: write `import pricing`, and use `pricing.name`". `as` is not a
+keyword; it has this meaning only in an `import` line.
+
+[mod.import.name]
+An import binds one name in the importing file: the last segment of the path (`import shop.cart`
+binds `cart`), or the name after `as`. Two imports that bind one name are E605, "two imports bind the
+name `cart`: `shop.cart` and `cart`", with the fix "add `as NAME` to one of them, as in `import cart
+as cart_cart`" (the first segment of the second path, `_`, and the name). Importing one module twice
+is E605, "module `cart` is imported twice", with the fix "delete the repeated line". Neither has an
+edit.
+
+[mod.import.missing]
+An import of a path with no file `a/b/c.drc` under the root is E600, "cannot find module `catalogue`:
+there is no file `catalogue.drc` under `ROOT`", at the `import`, with no edit. When the path minus its
+last segment is a module, the import names an item, and E600 has the note "an import names a module,
+never an item of one" and the fix "write `import pricing`, and use `pricing.line_total`". Otherwise
+the fix is "did you mean `import catalog`?" when one module under the root is close, or a note lists
+the modules under the root (up to 8). The modules under the root are the `.drc` files up to five
+directories deep whose path segments are module names, skipping directories whose name starts with
+`.` and those named `target`.
+
+[mod.import.bad-name]
+An import whose path has a segment that is not a module name ([mod.path]), such as `import Cart`, is
+E608, "`Cart.drc` is not a valid module name: names are lowercase letters, digits and `_`, and not a
+keyword", with the fix "rename it to `cart.drc`, and import it as `cart`". The suggested name is the
+segment in lowercase with every other character `_`, with `_` added after a keyword and `m_` before a
+name that does not start with a letter. E608 has no edit.
+
+[mod.import.unused]
+An import that nothing in the file uses is warning W600, "the import of `b` is not used", with the
+fix "delete the line" and, when the import is alone on its line, the edit `remove-import`, which
+deletes the line. A use is any qualified name with the import's name ([mod.qualified]), including one
+the resolver reports as an error (E601, E602, E615). A hole's suggestion is not a use, but since 0.9.4
+W600 has no edit while a suggestion of a hole in the same file needs the import, and its fix is
+"delete the line, unless you fill the hole `?x` with `st.permille(n)`, which needs it" (errata E56).
+
+## 13.3 Names from other modules
+
+[mod.qualified]
+Every use of an item of another module is written `m.item`, where `m` is the name its import bound:
+a call or a function value `m.f(...)`, `m.f`; a type `m.T`, also as a type argument
+(`List<cart.Item>`); a record literal `m.T { ... }`; a variant `m.V(...)` or `m.V`, when building a
+value and in a pattern (`Err(catalog.Missing(sku)) => ...`). Field access and methods on values are
+unchanged (`item.qty`, `items.len()`), and the file's own items and the built-ins are never
+qualified. A variant of another module written without its module, as `Missing(sku)`, is an unknown
+function (E014) or variant (E024), as in one file.
+
+[mod.qualified.full]
+After `import shop.cart`, writing the full path, `shop.cart.total(x)`, in an expression, a type or a
+record literal, is E615, "after `import shop.cart`, the module is called `cart`", with the note "an
+import binds one name, the last part of the path or the name after `as`: write `cart.total`", the fix
+"write `cart.total`", and the edit `module-name`, which replaces `shop.cart` with `cart`.
+
+[mod.qualified.unimported]
+In a program of modules ([mod.single]), `m.x` where `m` names no import but is a module (a module
+under the root, or the module's own path) is E616. For another module, the message is "`util` is not
+an imported module", with the fix "add `import util` at the top of the file" and, when `util.drc`
+exists under the root, the edit `add-import`, which inserts the line `import util` after the last
+import, or at the start of the line of the first declaration. For the module's own path, as in
+`util.add(n, n)` inside `util.drc`, it is "`util` is this module: write `add` without the module
+name", with the fix "write `add`" and the edit `own-module-name`, which deletes `util.`.
+
+[mod.resolve]
+A qualified name `m.x` is resolved in the module that `m` names: in an expression, `x` must be a
+function or a variant of it; in a type, a record or an enum; in a record literal, a record; in a
+pattern, a variant. Otherwise it is E601, "module `cart` has no `totl`", with the fix "did you mean
+`cart.total`?" among the module's public items of that kind, or a note listing them, or "module
+`cart` has no public items of this kind". A module's imports are not re-exported: if `cart` imports
+`pricing`, `cart.pricing.rate()` in another file is E601, "module `cart` has no `pricing`", with the
+note "a module's imports are not re-exported: to use `pricing`, import it in this file". None of
+these has an edit.
+
+[mod.shadow]
+An import name is a name in its whole file. A function or type of the file with that name is always
+E606, "`cart` is the imported module `cart`, and also a function in this file" (or "a type"). Since
+0.9.1, a parameter, variable, loop variable or pattern variable with the name of an import is allowed,
+and inside its scope the name means the local; only a use of it with `.` (a method call or field
+access on it, such as `codes.len()`), where `codes.x` could mean either, is E606: "`codes` is the
+imported module `shop.codes`, and also a parameter of fn `count` in this file", reported at the
+local's declaration, with the note "`codes.…` is used where both are visible, so it could mean
+either; inside its scope `codes` is the parameter". Every E606 has the note "an import name has one
+meaning in its whole file, so `m.x` always reads the same" and the fix "rename the parameter, or
+`import shop.codes as codes_mod`". When the import has no `as` and the name `codes_mod` appears
+nowhere in the file, E606 carries the edit `rename-import`, which adds ` as codes_mod` to the import
+and renames each use of the import as a module in the file; a `codes.x` inside the local's scope
+means the local and is left alone. (In 0.9.0, any local with an import's name was E606, with no
+edit.)
+
+```drics
+import shop.codes
+
+fn first(codes: List<Str>) -> Str { codes[0] }      // allowed: `codes` is never used with `.`
+fn count(codes: List<Str>) -> Int { codes.len() }   // E606: `codes.len` could mean either
+```
+
+[mod.scope]
+Each module has its own namespace. Two modules may each declare a private `fn helper`, a `type Line`
+or a variant `Missing`, and they do not clash. Within one module the rules of one file hold: a name
+defined twice is E011 ([fn.decl.unique], [types.record.redefine]), and variant names are global in
+their module ([enum.variant.global]). Records and enums of different modules are different types,
+even with the same name and fields ([types.record.nominal]).
+
+[mod.builtins]
+Built-in functions, types and effects are global and need no import. A function of a module shadows
+a built-in function of the same name in that module only, as in one file ([fn.decl.unique]): in
+`util.drc`, `pub fn big(n: Int) -> Int` makes `big(n)` there the module's function, while another
+module's `big(5)` is still the built-in, and `util.big(1)` the module's. A module function named like
+a constructor of a built-in type (`Ok`, `Err`, `Some`, `Map`, `Heap`), or a type named like a
+built-in type, is still E011. The names `http`, `sql` and `ui` are reserved for standard-library
+modules (RFC 0003): an import whose first segment is one of them is E613, "`http` is both a local
+module and a standard-library module", with the fix "rename the local module, such as `my_http`, so
+`import http` has one meaning", when a file or directory of that name is under the root, and
+otherwise "`http` is a standard-library module, which this prototype does not have yet", with the
+note "the names http, sql and ui are reserved for the standard library (RFC 0003)".
+
+[mod.show]
+The checker sees one merged program, in which an item `x` of a module `m` other than the entry is
+named `m.x` (RFC 0009, Section 14, step 4). A diagnostic about a file writes names as that file
+writes them: its own items bare, an item of an import with the import's name (`price.line_total`
+after `import pricing as price`), as in "`stats.permille` takes 1 argument(s), but 2 were given".
+Call paths, in the notes of E440, E610 and R016 and in `drics capabilities`, name a function of a
+module other than the entry by its module path, whatever the import's name, with lines counted in
+the function's own file: `main → shop.cart.port (line 4) → env_var (line 2)`. A record or variant of
+another module prints without its module: `Missing("kiwi")`, `Item { sku: "a1", qty: 2 }`
+([builtins.show]).
+
+## 13.4 Public and private: `pub`
+
+[mod.pub]
+`pub` may precede `fn`, `type` and `enum` at the top level; any other word after `pub` is P001,
+"expected `fn`, `type` or `enum` after `pub`, found `let`". Every other item is private to its file.
+A `pub` type exports all its fields, and a `pub` enum all its variants. `pub` on a test or on `main` is
+E614, "`pub` cannot be used on a test" or "`pub` cannot be used on `main`", reported by the parser
+(so it stops the parsing of that file), with the note "a test is never visible outside its module, and
+`main` cannot be imported", the fix "remove `pub`" and the edit `remove-pub`, which deletes `pub` and
+the spaces after it. A module's tests may call its private functions.
+
+[mod.pub.private-use]
+Using a private item of another module is E602, "fn `with_tax` is private to module `pricing`" (or
+"type `T`", "enum `E`", "variant `V`"), at the use, with the fix "make it public: `pub fn with_tax`
+in pricing.drc, line 5" (for a variant, `pub enum` and the enum's name and line). It has no edit,
+since the change is to another module's interface.
+
+[mod.pub.leak]
+A `pub` item's interface may mention only public items of its own module, items of imported modules
+and built-ins. That covers a `pub fn`'s parameter and return types and its `requires` and `ensures`
+(the functions they call or name, the variants and the record literals in them), a `pub type`'s field
+types and a `pub enum`'s payload types. A private record or enum of the module there is E607, "`pub
+fn sample` mentions the private type `Sample` in its return type" (the place is "parameter `p`",
+"return type", "`requires`", "`ensures`", "field `f`" or "variant `V`"), with the note "code that
+imports `stats` must be able to name everything in the interface of `sample`" and the fix "make
+`Sample` public: `pub type Sample`". Each private item is reported once per `pub fn`. E607 has no
+edit.
+
+## 13.5 No cycles
+
+[mod.cycle]
+The import graph must be acyclic. A cycle, including a module that imports itself, is E603, "these
+modules import each other: report → stats → model → report", reported once, at the `import` line
+that closes it, with a note for each other import of the ring ("report.drc line 1 imports stats") and
+the fix "move what both need (here `Report`) into a new module, such as `model`, and import it from
+both", which names the items that the module closing the cycle uses from the module it imports ("what
+both need" when there are none). E603 has no edit. Functions within one module may still call each
+other in any order, recursively and mutually.
+
+## 13.6 Checking a program of modules
+
+[mod.check]
+The program is checked in three steps, and a step runs only if the ones before it found no error:
+(1) loading: every module is read and parsed, and the imports are followed (P- and L-codes, E600,
+E603, E604, E608, E609, E613, E614 and the E612 of `drics.toml`); (2) resolving: every qualified name
+and privacy (E601, E602, E605, E606, E607, E615, E616 and W600); (3) the checker of one file, on the
+merged program ([mod.show]), with W008 when it finds no error, and then the budgets
+(E610, E611, W601, [mod.budget.rule]). So a module that does not parse is reported alone, and a resolution error hides
+the type errors of every module; independent errors of one step are all reported, each with its own
+file. `drics check` exits with 1 if any module has an error.
+
+[mod.effects.contract]
+A call `m.f(...)` is checked against `m.f`'s declared signature, as every call is
+([types.fn.call], [effects.missing]): its parameter and return types, its `uses` and its contracts. Modules add no
+effect rule; effect variables and type parameters cross module boundaries unchanged, so
+`stats.count_by(rs, key)` with a pure `key` is pure, and with a `key` that uses `Io` it uses `Io`.
+`--prove` uses `m.f`'s `requires` and `ensures` at a call ([fn.contract.prove]), which may mention
+only public items ([mod.pub.leak]).
+
+[mod.effects.fix]
+E003 keeps its edit `add-uses` ([effects.missing]) inside one module. When the edit would change the
+signature of a `pub` function of a module other than the entry, it is a **likely** edit: the
+diagnostic gains the note "the edit changes a `pub` signature of module `lib`, so `drics fix` makes it
+only with `--likely`", its JSON edit has `"applicability":"likely"` ([mod.fix]), and `drics fix`
+applies it only with `--likely`. The edit belongs to the nearest function or test declared above it,
+so since 0.9.4 an E003 in a test written after a `pub fn` is the test's, with a machine edit that adds
+`uses` to the test (errata E53). When the module has a budget that does not allow the effect, the E003 becomes E610 instead
+([mod.budget.calls]).
+
+## 13.7 `drics.toml` and effect budgets
+
+[mod.manifest]
+`drics.toml` is read only as far as modules need it: `#` comments, `[table]` lines and `key = value`
+lines, where a key is a bare word (letters, digits, `_`, `-`) or a quoted string and a value is a
+string, a list of strings (which may span lines) or, under `[dependencies]`, an inline table. The
+tables are `[package]`, with `name` (required, a module name), `version` (required, a semantic
+version `1.2.3`, with an optional `-pre` or `+build` part) and `effects` (optional, a list of effect
+labels); `[modules]`, whose keys are module patterns ([mod.budget.which]) and whose values are lists
+of effect labels; and `[dependencies]`, every entry of which is refused. Every problem is E612, with
+the message "drics.toml: ..." and its place in the manifest: an unknown table or key (with "did you
+mean", or a note listing what the prototype reads), a missing `[package]`, `name` or `version`, a bad
+package name, version or module pattern, an unknown effect (with "did you mean"), a key given twice,
+a key outside a table, a value of the wrong kind, text after a value, a manifest that cannot be read,
+and "dependencies are not supported yet (`stripe`)". An E612 stops the program before it is resolved
+([mod.check]). No tool ever edits `drics.toml`.
+
+```toml
+[package]
+name = "shop"
+version = "0.1.0"
+effects = ["Io", "File"]     # the most any module of the package may use
+
+[modules]
+"pricing" = []               # pure
+"catalog" = ["File"]
+"report.*" = []              # every module under report/
+"*" = []                     # every other module
+```
+
+[mod.budget.which]
+The **budget** of module `m` is the list of the most specific `[modules]` entry that matches `m`'s
+path: an exact path (`"catalog"`) matches only that module, a pattern `"a.*"` every module whose path
+starts with `a.` (at any depth, but not `a` itself), and `"*"` every module. An exact path beats every
+pattern, and a longer pattern beats a shorter one. If no entry matches, the budget is the package's
+`effects`; with no `effects` either (or no `drics.toml`), the module has no budget, and nothing is
+checked. The entry module has a budget like any other. Since 0.9.12, a standard module (`std.fs`)
+has no budget from `drics.toml`: no entry matches it, not even `"*"`, because its effects are the
+toolchain's (RFC 0011, 3.2: `std.fs` uses `File`, the others nothing). The program's module that
+calls it answers to its own budget, so with `"*" = []` only a module allowed `File` can call
+`fs.list`.
+
+[mod.budget.ceiling]
+When the package has `effects`, a `[modules]` entry that allows an effect not in it is E611, "the
+budget of `main` allows `Net`, which the package's `effects` does not", at the entry, with the fix
+"remove `Net` from the budget, or add it to `[package] effects`".
+
+[mod.budget.rule]
+Every effect label written in a module with a budget, outside its tests, must be in the budget:
+the `uses` of every function, the labels in every function type in its parameter and return types,
+in the types of its `let` statements, in record fields and enum payloads, and the `uses`, parameter
+and return types of every function literal. Otherwise it is E610, at the label, "module `pricing` may
+not use effects (drics.toml, line 8), but fn `quote` uses `File`" ("may only use `File` (drics.toml,
+line 9)" for a non-empty budget, and "(the package's `effects`, drics.toml line 4)" for the package's
+default); the thing named is "fn `f`", "the parameter `p` of fn `f`", "the return type of fn `f`",
+"a function literal in fn `f`", "a `let` in fn `f`", "the field `run` of type `Hook`" or "the variant
+`V` of enum `E`". For a function, the note gives the call path to the effect, "`File` is used by: quote
+→ read_file (line 30)". The fix is "keep the `File` code out of `pricing`: do it in a module that may
+use `File` (here `catalog` or `shop`) and pass the value in. Changing the budget is a change to
+drics.toml, which the owner of the package reviews", and there is no edit: no tool widens a budget.
+Effect variables (`uses e`) are allowed in every budget, since the effects they pass on are the
+caller's. Budgets are a static check: they change nothing at run time, and `--allow` still limits the
+whole program ([effects.sandbox]).
+
+[mod.budget.calls]
+A call that needs an effect the function does not declare is E003 ([effects.missing]). In a module
+whose budget does not allow that effect, when the E003 has an edit, the diagnostic is E610 instead,
+"module `pricing` may not use effects (drics.toml, line 7), but fn `size` calls `read_file`, which
+uses effect `File`", with the fix of [mod.budget.rule] and no edit. So `drics fix`, which follows E003
+up the chain of callers ([tool.fix.helps]), stops at a budget and never adds an effect past it.
+
+[mod.budget.tests]
+Tests are exempt from budgets, but since 0.9.1 only for the effects they declare: a test that declares
+an effect, `test "save" uses File { ... }`, may use it whatever its module's budget, within the
+package's `effects`: since 0.9.4, a declared effect that the package's `effects` does not have is E617,
+"test "save" uses `File`, which the package's `effects` does not allow (drics.toml, line 4)", with the
+fix "remove `File` from the test's `uses`, or add it to `[package] effects` in drics.toml" and no edit
+(errata E52). A test that
+uses an effect without declaring it is E003 ([test.uses]) when its module's budget allows the effect
+or the module has none, and otherwise E610, "module `store` may not use effects (drics.toml, line 7),
+but test "save" calls `write_file`, which uses effect `File`", with the fix "add `uses File` to the
+test: tests may use effects their module may not, but must declare them" and the edit `add-uses`,
+which `drics fix` applies, when the package's `effects` allow the effect. Otherwise (since 0.9.4) the
+fix is "add `File` to `[package] effects` in drics.toml, then `uses File` to the test: a test may use
+only effects the package allows. Changing drics.toml is a change the owner of the package reviews",
+with no edit. (In 0.9.0 every test was exempt, declared or not.) A test is named here as
+the checker names it, with its module ([mod.test]).
+
+[mod.budget.stale]
+A `[modules]` entry that matches no module under the root (the files of [mod.import.missing], and the
+modules of the program) is warning W601, "drics.toml gives a budget to `pricing`, which matches no
+module", at the entry, with the fix "remove the entry, or fix the module path".
+
+## 13.8 The tools across modules
+
+[mod.tools]
+`drics check`, `run`, `test`, `capabilities`, `fix`, `replay` and `check --prove` take the entry file
+and work on the whole program; their output and exit statuses are those of [tooling.md](tooling.md),
+with each diagnostic in its own file ([mod.root]) and `FILE: ok` naming the entry. `drics fmt` works
+on files one at a time and never resolves imports ([mod.fmt]). `--likely` is taken only by
+`drics fix` ([mod.fix]); with another command it is a usage error ("`drics run` does not take
+--likely").
+
+[mod.test]
+`drics test` runs the tests of every module of the program, in the order of [mod.order], each named
+with its module path and `: `, except the tests of the entry: `test pricing: tax rounds half up ...
+ok`. Since 0.9.4 diagnostics and `drics capabilities` name it the same way, `test pricing: tax
+rounds half up: nothing` (errata E53); before, they quoted it, `test "pricing: tax rounds half up"`. `drics test lib.drc`
+makes `lib` the entry, so it runs the tests of `lib` and of the modules it imports, and `lib`'s tests
+are named without a module. A program of one file ([mod.single]) names its tests as before.
+
+[mod.capabilities]
+For a program of modules, `drics capabilities` prints, after the roots of [tool.capabilities], a table
+with a header row `module`, `budget`, `declares`, `by` and one row per module in the
+order of [mod.order]: the module path; the budget (`pure` for an empty one, or the effects, followed by
+`(drics.toml:LINE)` or `(package default)`), or `none`; the effects its functions declare in `uses`,
+sorted, or `pure`, followed by `(passes on e: count_by)` for functions that declare an effect
+variable; and the functions whose `uses` declare one of those effects, a public one as `pub load`.
+Tests are not counted. The columns are padded to their widest cell plus three spaces.
+
+```
+module    budget                         declares   by
+pricing   pure   (drics.toml:8)          pure
+catalog   File   (drics.toml:9)          File       pub load
+shop      Io, File   (package default)   File, Io   main
+```
+
+With `--json`, the object of [tool.capabilities.json] gains, after `tests`, a key `modules`: a list
+of `{"path","file","budget","budget_source","declares","functions"}`, where `budget` is the list of
+effects or `null`, `budget_source` is `"drics.toml:LINE"`, `"package"` or `null`, `declares` is the
+sorted list of declared effects (effect variables aside), and `functions` lists every function, in the
+order written, as `{"name","pub","uses"}`.
+
+[mod.fix]
+`drics fix` on a program of modules fixes every module's file, never `drics.toml`: it works in rounds
+as [tool.fix.rounds] says, checking the whole program again after each, and keeps a round only if it
+helps the whole program ([tool.fix.helps]). A fix is taken only if all of its edits are in modules'
+files. In the JSON of a program of more than one file (`drics.toml` counts), each element of `edits`
+starts with the key `"file"`, the file as shown in diagnostics; and a likely edit ([mod.effects.fix])
+ends with `"applicability":"likely"`, after `edits`. `drics fix` applies likely edits only with
+`--likely`. `--dry-run` and `--check` print a unified diff per changed file, with the headers
+`--- FILE` and `+++ FILE (fixed)`, and `ENTRY: N fix(es) would be applied` or `ENTRY: nothing to fix`;
+otherwise it writes the changed files and reports as [tool.fix.write] does, naming the entry. The
+edits of the module codes are `move-import` (E604), `remove-pub` (E614), `remove-import` (W600),
+`rename-import` (E606), `module-name` (E615), `own-module-name` and `add-import` (E616), and
+`add-uses` (E003, and E610 in a test).
+
+[mod.fmt]
+`drics fmt` puts a file's `import` lines first, one per line, sorted by module path, each with its
+`as` and its trailing comment, followed by one blank line; comments above the first import stay above
+it. It writes `pub` before the declaration with one space. It does not remove an unused or repeated
+import (that is W600's and E605's business, which needs the checker).
+
+[mod.trace]
+In a program of modules, each event of a trace written by `--record` ends with a key `"module"`: the
+module path of the innermost named function running when the built-in was called (the entry
+module's path for a function of the entry; a function literal counts as code of the named function
+that runs it). The trace format stays version 1; `drics replay` and `--fakes` read the key and ignore
+it, so it does not take part in matching ([effects.journal.replay]). A program of one file never
+writes it.
+
+```json
+{"drics_trace":1,"drics":"0.9.3","program":"examples/modules/shop.drc","events":[
+  {"call":"read_file","effect":"File","args":["examples/modules/data/prices.txt"],"result":{"Ok":"apple,40\npear,55\n"},"module":"catalog"},
+  {"call":"print","effect":"Io","args":["total: 130"],"result":null,"module":"shop"}
+]}
+```
+
+[mod.contracts]
+`drics test --props` tests the functions with contracts of every module, private ones included, and
+`drics check --prove` proves the obligations of every module; both name a function of a module other
+than the entry by its module path (``props pricing.line_total ... ok (703 cases, 200 met `requires`)``, `prove
+pricing.line_total ensures ...`), and `--only` takes that name (`--only pricing.line_total`; the bare
+`line_total` is "no function of that name"). A typed hole ([expr.hole]) lists the public functions of
+the file's imports, written with the import's name (`st.permille: Fn(Int) -> Int`), and may suggest
+calls of them; it never lists another module's private functions.

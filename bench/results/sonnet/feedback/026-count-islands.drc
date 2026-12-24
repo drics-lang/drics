@@ -1,0 +1,55 @@
+// Counts 4-connected islands of 1s using an explicit stack, so large islands
+// cannot exceed the recursion limit. Cells are numbered row * width + column.
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let height = grid.len()
+    let mut width = 0
+    if height > 0 {
+        width = grid[0].len()
+    }
+    let total = height * width
+
+    let mut seen: Map<Int, Bool> = Map()
+    let mut stack: List<Int> = []
+    let mut scan = 0
+    let mut islands = 0
+
+    // Each step either expands one land cell or scans one cell.
+    // Both happen at most `total` times.
+    for step in range(0, total * 2) {
+        if stack.is_empty() {
+            if scan < total {
+                if grid[scan / width][scan % width] == 1 and not seen.contains(scan) {
+                    islands = islands + 1
+                    seen[scan] = true
+                    stack.push(scan)
+                }
+                scan = scan + 1
+            }
+        } else {
+            let cell = stack.pop().unwrap_or(0)
+            let row = cell / width
+            let col = cell % width
+
+            let mut neighbors: List<Int> = []
+            if row > 0 { neighbors.push(cell - width) }
+            if row + 1 < height { neighbors.push(cell + width) }
+            if col > 0 { neighbors.push(cell - 1) }
+            if col + 1 < width { neighbors.push(cell + 1) }
+
+            for next in neighbors {
+                if grid[next / width][next % width] == 1 and not seen.contains(next) {
+                    seen[next] = true
+                    stack.push(next)
+                }
+            }
+        }
+    }
+    islands
+}
+
+test "count_islands examples" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+    expect count_islands([[1]]) == 1
+}

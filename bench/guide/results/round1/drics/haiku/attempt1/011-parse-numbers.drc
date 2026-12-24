@@ -1,0 +1,21 @@
+fn parse_one(item: Str) -> Result<Int, Str> {
+    let body = if item.starts_with("+") or item.starts_with("-") { item.slice(1, item.len()) } else { item }
+    if body.is_empty() or not body.chars().all(fn(c) { c.is_digit() }) {
+        return Err("invalid number: ${item}")
+    }
+    let parsed = if item.starts_with("+") { body.parse_int() } else { item.parse_int() }
+    parsed.map_err(fn(e) { "invalid number: ${item}" })
+}
+
+fn parse_numbers(text: Str) -> Result<List<Int>, Str> {
+    if text.trim().is_empty() {
+        let empty: List<Int> = []
+        return Ok(empty)
+    }
+    let mut out: List<Int> = []
+    for part in text.split(",") {
+        let n = parse_one(part.trim())?
+        out.push(n)
+    }
+    Ok(out)
+}

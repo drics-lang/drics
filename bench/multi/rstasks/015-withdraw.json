@@ -1,0 +1,96 @@
+{
+  "id": "015-withdraw",
+  "title": "Withdraw from an account",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Account {\n    owner: String,\n    balance: i64,\n}\n\nReturn the account after withdrawing amount. Check in this order: if amount <= 0, return Err(\"amount must be positive\"); if amount is greater than the balance, return Err(\"insufficient funds\"); otherwise return a new Account with the same owner and the balance reduced by amount. Errors are returned as Err(message), with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn withdraw(account: &Account, amount: i64) -> Result<Account, String>"
+  ],
+  "functions": [
+    {
+      "name": "withdraw",
+      "nparams": 2,
+      "params": [
+        "account",
+        "amount"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"ann\".to_string(), balance: 100 }",
+        "30"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Account { owner: \"ann\".to_string(), balance: 70 })"
+      },
+      "display": "withdraw(&Account { owner: \"ann\".to_string(), balance: 100 }, 30) == Ok(Account { owner: \"ann\".to_string(), balance: 70 })"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"ann\".to_string(), balance: 100 }",
+        "100"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(Account { owner: \"ann\".to_string(), balance: 0 })"
+      },
+      "display": "withdraw(&Account { owner: \"ann\".to_string(), balance: 100 }, 100) == Ok(Account { owner: \"ann\".to_string(), balance: 0 })"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"bob\".to_string(), balance: 10 }",
+        "11"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"insufficient funds\".to_string())"
+      },
+      "display": "withdraw(&Account { owner: \"bob\".to_string(), balance: 10 }, 11) == Err(\"insufficient funds\".to_string())"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"bob\".to_string(), balance: 10 }",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"amount must be positive\".to_string())"
+      },
+      "display": "withdraw(&Account { owner: \"bob\".to_string(), balance: 10 }, 0) == Err(\"amount must be positive\".to_string())"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"bob\".to_string(), balance: 10 }",
+        "-5"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"amount must be positive\".to_string())"
+      },
+      "display": "withdraw(&Account { owner: \"bob\".to_string(), balance: 10 }, -5) == Err(\"amount must be positive\".to_string())"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "&Account { owner: \"cy\".to_string(), balance: 0 }",
+        "0"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"amount must be positive\".to_string())"
+      },
+      "display": "withdraw(&Account { owner: \"cy\".to_string(), balance: 0 }, 0) == Err(\"amount must be positive\".to_string())"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,21 @@
+// A word is a maximal run of characters other than the space character,
+// so splitting on " " and dropping the empty pieces leaves exactly the words.
+fn count_words(text: Str) -> Int
+    ensures result >= 0
+{
+    text.split(" ").count(fn(piece: Str) -> Bool { not piece.is_empty() })
+}
+
+test "counts words separated by one space" {
+    expect count_words("hello world") == 2
+}
+
+test "empty or blank text has no words" {
+    expect count_words("") == 0
+    expect count_words("   ") == 0
+}
+
+test "ignores leading, trailing and repeated spaces" {
+    expect count_words("  a  b   c ") == 3
+    expect count_words("one") == 1
+}

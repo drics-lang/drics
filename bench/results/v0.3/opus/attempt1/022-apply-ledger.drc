@@ -1,0 +1,54 @@
+type Txn {
+    kind: Str
+    amount: Int
+}
+
+fn apply_ledger(balance: Int, txns: List<Txn>) -> Result<Int, Str> {
+    let mut current = balance
+    let mut n = 0
+    for txn in txns {
+        n = n + 1
+        let kind = txn.kind
+        let amount = txn.amount
+        if kind != "deposit" and kind != "withdraw" {
+            return Err("txn ${n}: unknown kind ${kind}")
+        }
+        if amount <= 0 {
+            return Err("txn ${n}: bad amount")
+        }
+        if kind == "withdraw" {
+            if amount > current {
+                return Err("txn ${n}: insufficient funds")
+            }
+            current = current - amount
+        } else {
+            current = current + amount
+        }
+    }
+    Ok(current)
+}
+
+test "applies deposits and withdrawals" {
+    expect apply_ledger(100, [Txn { kind: "deposit", amount: 50 }, Txn { kind: "withdraw", amount: 30 }]) == Ok(120)
+}
+
+test "empty ledger keeps the balance" {
+    expect apply_ledger(0, []) == Ok(0)
+}
+
+test "rejects overdraft" {
+    expect apply_ledger(10, [Txn { kind: "withdraw", amount: 20 }]) == Err("txn 1: insufficient funds")
+}
+
+test "allows withdrawing the whole balance" {
+    expect apply_ledger(10, [Txn { kind: "withdraw", amount: 10 }]) == Ok(0)
+}
+
+test "unknown kind is checked before amount" {
+    expect apply_ledger(10, [Txn { kind: "deposit", amount: 5 }, Txn { kind: "refund", amount: 0 }]) == Err("txn 2: unknown kind refund")
+}
+
+test "rejects non-positive amounts" {
+    expect apply_ledger(10, [Txn { kind: "deposit", amount: 0 }]) == Err("txn 1: bad amount")
+    expect apply_ledger(10, [Txn { kind: "withdraw", amount: -5 }]) == Err("txn 1: bad amount")
+}

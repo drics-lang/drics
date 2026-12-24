@@ -1,0 +1,24 @@
+fn most_common_word(text: Str) -> Option<Str> {
+    let ws = text.lower().words()
+    let mut counts: Map<Str, Int> = Map()
+    for w in ws {
+        counts.insert(w, counts.get(w).unwrap_or(0) + 1)
+    }
+    let mut max_count = 0
+    for w in ws {
+        let c = counts[w]
+        if c > max_count {
+            max_count = c
+        }
+    }
+    for w in ws {
+        if counts[w] == max_count {
+            return Some(w)
+        }
+    }
+    None
+}
+
+test "empty text has no common word" {
+    expect most_common_word("").is_none()
+}

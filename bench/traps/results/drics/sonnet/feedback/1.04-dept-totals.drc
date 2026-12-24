@@ -1,0 +1,33 @@
+// Same rules as `parse_row`, but silent: `parse_row` prints a warning, so it cannot be used here.
+fn parse_quietly(line: Str) -> Option<Row> {
+    let f = split_csv(line)
+    if f.len() != 3 { return None }
+    if f[0].is_empty() or f[1].is_empty() { return None }
+    let salary = parse_salary(f[2])?
+    Some(Row { name: f[0], dept: f[1], salary })
+}
+
+fn summarize(lines: List<Str>) -> Summary {
+    let mut totals: Map<Str, Int> = Map()
+    let mut skipped = 0
+    for line in lines {
+        if line.trim().is_empty() { continue }
+        match parse_quietly(line) {
+            Some(row) => {
+                totals[row.dept] = totals.get_or(row.dept, 0) + row.salary
+            },
+            None => {
+                skipped = skipped + 1
+            },
+        }
+    }
+    Summary { totals, skipped }
+}
+
+test "skips malformed lines and ignores blank ones" {
+    let s = summarize(["ann, eng ,100", "  ", "", "bob,eng,+5", "cy,ops,-1", "dee,Eng,0"])
+    expect s.skipped == 2
+    expect s.totals.get_or("eng", 0) == 100
+    expect s.totals.contains("Eng")
+    expect not s.totals.contains("ops")
+}

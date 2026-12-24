@@ -1,0 +1,45 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -372,12 +372,17 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+-// Pure. Used by the support tool.
+-fn describe_order(r: Receipt) -> Str uses Env, File {
++// A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)". Pure.
++fn order_summary(r: Receipt) -> Str {
+     let n = r.lines.len()
+     let s = if n == 1 { "" } else { "s" }
+-    let text = "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++    "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++}
++
++// `order_summary` for the support tool. It also appends a SUMMARY line to the audit log when
++// the config can be read, so it is not pure.
++fn describe_order(r: Receipt) -> Str uses Env, File {
++    let text = order_summary(r)
+     if let Ok(cfg) = load_config() {
+         append_audit(cfg.audit_path, ["SUMMARY " + text]).unwrap_or(())
+     }
+@@ -440,6 +445,12 @@
+         let (sku, n) = entry
+         out = out + "  ${sku}: ${n}\n"
+     }
++    if not b.receipts.is_empty() {
++        out = out + "Accepted:\n"
++        for r in b.receipts {
++            out = out + "  ${order_summary(r)}\n"
++        }
++    }
+     if not b.rejected.is_empty() {
+         out = out + "Rejected:\n"
+         for entry in b.rejected {
+@@ -581,6 +592,7 @@
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
+     expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
++    expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\nAccepted:\n  A1 test $66.06 (2 lines)\nRejected:\n")
+     expect text.contains("Low stock:\n  BK-04: 2\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"
+ }

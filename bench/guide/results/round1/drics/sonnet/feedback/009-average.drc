@@ -1,0 +1,15 @@
+fn average(xs: List<Int>) -> Option<Float> {
+    if xs.is_empty() {
+        return None
+    }
+    // Sum as Float so that large values cannot overflow Int.
+    let total = xs.fold(0.0, fn(acc, x) { acc + x.to_float() })
+    Some(total / xs.len().to_float())
+}
+
+test "average" {
+    expect average([1, 2, 3, 4]) == Some(2.5)
+    expect average([]) == None
+    expect average([5]) == Some(5.0)
+    expect average([-1, -2]) == Some(-1.5)
+}

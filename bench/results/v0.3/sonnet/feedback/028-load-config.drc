@@ -1,0 +1,69 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+// Removes leading and trailing spaces only, not other whitespace.
+fn trim_spaces(s: Str) -> Str {
+    let chars = s.chars()
+    let mut start: Option<Int> = None
+    let mut end = 0
+    for i in range(0, chars.len()) {
+        if chars[i] != " " {
+            if start.is_none() { start = Some(i) }
+            end = i + 1
+        }
+    }
+    match start {
+        Some(a) => s.slice(a, end),
+        None => "",
+    }
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read file"),
+    }
+
+    let mut values: Map<Str, Str> = Map()
+    let mut n = 0
+
+    for raw in text.split("\n") {
+        n = n + 1
+        let line = trim_spaces(raw)
+        if line.is_empty() or line.starts_with("#") { continue }
+
+        let eq = match line.index_of("=") {
+            Some(i) => i,
+            None => return Err("line ${n}: expected key = value"),
+        }
+        let key = trim_spaces(line.slice(0, eq))
+        let value = trim_spaces(line.slice(eq + 1, line.len()))
+
+        if key.is_empty() { return Err("line ${n}: expected key = value") }
+        if key != "name" and key != "port" and key != "debug" {
+            return Err("line ${n}: unknown key ${key}")
+        }
+        if key == "port" {
+            let port = value.parse_int().unwrap_or(0)
+            if port < 1 or port > 65535 { return Err("line ${n}: invalid port") }
+        }
+        if key == "debug" and value != "true" and value != "false" {
+            return Err("line ${n}: invalid bool")
+        }
+
+        values[key] = value
+    }
+
+    for key in ["name", "port", "debug"] {
+        if not values.contains(key) { return Err("missing key ${key}") }
+    }
+
+    Ok(Config {
+        name: values["name"],
+        port: values["port"].parse_int().unwrap_or(0),
+        debug: values["debug"] == "true",
+    })
+}

@@ -1,0 +1,175 @@
+// A big integer: base 1_000_000_000 limbs, least significant first.
+// Zero has no limbs and is never negative; the last limb is never 0.
+type Big {
+    neg: Bool
+    mag: List<Int>
+}
+
+fn make_big(neg: Bool, limbs: List<Int>) -> Big {
+    let mut n = limbs.len()
+    while n > 0 and limbs[n - 1] == 0 {
+        n = n - 1
+    }
+    let mag = limbs.slice(0, n)
+    Big { neg: neg and n > 0, mag: mag }
+}
+
+fn all_digits(s: Str) -> Bool {
+    if s.is_empty() { return false }
+    s.chars().all(fn(c) { "0123456789".contains(c) })
+}
+
+fn parse_big(t: Str) -> Option<Big> {
+    let neg = t.starts_with("-")
+    let digits = if neg { t.slice(1, t.len()) } else { t }
+    if not all_digits(digits) { return None }
+    let mut limbs: List<Int> = []
+    let mut end = digits.len()
+    while end > 0 {
+        let start = max(0, end - 9)
+        limbs.push(digits.slice(start, end).parse_int().unwrap_or(0))
+        end = start
+    }
+    Some(make_big(neg, limbs))
+}
+
+fn show_big(x: Big) -> Str {
+    let n = x.mag.len()
+    if n == 0 { return "0" }
+    let mut parts: List<Str> = []
+    if x.neg { parts.push("-") }
+    parts.push(x.mag[n - 1].to_str())
+    let mut i = n - 2
+    while i >= 0 {
+        let s = x.mag[i].to_str()
+        parts.push("0".repeat(9 - s.len()) + s)
+        i = i - 1
+    }
+    parts.join("")
+}
+
+// Is magnitude a smaller than magnitude b?
+fn mag_less(a: List<Int>, b: List<Int>) -> Bool {
+    if a.len() != b.len() { return a.len() < b.len() }
+    let mut i = a.len() - 1
+    while i >= 0 {
+        if a[i] != b[i] { return a[i] < b[i] }
+        i = i - 1
+    }
+    false
+}
+
+fn mag_add(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut carry = 0
+    for i in range(0, max(a.len(), b.len())) {
+        let mut cur = carry
+        if i < a.len() { cur = cur + a[i] }
+        if i < b.len() { cur = cur + b[i] }
+        out.push(cur % 1000000000)
+        carry = cur / 1000000000
+    }
+    if carry > 0 { out.push(carry) }
+    out
+}
+
+// a - b, where a >= b
+fn mag_sub(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut borrow = 0
+    for i in range(0, a.len()) {
+        let mut cur = a[i] - borrow
+        if i < b.len() { cur = cur - b[i] }
+        if cur < 0 {
+            cur = cur + 1000000000
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        out.push(cur)
+    }
+    out
+}
+
+fn big_add(a: Big, b: Big) -> Big {
+    if a.neg == b.neg { return make_big(a.neg, mag_add(a.mag, b.mag)) }
+    if mag_less(a.mag, b.mag) { return make_big(b.neg, mag_sub(b.mag, a.mag)) }
+    make_big(a.neg, mag_sub(a.mag, b.mag))
+}
+
+fn big_sub(a: Big, b: Big) -> Big {
+    big_add(a, make_big(not b.neg, b.mag))
+}
+
+fn big_mul(a: Big, b: Big) -> Big {
+    let xs = a.mag
+    let ys = b.mag
+    let n = ys.len()
+    let mut out: List<Int> = []
+    for k in range(0, xs.len() + n) {
+        out.push(0)
+    }
+    for i in range(0, xs.len()) {
+        let x = xs[i]
+        let mut carry = 0
+        for j in range(0, n) {
+            let cur = out[i + j] + x * ys[j] + carry
+            out[i + j] = cur % 1000000000
+            carry = cur / 1000000000
+        }
+        out[i + n] = carry
+    }
+    make_big(a.neg != b.neg, out)
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let zero = make_big(false, [0])
+    let mut stack: List<Big> = []
+    let mut pos = 0
+    for t in src.words() {
+        pos = pos + 1
+        if t == "+" or t == "-" or t == "*" {
+            if stack.len() < 2 { return Err("token ${pos}: stack underflow") }
+            let b = stack.pop().unwrap_or(zero)
+            let a = stack.pop().unwrap_or(zero)
+            if t == "+" {
+                stack.push(big_add(a, b))
+            } else if t == "-" {
+                stack.push(big_sub(a, b))
+            } else {
+                stack.push(big_mul(a, b))
+            }
+        } else {
+            match parse_big(t) {
+                Some(x) => stack.push(x),
+                None => return Err("token ${pos}: bad token: ${t}"),
+            }
+        }
+    }
+    let count = stack.len()
+    if count == 0 { return Err("empty expression") }
+    if count > 1 { return Err("leftover values: ${count}") }
+    Ok(show_big(stack[0]))
+}
+
+test "examples" {
+    expect rpn_big("12345678901234567890 98765432109876543210 *") == Ok("1219326311370217952237463801111263526900")
+    expect rpn_big("3 10 -") == Ok("-7")
+    expect rpn_big("1 2 + *") == Err("token 4: stack underflow")
+}
+
+test "canonical form" {
+    expect rpn_big("-0") == Ok("0")
+    expect rpn_big("007") == Ok("7")
+    expect rpn_big("-5 0 *") == Ok("0")
+    expect rpn_big("999999999 1 +") == Ok("1000000000")
+    expect rpn_big("1000000000000000000 1 -") == Ok("999999999999999999")
+    expect rpn_big("-5 5 +") == Ok("0")
+}
+
+test "errors" {
+    expect rpn_big("") == Err("empty expression")
+    expect rpn_big("1 2 3") == Err("leftover values: 3")
+    expect rpn_big("1 +2") == Err("token 2: bad token: +2")
+    expect rpn_big("--1") == Err("token 1: bad token: --1")
+}

@@ -1,0 +1,63 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn parse_config(text: Str) -> Result<Config, Str> {
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut n = 0
+    for raw in text.split("\n") {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let eq = line.index_of("=").unwrap_or(0)
+        // eq == 0 means either no "=" or nothing before it
+        if eq == 0 { return Err("line ${n}: expected key = value") }
+        let key = line.slice(0, eq).trim()
+        let value = line.slice(eq + 1, line.len()).trim()
+        if key.is_empty() { return Err("line ${n}: expected key = value") }
+        match key {
+            "name" => { name = Some(value) },
+            "port" => {
+                let p = value.parse_int().unwrap_or(0)
+                if p < 1 or p > 65535 { return Err("line ${n}: invalid port") }
+                port = Some(p)
+            },
+            "debug" => {
+                if value != "true" and value != "false" {
+                    return Err("line ${n}: invalid bool")
+                }
+                debug = Some(value == "true")
+            },
+            _ => { return Err("line ${n}: unknown key ${key}") },
+        }
+    }
+    let final_name = name.ok_or("missing key name")?
+    let final_port = port.ok_or("missing key port")?
+    let final_debug = debug.ok_or("missing key debug")?
+    Ok(Config { name: final_name, port: final_port, debug: final_debug })
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+    parse_config(text)
+}
+
+test "parse_config valid" {
+    let c = parse_config("# comment\n\nname = a=b\nport = 1\nport = 8080\n debug = true \n")?
+    expect c.name == "a=b"
+    expect c.port == 8080
+    expect c.debug
+}
+
+test "parse_config errors" {
+    expect parse_config("\nname").is_err()
+    expect parse_config(" = x").is_err()
+    expect parse_config("port = 65536").is_err()
+    expect parse_config("debug = True").is_err()
+    expect parse_config("color = red").is_err()
+    expect parse_config("").is_err()
+}

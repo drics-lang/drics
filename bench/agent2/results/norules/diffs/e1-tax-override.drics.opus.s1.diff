@@ -1,0 +1,151 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -17,6 +17,7 @@
+ import shop.risk
+ import shop.settings
+ import shop.store
++import shop.tax
+ 
+ // The parsed data files.
+ type Loaded {
+@@ -45,7 +46,14 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let mut ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        zones_src,
++        cfg.strict,
++    )?
++    ctx.rates = tax.override_rates(ctx.rates, cfg.tax_override)?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/config.drc
++++ b/shop/config.drc
+@@ -6,6 +6,8 @@
+ //     SHOP_STRICT    `1` rejects orders with unknown discount codes, `0` ignores the codes (default `0`)
+ //     SHOP_CURRENCY  three capital letters (default `USD`)
+ //     SHOP_TITLE     the report's title (default `Nightly report`)
++//     SHOP_TAX_OVERRIDE  comma-separated REGION:CLASS:BPS entries that replace or add tax rates,
++//                    for example `NY:std:900,*:books:100` (default none); parsed by `tax`
+ 
+ pub type Config {
+     data_dir: Str
+@@ -14,6 +16,7 @@
+     strict: Bool
+     currency: Str
+     title: Str
++    tax_override: Str // as written; empty for none
+ }
+ 
+ // The value of the environment variable SHOP_<name>, if it is set.
+@@ -56,6 +59,7 @@
+         strict,
+         currency,
+         title: or_default("TITLE", "Nightly report"),
++        tax_override: or_default("TAX_OVERRIDE", ""),
+     })
+ }
+ 
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -129,6 +129,15 @@
+     expect p.receipt.tax == 0
+ }
+ 
++test "tax overrides apply to goods and shipping" {
++    let mut ctx = context(false)
++    ctx.rates = tax.override_rates(ctx.rates, "NY:books:100,NY:ship:1000")?
++    let p = checkout.place(ctx, order("A", "ann", one("BK-07", 1), [], "standard"), stock())?
++    let r = p.receipt
++    expect r.tax == money.bps_of(r.subtotal, 100) + money.bps_of(r.shipping, 1000)
++    expect r.total == r.subtotal - r.discount + r.shipping + r.tax
++}
++
+ test "describe" {
+     let p = checkout.place(
+         context(false),
+--- a/shop/tax.drc
++++ b/shop/tax.drc
+@@ -2,6 +2,7 @@
+ //
+ // rates.csv is `region,tax_class,bps`. A region without a rate for a class uses the `*` row of
+ // that class; a class with no rate at all is not taxed. Shipping is taxed at the `ship` class.
++// The setting SHOP_TAX_OVERRIDE replaces or adds rates (`override_rates`).
+ //
+ // The tax of an order is computed per tax class: the order's discount is shared over the classes
+ // in proportion to their gross amounts (rounded down, the last class in name order takes the
+@@ -28,6 +29,32 @@
+     Ok(out)
+ }
+ 
++// One entry of SHOP_TAX_OVERRIDE, `REGION:CLASS:BPS`; spaces around the parts are ignored.
++fn parse_override(entry: Str) -> Result<model.TaxRate, Str> {
++    let bad = "SHOP_TAX_OVERRIDE: bad entry \"${entry}\""
++    let parts = entry.split(":").map(fn(p) { p.trim() })
++    if parts.len() != 3 or parts.any(fn(p) { p == "" }) {
++        return Err(bad)
++    }
++    let bps = text.nat(parts[2], "bps").map_err(fn(e) { bad })?
++    Ok(model.TaxRate { region: parts[0], tax_class: parts[1], bps })
++}
++
++// `rates` with the comma-separated entries of SHOP_TAX_OVERRIDE applied in order: each replaces
++// the rate of its region and class, or adds it. A blank `src` changes nothing.
++pub fn override_rates(rates: List<model.TaxRate>, src: Str) -> Result<List<model.TaxRate>, Str> {
++    if src.trim() == "" {
++        return Ok(rates)
++    }
++    let mut out = rates
++    for entry in src.split(",") {
++        let new = parse_override(entry.trim())?
++        out = out.filter(fn(r) { r.region != new.region or r.tax_class != new.tax_class })
++        out.push(new)
++    }
++    Ok(out)
++}
++
+ // The rate in basis points for a region and class: its own, else the `*` one, else 0.
+ pub fn rate_for(rates: List<model.TaxRate>, region: Str, tax_class: Str) -> Int {
+     match rates.find(fn(r) { r.region == region and r.tax_class == tax_class }) {
+@@ -137,6 +164,36 @@
+     expect parse_rates("h\nNY,std,1\nNY,std,2\n").is_err()
+ }
+ 
++test "overrides replace, add, and the last one wins" {
++    let rs = override_rates(rates(), " NY:std:100, * : books : 250 ,EU:reduced:300,NY:std:900 ")?
++    expect rate_for(rs, "NY", "std") == 900
++    expect rate_for(rs, "EU", "std") == 500
++    expect rate_for(rs, "NY", "books") == 250
++    expect rate_for(rs, "EU", "reduced") == 300
++    expect rate_for(rs, "NY", "reduced") == 400
++    expect rs.len() == rates().len() + 1
++    expect override_rates(rates(), "") == Ok(rates())
++    expect override_rates(rates(), "  ") == Ok(rates())
++}
++
++test "bad overrides" {
++    for bad in [
++        "NY:std",
++        "NY:std:1:2",
++        "NY::900",
++        ":std:900",
++        "NY:std:",
++        "NY : std:x",
++        "NY:std:-1",
++        "NY:std:1.5",
++        "NY:std:99999999999999999999",
++        "",
++    ] {
++        let want = Err("SHOP_TAX_OVERRIDE: bad entry \"${bad}\"")
++        expect override_rates(rates(), "CA:std:1, ${bad} ,TX:std:1") == want
++    }
++}
++
+ test "tax per class with a discount" {
+     let ann = model.Customer { id: "ann", name: "Ann", tier: "gold", region: "NY", exempt: false }
+     let lines = [line("std", 4499), line("reduced", 538)]

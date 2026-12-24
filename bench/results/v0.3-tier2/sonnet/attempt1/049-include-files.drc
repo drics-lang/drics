@@ -1,0 +1,104 @@
+fn is_blank(c: Str) -> Bool {
+    c == " " or c == "\t"
+}
+
+fn include_target(line: Str) -> Option<Str> {
+    if not line.starts_with("#include ") {
+        return None
+    }
+    let mut start = 9
+    let mut end = line.len()
+    while start < end {
+        if not is_blank(line[start]) {
+            break
+        }
+        start = start + 1
+    }
+    while end > start {
+        if not is_blank(line[end - 1]) {
+            break
+        }
+        end = end - 1
+    }
+    if start == end {
+        return None
+    }
+    let name = line.slice(start, end)
+    for c in name.chars() {
+        if c.is_space() {
+            return None
+        }
+    }
+    Some(name)
+}
+
+fn name_of(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+fn folder_of(path: Str) -> Str {
+    let parts = path.split("/")
+    if parts.len() < 2 {
+        ""
+    } else {
+        parts.slice(0, parts.len() - 1).join("/") + "/"
+    }
+}
+
+fn cycle_message(chain: List<Str>, target: Str) -> Str {
+    let mut names: List<Str> = []
+    for p in chain {
+        names.push(name_of(p))
+    }
+    names.push(name_of(target))
+    let trail = names.join(" -> ")
+    "include cycle: ${trail}"
+}
+
+// `chain` holds the paths being expanded, from the root down to `path`.
+fn expand_text(text: Str, path: Str, chain: List<Str>) -> Result<Str, Str> uses File {
+    let folder = folder_of(path)
+    let file_name = name_of(path)
+    let mut out: List<Str> = []
+    let mut number = 0
+    for line in text.lines() {
+        number = number + 1
+        match include_target(line) {
+            Some(wanted) => {
+                let target = folder + wanted
+                if chain.contains(target) {
+                    return Err(cycle_message(chain, target))
+                }
+                match read_file(target) {
+                    Ok(child) => {
+                        let mut next = chain
+                        next.push(target)
+                        let expanded = expand_text(child, target, next)?
+                        out.push(expanded)
+                    }
+                    Err(_) => return Err("${file_name} line ${number}: cannot include ${wanted}"),
+                }
+            }
+            None => out.push(line + "\n"),
+        }
+    }
+    Ok(out.join(""))
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    match read_file(path) {
+        Ok(text) => expand_text(text, path, [path]),
+        Err(_) => {
+            let file_name = name_of(path)
+            Err("cannot read ${file_name}")
+        }
+    }
+}
+
+test "include_target recognises directives" {
+    expect include_target("#include   b.txt ") == Some("b.txt")
+    expect include_target("  #include b.txt") == None
+    expect include_target("#includeb.txt") == None
+    expect include_target("#include ") == None
+    expect include_target("#include a b") == None
+}

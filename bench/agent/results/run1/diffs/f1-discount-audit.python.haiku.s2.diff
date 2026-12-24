@@ -1,0 +1,152 @@
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -15,6 +15,11 @@
+     return f"ORDER {r.order_id} {r.customer} {r.total}"
+ 
+ 
++def discount_event(order_id: str, code: str, cents: int) -> str:
++    """The audit line of one discount that took ``cents`` off an accepted order. Pure."""
++    return f"DISCOUNT {order_id} {code} {cents}"
++
++
+ def reject_event(order_id: str, why: str) -> str:
+     """The audit line of a rejected order; the reason is the rest of the line. Pure."""
+     return f"REJECT {order_id} {why}"
+@@ -27,6 +32,8 @@
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+             out.append(receipt_event(r))
++            out.extend(discount_event(r.order_id, code, cents)
++                       for code, cents in r.discounts if cents != 0)
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -5,7 +5,7 @@
+ from dataclasses import dataclass, field
+ 
+ from shop.catalog import Product, find_product
+-from shop.discounts import total_discount
++from shop.discounts import discount_breakdown
+ from shop.inventory import reserve
+ from shop.orders import Order
+ from shop.pricing import PricedLine, price_line, subtotal, tax
+@@ -20,6 +20,7 @@
+     discount: int
+     tax: int
+     total: int          # subtotal - discount + tax
++    discounts: list[tuple[str, int]] = field(default_factory=list)  # (code, cents off), in applied order
+ 
+ 
+ @dataclass
+@@ -49,10 +50,11 @@
+         left = reserve(left, item.sku, item.qty)
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+-    off = total_discount(lines, order.codes)
++    breakdown = discount_breakdown(lines, order.codes)
++    off = sum(cents for _, cents in breakdown)
+     t = tax(sub - off, tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+-                discount=off, tax=t, total=sub - off + t)
++                discount=off, tax=t, total=sub - off + t, discounts=breakdown)
+     return r, left
+ 
+ 
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -64,14 +64,24 @@
+     return result
+ 
+ 
++def discount_breakdown(lines: list[PricedLine], codes: list[str]) -> list[tuple[str, int]]:
++    """What each code took off, in the order the codes were applied, each code applied to what the
++    ones before it left. Returns (code in upper case, cents) for every code, 0 included. Pure;
++    raises ValueError for an unknown code.
++    """
++    remaining = subtotal(lines)
++    out: list[tuple[str, int]] = []
++    for code in codes:
++        d = discount_for(code)
++        taken = discount_amount(d, lines, remaining)
++        remaining -= taken
++        out.append((code.upper(), taken))
++    return out
++
++
+ def total_discount(lines: list[PricedLine], codes: list[str]) -> int:
+     """The total discount of the codes, applied in order, each to what the ones before it left.
+ 
+     Pure; raises ValueError for an unknown code.
+     """
+-    sub = subtotal(lines)
+-    remaining = sub
+-    for code in codes:
+-        d = discount_for(code)
+-        remaining -= discount_amount(d, lines, remaining)
+-    return sub - remaining
++    return sum(cents for _, cents in discount_breakdown(lines, codes))
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -25,6 +25,32 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_discount_lines_in_the_audit_log(self):
++        os_ = [order("A1", "ST-05x8;CB-02x1", "stickers;save10"),
++               order("A2", "KB-01x1", "STICKERS;save10"),
++               order("A3", "ST-05x2", "tenoff;TENOFF"),
++               order("A4", "BK-04x9", "SAVE10"),
++               order("A5", "CB-02x1", "CABLES;nope")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual([r.order_id for r in b.receipts], ["A1", "A2", "A3"])
++        self.assertEqual(batch_events(os_, b), [
++            "ORDER A1 test 2041",
++            "DISCOUNT A1 STICKERS 500",
++            "DISCOUNT A1 SAVE10 209",
++            "ORDER A2 test 4860",
++            "DISCOUNT A2 SAVE10 499",
++            "ORDER A3 test 0",
++            "DISCOUNT A3 TENOFF 500",
++            "REJECT A4 not enough BK-04: have 2, need 9",
++            "REJECT A5 unknown discount code nope",
++        ])
++
++    def test_a_code_that_takes_nothing_gets_no_line(self):
++        os_ = [order("A1", "KB-01x1", "STICKERS;SAVE10")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual(b.receipts[0].discounts, [("STICKERS", 0), ("SAVE10", 499)])
++        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 4860", "DISCOUNT A1 SAVE10 499"])
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from shop.discounts import total_discount
++from shop.discounts import discount_breakdown, total_discount
+ from shop.pricing import price_line, subtotal, tax
+ from tests.helpers import test_catalog
+ 
+@@ -23,6 +23,17 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_discount_breakdown(self):
++        lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]
++        self.assertEqual(discount_breakdown(lines, ["stickers", "save10"]),
++                         [("STICKERS", 500), ("SAVE10", 209)])
++        self.assertEqual(discount_breakdown(lines, ["TENOFF", "TENOFF", "TENOFF"]),
++                         [("TENOFF", 1000), ("TENOFF", 1000), ("TENOFF", 599)])
++        self.assertEqual(discount_breakdown(lines, ["CABLES"]), [("CABLES", 0)])
++        self.assertEqual(discount_breakdown(lines, []), [])
++        with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
++            discount_breakdown(lines, ["SAVE10", "nope"])
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

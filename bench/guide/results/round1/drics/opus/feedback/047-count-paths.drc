@@ -1,0 +1,65 @@
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    if n == 0 { return Ok(1) }
+
+    // memo[k] is ways(k) modulo 1000000007, or -1 when not yet computed
+    let mut memo: List<Int> = [1]
+    for i in range(0, n) { memo.push(-1) }
+
+    // Explicit depth-first stack: one entry per active ways(k) in each list
+    let mut ks: List<Int> = [n]
+    let mut moves: List<List<Int>> = [step(n)]
+    let mut idx: List<Int> = [0]
+    let mut sums: List<Int> = [0]
+
+    while ks.len() > 0 {
+        let t = ks.len() - 1
+        let k = ks[t]
+        let i = idx[t]
+        if i >= moves[t].len() {
+            let done = sums[t]
+            ks.pop()
+            moves.pop()
+            idx.pop()
+            sums.pop()
+            memo[k] = done
+        } else {
+            let j = moves[t][i]
+            if j < 0 or j >= k {
+                return Err("bad step from ${k} to ${j}")
+            }
+            let known = memo[j]
+            if known >= 0 {
+                sums[t] = (sums[t] + known) % 1000000007
+                idx[t] = i + 1
+            } else {
+                // Compute ways(j) first; this item is looked at again afterwards
+                let next = step(j)
+                ks.push(j)
+                moves.push(next)
+                idx.push(0)
+                sums.push(0)
+            }
+        }
+    }
+    Ok(memo[n])
+}
+
+test "fibonacci steps" {
+    let r = count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } })
+    expect r == Ok(8)
+}
+
+test "bad step" {
+    let r = count_paths(3, fn(k: Int) -> List<Int> { [k] })
+    expect r == Err("bad step from 3 to 3")
+}
+
+test "zero never calls step" {
+    let r = count_paths(0, fn(k: Int) -> List<Int> { [5] })
+    expect r == Ok(1)
+}
+
+test "duplicates count twice" {
+    let r = count_paths(3, fn(k: Int) -> List<Int> { [k - 1, k - 1] })
+    expect r == Ok(8)
+}

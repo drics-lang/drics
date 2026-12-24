@@ -1,0 +1,108 @@
+{
+  "id": "022-apply-ledger",
+  "title": "Apply a ledger of transactions",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Txn {\n    kind: String,\n    amount: i64,\n}\n\nStart from balance and apply the transactions in order, numbering them 1, 2, 3, .... For each transaction check, in this order: kind must be \"deposit\" or \"withdraw\", else return Err(\"txn N: unknown kind K\") where K is the kind; amount must be > 0, else return Err(\"txn N: bad amount\"); a withdraw must not exceed the current balance, else return Err(\"txn N: insufficient funds\"). A deposit adds the amount and a withdraw subtracts it. Stop at the first error. Return the final balance. Errors are returned as Err(message), with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn apply_ledger(balance: i64, txns: &[Txn]) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "apply_ledger",
+      "nparams": 2,
+      "params": [
+        "balance",
+        "txns"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "apply_ledger",
+      "args": [
+        "100",
+        "&[Txn { kind: \"deposit\".to_string(), amount: 50 }, Txn { kind: \"withdraw\".to_string(), amount: 30 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(120)"
+      },
+      "display": "apply_ledger(100, &[Txn { kind: \"deposit\".to_string(), amount: 50 }, Txn { kind: \"withdraw\".to_string(), amount: 30 }]) == Ok(120)"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "0",
+        "&[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "apply_ledger(0, &[]) == Ok(0)"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "&[Txn { kind: \"withdraw\".to_string(), amount: 20 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"txn 1: insufficient funds\".to_string())"
+      },
+      "display": "apply_ledger(10, &[Txn { kind: \"withdraw\".to_string(), amount: 20 }]) == Err(\"txn 1: insufficient funds\".to_string())"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "&[Txn { kind: \"deposit\".to_string(), amount: 5 }, Txn { kind: \"refund\".to_string(), amount: 5 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"txn 2: unknown kind refund\".to_string())"
+      },
+      "display": "apply_ledger(10, &[Txn { kind: \"deposit\".to_string(), amount: 5 }, Txn { kind: \"refund\".to_string(), amount: 5 }]) == Err(\"txn 2: unknown kind refund\".to_string())"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "&[Txn { kind: \"deposit\".to_string(), amount: 0 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"txn 1: bad amount\".to_string())"
+      },
+      "display": "apply_ledger(10, &[Txn { kind: \"deposit\".to_string(), amount: 0 }]) == Err(\"txn 1: bad amount\".to_string())"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "10",
+        "&[Txn { kind: \"bonus\".to_string(), amount: -1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"txn 1: unknown kind bonus\".to_string())"
+      },
+      "display": "apply_ledger(10, &[Txn { kind: \"bonus\".to_string(), amount: -1 }]) == Err(\"txn 1: unknown kind bonus\".to_string())"
+    },
+    {
+      "call": "apply_ledger",
+      "args": [
+        "5",
+        "&[Txn { kind: \"withdraw\".to_string(), amount: 5 }, Txn { kind: \"deposit\".to_string(), amount: 1 }]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(1)"
+      },
+      "display": "apply_ledger(5, &[Txn { kind: \"withdraw\".to_string(), amount: 5 }, Txn { kind: \"deposit\".to_string(), amount: 1 }]) == Ok(1)"
+    }
+  ],
+  "spared": []
+}

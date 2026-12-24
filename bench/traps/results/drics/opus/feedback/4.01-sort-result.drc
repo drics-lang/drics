@@ -1,0 +1,40 @@
+// The lower median: the element at index (n - 1) / 2 of the sorted numbers.
+fn median_low(xs: List<Int>) -> Option<Int> {
+    if xs.is_empty() { return None }
+    let sorted = xs.sort()
+    sorted.get((sorted.len() - 1) / 2)
+}
+
+// The distinct words, largest first in plain string order.
+fn reverse_alpha(words: List<Str>) -> List<Str> {
+    let mut distinct: List<Str> = []
+    for w in words.sort() {
+        // After sorting, equal words are next to each other.
+        if distinct.last() != Some(w) {
+            distinct.push(w)
+        }
+    }
+    distinct.reverse()
+}
+
+test "median_low takes the lower middle element" {
+    let odd: List<Int> = [3, 1, 2]
+    expect median_low(odd) == Some(2)
+    expect odd == [3, 1, 2]
+    let even: List<Int> = [4, 1, 3, 2]
+    expect median_low(even) == Some(2)
+    let one: List<Int> = [7]
+    expect median_low(one) == Some(7)
+    let empty: List<Int> = []
+    expect median_low(empty) == None
+}
+
+test "reverse_alpha sorts descending without duplicates" {
+    let ws: List<Str> = ["pear", "apple", "fig", "pear"]
+    expect reverse_alpha(ws) == ["pear", "fig", "apple"]
+    expect ws == ["pear", "apple", "fig", "pear"]
+    let mixed: List<Str> = ["Zoo", "ant", "Bee"]
+    expect reverse_alpha(mixed) == ["ant", "Zoo", "Bee"]
+    let empty: List<Str> = []
+    expect reverse_alpha(empty).is_empty()
+}

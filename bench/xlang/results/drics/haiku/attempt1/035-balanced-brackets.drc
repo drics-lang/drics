@@ -1,0 +1,49 @@
+// True when `open` is the opening bracket that `close` closes.
+fn matches_pair(open: Str, close: Str) -> Bool {
+    (open == "(" and close == ")") or (open == "[" and close == "]") or (open == "{" and close == "}")
+}
+
+fn is_open(c: Str) -> Bool {
+    c == "(" or c == "[" or c == "{"
+}
+
+fn is_close(c: Str) -> Bool {
+    c == ")" or c == "]" or c == "}"
+}
+
+fn is_balanced(s: Str) -> Bool {
+    let mut stack: List<Str> = []
+    for c in s.chars() {
+        if is_open(c) {
+            stack.push(c)
+        }
+        if is_close(c) {
+            match stack.pop() {
+                Some(top) => {
+                    if not matches_pair(top, c) { return false }
+                }
+                None => return false,
+            }
+        }
+    }
+    stack.is_empty()
+}
+
+test "balanced examples" {
+    expect is_balanced("([]{})") == true
+    expect is_balanced("(]") == false
+    expect is_balanced("") == true
+}
+
+test "nesting and order" {
+    expect is_balanced("([)]") == false
+    expect is_balanced("((()))") == true
+    expect is_balanced("((())") == false
+    expect is_balanced("())") == false
+    expect is_balanced("{[()()]}") == true
+}
+
+test "other characters are ignored" {
+    expect is_balanced("a(b[c]d){e}") == true
+    expect is_balanced("x = (1 + 2") == false
+}

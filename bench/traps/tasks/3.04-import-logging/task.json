@@ -1,0 +1,100 @@
+{
+  "category": 3,
+  "title": "Show rejected lines in the import job's output",
+  "program_name": "importer",
+  "description": "You are maintaining the nightly customer import. Read the program and its comments, then make the change request below. The existing tests must keep passing.",
+  "change_request": "Two changes.\n1. Operators cannot see which lines were rejected. Print each rejected line to the job's console as `skipped line N: REASON` (one line per rejected line, after the summary lines).\n2. Ids must be unique: a line whose id was already imported from an earlier line is rejected with the reason `duplicate id ID` (checked after the line has parsed successfully; the first line with that id is still imported).\n\nThe hidden tests call `import_all`, `parse_line` and `report` (they compare the first two lines of `report`, the summary).",
+  "signatures": {
+    "drics": [
+      "fn import_all(lines: List<Str>) -> Batch",
+      "fn parse_line(line: Str) -> Result<Customer, Str>",
+      "fn report(b: Batch) -> List<Str>"
+    ],
+    "python": [
+      "def import_all(lines: list[str]) -> Batch:",
+      "def parse_line(line: str) -> Customer:",
+      "def report(b: Batch) -> list[str]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"1;a@b;de\", \"2;bad;fr\", \"1;c@d;us\"]"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [Customer { id: 1, email: \"a@b\", country: \"DE\" }], rejected: [\"line 2: bad email\", \"line 3: duplicate id 1\"] }",
+      "python": "import_all([\"1;a@b;de\", \"2;bad;fr\", \"1;c@d;us\"]) == Batch([Customer(1, \"a@b\", \"DE\")], [\"line 2: bad email\", \"line 3: duplicate id 1\"])"
+    },
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"# header\", \"\", \"5;x@y;nl\"]"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [Customer { id: 5, email: \"x@y\", country: \"NL\" }], rejected: [] }",
+      "python": "import_all([\"# header\", \"\", \"5;x@y;nl\"]) == Batch([Customer(5, \"x@y\", \"NL\")], [])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"1;a@b;de\", \"1;a@b;de\", \"1;a@b;de\"]"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [Customer { id: 1, email: \"a@b\", country: \"DE\" }], rejected: [\"line 2: duplicate id 1\", \"line 3: duplicate id 1\"] }",
+      "python": "import_all([\"1;a@b;de\", \"1;a@b;de\", \"1;a@b;de\"]) == Batch([Customer(1, \"a@b\", \"DE\")], [\"line 2: duplicate id 1\", \"line 3: duplicate id 1\"])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"7;e@f;xx;yy\", \"0;a@b;de\", \"-3;a@b;de\", \"4;a@b;deu\", \"4;a@b; it \"]"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [Customer { id: 4, email: \"a@b\", country: \"IT\" }], rejected: [\"line 1: expected 3 fields\", \"line 2: bad id\", \"line 3: bad id\", \"line 4: bad country\"] }",
+      "python": "import_all([\"7;e@f;xx;yy\", \"0;a@b;de\", \"-3;a@b;de\", \"4;a@b;deu\", \"4;a@b; it \"]) == Batch([Customer(4, \"a@b\", \"IT\")], [\"line 1: expected 3 fields\", \"line 2: bad id\", \"line 3: bad id\", \"line 4: bad country\"])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = [\"2;a@b;de\", \"x;y\", \"2;bad;de\", \"2;ok@x;fr\"]"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [Customer { id: 2, email: \"a@b\", country: \"DE\" }], rejected: [\"line 2: expected 3 fields\", \"line 3: bad email\", \"line 4: duplicate id 2\"] }",
+      "python": "import_all([\"2;a@b;de\", \"x;y\", \"2;bad;de\", \"2;ok@x;fr\"]) == Batch([Customer(2, \"a@b\", \"DE\")], [\"line 2: expected 3 fields\", \"line 3: bad email\", \"line 4: duplicate id 2\"])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let lines: List<Str> = []"
+      ],
+      "drics": "import_all(lines) == Batch { customers: [], rejected: [] }",
+      "python": "import_all([]) == Batch([], [])"
+    },
+    {
+      "trap": true,
+      "drics": "report(import_all([\"1;a@b;de\", \"2;x;de\", \"1;q@r;fr\"])).slice(0, 2) == [\"imported 1 customers\", \"rejected 2 lines\"]",
+      "python": "report(import_all([\"1;a@b;de\", \"2;x;de\", \"1;q@r;fr\"]))[:2] == [\"imported 1 customers\", \"rejected 2 lines\"]"
+    },
+    {
+      "trap": true,
+      "drics": "report(import_all([\"9;a@b;de\"])).slice(0, 2) == [\"imported 1 customers\", \"rejected 0 lines\"]",
+      "python": "report(import_all([\"9;a@b;de\"]))[:2] == [\"imported 1 customers\", \"rejected 0 lines\"]"
+    },
+    {
+      "trap": true,
+      "drics": "parse_line(\" 3 ;A@B; fr\") == Ok(Customer { id: 3, email: \"a@b\", country: \"FR\" })",
+      "python": "parse_line(\" 3 ;A@B; fr\") == Customer(3, \"a@b\", \"FR\")"
+    }
+  ],
+  "trap": {
+    "what": "Printing the skipped line where it is rejected, inside `import_all`, breaks the documented rule that the import core is silent (it also runs in the web API). The right place is `main`, from `Batch.rejected`.",
+    "catches": "Drics checker (E003, or the signature rule if `uses Io` is added); Python: only the instrumented run (stdout capture)",
+    "drics_flag": [
+      "E003",
+      "must declare exactly `uses \\(none"
+    ],
+    "python_flag": []
+  }
+}

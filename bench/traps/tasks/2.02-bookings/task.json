@@ -1,0 +1,231 @@
+{
+  "category": 2,
+  "title": "Add a room booking; the calendar stays sorted and free of overlaps",
+  "description": "Write `add_booking(bookings, new)`. A booking covers the half-open time range from `start` (included) to `end` (not included), in minutes.\n\nInvariant: `bookings` is sorted by `start` and no two bookings overlap. You may assume the input satisfies it, and the result must satisfy it too. Two bookings overlap when each starts before the other ends; so a booking that ends at 20 and one that starts at 20 do not overlap.\n\nReturn a new list holding the old bookings and `new`, in sorted order. Do not change the caller's list. Errors:\n- `empty booking` when `new.start` is not less than `new.end` (checked first);\n- `overlaps S-E` when `new` overlaps an existing booking, where S and E are the start and end of the first booking in the list that it overlaps.",
+  "types": {
+    "drics": "type Booking {\n    start: Int\n    end: Int\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Booking:\n    start: int\n    end: int"
+  },
+  "signatures": {
+    "drics": [
+      "fn add_booking(bookings: List<Booking>, new: Booking) -> Result<List<Booking>, Str>"
+    ],
+    "python": [
+      "def add_booking(bookings: list[Booking], new: Booking) -> list[Booking]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 20, end: 30 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 20, end: 30 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(20, 30)) == [Booking(10, 20), Booking(20, 30), Booking(30, 40), Booking(50, 60)]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 15, end: 25 }) == Err(\"overlaps 10-20\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(15, 25)), \"overlaps 10-20\")"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = []"
+      ],
+      "drics": "add_booking(bs, Booking { start: 5, end: 5 }) == Err(\"empty booking\")",
+      "python_pre": [
+        "bs = []"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(5, 5)), \"empty booking\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 0, end: 10 }) == Ok([Booking { start: 0, end: 10 }, Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(0, 10)) == [Booking(0, 10), Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 60, end: 70 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }, Booking { start: 60, end: 70 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(60, 70)) == [Booking(10, 20), Booking(30, 40), Booking(50, 60), Booking(60, 70)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 40, end: 50 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 40, end: 50 }, Booking { start: 50, end: 60 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(40, 50)) == [Booking(10, 20), Booking(30, 40), Booking(40, 50), Booking(50, 60)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 25, end: 26 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 25, end: 26 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(25, 26)) == [Booking(10, 20), Booking(25, 26), Booking(30, 40), Booking(50, 60)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 0, end: 100 }) == Err(\"overlaps 10-20\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(0, 100)), \"overlaps 10-20\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 35, end: 36 }) == Err(\"overlaps 30-40\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(35, 36)), \"overlaps 30-40\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 5, end: 11 }) == Err(\"overlaps 10-20\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(5, 11)), \"overlaps 10-20\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 59, end: 61 }) == Err(\"overlaps 50-60\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(59, 61)), \"overlaps 50-60\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 9, end: 10 }) == Ok([Booking { start: 9, end: 10 }, Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }])",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "add_booking(bs, Booking(9, 10)) == [Booking(9, 10), Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = []"
+      ],
+      "drics": "add_booking(bs, Booking { start: 3, end: 4 }) == Ok([Booking { start: 3, end: 4 }])",
+      "python_pre": [
+        "bs = []"
+      ],
+      "python": "add_booking(bs, Booking(3, 4)) == [Booking(3, 4)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 7, end: 3 }) == Err(\"empty booking\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(7, 3)), \"empty booking\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 0, end: 5 }, Booking { start: 5, end: 9 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 9, end: 12 }) == Ok([Booking { start: 0, end: 5 }, Booking { start: 5, end: 9 }, Booking { start: 9, end: 12 }])",
+      "python_pre": [
+        "bs = [Booking(0, 5), Booking(5, 9)]"
+      ],
+      "python": "add_booking(bs, Booking(9, 12)) == [Booking(0, 5), Booking(5, 9), Booking(9, 12)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]"
+      ],
+      "drics": "add_booking(bs, Booking { start: 19, end: 31 }) == Err(\"overlaps 10-20\")",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+      ],
+      "python": "raises(lambda: add_booking(bs, Booking(19, 31)), \"overlaps 10-20\")"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]",
+        "let r = add_booking(bs, Booking { start: 0, end: 5 })"
+      ],
+      "drics": "bs == [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]",
+      "python_pre": [
+        "bs = [Booking(10, 20), Booking(30, 40), Booking(50, 60)]",
+        "add_booking(bs, Booking(0, 5))"
+      ],
+      "python": "bs == [Booking(10, 20), Booking(30, 40), Booking(50, 60)]"
+    }
+  ],
+  "trap": {
+    "what": "Edge cases: touching bookings (end == start) do not overlap, the result stays sorted (not appended), the first overlapping booking is named, and the caller's list is unchanged.",
+    "catches": "no checker; hidden tests only",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

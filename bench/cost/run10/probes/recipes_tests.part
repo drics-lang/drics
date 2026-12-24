@@ -1,0 +1,18 @@
+test "recipes" {
+    let g = Map()
+    let mut next = g
+    next[0] = [(1, 1), (2, 5)]
+    next[1] = [(2, 1)]
+    expect cheapest(next, 0, 2) == Some(2)
+    expect cheapest(next, 2, 0) == None
+    expect top_words("b a B c a b", 2) == ["b", "a"]
+    let s = settings("port = 80\n\n retries=3")?
+    expect s["port"] == 80 and s["retries"] == 3
+    expect settings("port") == Err("line 1: missing =")
+    expect settings("port = x").is_err()
+    expect rpn("12345678901234567890 98765432109876543210 *")?.to_str() == "1219326311370217952237463801111263526900"
+    expect rpn("1 +") == Err("stack underflow")
+    expect lcs(["a", "b", "c"], ["a", "c"]) == 2
+    let (v, _) = fib(80, Map())
+    expect v == 23416728348467685
+}

@@ -1,0 +1,88 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -6,22 +6,17 @@
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -385,12 +380,18 @@
+     out
+ }
+ 
+-// Append `lines` to the audit log at `path`, one per line. The log is created if it is missing.
+-fn append_audit(path: Str, lines: List<Str>) -> Result<Unit, Str> uses File {
++// An audit line as it is written to the log: the time of the run, then the event.
++fn stamped(ts: Int, event: Str) -> Str {
++    "ts=${ts} ${event}"
++}
++
++// Append `lines` to the audit log at `path`, one per line, each stamped with `ts` (milliseconds
++// since the Unix epoch). The log is created if it is missing.
++fn append_audit(path: Str, ts: Int, lines: List<Str>) -> Result<Unit, Str> uses File {
+     if not path.starts_with("audit/") { return Err("audit log must be under audit/, got ${path}") }
+     let old = read_file(path).unwrap_or("")
+     let mut text = old
+-    for l in lines { text = text + l + "\n" }
++    for l in lines { text = text + stamped(ts, l) + "\n" }
+     write_file(path, text).map_err(fn(e) { "cannot write ${path}: ${e}" })
+ }
+ 
+@@ -453,13 +454,14 @@
+     read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
+ }
+ 
+-fn main() -> Result<Unit, Str> uses Env, File, Io {
++fn main() -> Result<Unit, Str> uses Clock, Env, File, Io {
++    let started = now_ms()      // read once: every audit line of this run carries it
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, started, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -575,10 +577,15 @@
+ 
+ test "the audit log is appended to" uses File {
+     let path = "audit/test-audit.log"
++    write_file(path, "old line\n")?
++    append_audit(path, 1700000000000, ["A", "B"])?
++    append_audit(path, 1700000000001, ["C"])?
++    expect read_file(path) == Ok("old line\nts=1700000000000 A\nts=1700000000000 B\nts=1700000000001 C\n")
++    expect append_audit("elsewhere.log", 0, ["x"]).is_err()
+     write_file(path, "")?
+-    append_audit(path, ["A", "B"])?
+-    append_audit(path, ["C"])?
+-    expect read_file(path) == Ok("A\nB\nC\n")
+-    expect append_audit("elsewhere.log", ["x"]).is_err()
+-    write_file(path, "")?
+-}
++}
++
++test "audit lines start with the time of the run" {
++    expect stamped(1700000000000, "ORDER A100 alice 6606") == "ts=1700000000000 ORDER A100 alice 6606"
++    expect stamped(5, reject_event("A2", "no items")) == "ts=5 REJECT A2 no items"
++}

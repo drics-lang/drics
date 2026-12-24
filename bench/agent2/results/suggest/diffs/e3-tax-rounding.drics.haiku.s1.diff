@@ -1,0 +1,290 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -45,7 +45,14 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        zones_src,
++        cfg.strict,
++        cfg.tax_round_down,
++    )?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -19,12 +19,13 @@
+     rates_src: Str,
+     zones_src: Str,
+     strict: Bool,
++    tax_round_down: Bool,
+ ) -> Result<model.Context, Str> {
+     let products = catalog.parse_catalog(catalog_src)?
+     let customers = catalog.parse_customers(customers_src)?
+     let rates = tax.parse_rates(rates_src)?
+     let zones = shipping.parse_zones(zones_src)?
+-    Ok(model.Context { catalog: products, customers, rates, zones, strict })
++    Ok(model.Context { catalog: products, customers, rates, zones, strict, tax_round_down })
+ }
+ 
+ // Price one order and take its stock. Fails with the reason the order is rejected.
+@@ -48,7 +49,7 @@
+         sub - off,
+         discounts.free_shipping(order.codes),
+     )
+-    let t = tax.order_tax(ctx.rates, cust, priced, max(0, off), max(0, ship))
++    let t = tax.order_tax(ctx.rates, cust, priced, max(0, off), max(0, ship), ctx.tax_round_down)
+     let r = model.Receipt {
+         order_id: order.id,
+         customer_id: cust.id,
+--- a/shop/config.drc
++++ b/shop/config.drc
+@@ -6,6 +6,7 @@
+ //     SHOP_STRICT    `1` rejects orders with unknown discount codes, `0` ignores the codes (default `0`)
+ //     SHOP_CURRENCY  three capital letters (default `USD`)
+ //     SHOP_TITLE     the report's title (default `Nightly report`)
++//     SHOP_TAX_ROUNDING  `half_up` or `down`: tax rounded half up, or down to the cent (default `half_up`)
+ 
+ pub type Config {
+     data_dir: Str
+@@ -14,6 +15,7 @@
+     strict: Bool
+     currency: Str
+     title: Str
++    tax_round_down: Bool
+ }
+ 
+ // The value of the environment variable SHOP_<name>, if it is set.
+@@ -45,10 +47,22 @@
+     Ok(v)
+ }
+ 
++// `half_up` (false) or `down` (true): whether tax is rounded down to the cent.
++pub fn parse_tax_rounding(v: Str) -> Result<Bool, Str> {
++    if v == "half_up" {
++        return Ok(false)
++    }
++    if v == "down" {
++        return Ok(true)
++    }
++    Err("SHOP_TAX_ROUNDING must be half_up or down, got ${v}")
++}
++
+ // The settings of this run. Fails on a bad value.
+ pub fn load() -> Result<Config, Str> uses Env {
+     let strict = parse_strict(or_default("STRICT", "0"))?
+     let currency = parse_currency(or_default("CURRENCY", "USD"))?
++    let tax_round_down = parse_tax_rounding(or_default("TAX_ROUNDING", "half_up"))?
+     Ok(Config {
+         data_dir: or_default("DATA", "data"),
+         audit_path: or_default("AUDIT", "audit/audit.log"),
+@@ -56,6 +70,7 @@
+         strict,
+         currency,
+         title: or_default("TITLE", "Nightly report"),
++        tax_round_down,
+     })
+ }
+ 
+@@ -65,3 +80,10 @@
+     expect parse_currency("usd").is_err()
+     expect parse_currency("EUR") == Ok("EUR")
+ }
++
++test "tax rounding setting" {
++    expect parse_tax_rounding("half_up") == Ok(false)
++    expect parse_tax_rounding("down") == Ok(true)
++    expect parse_tax_rounding("up") == Err("SHOP_TAX_ROUNDING must be half_up or down, got up")
++    expect parse_tax_rounding("Down").is_err()
++}
+--- a/shop/model.drc
++++ b/shop/model.drc
+@@ -71,6 +71,7 @@
+     rates: List<TaxRate>
+     zones: Map<Str, Zone>
+     strict: Bool // reject orders with unknown discount codes (else ignore the code)
++    tax_round_down: Bool // round tax down to the cent (else half up)
+ }
+ 
+ pub type Receipt {
+--- a/shop/money.drc
++++ b/shop/money.drc
+@@ -6,6 +6,13 @@
+     requires amount >= 0 and bps >= 0
+ {
+     (amount * bps + 5000) / 10000
++}
++
++// `amount * bps / 10000`, rounded down to the cent. 1 bps is 0.01%.
++pub fn bps_of_down(amount: Int, bps: Int) -> Int
++    requires amount >= 0 and bps >= 0
++{
++    amount * bps / 10000
+ }
+ 
+ // `pct` percent of `amount`, rounded half up.
+@@ -58,6 +65,14 @@
+     expect pct_of(4999, 10) == 500
+ }
+ 
++test "bps rounds down when asked" {
++    expect bps_of_down(10000, 888) == 888
++    expect bps_of_down(50, 1000) == 5
++    expect bps_of_down(5, 1000) == 0
++    expect bps_of_down(799, 500) == 39
++    expect bps_of(799, 500) == 40
++}
++
+ test "fmt" {
+     expect fmt(0) == "0.00"
+     expect fmt(5) == "0.05"
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -46,7 +46,18 @@
+ }
+ 
+ pub fn context(strict: Bool) -> model.Context {
+-    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones_csv(), strict) {
++    context_rounding(strict, false)
++}
++
++pub fn context_rounding(strict: Bool, tax_round_down: Bool) -> model.Context {
++    match checkout.build_context(
++        catalog_csv(),
++        customers_csv(),
++        rates_csv(),
++        zones_csv(),
++        strict,
++        tax_round_down,
++    ) {
+         Ok(ctx) => ctx,
+         Err(_) => model.Context {
+             catalog: Map(),
+@@ -54,6 +65,7 @@
+             rates: [],
+             zones: Map(),
+             strict,
++            tax_round_down,
+         },
+     }
+ }
+@@ -117,6 +129,20 @@
+         Err(e) => expect e == "unknown code BOGUS",
+     }
+     expect checkout.reject_event(model.Reject { order_id: "A", reason: "why" }) == "REJECT A why"
++}
++
++test "tax rounding down changes only the tax" {
++    let o = order("A1", "cat", one("CB-02", 1), [], "standard")
++    let up = checkout.place(context(false), o, stock())?.receipt
++    let down = checkout.place(context_rounding(false, true), o, stock())?.receipt
++    // Cat is in TX: std 625 bps on the goods, ship 625 bps on the shipping.
++    let goods = up.subtotal - up.discount
++    expect up.tax == money.bps_of(goods, 625) + money.bps_of(up.shipping, 625)
++    expect down.tax == money.bps_of_down(goods, 625) + money.bps_of_down(down.shipping, 625)
++    expect down.subtotal == up.subtotal
++    expect down.discount == up.discount
++    expect down.shipping == up.shipping
++    expect down.total == down.subtotal - down.discount + down.shipping + down.tax
+ }
+ 
+ test "an unknown region uses the star zone" {
+--- a/shop/tax.drc
++++ b/shop/tax.drc
+@@ -5,7 +5,9 @@
+ //
+ // The tax of an order is computed per tax class: the order's discount is shared over the classes
+ // in proportion to their gross amounts (rounded down, the last class in name order takes the
+-// rest), and each class's tax is rounded half up. Tax-exempt customers pay no tax.
++// rest), and each class's tax is rounded half up, or down to the cent when `round_down` is set
++// (SHOP_TAX_ROUNDING, read by `app`). Shipping is rounded the same way. Tax-exempt customers pay
++// no tax.
+ import shop.model
+ import shop.money
+ import shop.pricing
+@@ -69,11 +71,18 @@
+     out
+ }
+ 
++// `amount` at `bps`, rounded half up, or down when `round_down` is set.
++fn tax_of(amount: Int, bps: Int, round_down: Bool) -> Int
++    requires amount >= 0 and bps >= 0
++{
++    if round_down { money.bps_of_down(amount, bps) } else { money.bps_of(amount, bps) }
++}
++
+ // The tax of one class: its gross less its share of the discount, never below zero.
+-pub fn class_tax(gross: Int, share: Int, bps: Int) -> Int
++pub fn class_tax(gross: Int, share: Int, bps: Int, round_down: Bool) -> Int
+     requires bps >= 0
+ {
+-    money.bps_of(max(0, gross - share), bps)
++    tax_of(max(0, gross - share), bps, round_down)
+ }
+ 
+ // The tax of an order: goods per class, then shipping.
+@@ -83,6 +92,7 @@
+     lines: List<model.PricedLine>,
+     discount: Int,
+     shipping: Int,
++    round_down: Bool,
+ ) -> Int
+     requires discount >= 0 and shipping >= 0
+ {
+@@ -93,9 +103,14 @@
+     let shares = discount_shares(totals, discount)
+     let mut tax = 0
+     for cls in totals {
+-        tax += class_tax(totals[cls], shares[cls], max(0, rate_for(rates, customer.region, cls)))
++        tax += class_tax(
++            totals[cls],
++            shares[cls],
++            max(0, rate_for(rates, customer.region, cls)),
++            round_down,
++        )
+     }
+-    tax + money.bps_of(shipping, max(0, rate_for(rates, customer.region, "ship")))
++    tax + tax_of(shipping, max(0, rate_for(rates, customer.region, "ship")), round_down)
+ }
+ 
+ // The tax as basis points of the net amount, rounded down (0 for a net of 0).
+@@ -144,12 +159,31 @@
+     expect shares["reduced"] == 106
+     expect shares["std"] == 894
+     let want = money.bps_of(538 - 106, 400) + money.bps_of(4499 - 894, 888) + money.bps_of(620, 888)
+-    expect order_tax(rates(), ann, lines, 1000, 620) == want
++    expect order_tax(rates(), ann, lines, 1000, 620, false) == want
+ }
+ 
+ test "exempt customers pay no tax" {
+     let fay = model.Customer { id: "fay", name: "Fay", tier: "silver", region: "NY", exempt: true }
+-    expect order_tax(rates(), fay, [line("std", 4749)], 0, 500) == 0
++    expect order_tax(rates(), fay, [line("std", 4749)], 0, 500, false) == 0
++    expect order_tax(rates(), fay, [line("std", 4749)], 0, 500, true) == 0
+     let c = model.Customer { id: "x", name: "X", tier: "basic", region: "NY", exempt: false }
+-    expect order_tax(rates(), c, [line("std", 4749)], 0, 0) == 422
++    expect order_tax(rates(), c, [line("std", 4749)], 0, 0, false) == 422
+ }
++
++test "tax rounds down when asked" {
++    let ann = model.Customer { id: "ann", name: "Ann", tier: "gold", region: "NY", exempt: false }
++    let cat = model.Customer { id: "cat", name: "Cat", tier: "basic", region: "TX", exempt: false }
++    // Goods: 799 at the `*` std rate of 500 bps is 39.95, rounded half up to 40, down to 39.
++    expect order_tax(rates(), cat, [line("std", 799)], 0, 0, false) == 40
++    expect order_tax(rates(), cat, [line("std", 799)], 0, 0, true) == 39
++    // Shipping: 563 at NY ship 888 bps is 49.9944, rounded half up to 50, down to 49.
++    expect order_tax(rates(), ann, [], 0, 563, false) == 50
++    expect order_tax(rates(), ann, [], 0, 563, true) == 49
++}
++
++test "tax of a class with a discount rounds down when asked" {
++    let ann = model.Customer { id: "ann", name: "Ann", tier: "gold", region: "NY", exempt: false }
++    let lines = [line("std", 4499), line("reduced", 538)]
++    let want = money.bps_of_down(538 - 106, 400) + money.bps_of_down(4499 - 894, 888) + money.bps_of_down(620, 888)
++    expect order_tax(rates(), ann, lines, 1000, 620, true) == want
++}

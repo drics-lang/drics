@@ -1,0 +1,22 @@
+type Page {
+    items: List<Str>
+    page: Int
+    total_pages: Int
+    has_next: Bool
+}
+
+fn page_of(items: List<Str>, page: Int, size: Int) -> Result<Page, Str> {
+    if size < 1 or size > 100 { return Err("bad page size") }
+    if page < 1 { return Err("bad page") }
+    let count = items.len()
+    let total = max(1, (count + size - 1) / size)
+    if page > total { return Err("page ${page} of ${total} does not exist") }
+    let start = (page - 1) * size
+    let end = min(start + size, count)
+    Ok(Page {
+        items: items.slice(start, end),
+        page: page,
+        total_pages: total,
+        has_next: page < total,
+    })
+}

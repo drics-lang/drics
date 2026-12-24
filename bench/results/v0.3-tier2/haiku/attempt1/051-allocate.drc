@@ -1,0 +1,18 @@
+fn allocate(total: Int, weights: List<Int>) -> List<Int>
+    requires total >= 0 and weights.all(fn(w: Int) -> Bool { w >= 0 }) and weights.sum() > 0
+    ensures result.len() == weights.len() and result.sum() == total
+{
+    let n = weights.len()
+    let big = weights.sum()
+    let q = total / big
+    let r = total % big
+    let base = weights.map(fn(w: Int) -> Int { q * w + (r * w) / big })
+    let rems = weights.map(fn(w: Int) -> Int { (r * w) % big })
+    let leftover = total - base.sum()
+    let order = range(0, n).sort_by(fn(i: Int) -> Int { 0 - rems[i] })
+    let mut bonus = range(0, n).map(fn(i: Int) -> Int { 0 })
+    for k in range(0, leftover) {
+        bonus[order[k]] = 1
+    }
+    range(0, n).map(fn(i: Int) -> Int { base[i] + bonus[i] })
+}

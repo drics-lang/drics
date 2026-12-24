@@ -1,0 +1,37 @@
+fn count_queens(n: Int) -> Int
+    requires 0 <= n and n <= 8
+{
+    place(n, [])
+}
+
+// Counts the ways to fill the remaining rows. `cols[r]` is the column of the queen in row r.
+fn place(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n { return 1 }
+    let mut total = 0
+    for c in range(0, n) {
+        if safe(cols, c) {
+            let mut next = cols
+            next.push(c)
+            total = total + place(n, next)
+        }
+    }
+    total
+}
+
+// True if a queen in the next row, column c, attacks none of the placed queens.
+fn safe(cols: List<Int>, c: Int) -> Bool {
+    let row = cols.len()
+    for r in range(0, row) {
+        let diff = cols[r] - c
+        if diff == 0 or diff.abs() == row - r { return false }
+    }
+    true
+}
+
+test "small boards" {
+    expect count_queens(0) == 1
+    expect count_queens(1) == 1
+    expect count_queens(2) == 0
+    expect count_queens(4) == 2
+    expect count_queens(8) == 92
+}

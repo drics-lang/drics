@@ -1,0 +1,116 @@
+
+running 1 test
+test the_vm_and_the_tree_walker_agree_on_random_programs ... MISMATCH for seed 1000902280
+--- program
+type Point {
+    x: Int
+    y: Int
+}
+
+enum Shape {
+    Circle(Int),
+    Rect(Int, Int),
+    Empty,
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0(a1: Shape) -> Int
+{
+    let mut v2 = a1
+    let mut c3 = 0
+    while c3 < 4 {
+        c3 += 1
+        let mut c4 = 0
+        while c4 < 0 {
+            c4 += 1
+            if true {
+                return c4
+            }
+            if true {
+                break
+            }
+        }
+        let (a5, b6) = (c3, c4)
+        let mut v7 = ("s2" + "s4")
+    }
+    let out = max((match a1 {
+ Circle(r8) => c3,
+ Rect(w9, h10) => w9,
+ Empty => 1,
+ } + c3), ((1, 6).0 % 11))
+    out
+}
+
+fn f1(a11: Int) -> Result<Int, Str>
+    requires a11 != 2
+{
+    let v12 = (Point { x: 2, y: 2 })
+    let out = Ok((if true { Some((-3)) } else { Some(5) }).unwrap_or((a11 - 9)))
+    out
+}
+
+fn main() uses Io {
+    print(([6, 8] + []).fold(2, fn(acc: Int, z: Int) -> Int { acc + z }))
+    let mut v13 = (((-8) + (4, 9).1) > ({
+ let b14 = [4, 7].first()
+ let w15 = 7
+ w15
+ }))
+    let v16: Result<Int, Str> = Err("s2")
+    print(Rect(("s2" + "s2").len(), 1))
+    print(((fn(q: Int) -> Int { q + 0 })(f0(Circle(9223372036854775807))) - ((Point { x: 6, y: 7 }).x - "s2".len())))
+    print((if v13 { 2 } else { rec((11) % 20) }))
+}
+
+test "t0" {
+    let mut v17 = (if (None == Some(9223372036854775807)) { (Some(1) == Some(1)) } else { [4, 9, 1].contains(9223372036854775807) })
+    if let Some(s18) = [].get(4) {
+        for i19 in [9, 4, 9] {
+            let (a20, b21) = (3, 4)
+        }
+        let (a22, b23) = (s18, 2)
+    } else {
+    }
+    expect (1000000007 / 7) == [1, 4611686018427387904, 8].reverse().fold((7 + 1000000007), fn(acc: Int, z: Int) -> Int { acc + z })
+    expect v17 
+}
+
+test "t1" {
+    let mut v24 = fn(z: Int) -> Int { (10 - z) }
+    expect 7 == range(0, 5).len()
+    expect false 
+}
+
+
+--- tree
+main: Err(Diag { severity: Error, code: "R007", msg: "no `match` arm matched Circle", at: 580, fix: None, notes: [], edit: None, aux: None })
+output: ["16", "Rect(4, 1)"]
+test t0: Diag { severity: Error, code: "R008", msg: "expect failed: (1000000007 / 7) == [1, 4611686018427387904, 8].reverse().fold((7 + 1000000007), fn(acc: Int, z: Int) -> Int { acc + z })", at: 1624, fix: None, notes: ["left:  142857143", "right: 4611686019427387927"], edit: None, aux: None }
+test t1: Diag { severity: Error, code: "R008", msg: "expect failed: 7 == range(0, 5).len()", at: 1837, fix: None, notes: ["left:  7", "right: 5"], edit: None, aux: None }
+
+--- vm
+main: Ok("()")
+output: ["16", "Rect(4, 1)", "4", "47"]
+test t0: Diag { severity: Error, code: "R008", msg: "expect failed: (1000000007 / 7) == [1, 4611686018427387904, 8].reverse().fold((7 + 1000000007), fn(acc: Int, z: Int) -> Int { acc + z })", at: 1624, fix: None, notes: ["left:  142857143", "right: 4611686019427387927"], edit: None, aux: None }
+test t1: Diag { severity: Error, code: "R008", msg: "expect failed: 7 == range(0, 5).len()", at: 1837, fix: None, notes: ["left:  7", "right: 5"], edit: None, aux: None }
+
+fuzz: seeds 1000900000..1000920000: 20000 programs checked and run on both engines, 0 rejected by the checker, 5468 stopped with a run-time error {"R001": 31, "R002": 6, "R003": 1598, "R004": 399, "R005": 3403, "R007": 1, "R009": 30}, 1 mismatches
+
+thread 'the_vm_and_the_tree_walker_agree_on_random_programs' (2665686) panicked at tests/vm_fuzz.rs:916:5:
+mismatches: [1000902280]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    the_vm_and_the_tree_walker_agree_on_random_programs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 39.03s
+

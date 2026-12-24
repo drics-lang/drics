@@ -1,0 +1,156 @@
+{
+  "id": "048-diff-lines",
+  "title": "Line diff from a longest common subsequence",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Compare two lists of lines and return an edit script that turns a into b. Each output line is one input line with a two-character prefix: \"  \" (two spaces) for a line kept from both, \"- \" for a line deleted from a, \"+ \" for a line inserted from b. The kept lines are a longest common subsequence of a and b, so the script has as few \"- \" and \"+ \" lines as possible.\n\nMany scripts are that short, so build exactly this one. Let L(i, j) be the length of the longest common subsequence of a[i:] and b[j:] (L is 0 when either is empty). Start with i = 0 and j = 0 and repeat while i < len(a) and j < len(b):\n- if a[i] == b[j], output \"  \" + a[i] and advance both i and j;\n- otherwise, if L(i + 1, j) >= L(i, j + 1), output \"- \" + a[i] and advance i;\n- otherwise output \"+ \" + b[j] and advance j.\nThen output \"- \" + each remaining line of a, then \"+ \" + each remaining line of b, in order. Lines are compared exactly (case and spaces matter; empty lines are lines too).\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. The hidden tests include lists of dozens of lines that differ in many places, where a recursive LCS without a table takes exponential time; compute L for all i and j once, as a table.",
+  "signatures": [
+    "def diff(a: list[str], b: list[str]) -> list[str]:"
+  ],
+  "functions": [
+    {
+      "name": "diff",
+      "nparams": 2,
+      "params": [
+        "a",
+        "b"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "diff",
+      "args": [
+        "['a', 'b', 'c', 'd']",
+        "['a', 'c', 'd', 'e']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['  a', '- b', '  c', '  d', '+ e']"
+      },
+      "display": "diff(['a', 'b', 'c', 'd'], ['a', 'c', 'd', 'e']) == ['  a', '- b', '  c', '  d', '+ e']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['x', 'y']",
+        "['y', 'x']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- x', '  y', '+ x']"
+      },
+      "display": "diff(['x', 'y'], ['y', 'x']) == ['- x', '  y', '+ x']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]",
+        "['new']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['+ new']"
+      },
+      "display": "diff([], ['new']) == ['+ new']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['same']",
+        "['same']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['  same']"
+      },
+      "display": "diff(['same'], ['same']) == ['  same']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['only']",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- only']"
+      },
+      "display": "diff(['only'], []) == ['- only']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[]",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "[]"
+      },
+      "display": "diff([], []) == []"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['a', 'b']",
+        "['c', 'd']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- a', '- b', '+ c', '+ d']"
+      },
+      "display": "diff(['a', 'b'], ['c', 'd']) == ['- a', '- b', '+ c', '+ d']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['a', 'x', 'b', 'x', 'c']",
+        "['x', 'a', 'b', 'c', 'x']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- a', '  x', '+ a', '  b', '- x', '  c', '+ x']"
+      },
+      "display": "diff(['a', 'x', 'b', 'x', 'c'], ['x', 'a', 'b', 'c', 'x']) == ['- a', '  x', '+ a', '  b', '- x', '  c', '+ x']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['', 'a', '']",
+        "['a', '', ' a']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- ', '  a', '  ', '+  a']"
+      },
+      "display": "diff(['', 'a', ''], ['a', '', ' a']) == ['- ', '  a', '  ', '+  a']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "['p', 'q', 'r', 'p', 'q']",
+        "['q', 'p', 'r', 'q', 'p']"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['- p', '  q', '- r', '  p', '+ r', '  q', '+ p']"
+      },
+      "display": "diff(['p', 'q', 'r', 'p', 'q'], ['q', 'p', 'r', 'q', 'p']) == ['- p', '  q', '- r', '  p', '+ r', '  q', '+ p']"
+    },
+    {
+      "call": "diff",
+      "args": [
+        "[f\"l{(i * 7) % 10}\" for i in range(70)]",
+        "[f\"l{(i * 3) % 10}\" for i in range(70)]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "['  l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '- l9', '- l6', '  l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '- l9', '  l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '  l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '  l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '  l5', '- l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '  l8', '- l5', '- l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '  l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '+ l2', '+ l5', '  l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '+ l2', '  l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '  l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '  l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '  l6', '+ l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '  l3', '+ l6', '+ l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7']"
+      },
+      "display": "diff([f\"l{(i * 7) % 10}\" for i in range(70)], [f\"l{(i * 3) % 10}\" for i in range(70)]) == ['  l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '- l9', '- l6', '  l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '- l9', '  l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '- l2', '  l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '- l5', '  l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '- l8', '  l5', '- l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '- l1', '  l8', '- l5', '- l2', '- l9', '- l6', '- l3', '- l0', '- l7', '- l4', '  l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '+ l2', '+ l5', '  l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '+ l2', '  l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '+ l9', '  l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '+ l6', '  l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '+ l3', '  l6', '+ l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7', '+ l0', '  l3', '+ l6', '+ l9', '+ l2', '+ l5', '+ l8', '+ l1', '+ l4', '+ l7']"
+    }
+  ],
+  "spared": []
+}

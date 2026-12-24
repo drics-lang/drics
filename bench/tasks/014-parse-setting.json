@@ -1,0 +1,71 @@
+{
+  "id": "014-parse-setting",
+  "title": "Parse a key=value setting",
+  "difficulty": "medium",
+  "description": "Declare this record type exactly:\n\ntype Setting {\n    key: Str\n    value: Str\n}\n\nParse a line of the form key=value. Split at the first \"=\" only, so the value may itself contain \"=\". Remove surrounding spaces from both key and value. The value may be empty. If the line has no \"=\", return Err(\"missing =\"). If the key is empty after removing spaces, return Err(\"empty key\"). The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "parse_setting",
+    "params": [
+      {
+        "name": "line",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Setting, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Setting {\n    key: Str\n    value: Str\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"name=drics\""
+      ],
+      "expected": "Ok(Setting { key: \"name\", value: \"drics\" })"
+    },
+    {
+      "args": [
+        "\" port = 8080 \""
+      ],
+      "expected": "Ok(Setting { key: \"port\", value: \"8080\" })"
+    },
+    {
+      "args": [
+        "\"url=a=b\""
+      ],
+      "expected": "Ok(Setting { key: \"url\", value: \"a=b\" })"
+    },
+    {
+      "args": [
+        "\"novalue\""
+      ],
+      "expected": "Err(\"missing =\")"
+    },
+    {
+      "args": [
+        "\" =x\""
+      ],
+      "expected": "Err(\"empty key\")"
+    },
+    {
+      "args": [
+        "\"debug=\""
+      ],
+      "expected": "Ok(Setting { key: \"debug\", value: \"\" })"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"missing =\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "records",
+    "result"
+  ]
+}

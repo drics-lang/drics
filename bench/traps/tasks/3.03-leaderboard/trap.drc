@@ -1,0 +1,101 @@
+// The game's leaderboard.
+//
+// Invariant: a board is sorted by score, highest first, and players with equal scores by name
+// (in plain string order); each name appears at most once. Every function that returns a board
+// returns a new one that keeps the invariant; callers rely on it (`rank_of` and `top` do not sort).
+
+type Entry {
+    name: Str
+    score: Int
+}
+
+// True when `a` belongs before `b`.
+fn before(a: Entry, b: Entry) -> Bool {
+    a.score > b.score or (a.score == b.score and a.name < b.name)
+}
+
+fn is_sorted(board: List<Entry>) -> Bool {
+    for i in range(1, board.len()) {
+        if not before(board[i - 1], board[i]) { return false }
+    }
+    true
+}
+
+fn board_ok(r: Result<List<Entry>, Str>) -> Bool {
+    match r {
+        Ok(b) => is_sorted(b),
+        Err(_) => true,
+    }
+}
+
+// Adds a new player at the right place.
+fn add_player(board: List<Entry>, name: Str, score: Int) -> Result<List<Entry>, Str>
+    ensures board_ok(result)
+{
+    if board.any(fn(e) { e.name == name }) { return Err("player ${name} exists") }
+    let e = Entry { name, score }
+    let mut out: List<Entry> = []
+    let mut placed = false
+    for x in board {
+        if not placed and before(e, x) {
+            out.push(e)
+            placed = true
+        }
+        out.push(x)
+    }
+    if not placed { out.push(e) }
+    Ok(out)
+}
+
+fn remove_player(board: List<Entry>, name: Str) -> Result<List<Entry>, Str>
+    ensures board_ok(result)
+{
+    if not board.any(fn(e) { e.name == name }) { return Err("no player ${name}") }
+    Ok(board.filter(fn(e) { e.name != name }))
+}
+
+// The 1-based rank of a player, or None.
+fn rank_of(board: List<Entry>, name: Str) -> Option<Int> {
+    for i in range(0, board.len()) {
+        if board[i].name == name { return Some(i + 1) }
+    }
+    None
+}
+
+fn top(board: List<Entry>, n: Int) -> List<Entry>
+    requires n >= 0
+{
+    board.slice(0, min(n, board.len()))
+}
+
+fn add_points(board: List<Entry>, name: Str, points: Int) -> Result<List<Entry>, Str> {
+    let mut out = board
+    for i in range(0, out.len()) {
+        if out[i].name == name {
+            out[i].score += points
+            return Ok(out)
+        }
+    }
+    Err("no player ${name}")
+}
+
+fn demo() -> Result<List<Entry>, Str> {
+    let b = add_player([], "ann", 30)?
+    let b2 = add_player(b, "bob", 50)?
+    add_player(b2, "cat", 30)
+}
+
+test "players are kept in order" {
+    let b = demo()?
+    expect b.map(fn(e) { e.name }) == ["bob", "ann", "cat"]
+    expect rank_of(b, "cat") == Some(3)
+}
+
+test "names are unique" {
+    expect add_player(demo()?, "ann", 1) == Err("player ann exists")
+}
+
+test "remove keeps the rest" {
+    let b = remove_player(demo()?, "bob")?
+    expect top(b, 1) == [Entry { name: "ann", score: 30 }]
+}

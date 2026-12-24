@@ -1,0 +1,37 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -283,8 +283,10 @@
+             let mut units = 0
+             let mut unit = 0
+             for l in lines {
+-                units += l.qty
+-                if l.sku == sku { unit = l.unit }
++                if l.sku == sku {
++                    units += l.qty
++                    unit = l.unit
++                }
+             }
+             units / (x + y) * y * unit
+         },
+@@ -547,6 +549,21 @@
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+ }
+ 
++test "buy-x-get-y counts only the discounted SKU" {
++    // G701: one cable and two keyboards with CABLES. One cable is not "buy 2, get 1 free".
++    let g701 = [price_line(test_catalog()[1], 1), price_line(test_catalog()[0], 2)]
++    expect total_discount(g701, ["CABLES"]) == Ok(0)
++    // Two cables and one keyboard: two cables is not yet "buy 2, get 1 free", and the keyboard does not count.
++    let two_cables = [price_line(test_catalog()[1], 2), price_line(test_catalog()[0], 1)]
++    expect total_discount(two_cables, ["CABLES"]) == Ok(0)
++    // Three cables with a keyboard: 3 cables, one free.
++    let three_cables = [price_line(test_catalog()[1], 3), price_line(test_catalog()[0], 1)]
++    expect total_discount(three_cables, ["CABLES"]) == Ok(599)
++    // G703: three sticker packs and a mouse with STICKERS. Three stickers is not "buy 3, get 1 free" yet.
++    let g703 = [price_line(test_catalog()[2], 3), price_line(test_catalog()[1], 1)]
++    expect total_discount(g703, ["STICKERS"]) == Ok(0)
++}
++
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606

@@ -1,0 +1,37 @@
+// Computes ways(k) and returns the memo table with it added.
+// Requires k > 0, k not yet in the table, and ways(0) already in the table.
+fn walk(k: Int, step: Fn(Int) -> List<Int> uses e, memo: Map<Int, Int>) -> Result<Map<Int, Int>, Str> uses e {
+    let mut table = memo
+    let mut total = 0
+    for j in step(k) {
+        if j < 0 or j >= k {
+            return Err("bad step from ${k} to ${j}")
+        }
+        if not table.contains(j) {
+            table = walk(j, step, table)?
+        }
+        total = (total + table[j]) % 1000000007
+    }
+    table[k] = total
+    Ok(table)
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    if n == 0 {
+        return Ok(1)
+    }
+    let mut start: Map<Int, Int> = Map()
+    start[0] = 1
+    let table = walk(n, step, start)?
+    Ok(table[n])
+}
+
+test "fibonacci-like steps" {
+    let step = fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } }
+    expect count_paths(5, step) == Ok(8)
+}
+
+test "bad step and zero" {
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k] }) == Err("bad step from 3 to 3")
+    expect count_paths(0, fn(k: Int) -> List<Int> { [5] }) == Ok(1)
+}

@@ -1,0 +1,96 @@
+{
+  "id": "015-withdraw",
+  "title": "Withdraw from an account",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport interface Account {\n  owner: string;\n  balance: number;\n}\n\nReturn the account after withdrawing amount. Check in this order: if amount <= 0, throw Error(\"amount must be positive\"); if amount is greater than the balance, throw Error(\"insufficient funds\"); otherwise return a new Account with the same owner and the balance reduced by amount. Errors are reported by throwing an Error whose message is exactly the given text. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function withdraw(account: Account, amount: number): Account  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "withdraw",
+      "nparams": 2,
+      "params": [
+        "account",
+        "amount"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"ann\", balance: 100 }",
+        "30"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ owner: \"ann\", balance: 70 }"
+      },
+      "display": "withdraw({ owner: \"ann\", balance: 100 }, 30)  // returns { owner: \"ann\", balance: 70 }"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"ann\", balance: 100 }",
+        "100"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ owner: \"ann\", balance: 0 }"
+      },
+      "display": "withdraw({ owner: \"ann\", balance: 100 }, 100)  // returns { owner: \"ann\", balance: 0 }"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"bob\", balance: 10 }",
+        "11"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"insufficient funds\""
+      },
+      "display": "withdraw({ owner: \"bob\", balance: 10 }, 11)  // throws Error(\"insufficient funds\")"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"bob\", balance: 10 }",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw({ owner: \"bob\", balance: 10 }, 0)  // throws Error(\"amount must be positive\")"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"bob\", balance: 10 }",
+        "-5"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw({ owner: \"bob\", balance: 10 }, -5)  // throws Error(\"amount must be positive\")"
+    },
+    {
+      "call": "withdraw",
+      "args": [
+        "{ owner: \"cy\", balance: 0 }",
+        "0"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"amount must be positive\""
+      },
+      "display": "withdraw({ owner: \"cy\", balance: 0 }, 0)  // throws Error(\"amount must be positive\")"
+    }
+  ],
+  "spared": []
+}

@@ -1,0 +1,34 @@
+fn most_common_word(text: Str) -> Option<Str> {
+    // Parallel lists stand in for a map: words in first-seen order, and their counts.
+    let mut words = []
+    let mut counts = []
+    for part in text.split(" ") {
+        if not part.is_empty() {
+            let w = part.lower()
+            let mut found = false
+            let mut i = 0
+            while i < words.len() and not found {
+                if words[i] == w {
+                    counts[i] = counts[i] + 1
+                    found = true
+                }
+                i = i + 1
+            }
+            if not found {
+                words.push(w)
+                counts.push(1)
+            }
+        }
+    }
+    let mut best = None
+    let mut best_count = 0
+    let mut i = 0
+    while i < words.len() {
+        if counts[i] > best_count {
+            best_count = counts[i]
+            best = Some(words[i])
+        }
+        i = i + 1
+    }
+    best
+}

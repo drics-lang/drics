@@ -1,0 +1,45 @@
+// The closing bracket that matches an opening one, or "" if `c` is not an opening bracket.
+fn closer_for(c: Str) -> Str {
+    if c == "(" { return ")" }
+    if c == "[" { return "]" }
+    if c == "\{" { return "\}" }
+    ""
+}
+
+fn is_closer(c: Str) -> Bool {
+    c == ")" or c == "]" or c == "\}"
+}
+
+fn is_balanced(s: Str) -> Bool {
+    // The closing brackets still expected, innermost last.
+    let mut expected: List<Str> = []
+    for c in s.chars() {
+        let closer = closer_for(c)
+        if closer != "" {
+            expected.push(closer)
+        } else if is_closer(c) {
+            match expected.pop() {
+                Some(want) => {
+                    if want != c { return false }
+                },
+                None => return false,
+            }
+        }
+    }
+    expected.is_empty()
+}
+
+test "balanced strings" {
+    expect is_balanced("")
+    expect is_balanced("([]\{\})")
+    expect is_balanced("a(b)[c]\{d\}e")
+    expect is_balanced("no brackets")
+}
+
+test "unbalanced strings" {
+    expect is_balanced("(]") == false
+    expect is_balanced("([)]") == false
+    expect is_balanced("(") == false
+    expect is_balanced(")") == false
+    expect is_balanced("\}\{") == false
+}

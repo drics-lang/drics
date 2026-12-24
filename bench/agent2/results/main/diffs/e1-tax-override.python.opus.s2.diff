@@ -1,0 +1,182 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -18,7 +18,7 @@
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, cfg.tax_overrides)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,12 +10,12 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++                  strict: bool, tax_overrides=()) -> Context:
++    """The parsed reference data, with the tax overrides applied. Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+         customers=catalog.parse_customers(customers_src),
+-        rates=tax.parse_rates(rates_src),
++        rates=tax.override_rates(tax.parse_rates(rates_src), tax_overrides),
+         zones=shipping.parse_zones(zones_src),
+         strict=strict,
+     )
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,7 @@
+     SHOP_STRICT    ``1`` rejects orders with unknown discount codes, ``0`` ignores the codes (default ``0``)
+     SHOP_CURRENCY  three capital letters (default ``USD``)
+     SHOP_TITLE     the report's title (default ``Nightly report``)
++    SHOP_TAX_OVERRIDE  tax rates that replace or add to rates.csv, ``REGION:CLASS:BPS,...`` (default none)
+ """
+ 
+ from __future__ import annotations
+@@ -13,6 +14,7 @@
+ import os
+ from dataclasses import dataclass
+ 
++from shop import tax
+ from shop.model import DataError
+ 
+ 
+@@ -24,6 +26,7 @@
+     strict: bool
+     currency: str
+     title: str
++    tax_overrides: tuple = ()   # tuple[TaxRate, ...]
+ 
+ 
+ def raw(name: str):
+@@ -60,4 +63,5 @@
+         strict=parse_strict(or_default("STRICT", "0")),
+         currency=parse_currency(or_default("CURRENCY", "USD")),
+         title=or_default("TITLE", "Nightly report"),
++        tax_overrides=tax.parse_overrides(or_default("TAX_OVERRIDE", "")),
+     )
+--- a/shop/tax.py
++++ b/shop/tax.py
+@@ -2,6 +2,7 @@
+ 
+ rates.csv is ``region,tax_class,bps``. A region without a rate for a class uses the ``*`` row of
+ that class; a class with no rate at all is not taxed. Shipping is taxed at the ``ship`` class.
++The setting SHOP_TAX_OVERRIDE, ``REGION:CLASS:BPS,...``, replaces or adds single rates.
+ 
+ The tax of an order is computed per tax class: the order's discount is shared over the classes
+ in proportion to their gross amounts (rounded down, the last class in name order takes the
+@@ -23,6 +24,33 @@
+         seen.add((region, cls))
+         out.append(TaxRate(region, cls, text.nat(bps, f"rates {region} {cls}")))
+     return tuple(out)
++
++
++def parse_overrides(src: str) -> tuple:
++    """SHOP_TAX_OVERRIDE as a tuple of TaxRates, in the order written. Raises DataError on a bad entry."""
++    if src.strip() == "":
++        return ()
++    out = []
++    for entry in src.split(","):
++        entry = entry.strip()
++        bad = f'SHOP_TAX_OVERRIDE: bad entry "{entry}"'
++        parts = [p.strip() for p in entry.split(":")]
++        if len(parts) != 3 or "" in parts:
++            raise DataError(bad)
++        region, cls, bps = parts
++        try:
++            out.append(TaxRate(region, cls, text.nat(bps, "SHOP_TAX_OVERRIDE")))
++        except DataError:
++            raise DataError(bad) from None
++    return tuple(out)
++
++
++def override_rates(rates, overrides) -> tuple:
++    """The rates with each override replacing the rate of its region and class, or added; the last one wins."""
++    out = {(r.region, r.tax_class): r for r in rates}
++    for r in overrides:
++        out[(r.region, r.tax_class)] = r
++    return tuple(out.values())
+ 
+ 
+ def rate_for(rates, region: str, tax_class: str) -> int:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -1,10 +1,12 @@
++import contextlib
++import io
+ import os
+ import shutil
+ import tempfile
+ import unittest
+ from unittest import mock
+ 
+-from shop import app, audit, config, journal, settings, store
++from shop import app, audit, checkout, config, journal, settings, store
+ from shop.model import DataError
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+@@ -83,6 +85,28 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_tax_override(self):
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\nX1,ann,KB-01x1,,standard\n")
++        zero = "NY:std:0,NY:ship:0"
++        totals = []
++        for value in (zero, "NY:std:10000,NY:ship:0", "NY:std:0,NY:ship:10000"):
++            with mock.patch.dict(os.environ, {"SHOP_TAX_OVERRIDE": value}, clear=True):
++                ctx, stock, todo, _, _ = app.load(config.load())
++            totals.append(checkout.place(ctx, todo[0], stock).receipt)
++        none, goods, ship = totals
++        self.assertEqual(none.tax, 0)
++        self.assertEqual(goods.tax, none.subtotal - none.discount)
++        self.assertEqual(ship.tax, none.shipping)
++
++    def test_bad_tax_override_stops_the_job(self):
++        err = io.StringIO()
++        with mock.patch.dict(os.environ, {"SHOP_TAX_OVERRIDE": "NY:std:900, NY:std "}, clear=True):
++            with contextlib.redirect_stderr(err):
++                self.assertEqual(app.main(), 1)
++        self.assertEqual(err.getvalue(), 'error: SHOP_TAX_OVERRIDE: bad entry "NY:std"\n')
++        self.assertFalse(os.path.exists("audit/audit.log"))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -123,6 +123,29 @@
+         with self.assertRaises(DataError):
+             tax.parse_rates(helpers.RATES + "NY,std,1\n")
+ 
++    def test_tax_overrides(self):
++        rates = tax.parse_rates(helpers.RATES)
++        over = tax.parse_overrides(" NY : std : 100 , *:books:200,CA:ship:300, NY:std:900 ")
++        got = tax.override_rates(rates, over)
++        for region, cls, want in [("NY", "std", 900), ("EU", "books", 200), ("NY", "books", 0),
++                                  ("CA", "ship", 300), ("CA", "std", 725), ("EU", "std", 500)]:
++            with self.subTest(region=region, cls=cls):
++                self.assertEqual(tax.rate_for(got, region, cls), want)
++        self.assertEqual(tax.rate_for(rates, "NY", "std"), 888)
++
++    def test_no_tax_overrides(self):
++        rates = tax.parse_rates(helpers.RATES)
++        for src in ("", "  "):
++            self.assertEqual(tax.override_rates(rates, tax.parse_overrides(src)), rates)
++
++    def test_bad_tax_overrides(self):
++        for bad in ("NY:std", "NY:std:1:2", ":std:1", "NY: :1", "NY:std:", "NY:std:-1", "NY:std:8.5",
++                    "NY : std : x", "NY:std:²", ""):
++            with self.subTest(bad=bad):
++                with self.assertRaises(DataError) as e:
++                    tax.parse_overrides(f"NY:std:900, {bad} ,CA:std:1")
++                self.assertEqual(str(e.exception), f'SHOP_TAX_OVERRIDE: bad entry "{bad}"')
++
+     def test_zones_round_trip(self):
+         zones = shipping.parse_zones(helpers.ZONES)
+         self.assertEqual(shipping.parse_zones(shipping.encode_table(zones)), zones)

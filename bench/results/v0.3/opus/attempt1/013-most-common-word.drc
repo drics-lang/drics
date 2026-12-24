@@ -1,0 +1,29 @@
+fn most_common_word(text: Str) -> Option<Str> {
+    let all_words = text.lower().split(" ").filter(fn(w: Str) -> Bool { not w.is_empty() })
+    let mut counts: Map<Str, Int> = Map()
+    for w in all_words {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    let mut best: Option<Str> = None
+    let mut best_count = 0
+    // Scanning in text order with a strict comparison keeps the earliest word on ties.
+    for w in all_words {
+        let c = counts.get(w).unwrap_or(0)
+        if c > best_count {
+            best = Some(w)
+            best_count = c
+        }
+    }
+    best
+}
+
+test "most common word" {
+    expect most_common_word("the cat and the hat") == Some("the")
+    expect most_common_word("a b b a") == Some("a")
+    expect most_common_word("b a A") == Some("a")
+}
+
+test "no words" {
+    expect most_common_word("").is_none()
+    expect most_common_word("   ").is_none()
+}

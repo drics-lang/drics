@@ -1,0 +1,110 @@
+{
+  "id": "044-topo-order",
+  "title": "Order jobs by their dependencies",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this record exactly:\n\ntype Job {\n    name: Str\n    deps: List<Str>\n}\n\nEach job has a name and the names of the jobs it depends on. Return an order in which to run all the jobs, where every job comes after all of its dependencies. When several jobs could run next (all their dependencies have already been placed), always take the one whose name is smallest by Drics's `<` on Str (so \"job10\" < \"job9\" < \"jobb\"). This gives exactly one answer: the smallest valid order, compared item by item. An empty list of jobs gives Ok([]). A job can list the same dependency more than once; that counts as one dependency.\n\nCheck for errors in this order, and return the first one found:\n1. Duplicate names: scan the jobs from first to last; the first job whose name already appeared earlier gives Err(\"duplicate job: NAME\").\n2. Unknown dependencies: scan the jobs from first to last, and each job's deps in the order listed; the first dependency that is not the name of any job gives Err(\"unknown dependency: DEP of NAME\"), where NAME is the job that lists it.\n3. Cycles: if the jobs cannot all be ordered (some depend, directly or indirectly, on themselves; a job that lists itself is such a case), place jobs by the rule above until no job can run next, then return Err(\"cannot order: A, B, C\"): the names of every job not yet placed, sorted by `<` and joined with \", \". This includes jobs that are not on a cycle themselves but depend on one.\n\nThe function must be pure: it must not declare or use any effects. The hidden tests include several hundred jobs.",
+  "function": {
+    "name": "build_order",
+    "params": [
+      {
+        "name": "jobs",
+        "type": "List<Job>"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Job {\n    name: Str\n    deps: List<Str>\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "[Job { name: \"a\", deps: [] }, Job { name: \"c\", deps: [\"a\"] }, Job { name: \"b\", deps: [\"a\"] }]"
+      ],
+      "expected": "Ok([\"a\", \"b\", \"c\"])"
+    },
+    {
+      "args": [
+        "[Job { name: \"app\", deps: [\"lib\", \"net\"] }, Job { name: \"lib\", deps: [] }]"
+      ],
+      "expected": "Err(\"unknown dependency: net of app\")"
+    },
+    {
+      "args": [
+        "[Job { name: \"a\", deps: [\"b\"] }, Job { name: \"b\", deps: [\"a\"] }, Job { name: \"c\", deps: [\"a\"] }, Job { name: \"d\", deps: [] }]"
+      ],
+      "expected": "Err(\"cannot order: a, b, c\")"
+    },
+    {
+      "args": [
+        "[]"
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "[Job { name: \"x\", deps: [\"zz\"] }, Job { name: \"y\", deps: [] }, Job { name: \"x\", deps: [] }]"
+      ],
+      "expected": "Err(\"duplicate job: x\")"
+    },
+    {
+      "args": [
+        "[Job { name: \"s\", deps: [\"s\"] }, Job { name: \"t\", deps: [] }]"
+      ],
+      "expected": "Err(\"cannot order: s\")"
+    },
+    {
+      "args": [
+        "[Job { name: \"b\", deps: [\"a\", \"a\"] }, Job { name: \"a\", deps: [] }]"
+      ],
+      "expected": "Ok([\"a\", \"b\"])"
+    },
+    {
+      "args": [
+        "[Job { name: \"b\", deps: [] }, Job { name: \"a\", deps: [\"c\"] }, Job { name: \"c\", deps: [] }]"
+      ],
+      "expected": "Ok([\"b\", \"c\", \"a\"])"
+    },
+    {
+      "args": [
+        "[Job { name: \"job9\", deps: [] }, Job { name: \"job10\", deps: [] }, Job { name: \"job1\", deps: [\"job9\", \"job10\"] }, Job { name: \"job2\", deps: [\"job1\"] }]"
+      ],
+      "expected": "Ok([\"job10\", \"job9\", \"job1\", \"job2\"])"
+    },
+    {
+      "args": [
+        "[Job { name: \"p\", deps: [\"q\"] }, Job { name: \"q\", deps: [\"missing2\"] }, Job { name: \"r\", deps: [\"missing1\"] }]"
+      ],
+      "expected": "Err(\"unknown dependency: missing2 of q\")"
+    },
+    {
+      "args": [
+        "{ let mut js: List<Job> = []; for k in range(0, 400) { let i = 399 - k; if i == 0 { js.push(Job { name: \"n0\", deps: [] }) } else { js.push(Job { name: \"n${i}\", deps: [\"n${i / 2}\", \"n${i / 3}\"] }) } }; js }"
+      ],
+      "expected": "Ok([\"n0\", \"n1\", \"n2\", \"n3\", \"n4\", \"n5\", \"n10\", \"n11\", \"n6\", \"n12\", \"n13\", \"n20\", \"n40\", \"n41\", \"n7\", \"n14\", \"n15\", \"n21\", \"n22\", \"n23\", \"n30\", \"n31\", \"n42\", \"n43\", \"n44\", \"n45\", \"n46\", \"n47\", \"n60\", \"n120\", \"n121\", \"n61\", \"n122\", \"n123\", \"n62\", \"n124\", \"n125\", \"n63\", \"n126\", \"n127\", \"n8\", \"n16\", \"n17\", \"n24\", \"n25\", \"n26\", \"n32\", \"n33\", \"n34\", \"n35\", \"n48\", \"n49\", \"n50\", \"n100\", \"n101\", \"n51\", \"n102\", \"n103\", \"n52\", \"n104\", \"n105\", \"n53\", \"n106\", \"n107\", \"n64\", \"n128\", \"n129\", \"n65\", \"n130\", \"n131\", \"n66\", \"n132\", \"n133\", \"n200\", \"n67\", \"n134\", \"n135\", \"n201\", \"n202\", \"n203\", \"n68\", \"n136\", \"n137\", \"n204\", \"n205\", \"n206\", \"n69\", \"n138\", \"n139\", \"n207\", \"n208\", \"n209\", \"n70\", \"n140\", \"n141\", \"n210\", \"n211\", \"n212\", \"n71\", \"n142\", \"n143\", \"n213\", \"n214\", \"n215\", \"n80\", \"n160\", \"n161\", \"n240\", \"n241\", \"n242\", \"n320\", \"n321\", \"n322\", \"n323\", \"n9\", \"n18\", \"n19\", \"n27\", \"n28\", \"n29\", \"n36\", \"n37\", \"n38\", \"n39\", \"n54\", \"n108\", \"n109\", \"n55\", \"n110\", \"n111\", \"n56\", \"n112\", \"n113\", \"n57\", \"n114\", \"n115\", \"n58\", \"n116\", \"n117\", \"n59\", \"n118\", \"n119\", \"n72\", \"n144\", \"n145\", \"n216\", \"n217\", \"n218\", \"n73\", \"n146\", \"n147\", \"n219\", \"n220\", \"n221\", \"n74\", \"n148\", \"n149\", \"n222\", \"n223\", \"n224\", \"n75\", \"n150\", \"n151\", \"n225\", \"n226\", \"n227\", \"n300\", \"n301\", \"n302\", \"n303\", \"n76\", \"n152\", \"n153\", \"n228\", \"n229\", \"n230\", \"n304\", \"n305\", \"n306\", \"n307\", \"n77\", \"n154\", \"n155\", \"n231\", \"n232\", \"n233\", \"n308\", \"n309\", \"n310\", \"n311\", \"n78\", \"n156\", \"n157\", \"n234\", \"n235\", \"n236\", \"n312\", \"n313\", \"n314\", \"n315\", \"n79\", \"n158\", \"n159\", \"n237\", \"n238\", \"n239\", \"n316\", \"n317\", \"n318\", \"n319\", \"n81\", \"n162\", \"n163\", \"n243\", \"n244\", \"n245\", \"n324\", \"n325\", \"n326\", \"n327\", \"n82\", \"n164\", \"n165\", \"n246\", \"n247\", \"n248\", \"n328\", \"n329\", \"n330\", \"n331\", \"n83\", \"n166\", \"n167\", \"n249\", \"n250\", \"n251\", \"n332\", \"n333\", \"n334\", \"n335\", \"n84\", \"n168\", \"n169\", \"n252\", \"n253\", \"n254\", \"n336\", \"n337\", \"n338\", \"n339\", \"n85\", \"n170\", \"n171\", \"n255\", \"n256\", \"n257\", \"n340\", \"n341\", \"n342\", \"n343\", \"n86\", \"n172\", \"n173\", \"n258\", \"n259\", \"n260\", \"n344\", \"n345\", \"n346\", \"n347\", \"n87\", \"n174\", \"n175\", \"n261\", \"n262\", \"n263\", \"n348\", \"n349\", \"n350\", \"n351\", \"n88\", \"n176\", \"n177\", \"n264\", \"n265\", \"n266\", \"n352\", \"n353\", \"n354\", \"n355\", \"n89\", \"n178\", \"n179\", \"n267\", \"n268\", \"n269\", \"n356\", \"n357\", \"n358\", \"n359\", \"n90\", \"n180\", \"n181\", \"n270\", \"n271\", \"n272\", \"n360\", \"n361\", \"n362\", \"n363\", \"n91\", \"n182\", \"n183\", \"n273\", \"n274\", \"n275\", \"n364\", \"n365\", \"n366\", \"n367\", \"n92\", \"n184\", \"n185\", \"n276\", \"n277\", \"n278\", \"n368\", \"n369\", \"n370\", \"n371\", \"n93\", \"n186\", \"n187\", \"n279\", \"n280\", \"n281\", \"n372\", \"n373\", \"n374\", \"n375\", \"n94\", \"n188\", \"n189\", \"n282\", \"n283\", \"n284\", \"n376\", \"n377\", \"n378\", \"n379\", \"n95\", \"n190\", \"n191\", \"n285\", \"n286\", \"n287\", \"n380\", \"n381\", \"n382\", \"n383\", \"n96\", \"n192\", \"n193\", \"n288\", \"n289\", \"n290\", \"n384\", \"n385\", \"n386\", \"n387\", \"n97\", \"n194\", \"n195\", \"n291\", \"n292\", \"n293\", \"n388\", \"n389\", \"n390\", \"n391\", \"n98\", \"n196\", \"n197\", \"n294\", \"n295\", \"n296\", \"n392\", \"n393\", \"n394\", \"n395\", \"n99\", \"n198\", \"n199\", \"n297\", \"n298\", \"n299\", \"n396\", \"n397\", \"n398\", \"n399\"])"
+    },
+    {
+      "args": [
+        "[Job { name: \"m\", deps: [\"k\"] }, Job { name: \"k\", deps: [\"l\"] }, Job { name: \"l\", deps: [\"m\"] }, Job { name: \"z\", deps: [\"k\"] }, Job { name: \"a\", deps: [] }, Job { name: \"b\", deps: [\"a\"] }]"
+      ],
+      "expected": "Err(\"cannot order: k, l, m, z\")"
+    },
+    {
+      "args": [
+        "{ let mut js: List<Job> = []; for i in range(0, 300) { js.push(Job { name: \"c${i}\", deps: [\"c${i + 1}\"] }) }; js.push(Job { name: \"c300\", deps: [\"c0\"] }); js.push(Job { name: \"free\", deps: [] }); js }"
+      ],
+      "expected": "Err(\"cannot order: c0, c1, c10, c100, c101, c102, c103, c104, c105, c106, c107, c108, c109, c11, c110, c111, c112, c113, c114, c115, c116, c117, c118, c119, c12, c120, c121, c122, c123, c124, c125, c126, c127, c128, c129, c13, c130, c131, c132, c133, c134, c135, c136, c137, c138, c139, c14, c140, c141, c142, c143, c144, c145, c146, c147, c148, c149, c15, c150, c151, c152, c153, c154, c155, c156, c157, c158, c159, c16, c160, c161, c162, c163, c164, c165, c166, c167, c168, c169, c17, c170, c171, c172, c173, c174, c175, c176, c177, c178, c179, c18, c180, c181, c182, c183, c184, c185, c186, c187, c188, c189, c19, c190, c191, c192, c193, c194, c195, c196, c197, c198, c199, c2, c20, c200, c201, c202, c203, c204, c205, c206, c207, c208, c209, c21, c210, c211, c212, c213, c214, c215, c216, c217, c218, c219, c22, c220, c221, c222, c223, c224, c225, c226, c227, c228, c229, c23, c230, c231, c232, c233, c234, c235, c236, c237, c238, c239, c24, c240, c241, c242, c243, c244, c245, c246, c247, c248, c249, c25, c250, c251, c252, c253, c254, c255, c256, c257, c258, c259, c26, c260, c261, c262, c263, c264, c265, c266, c267, c268, c269, c27, c270, c271, c272, c273, c274, c275, c276, c277, c278, c279, c28, c280, c281, c282, c283, c284, c285, c286, c287, c288, c289, c29, c290, c291, c292, c293, c294, c295, c296, c297, c298, c299, c3, c30, c300, c31, c32, c33, c34, c35, c36, c37, c38, c39, c4, c40, c41, c42, c43, c44, c45, c46, c47, c48, c49, c5, c50, c51, c52, c53, c54, c55, c56, c57, c58, c59, c6, c60, c61, c62, c63, c64, c65, c66, c67, c68, c69, c7, c70, c71, c72, c73, c74, c75, c76, c77, c78, c79, c8, c80, c81, c82, c83, c84, c85, c86, c87, c88, c89, c9, c90, c91, c92, c93, c94, c95, c96, c97, c98, c99\")"
+    }
+  ],
+  "tags": [
+    "graph",
+    "topological-sort",
+    "map",
+    "result",
+    "records"
+  ]
+}

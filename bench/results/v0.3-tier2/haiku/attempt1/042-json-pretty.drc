@@ -1,0 +1,85 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn hex_digit(n: Int) -> Str {
+    "0123456789abcdef".slice(n, n + 1)
+}
+
+fn escape_char(c: Str) -> Str {
+    let code = c.code()
+    if c == "\"" { return "\\\"" }
+    if c == "\\" { return "\\\\" }
+    if code == 10 { return "\\n" }
+    if code == 9 { return "\\t" }
+    if code < 32 { return "\\u00" + hex_digit(code / 16) + hex_digit(code % 16) }
+    c
+}
+
+fn escape(s: Str) -> Str {
+    let mut parts: List<Str> = []
+    for c in s.chars() {
+        parts.push(escape_char(c))
+    }
+    parts.join("")
+}
+
+fn quote(s: Str) -> Str {
+    "\"" + escape(s) + "\""
+}
+
+fn spaces(n: Int) -> Str {
+    " ".repeat(n)
+}
+
+fn bool_text(b: Bool) -> Str {
+    if b { return "true" }
+    "false"
+}
+
+fn arr_text(items: List<Json>, d: Int) -> Str {
+    if items.is_empty() { return "[]" }
+    let mut parts: List<Str> = []
+    for item in items {
+        parts.push(spaces(2 * (d + 1)) + render(item, d + 1))
+    }
+    "[\n" + parts.join(",\n") + "\n" + spaces(2 * d) + "]"
+}
+
+fn obj_text(members: List<Member>, d: Int) -> Str {
+    if members.is_empty() { return "{}" }
+    let mut parts: List<Str> = []
+    for m in members {
+        parts.push(spaces(2 * (d + 1)) + quote(m.key) + ": " + render(m.value, d + 1))
+    }
+    "{\n" + parts.join(",\n") + "\n" + spaces(2 * d) + "}"
+}
+
+fn render(j: Json, d: Int) -> Str {
+    match j {
+        Null => "null",
+        Bool(b) => bool_text(b),
+        Num(n) => n.to_str(),
+        Text(s) => quote(s),
+        Arr(items) => arr_text(items, d),
+        Obj(members) => obj_text(members, d),
+    }
+}
+
+fn pretty(j: Json) -> Str {
+    render(j, 0)
+}
+
+test "pretty nested array and empty object" {
+    expect pretty(Arr([Num(1), Obj([])])) == "[\n  1,\n  {}\n]"
+}

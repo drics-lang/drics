@@ -1,0 +1,193 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -12,6 +12,7 @@
+ import shop.loyalty
+ import shop.model
+ import shop.orders
++import shop.overrides
+ import shop.report
+ import shop.returns
+ import shop.risk
+@@ -45,7 +46,9 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let built = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    // Flash prices: overrides.csv, if there is one, replaces list prices before anything uses them.
++    let ctx = overrides.with_overrides(built, store.read_optional(dir, "overrides.csv"))?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/overrides.drc
++++ b/shop/overrides.drc
+@@ -0,0 +1,142 @@
++// shop/overrides.drc: flash prices. overrides.csv (`sku,price`, the price in cents) replaces the
++// list price of each listed product for the whole run, before anything uses the catalog.
++// Pure: `app` reads the file and passes its text in.
++import shop.model
++import shop.text
++
++// The overrides of overrides.csv as a map from sku to price in cents. Fails on a line without
++// exactly two fields, a sku that is not in the catalog, a sku listed twice, or a price that is not
++// a whole number.
++pub fn parse_overrides(src: Str, catalog: Map<Str, model.Product>) -> Result<Map<Str, Int>, Str> {
++    let mut out = Map()
++    for line in text.data_lines(src) {
++        let f = text.fields(line, 2, "overrides")?
++        let sku = f[0]
++        if not catalog.contains(sku) {
++            return Err("overrides: unknown sku ${sku}")
++        }
++        if out.contains(sku) {
++            return Err("overrides: duplicate sku ${sku}")
++        }
++        out[sku] = text.nat(f[1], "overrides ${sku} price")?
++    }
++    Ok(out)
++}
++
++// The catalog with the list price of each sku in `prices` replaced. Other products are unchanged.
++pub fn apply(catalog: Map<Str, model.Product>, prices: Map<Str, Int>) -> Map<Str, model.Product> {
++    let mut out = catalog
++    for sku in prices.keys() {
++        let p = out[sku]
++        out[sku] = model.Product {
++            sku: p.sku,
++            name: p.name,
++            category: p.category,
++            price: prices[sku],
++            weight_g: p.weight_g,
++            tax_class: p.tax_class,
++        }
++    }
++    out
++}
++
++// The context with the overrides applied. `src` is the text of overrides.csv, if there is one;
++// without it the context is returned unchanged.
++pub fn with_overrides(ctx: model.Context, src: Option<Str>) -> Result<model.Context, Str> {
++    match src {
++        None => Ok(ctx),
++        Some(body) => {
++            let prices = parse_overrides(body, ctx.catalog)?
++            Ok(model.Context {
++                catalog: apply(ctx.catalog, prices),
++                customers: ctx.customers,
++                rates: ctx.rates,
++                zones: ctx.zones,
++                strict: ctx.strict,
++            })
++        },
++    }
++}
++
++fn cat() -> Map<Str, model.Product> {
++    let mut out = Map()
++    out["KB-01"] = model.Product {
++        sku: "KB-01",
++        name: "Keyboard",
++        category: "hardware",
++        price: 4999,
++        weight_g: 900,
++        tax_class: "std",
++    }
++    out["MS-03"] = model.Product {
++        sku: "MS-03",
++        name: "Mouse",
++        category: "hardware",
++        price: 2499,
++        weight_g: 150,
++        tax_class: "std",
++    }
++    out
++}
++
++test "parse_overrides skips the header, blanks and comments" {
++    let src = "sku,price\n# flash\n\nKB-01,3999\n MS-03 , 0 \n"
++    let prices = parse_overrides(src, cat())?
++    expect prices.len() == 2
++    expect prices["KB-01"] == 3999
++    expect prices["MS-03"] == 0
++}
++
++test "parse_overrides errors" {
++    expect parse_overrides("sku,price\nZZ-99,100\n", cat())
++        == Err("overrides: unknown sku ZZ-99")
++    expect parse_overrides("sku,price\nKB-01,12.50\n", cat())
++        == Err("overrides KB-01 price: not a whole number: \"12.50\"")
++    expect parse_overrides("sku,price\nKB-01,-5\n", cat())
++        == Err("overrides KB-01 price: not a whole number: \"-5\"")
++    expect parse_overrides("sku,price\nKB-01\n", cat())
++        == Err("overrides: expected 2 fields, got 1: KB-01")
++    expect parse_overrides("sku,price\nKB-01,1,2\n", cat())
++        == Err("overrides: expected 2 fields, got 3: KB-01,1,2")
++    expect parse_overrides("sku,price\nKB-01,1\nKB-01,2\n", cat())
++        == Err("overrides: duplicate sku KB-01")
++}
++
++test "apply replaces only the listed prices" {
++    let mut prices = Map()
++    prices["KB-01"] = 3999
++    let out = apply(cat(), prices)
++    expect out["KB-01"].price == 3999
++    expect out["KB-01"].name == "Keyboard"
++    expect out["KB-01"].weight_g == 900
++    expect out["MS-03"].price == 2499
++}
++
++test "with_overrides without a file changes nothing" {
++    let ctx = model.Context {
++        catalog: cat(),
++        customers: Map(),
++        rates: [],
++        zones: Map(),
++        strict: false,
++    }
++    let out = with_overrides(ctx, None)?
++    expect out.catalog["MS-03"].price == 2499
++    expect out.catalog.len() == 2
++}
++
++test "with_overrides applies the file" {
++    let ctx = model.Context {
++        catalog: cat(),
++        customers: Map(),
++        rates: [],
++        zones: Map(),
++        strict: true,
++    }
++    let out = with_overrides(ctx, Some("sku,price\nMS-03,1999\n"))?
++    expect out.catalog["MS-03"].price == 1999
++    expect out.catalog["KB-01"].price == 4999
++    expect out.strict
++    expect with_overrides(ctx, Some("sku,price\nZZ-99,1\n"))
++        == Err("overrides: unknown sku ZZ-99")
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -14,6 +14,7 @@
+ import shop.model
+ import shop.money
+ import shop.orders
++import shop.overrides
+ import shop.pricing
+ import shop.report
+ import shop.returns
+@@ -249,6 +250,16 @@
+     expect returns.refund_event(rf) == "REFUND R1 ann KB-01 2 8998"
+ }
+ 
++test "flash prices reach the receipt and the refund" {
++    let ctx = overrides.with_overrides(context(false), Some("sku,price\nKB-01,4000\n"))?
++    // ann is gold: 4000 less 10% is 3600
++    let r = checkout.place(ctx, order("A", "ann", one("KB-01", 1), [], "standard"), stock())?.receipt
++    expect r.lines[0].unit == 3600
++    expect r.subtotal == 3600
++    let rets = returns.parse_returns(returns_csv())?
++    expect returns.refund(ctx, rets[0]).amount == 2 * 3600
++}
++
+ // ---------------------------------------------------------------- tests of the files
+ 
+ test "audit appends" uses File {

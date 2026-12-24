@@ -1,0 +1,52 @@
+type Move {
+    row: Int
+    col: Int
+    delta: Int
+}
+
+fn in_bounds(grid: List<List<Int>>, row: Int, col: Int) -> Bool {
+    if row < 0 or row >= grid.len() { return false }
+    let cells = grid[row]
+    col >= 0 and col < cells.len()
+}
+
+fn history(grid: List<List<Int>>, moves: List<Move>) -> Result<List<List<List<Int>>>, Str> {
+    let mut current: List<List<Int>> = grid
+    let mut snapshots: List<List<List<Int>>> = []
+    let mut k = 0
+    for m in moves {
+        k += 1
+        if not in_bounds(current, m.row, m.col) {
+            return Err("move ${k} out of bounds")
+        }
+        let mut cells = current[m.row]
+        cells[m.col] = cells[m.col] + m.delta
+        current[m.row] = cells
+        snapshots.push(current)
+    }
+    Ok(snapshots)
+}
+
+test "history keeps every snapshot" {
+    let g: List<List<Int>> = [[0, 0], [0, 0]]
+    let moves = [Move { row: 0, col: 1, delta: 5 }, Move { row: 1, col: 0, delta: 2 }]
+    expect history(g, moves) == Ok([[[0, 5], [0, 0]], [[0, 5], [2, 0]]])
+    expect g == [[0, 0], [0, 0]]
+}
+
+test "history reports the failing move" {
+    let g: List<List<Int>> = [[1]]
+    let moves = [Move { row: 0, col: 0, delta: 1 }, Move { row: 0, col: 1, delta: 1 }]
+    expect history(g, moves) == Err("move 2 out of bounds")
+}
+
+test "history rejects negative positions" {
+    let g: List<List<Int>> = [[1]]
+    expect history(g, [Move { row: -1, col: 0, delta: 1 }]) == Err("move 1 out of bounds")
+    expect history(g, [Move { row: 0, col: -1, delta: 1 }]) == Err("move 1 out of bounds")
+}
+
+test "history with no moves" {
+    let g: List<List<Int>> = [[1, 2]]
+    expect history(g, []) == Ok([])
+}

@@ -1,0 +1,28 @@
+type Discount {
+    kind: Str
+    amount: Int
+}
+
+fn final_price(price_cents: Int, cost_cents: Int, discounts: List<Discount>) -> Result<Int, Str> {
+    if price_cents < 0 or cost_cents < 0 { return Err("bad price") }
+    if cost_cents > price_cents { return Err("cost above price") }
+    for d in discounts {
+        if d.kind == "percent" {
+            if d.amount < 0 or d.amount > 100 { return Err("bad percent ${d.amount}") }
+        } else if d.kind == "fixed" {
+            if d.amount < 0 { return Err("bad fixed ${d.amount}") }
+        } else {
+            return Err("unknown discount ${d.kind}")
+        }
+    }
+    let mut price = price_cents
+    for d in discounts {
+        if d.kind == "percent" {
+            price -= price * d.amount / 100
+        } else {
+            price -= d.amount
+        }
+        if price < cost_cents { price = cost_cents }
+    }
+    Ok(price)
+}

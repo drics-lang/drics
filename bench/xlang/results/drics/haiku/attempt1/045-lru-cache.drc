@@ -1,0 +1,65 @@
+// Returns the parsed number, or an Err naming the operation and the bad word.
+fn num(word: Str, n: Int) -> Result<Int, Str> {
+    match word.parse_int() {
+        Ok(v) => Ok(v),
+        Err(_) => Err("op ${n}: bad number: ${word}"),
+    }
+}
+
+// Removes every occurrence of k from a list of keys.
+fn without(xs: List<Int>, k: Int) -> List<Int> {
+    xs.filter(fn(x) { x != k })
+}
+
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut values: Map<Int, Int> = Map()
+    let mut order: List<Int> = []        // least recently used first
+    let mut results: List<Int> = []
+    let mut n = 0
+    for op in ops {
+        n += 1
+        let words = op.words()
+        if words.is_empty() {
+            return Err("op ${n}: empty op")
+        }
+        let cmd = words[0]
+        match cmd {
+            "put" => {
+                if words.len() != 3 {
+                    return Err("op ${n}: wrong number of arguments")
+                }
+                let key = num(words[1], n)?
+                let val = num(words[2], n)?
+                values[key] = val
+                order = without(order, key)
+                order.push(key)
+                if values.len() > capacity {
+                    let old = order.remove(0)
+                    values.remove(old);
+                }
+            },
+            "get" => {
+                if words.len() != 2 {
+                    return Err("op ${n}: wrong number of arguments")
+                }
+                let key = num(words[1], n)?
+                match values.get(key) {
+                    Some(v) => {
+                        results.push(v)
+                        order = without(order, key)
+                        order.push(key)
+                    },
+                    None => results.push(0 - 1),
+                }
+            },
+            _ => return Err("op ${n}: unknown command: ${cmd}"),
+        }
+    }
+    Ok(results)
+}
+
+test "lru basic eviction" {
+    expect lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"]) == Ok([10, 0 - 1, 30, 10])
+}

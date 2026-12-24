@@ -1,0 +1,179 @@
+type Tok {
+    kind: Str
+    value: Int
+    pos: Int
+}
+
+enum Node {
+    Num(Int),
+    Neg(Node),
+    Bin(Str, Node, Node),
+}
+
+fn is_allowed(c: Str) -> Bool {
+    c.is_digit() or c == " " or "+-*/%()".contains(c)
+}
+
+fn check_chars(src: Str) -> Result<Unit, Str> {
+    let mut i = 0
+    while i < src.len() {
+        let c = src[i]
+        if not is_allowed(c) {
+            return Err("unexpected character '${c}' at ${i}")
+        }
+        i += 1
+    }
+    Ok(())
+}
+
+fn tokenize(src: Str) -> Result<List<Tok>, Str> {
+    let mut toks: List<Tok> = []
+    let mut i = 0
+    while i < src.len() {
+        let c = src[i]
+        if c == " " {
+            i += 1
+        } else if c.is_digit() {
+            let start = i
+            while i < src.len() {
+                if not src[i].is_digit() { break }
+                i += 1
+            }
+            let text = src.slice(start, i)
+            let value = text.parse_int()?
+            toks.push(Tok { kind: "num", value: value, pos: start })
+        } else {
+            toks.push(Tok { kind: c, value: 0, pos: i })
+            i += 1
+        }
+    }
+    Ok(toks)
+}
+
+fn parse_unary(toks: List<Tok>, i: Int) -> Result<(Node, Int), Str> {
+    match toks.get(i) {
+        None => Err("unexpected end of input"),
+        Some(t) => {
+            if t.kind == "-" {
+                let (inner, j) = parse_unary(toks, i + 1)?
+                Ok((Neg(inner), j))
+            } else if t.kind == "num" {
+                Ok((Num(t.value), i + 1))
+            } else if t.kind == "(" {
+                let (inner, j) = parse_expr(toks, i + 1)?
+                match toks.get(j) {
+                    None => Err("unexpected end of input"),
+                    Some(c) => {
+                        if c.kind == ")" {
+                            Ok((inner, j + 1))
+                        } else {
+                            Err("expected ')' at ${c.pos}")
+                        }
+                    }
+                }
+            } else {
+                Err("expected a number at ${t.pos}")
+            }
+        }
+    }
+}
+
+fn parse_term(toks: List<Tok>, i: Int) -> Result<(Node, Int), Str> {
+    let (lhs, j) = parse_unary(toks, i)?
+    let mut acc = lhs
+    let mut k = j
+    while k < toks.len() {
+        let t = toks[k]
+        if not (t.kind == "*" or t.kind == "/" or t.kind == "%") { break }
+        let (rhs, k2) = parse_unary(toks, k + 1)?
+        acc = Bin(t.kind, acc, rhs)
+        k = k2
+    }
+    Ok((acc, k))
+}
+
+fn parse_expr(toks: List<Tok>, i: Int) -> Result<(Node, Int), Str> {
+    let (lhs, j) = parse_term(toks, i)?
+    let mut acc = lhs
+    let mut k = j
+    while k < toks.len() {
+        let t = toks[k]
+        if not (t.kind == "+" or t.kind == "-") { break }
+        let (rhs, k2) = parse_term(toks, k + 1)?
+        acc = Bin(t.kind, acc, rhs)
+        k = k2
+    }
+    Ok((acc, k))
+}
+
+fn parse_all(toks: List<Tok>) -> Result<Node, Str> {
+    let (node, j) = parse_expr(toks, 0)?
+    match toks.get(j) {
+        None => Ok(node),
+        Some(t) => Err("unexpected token at ${t.pos}"),
+    }
+}
+
+fn eval_node(n: Node) -> Result<Int, Str> {
+    match n {
+        Num(v) => Ok(v),
+        Neg(inner) => {
+            let v = eval_node(inner)?
+            Ok(0 - v)
+        }
+        Bin(op, l, r) => {
+            let a = eval_node(l)?
+            let b = eval_node(r)?
+            if op == "+" {
+                Ok(a + b)
+            } else if op == "-" {
+                Ok(a - b)
+            } else if op == "*" {
+                Ok(a * b)
+            } else if b == 0 {
+                Err("division by zero")
+            } else if op == "/" {
+                Ok(a / b)
+            } else {
+                Ok(a % b)
+            }
+        }
+    }
+}
+
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    check_chars(src)?
+    let toks = tokenize(src)?
+    let tree = parse_all(toks)?
+    eval_node(tree)
+}
+
+test "examples from the task" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+}
+
+test "precedence and negation" {
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("-2 * 3") == Ok(-6)
+    expect eval_arith("1 -2") == Ok(-1)
+}
+
+test "syntax errors" {
+    expect eval_arith("") == Err("unexpected end of input")
+    expect eval_arith("   ") == Err("unexpected end of input")
+    expect eval_arith("1 2") == Err("unexpected token at 2")
+    expect eval_arith("3 + 4)") == Err("unexpected token at 5")
+    expect eval_arith("1 + )") == Err("expected a number at 4")
+    expect eval_arith("(1 + 2 3") == Err("expected ')' at 6")
+}
+
+test "characters and division" {
+    expect eval_arith("1 & 2 +") == Err("unexpected character '&' at 2")
+    expect eval_arith("7 / (2 - 2)") == Err("division by zero")
+    expect eval_arith("7 / (2 - 2") == Err("unexpected end of input")
+    expect eval_arith("7 % -3") == Ok(1)
+    expect eval_arith("-7 / 2") == Ok(-3)
+}

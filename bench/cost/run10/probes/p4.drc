@@ -1,0 +1,23 @@
+fn fib(n: Int, memo: Map<Int, Int>) -> (Int, Map<Int, Int>) {
+    if n < 2 { return (n, memo) }
+    if let Some(v) = memo.get(n) { return (v, memo) }
+    let (a, m1) = fib(n - 1, memo)
+    let (b, m2) = fib(n - 2, m1)
+    let mut m = m2
+    m[n] = a + b
+    (a + b, m)
+}
+
+fn marks(s: Str) -> Str {
+    let mut parts = []
+    for c in s {
+        if c == "{" or c == "}" { parts.push("|") } else { parts.push(c) }
+    }
+    parts.join("")
+}
+
+test "t" {
+    let (v, _) = fib(80, Map())
+    expect v == 23416728348467685
+    expect marks("a{b}") == "a|b|"
+}

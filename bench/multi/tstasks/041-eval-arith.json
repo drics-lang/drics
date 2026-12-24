@@ -1,0 +1,155 @@
+{
+  "id": "041-eval-arith",
+  "title": "Parse and evaluate arithmetic with exact errors",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Evaluate an integer arithmetic expression given as text. Work in two stages: first parse the whole text (reporting the first syntax error), and only then evaluate it. Errors are reported by throwing an Error whose message is exactly the given text.\n\nCharacters. The text may contain only digits, spaces and the characters + - * / % ( ). Positions count characters from 0. Before parsing, scan the whole text from the left: if it contains any other character, throw Error(\"unexpected character 'C' at P\") for the first such character C at position P, even if a syntax error would come earlier.\n\nTokens. Spaces separate tokens and are otherwise ignored. A number is a maximal run of digits (so \"1 2\" is two numbers). The tests never use a number or an intermediate value beyond Number.MAX_SAFE_INTEGER. The other tokens are the single characters + - * / % ( ).\n\nGrammar, with the usual precedence and left associativity:\n  expr  = term ((\"+\" | \"-\") term)*\n  term  = unary ((\"*\" | \"/\" | \"%\") unary)*\n  unary = \"-\" unary | number | \"(\" expr \")\"\nSo \"-\" before a number, a parenthesis or another \"-\" is negation and binds tighter than * / %: \"2 * -3\" is -6, \"--4\" is 4 and \"-2 * 3\" is (-2) * 3. There is no unary \"+\".\n\nSyntax errors. Parse from left to right and throw the first error met:\n- where a number, \"-\" or \"(\" is required and the text has ended: Error(\"unexpected end of input\") (this includes an empty or all-space text, and a missing \")\" at the very end, as in \"(1 + 2\");\n- where a number, \"-\" or \"(\" is required and another token is found: Error(\"expected a number at P\"), P being that token's position;\n- where the \")\" closing a \"(\" is required and another token is found: Error(\"expected ')' at P\");\n- when a complete expr has been parsed and tokens remain: Error(\"unexpected token at P\") for the first remaining token (as in \"3 + 4)\" or \"1 2\").\n\nEvaluation. + - * as usual; / rounds toward zero, like Math.trunc(a / b); % is JavaScript's %, which already takes the sign of the left operand (so -7 / 2 is -3 and 7 % -3 is 1). If the right operand of / or % is 0, throw Error(\"division by zero\"). Syntax errors win over division by zero, because the whole text is parsed first.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "export function eval_arith(src: string): number  // throws Error on failure"
+  ],
+  "functions": [
+    {
+      "name": "eval_arith",
+      "nparams": 1,
+      "params": [
+        "src"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"2 + 3 * (4 - 1)\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "11"
+      },
+      "display": "eval_arith(\"2 + 3 * (4 - 1)\")  // returns 11"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"-7 / 2 + 10 % 4\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-1"
+      },
+      "display": "eval_arith(\"-7 / 2 + 10 % 4\")  // returns -1"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"(1 + 2\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unexpected end of input\""
+      },
+      "display": "eval_arith(\"(1 + 2\")  // throws Error(\"unexpected end of input\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"2 * -3 - --4 + 7 % -3\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-9"
+      },
+      "display": "eval_arith(\"2 * -3 - --4 + 7 % -3\")  // returns -9"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"1 + * 2\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"expected a number at 4\""
+      },
+      "display": "eval_arith(\"1 + * 2\")  // throws Error(\"expected a number at 4\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"(4 2)\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"expected ')' at 3\""
+      },
+      "display": "eval_arith(\"(4 2)\")  // throws Error(\"expected ')' at 3\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"3 + 4)\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unexpected token at 5\""
+      },
+      "display": "eval_arith(\"3 + 4)\")  // throws Error(\"unexpected token at 5\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"1 + 2 x 1 / 0\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"unexpected character 'x' at 6\""
+      },
+      "display": "eval_arith(\"1 + 2 x 1 / 0\")  // throws Error(\"unexpected character 'x' at 6\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"5 / (2 - 2) + )\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"expected a number at 14\""
+      },
+      "display": "eval_arith(\"5 / (2 - 2) + )\")  // throws Error(\"expected a number at 14\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"10 % (5 - 5)\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"division by zero\""
+      },
+      "display": "eval_arith(\"10 % (5 - 5)\")  // throws Error(\"division by zero\")"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-5\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "-777"
+      },
+      "display": "eval_arith(\"1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-6*7+8-9*1+2-3*4+5-5\")  // returns -777"
+    },
+    {
+      "call": "eval_arith",
+      "args": [
+        "\"(\".repeat(100) + \"6 * 7\" + \")\".repeat(100)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "42"
+      },
+      "display": "eval_arith(\"(\".repeat(100) + \"6 * 7\" + \")\".repeat(100))  // returns 42"
+    }
+  ],
+  "spared": []
+}

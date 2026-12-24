@@ -1,0 +1,32 @@
+// Returns the first item whose value already appeared earlier in the list.
+// `seen` is a map used as a set, so each lookup avoids scanning the list.
+fn first_repeated(items: List<Str>) -> Option<Str> {
+    let mut seen: Map<Str, Bool> = Map()
+    for item in items {
+        if seen.contains(item) { return Some(item) }
+        seen[item] = true
+    }
+    None
+}
+
+test "finds a repeated item" {
+    expect first_repeated(["a", "b", "a"]) == Some("a")
+}
+
+test "the earliest repeat wins, not the earliest first appearance" {
+    expect first_repeated(["a", "b", "b", "a"]) == Some("b")
+}
+
+test "no repeats gives None" {
+    expect first_repeated(["a", "b", "c"]) == None
+    expect first_repeated([]) == None
+    expect first_repeated(["a"]) == None
+}
+
+test "comparison is case-sensitive and exact" {
+    expect first_repeated(["a", "A", "a "]) == None
+}
+
+test "the empty string is an ordinary item" {
+    expect first_repeated(["", "x", ""]) == Some("")
+}

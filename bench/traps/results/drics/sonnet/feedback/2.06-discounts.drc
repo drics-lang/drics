@@ -1,0 +1,46 @@
+type Discount {
+    kind: Str
+    amount: Int
+}
+
+fn final_price(price_cents: Int, cost_cents: Int, discounts: List<Discount>) -> Result<Int, Str> {
+    if price_cents < 0 or cost_cents < 0 {
+        return Err("bad price")
+    }
+    if cost_cents > price_cents {
+        return Err("cost above price")
+    }
+
+    // Validate every discount before applying any.
+    for d in discounts {
+        if d.kind == "percent" {
+            if d.amount < 0 or d.amount > 100 {
+                return Err("bad percent ${d.amount}")
+            }
+        } else if d.kind == "fixed" {
+            if d.amount < 0 {
+                return Err("bad fixed ${d.amount}")
+            }
+        } else {
+            return Err("unknown discount ${d.kind}")
+        }
+    }
+
+    let mut price = price_cents
+    for d in discounts {
+        if d.kind == "percent" {
+            price = price - price * d.amount / 100
+        } else {
+            price = price - d.amount
+        }
+        price = max(price, cost_cents)
+    }
+    Ok(price)
+}
+
+test "discounts" {
+    expect final_price(1000, 500, [Discount { kind: "percent", amount: 10 }]) == Ok(900)
+    expect final_price(1000, 900, [Discount { kind: "fixed", amount: 300 }]) == Ok(900)
+    expect final_price(1000, 0, [Discount { kind: "percent", amount: 101 }]) == Err("bad percent 101")
+    expect final_price(999, 0, [Discount { kind: "percent", amount: 15 }]) == Ok(850)
+}

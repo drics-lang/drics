@@ -1,0 +1,44 @@
+fn is_balanced(s: Str) -> Bool {
+    // Braces are built from their code points, so no escaping is needed.
+    let open_brace = from_code(123)
+    let close_brace = from_code(125)
+
+    // The closing brackets still expected, most recent last.
+    let mut expected: List<Str> = []
+
+    for c in s.chars() {
+        if c == "(" {
+            expected.push(")")
+        }
+        if c == "[" {
+            expected.push("]")
+        }
+        if c == open_brace {
+            expected.push(close_brace)
+        }
+        if c == ")" or c == "]" or c == close_brace {
+            let want = expected.pop().unwrap_or("")
+            if want != c {
+                return false
+            }
+        }
+    }
+
+    expected.is_empty()
+}
+
+test "balanced strings" {
+    let braces = from_code(123) + from_code(125)
+    expect is_balanced("")
+    expect is_balanced("([]" + braces + ")")
+    expect is_balanced("a(b[c]d)e")
+    expect is_balanced("no brackets")
+}
+
+test "unbalanced strings" {
+    expect is_balanced("(]") == false
+    expect is_balanced("([)]") == false
+    expect is_balanced("(") == false
+    expect is_balanced(")") == false
+    expect is_balanced(from_code(125) + from_code(123)) == false
+}

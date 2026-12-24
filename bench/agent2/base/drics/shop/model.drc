@@ -1,0 +1,111 @@
+// shop/model.drc: the records the other modules share.
+//
+// Values are never changed in place: a changed copy is made. Amounts are whole cents (Int);
+// weights are grams. Errors are `Str` values in `Result`s: a bad data file or setting stops the
+// job, a rejected order carries its reason and the job goes on with the next order.
+
+pub type Product {
+    sku: Str
+    name: Str
+    category: Str
+    price: Int     // list price of one unit, cents
+    weight_g: Int  // weight of one unit, grams
+    tax_class: Str // std, reduced, books, exempt, ...
+}
+
+pub type Customer {
+    id: Str
+    name: Str
+    tier: Str    // basic, silver or gold
+    region: Str  // NY, CA, ... (a key of the tax and zone tables)
+    exempt: Bool // tax-exempt customers pay no tax at all
+}
+
+pub type StockItem {
+    sku: Str
+    units: Int
+    reorder_at: Int // reorder when units fall to this level or below
+}
+
+pub type Line {
+    sku: Str
+    qty: Int
+}
+
+pub type Order {
+    id: Str
+    customer: Str
+    lines: List<Line>
+    codes: List<Str> // as written in the file
+    ship: Str        // standard, express or pickup
+}
+
+pub type PricedLine {
+    sku: Str
+    name: Str
+    category: Str
+    qty: Int
+    unit: Int  // unit price after the tier and bulk reductions
+    gross: Int // unit * qty
+    tax_class: Str
+    weight_g: Int // weight of the whole line
+}
+
+pub type TaxRate {
+    region: Str // a region, or "*" for every region without its own rate
+    tax_class: Str
+    bps: Int // basis points: 875 is 8.75%
+}
+
+pub type Zone {
+    region: Str
+    zone: Str
+    base: Int   // cents for the first kilogram or less
+    per_kg: Int // cents per started kilogram
+}
+
+// Everything an order is priced against, parsed once per run.
+pub type Context {
+    catalog: Map<Str, Product>
+    customers: Map<Str, Customer>
+    rates: List<TaxRate>
+    zones: Map<Str, Zone>
+    strict: Bool // reject orders with unknown discount codes (else ignore the code)
+}
+
+pub type Receipt {
+    order_id: Str
+    customer_id: Str
+    customer_name: Str
+    tier: Str
+    region: Str
+    lines: List<PricedLine>
+    subtotal: Int
+    discount: Int
+    shipping: Int
+    tax: Int
+    total: Int // subtotal - discount + shipping + tax
+}
+
+// A placed order: its receipt and the stock that is left.
+pub type Placed {
+    receipt: Receipt
+    stock: Map<Str, StockItem>
+}
+
+pub type Reject {
+    order_id: Str
+    reason: Str
+}
+
+pub type Invoice {
+    number: Int
+    order_id: Str
+    customer_name: Str
+    tier: Str
+    net: Int // total without tax
+    tax: Int
+    total: Int
+    due_days: Int
+    installments: List<Int> // amounts that add up to total
+}

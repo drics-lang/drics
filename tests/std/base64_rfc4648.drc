@@ -1,0 +1,67 @@
+// std.base64 and std.hex against the test vectors of RFC 4648, section 10, and their errors.
+import std.base64
+import std.hex
+
+fn vectors() -> List<(Str, Str, Str)> {
+    [
+        ("", "", ""),
+        ("f", "Zg==", "66"),
+        ("fo", "Zm8=", "666f"),
+        ("foo", "Zm9v", "666f6f"),
+        ("foob", "Zm9vYg==", "666f6f62"),
+        ("fooba", "Zm9vYmE=", "666f6f6261"),
+        ("foobar", "Zm9vYmFy", "666f6f626172"),
+    ]
+}
+
+fn main() uses Io {
+    for (plain, b64, h) in vectors() {
+        print(
+            "${base64.encode(plain.bytes())} ${hex.encode(plain.bytes())} ${b64 == base64.encode(plain.bytes())} ${h}",
+        )
+    }
+    print(base64.decode("Zm9v"))
+    print(base64.decode("Zm9"))
+    print(base64.decode("Zm9vY*=="))
+    print(base64.decode("Zh=="))
+    print(base64.encode_url(Bytes.from_list([251, 255, 191])))
+    print(base64.decode_url("-_-_"))
+}
+
+test "the RFC 4648 vectors, both ways" {
+    for (plain, b64, h) in vectors() {
+        expect base64.encode(plain.bytes()) == b64
+        expect base64.decode(b64) == Ok(plain.bytes())
+        expect hex.encode(plain.bytes()) == h
+        expect hex.decode(h) == Ok(plain.bytes())
+        expect base64.encode_url(plain.bytes()) == b64.replace("=", "")
+        expect base64.decode_url(b64.replace("=", "")) == Ok(plain.bytes())
+        expect base64.decode_url(b64) == Ok(plain.bytes())
+    }
+}
+
+test "the URL-safe alphabet" {
+    let b = Bytes.from_list([251, 255, 191, 0, 62])
+    expect base64.encode(b) == "+/+/AD4="
+    expect base64.encode_url(b) == "-_-_AD4"
+    expect base64.decode_url("-_-_AD4") == Ok(b)
+    expect base64.decode("-_-_AD4=").is_err()
+    expect base64.decode_url("+/+/AD4=").is_err()
+}
+
+test "strict decoding" {
+    expect base64.decode("Zm9") == Err("base64: 3 characters, but base64 comes in groups of 4")
+    expect base64.decode("Zm9vY*==") == Err("base64: character 6, \"*\", is not a base64 digit")
+    expect base64.decode("Zh==") == Err("base64: the last group leaves bits set after the data")
+    expect base64.decode("Z===").is_err()
+    expect base64.decode("=Zm9").is_err()
+    expect base64.decode_url("Z")
+        == Err("base64 (URL-safe): 1 characters cannot end a group: a last group has 2, 3 or 4")
+    expect base64.decode("Zm9v\n").is_err()
+}
+
+test "every byte round-trips" {
+    let all = Bytes.from_list(range(0, 256))
+    expect base64.decode(base64.encode(all)) == Ok(all)
+    expect base64.decode_url(base64.encode_url(all)) == Ok(all)
+}

@@ -1,0 +1,54 @@
+// Returns the `count` smallest positive ids that are not in `existing`, ascending.
+fn assign_ids(existing: List<Int>, count: Int) -> Result<List<Int>, Str> {
+    if count < 0 { return Err("count must not be negative") }
+
+    let mut seen: Map<Int, Bool> = Map()
+    for id in existing {
+        if id <= 0 { return Err("invalid id ${id}") }
+        if seen.contains(id) { return Err("duplicate id ${id}") }
+        seen[id] = true
+    }
+
+    let mut ids: List<Int> = []
+    let mut candidate = 1
+    while ids.len() < count {
+        if not seen.contains(candidate) {
+            ids.push(candidate)
+        }
+        candidate += 1
+    }
+    Ok(ids)
+}
+
+test "fills gaps first" {
+    let ex: List<Int> = [1, 2, 4]
+    expect assign_ids(ex, 2) == Ok([3, 5])
+}
+
+test "existing in any order" {
+    let ex: List<Int> = [5, 1, 3]
+    expect assign_ids(ex, 3) == Ok([2, 4, 6])
+}
+
+test "no existing ids" {
+    let ex: List<Int> = []
+    expect assign_ids(ex, 3) == Ok([1, 2, 3])
+}
+
+test "zero count still checks existing" {
+    let good: List<Int> = [1]
+    let none: List<Int> = []
+    expect assign_ids(good, 0) == Ok(none)
+    let bad: List<Int> = [1, 0]
+    expect assign_ids(bad, 0) == Err("invalid id 0")
+}
+
+test "errors in order" {
+    let dup: List<Int> = [2, 2]
+    expect assign_ids(dup, 1) == Err("duplicate id 2")
+    let dup_first: List<Int> = [2, 2, -1]
+    expect assign_ids(dup_first, 1) == Err("duplicate id 2")
+    let invalid_first: List<Int> = [-1, 2, 2]
+    expect assign_ids(invalid_first, 1) == Err("invalid id -1")
+    expect assign_ids(invalid_first, -1) == Err("count must not be negative")
+}

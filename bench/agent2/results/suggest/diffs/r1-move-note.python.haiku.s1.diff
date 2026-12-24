@@ -1,0 +1,168 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,7 +6,6 @@
+ 
+ import sys
+ 
+-from shop import money
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+                   risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+@@ -22,14 +21,6 @@
+                                  src["zones.csv"], cfg.strict)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+-
+-
+-def order_note(r) -> str:
+-    """The NOTE audit line of an accepted order: id, customer and total with the currency, and the
+-    region when SHOP_NOTE_REGION=1."""
+-    cur = settings.get("CURRENCY", "USD")
+-    region = f" ({r.region})" if settings.flag("NOTE_REGION") else ""
+-    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, cur)}{region}"
+ 
+ 
+ def take_returns(cfg, ctx, stock, todo):
+@@ -54,7 +45,9 @@
+     first_invoice = settings.get_int("INVOICE_START", 1)
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+-    receipts, rejects = [], []
++    receipts, rejects, notes = [], [], []
++    note_currency = settings.get("CURRENCY", "USD")
++    note_region = settings.flag("NOTE_REGION")
+     for order in todo:
+         try:
+             placed = checkout.place(ctx, order, stock)
+@@ -73,7 +66,9 @@
+         stock = placed.stock
+         receipts.append(placed.receipt)
+         journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
+-        journal.write(cfg.audit_path, "NOTE", order_note(placed.receipt))
++        note = report.order_note(placed.receipt, note_currency, note_region)
++        notes.append(note)
++        journal.write(cfg.audit_path, "NOTE", note)
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+@@ -82,7 +77,7 @@
+     journal.write_lines(cfg.audit_path, [billing.invoice_event(i) for i in invs])
+     activity.record("RUN", f"end {cfg.run_id} accepted={len(receipts)} rejected={len(rejects)}")
+     return report.render(cfg.title, cfg.run_id, cfg.currency, receipts, rejects, invs,
+-                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3))
++                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3), notes)
+ 
+ 
+ def main() -> int:
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -13,6 +13,20 @@
+     return (f"  {text.pad_right(r.order_id, 6)}{text.pad_right(r.customer_id, 5)}"
+             f"{money_cell(r.subtotal)}{money_cell(r.discount)}{money_cell(r.shipping)}"
+             f"{money_cell(r.tax)}{money_cell(r.total)}")
++
++
++def order_note(r, currency: str, show_region: bool) -> str:
++    """The NOTE line of an accepted order: id, customer and total with the currency, and the
++    region when ``show_region`` is true."""
++    region = f" ({r.region})" if show_region else ""
++    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, currency)}{region}"
++
++
++def notes_section(notes) -> list:
++    """The order notes, one line per accepted order."""
++    if not notes:
++        return ["Notes", "  (none)"]
++    return ["Notes"] + [f"  {note}" for note in notes]
+ 
+ 
+ def top_products(receipts, n: int) -> list:
+@@ -49,7 +63,7 @@
+ 
+ 
+ def render(title: str, run_id: str, currency: str, receipts, rejects, invoices, low, refunds, refused,
+-           leaders) -> str:
++           leaders, notes) -> str:
+     """The whole report."""
+     out = [f"== {title} ==", f"run {run_id}, amounts in {currency}", ""]
+     out.append(f"Accepted orders: {len(receipts)}")
+@@ -94,4 +108,6 @@
+         out.append("  (none)")
+     for cid, pts in leaders:
+         out.append(f"  {text.pad_right(cid, 6)}{text.pad_left(str(pts), 7)}")
++    out.append("")
++    out.extend(notes_section(notes))
+     return "\n".join(out)
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,15 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_notes_match_the_report(self):
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2", "SHOP_NOTE_REGION": "1"}, clear=True):
++            out = app.run(config.load())
++        notes = [l[len("NOTE "):] for l in audit.read_log("audit/audit.log").splitlines() if l.startswith("NOTE ")]
++        self.assertEqual(len(notes), 9)
++        self.assertTrue(all(n.endswith(")") for n in notes))
++        section = out.split("\n\nNotes\n", 1)[1]
++        self.assertEqual(section, "".join(f"  {n}\n" for n in notes).rstrip("\n"))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -67,12 +67,14 @@
+ 
+     def test_report_mentions_everything(self):
+         invs = billing.invoices([self.small], 1)
+-        out = report.render("T", "r1", "USD", [self.small], [Reject("B9", "why")], invs, [], [], [], [])
++        out = report.render("T", "r1", "USD", [self.small], [Reject("B9", "why")], invs, [], [], [], [],
++                            ["A1 Ann Ames: USD 12.34"])
+         self.assertIn("== T ==", out)
+         self.assertIn("Accepted orders: 1", out)
+         self.assertIn("  B9    why", out)
+         self.assertIn("INV-0001", out)
+         self.assertIn("Low stock\n  (none)", out)
++        self.assertTrue(out.endswith("\n\nNotes\n  A1 Ann Ames: USD 12.34"))
+ 
+ 
+ if __name__ == "__main__":
+--- a/tests/test_notes.py
++++ b/tests/test_notes.py
+@@ -0,0 +1,34 @@
++import unittest
++
++from shop import checkout, inventory, money, report
++from tests import helpers
++
++
++class NoteTest(unittest.TestCase):
++    def setUp(self):
++        self.ctx = helpers.context()
++        self.stock = inventory.parse_stock(helpers.STOCK)
++        self.receipt = checkout.place(self.ctx, helpers.order("A1", "ann", [("KB-01", 1)]), self.stock).receipt
++
++    def test_order_note(self):
++        r = self.receipt
++        self.assertEqual(report.order_note(r, "USD", False), f"A1 Ann Ames: USD {money.fmt(r.total)}")
++        self.assertEqual(report.order_note(r, "USD", True),
++                         report.order_note(r, "USD", False) + f" ({r.region})")
++
++    def test_order_note_currency(self):
++        self.assertTrue(report.order_note(self.receipt, "EUR", False).split(": ")[1].startswith("EUR "))
++
++    def test_notes_section(self):
++        self.assertEqual(report.notes_section([]), ["Notes", "  (none)"])
++        self.assertEqual(report.notes_section(["A1 x: USD 1.00", "A2 y: USD 2.00"]),
++                         ["Notes", "  A1 x: USD 1.00", "  A2 y: USD 2.00"])
++
++    def test_render_ends_with_notes(self):
++        out = report.render("T", "r1", "USD", [], [], [], [], [], [], [], [])
++        self.assertTrue(out.endswith("\n\nNotes\n  (none)"))
++        self.assertEqual(out.count("Notes"), 1)
++
++
++if __name__ == "__main__":
++    unittest.main()

@@ -1,0 +1,18 @@
+fn censor(text: Str, banned: List<Str>) -> Str {
+    let lowered = banned.map(fn(b: Str) -> Str { b.lower() })
+    text.words().map(fn(w: Str) -> Str {
+        if lowered.contains(w.lower()) { "*".repeat(w.len()) } else { w }
+    }).join(" ")
+}
+
+test "censor replaces banned words" {
+    expect censor("this is bad", ["bad"]) == "this is ***"
+}
+
+test "censor ignores letter case" {
+    expect censor("Bad BAD bad", ["bad"]) == "*** *** ***"
+}
+
+test "censor handles empty text" {
+    expect censor("", ["x"]) == ""
+}

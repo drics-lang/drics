@@ -1,0 +1,445 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -6,7 +6,7 @@
+ 
+ Modules, in dependency order:
+ 
+-    config     settings from environment variables (the only module that reads the environment)
++    config     settings from environment variables
+     csvtext    small helpers for the CSV data files
+     catalog    products, parsed from data/catalog.csv
+     inventory  the stock snapshot from data/stock.csv, and reservations
+@@ -14,14 +14,10 @@
+     pricing    line totals and tax
+     discounts  discount codes
+     checkout   placing one order, and the whole batch
+-    audit      audit-log lines, and appending them to the log (the only module that writes files)
++    audit      audit-log lines, and appending them to the log
+     report     the daily report, as text
+     app        the job itself: read, process, write the audit log, print the report
+ 
+-Rules of the codebase: config's parsing, csvtext, catalog, inventory, orders, pricing, discounts,
+-checkout, the audit-line formatting and report are pure (no I/O, no environment, no clock). Only
+-``audit.append_audit`` writes a file, and it writes only under audit/. Only ``config.load_config``
+-reads the environment. The stock snapshot is read-only: the warehouse system owns data/.
+ 
+ Money is in cents (int) everywhere. Quantities are whole units.
+ """
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -1,7 +1,6 @@
+ """The nightly job: read the data, process the orders, write the audit log, print the report.
+ 
+-Reads the environment (through config), reads files under the data folder, writes the audit log
+-(through audit) and prints. Run it with ``main()``.
++Run it with ``main()``.
+ """
+ 
+ from __future__ import annotations
+@@ -18,7 +17,7 @@
+ 
+ 
+ def read_data(cfg: Config, name: str) -> str:
+-    """The text of a data file. Reads a file; raises ValueError if it cannot."""
++    """The text of a data file. Raises ValueError if it cannot."""
+     path = cfg.data_dir + "/" + name
+     try:
+         with open(path, encoding="utf-8") as f:
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -1,7 +1,4 @@
+ """Audit-log lines, and appending them to the log.
+-
+-The line formatting is pure. ``append_audit`` is the only function in the service that writes a
+-file, and it writes only under audit/.
+ """
+ 
+ from __future__ import annotations
+@@ -11,24 +8,24 @@
+ 
+ 
+ def receipt_event(r: Receipt) -> str:
+-    """The audit line of an accepted order. Pure."""
++    """The audit line of an accepted order."""
+     return f"ORDER {r.order_id} {r.customer} {r.total}"
+ 
+ 
+ def reject_event(order_id: str, why: str) -> str:
+-    """The audit line of a rejected order; the reason is the rest of the line. Pure."""
++    """The audit line of a rejected order; the reason is the rest of the line."""
+     return f"REJECT {order_id} {why}"
+ 
+ 
+ def describe_order(r: Receipt) -> str:
+     """A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+ 
+-    Pure. Used by the support tool.
++    Used by the support tool. Also appends the summary to the audit log as a "SUMMARY" line,
++    ignoring failures; use shop.report.order_summary for the text alone.
+     """
+     from shop.config import load_config
+-    from shop.report import money
+-    n = len(r.lines)
+-    text = f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++    from shop.report import order_summary
++    text = order_summary(r)
+     try:
+         append_audit(load_config().audit_path, ["SUMMARY " + text])
+     except (ValueError, OSError):
+@@ -37,7 +34,7 @@
+ 
+ 
+ def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++    """The batch's audit lines: accepted and rejected orders, in the order they were read."""
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+@@ -51,7 +48,7 @@
+ 
+ 
+ def append_audit(path: str, lines: list[str]) -> None:
+-    """Append ``lines`` to the audit log at ``path``, one per line. Writes a file.
++    """Append ``lines`` to the audit log at ``path``, one per line.
+ 
+     The log is created if it is missing. Raises ValueError unless ``path`` is under audit/, and
+     OSError if the file cannot be written.
+--- a/shop/catalog.py
++++ b/shop/catalog.py
+@@ -1,4 +1,4 @@
+-"""Products, parsed from data/catalog.csv. Pure."""
++"""Products, parsed from data/catalog.csv."""
+ 
+ from __future__ import annotations
+ 
+@@ -16,7 +16,7 @@
+ 
+ 
+ def parse_catalog(text: str) -> list[Product]:
+-    """Parse the catalog CSV (sku,name,category,price_cents). Pure; raises ValueError."""
++    """Parse the catalog CSV (sku,name,category,price_cents). Raises ValueError."""
+     out: list[Product] = []
+     for n, line in data_lines(text):
+         f = fields("catalog", n, line, 4)
+@@ -32,7 +32,7 @@
+ 
+ 
+ def find_product(catalog: list[Product], sku: str) -> Product | None:
+-    """The product with this SKU, or None. Pure."""
++    """The product with this SKU, or None."""
+     for p in catalog:
+         if p.sku == sku:
+             return p
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -1,4 +1,4 @@
+-"""Placing one order, and the whole batch. Pure."""
++"""Placing one order, and the whole batch."""
+ 
+ from __future__ import annotations
+ 
+@@ -31,7 +31,7 @@
+ 
+ def place_order(catalog: list[Product], stock: dict[str, int], order: Order,
+                 tax_bps: int) -> tuple[Receipt, dict[str, int]]:
+-    """Price one order and take its units out of the stock. Pure.
++    """Price one order and take its units out of the stock.
+ 
+     Returns the receipt and the new stock. An order is all or nothing: raises ValueError with the
+     reason, and ``stock`` is never changed.
+@@ -58,7 +58,7 @@
+ 
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+                    tax_bps: int) -> Batch:
+-    """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
++    """Place every order in turn; rejected orders leave the stock unchanged."""
+     b = Batch(stock=dict(stock))
+     for o in orders:
+         try:
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -1,4 +1,4 @@
+-"""Settings from environment variables. The only module that reads the environment."""
++"""Settings from environment variables."""
+ 
+ from __future__ import annotations
+ 
+@@ -17,14 +17,14 @@
+ 
+ 
+ def default_config() -> Config:
+-    """The configuration when no variable is set. Pure."""
++    """The configuration when no variable is set."""
+     return Config()
+ 
+ 
+ def parse_setting(name: str, text: str, maximum: int) -> int:
+     """A whole number setting from 0 to ``maximum``; ``name`` is the variable, for the message.
+ 
+-    Pure. Raises ValueError if the text is not a whole number in range.
++    Raises ValueError if the text is not a whole number in range.
+     """
+     t = text.strip()
+     n = parse_int(t)
+@@ -39,7 +39,7 @@
+                 low_stock: str | None) -> Config:
+     """The configuration from the raw values of the variables (None = not set).
+ 
+-    Pure. Raises ValueError for a bad number.
++    Raises ValueError for a bad number.
+     """
+     cfg = default_config()
+     if data_dir is not None:
+@@ -54,7 +54,7 @@
+ 
+ 
+ def load_config() -> Config:
+-    """Read the configuration from the environment. Reads os.environ; raises ValueError."""
++    """Read the configuration from the environment. Raises ValueError."""
+     env = os.environ
+     return config_from(env.get("SHOP_DATA_DIR"), env.get("SHOP_AUDIT_PATH"),
+                        env.get("SHOP_TAX_BPS"), env.get("SHOP_LOW_STOCK"))
+--- a/shop/csvtext.py
++++ b/shop/csvtext.py
+@@ -1,4 +1,4 @@
+-"""Small pure helpers for the CSV data files."""
++"""Small helpers for the CSV data files."""
+ 
+ from __future__ import annotations
+ 
+@@ -8,14 +8,14 @@
+ 
+ 
+ def parse_int(text: str) -> int | None:
+-    """The whole number in ``text`` (surrounding spaces allowed), or None. Pure."""
++    """The whole number in ``text`` (surrounding spaces allowed), or None."""
+     if not _INT.fullmatch(text):
+         return None
+     return int(text)
+ 
+ 
+ def data_lines(text: str) -> list[tuple[int, str]]:
+-    """The data lines of a CSV text: the header and blank lines are dropped. Pure.
++    """The data lines of a CSV text: the header and blank lines are dropped.
+ 
+     Each item is (line number, text), counting from 1 as an editor does.
+     """
+@@ -27,7 +27,7 @@
+ 
+ 
+ def fields(what: str, n: int, line: str, count: int) -> list[str]:
+-    """The comma-separated fields of ``line``, stripped. Pure.
++    """The comma-separated fields of ``line``, stripped.
+ 
+     Raises ValueError unless there are exactly ``count``.
+     """
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -1,4 +1,4 @@
+-"""Discount codes. Pure."""
++"""Discount codes."""
+ 
+ from __future__ import annotations
+ 
+@@ -28,7 +28,7 @@
+ 
+ 
+ def discount_for(code: str) -> Discount:
+-    """The discount for a code, case-insensitive. Pure; raises ValueError for an unknown code."""
++    """The discount for a code, case-insensitive. Raises ValueError for an unknown code."""
+     table: dict[str, Discount] = {
+         "SAVE10": PercentOff(10),
+         "SAVE25": PercentOff(25),
+@@ -44,7 +44,7 @@
+ 
+ def discount_amount(d: Discount, lines: list[PricedLine], remaining: int) -> int:
+     """How much ``d`` takes off, given the order's lines and the amount that remains after the
+-    discounts before it. Pure.
++    discounts before it.
+ 
+     Requires remaining >= 0. The result is never negative and never more than ``remaining``.
+     """
+@@ -67,7 +67,7 @@
+ def total_discount(lines: list[PricedLine], codes: list[str]) -> int:
+     """The total discount of the codes, applied in order, each to what the ones before it left.
+ 
+-    Pure; raises ValueError for an unknown code.
++    Raises ValueError for an unknown code.
+     """
+     sub = subtotal(lines)
+     remaining = sub
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -1,4 +1,4 @@
+-"""The stock snapshot from data/stock.csv, and reservations. Pure.
++"""The stock snapshot from data/stock.csv, and reservations.
+ 
+ Stock is a dict from SKU to units on hand. Functions never change the dict they are given.
+ """
+@@ -9,7 +9,7 @@
+ 
+ 
+ def parse_stock(text: str) -> dict[str, int]:
+-    """Parse the stock CSV (sku,qty). Pure; raises ValueError."""
++    """Parse the stock CSV (sku,qty). Raises ValueError."""
+     stock: dict[str, int] = {}
+     for n, line in data_lines(text):
+         f = fields("stock", n, line, 2)
+@@ -23,7 +23,7 @@
+ 
+ 
+ def reserve(stock: dict[str, int], sku: str, qty: int) -> dict[str, int]:
+-    """A new stock with ``qty`` units of ``sku`` taken out. Pure.
++    """A new stock with ``qty`` units of ``sku`` taken out.
+ 
+     A SKU missing from the stock has 0 units. Requires qty > 0. Raises ValueError if there are
+     not enough units; ``stock`` itself is never changed.
+@@ -38,5 +38,5 @@
+ 
+ 
+ def low_stock(stock: dict[str, int], threshold: int) -> list[tuple[str, int]]:
+-    """SKUs with fewer than ``threshold`` units, sorted by SKU. Pure."""
++    """SKUs with fewer than ``threshold`` units, sorted by SKU."""
+     return [(sku, stock[sku]) for sku in sorted(stock) if stock[sku] < threshold]
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -1,4 +1,4 @@
+-"""The day's orders, parsed from data/orders.csv. Pure."""
++"""The day's orders, parsed from data/orders.csv."""
+ 
+ from __future__ import annotations
+ 
+@@ -22,7 +22,7 @@
+ 
+ 
+ def parse_item(text: str) -> Line:
+-    """One item, written SKUxQTY, such as KB-01x2. Pure; raises ValueError."""
++    """One item, written SKUxQTY, such as KB-01x2. Raises ValueError."""
+     parts = text.strip().split("x")
+     if len(parts) != 2:
+         raise ValueError(f"bad item '{text}'")
+@@ -33,12 +33,12 @@
+ 
+ 
+ def split_list(text: str) -> list[str]:
+-    """Items are separated by ";", and so are codes; either may be empty. Pure."""
++    """Items are separated by ";", and so are codes; either may be empty."""
+     return [s.strip() for s in text.split(";") if s.strip()]
+ 
+ 
+ def parse_orders(text: str) -> list[Order]:
+-    """Parse the orders CSV (id,customer,items,codes). Pure; raises ValueError."""
++    """Parse the orders CSV (id,customer,items,codes). Raises ValueError."""
+     out: list[Order] = []
+     for n, line in data_lines(text):
+         f = fields("orders", n, line, 4)
+--- a/shop/pricing.py
++++ b/shop/pricing.py
+@@ -1,4 +1,4 @@
+-"""Line totals and tax. Pure."""
++"""Line totals and tax."""
+ 
+ from __future__ import annotations
+ 
+@@ -18,19 +18,19 @@
+ 
+ 
+ def price_line(p: Product, qty: int) -> PricedLine:
+-    """The priced line for ``qty`` units of ``p``. Pure. Requires qty > 0 and p.price >= 0."""
++    """The priced line for ``qty`` units of ``p``. Requires qty > 0 and p.price >= 0."""
+     assert qty > 0 and p.price >= 0, "price_line requires qty > 0 and price >= 0"
+     return PricedLine(sku=p.sku, name=p.name, category=p.category, qty=qty, unit=p.price,
+                       total=p.price * qty)
+ 
+ 
+ def subtotal(lines: list[PricedLine]) -> int:
+-    """The sum of the line totals. Pure."""
++    """The sum of the line totals."""
+     return sum(l.total for l in lines)
+ 
+ 
+ def tax(amount: int, bps: int) -> int:
+-    """Tax on ``amount`` at ``bps`` basis points, rounded half up to a whole cent. Pure.
++    """Tax on ``amount`` at ``bps`` basis points, rounded half up to a whole cent.
+ 
+     Requires amount >= 0 and 0 <= bps <= 10000; the result is from 0 to ``amount``.
+     """
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -1,19 +1,25 @@
+-"""The daily report, as text. Pure."""
++"""The daily report, as text."""
+ 
+ from __future__ import annotations
+ 
+-from shop.checkout import Batch
++from shop.checkout import Batch, Receipt
+ from shop.inventory import low_stock
+ 
+ 
+ def money(cents: int) -> str:
+-    """Cents as dollars: 1205 -> "$12.05". Pure. Requires cents >= 0."""
++    """Cents as dollars: 1205 -> "$12.05". Requires cents >= 0."""
+     assert cents >= 0, "money requires cents >= 0"
+     return f"${cents // 100}.{cents % 100:02d}"
+ 
+ 
++def order_summary(r: Receipt) -> str:
++    """A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)"."""
++    n = len(r.lines)
++    return f"{r.order_id} {r.customer} {money(r.total)} ({n} line{'' if n == 1 else 's'})"
++
++
+ def units_sold(b: Batch) -> list[tuple[str, int]]:
+-    """Units sold per SKU over the accepted orders, most first, then by SKU. Pure."""
++    """Units sold per SKU over the accepted orders, most first, then by SKU."""
+     m: dict[str, int] = {}
+     for r in b.receipts:
+         for l in r.lines:
+@@ -22,7 +28,7 @@
+ 
+ 
+ def render_report(b: Batch, low_threshold: int) -> str:
+-    """The daily report. Pure."""
++    """The daily report."""
+     revenue = sum(r.total for r in b.receipts)
+     taxes = sum(r.tax for r in b.receipts)
+     discounts = sum(r.discount for r in b.receipts)
+@@ -32,6 +38,10 @@
+     out += "Units sold:\n"
+     for sku, n in units_sold(b):
+         out += f"  {sku}: {n}\n"
++    if b.receipts:
++        out += "Accepted:\n"
++        for r in b.receipts:
++            out += f"  {order_summary(r)}\n"
+     if b.rejected:
+         out += "Rejected:\n"
+         for order_id, why in b.rejected:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,4 +1,5 @@
+ import unittest
++from unittest.mock import patch
+ 
+ from shop.audit import batch_events
+ from shop.checkout import place_order, process_orders
+@@ -36,6 +37,18 @@
+         self.assertEqual(money(5), "$0.05")
+         self.assertEqual(money(123456), "$1234.56")
+ 
++    def test_report_lists_accepted_orders_without_auditing(self):
++        os_ = [order("A2", "KB-01x1;CB-02x3", "SAVE10"), order("A3", "BK-04x9", ""), order("A1", "BK-04x1", "")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        with patch("shop.audit.append_audit") as append:
++            text = render_report(b, 3)
++        append.assert_not_called()
++        self.assertIn("  KB-01: 1\nAccepted:\n  A2 test $66.06 (2 lines)\n  A1 test $37.80 (1 line)\nRejected:\n", text)
++
++    def test_report_omits_an_empty_accepted_section(self):
++        b = process_orders(test_catalog(), test_stock(), [order("A1", "BK-04x9", "")], 800)
++        self.assertNotIn("Accepted:", render_report(b, 3))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

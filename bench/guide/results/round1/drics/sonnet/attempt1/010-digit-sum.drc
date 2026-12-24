@@ -1,0 +1,20 @@
+fn digit_sum(n: Int) -> Int
+    ensures result >= 0
+{
+    // Take abs of each digit, not of n, so the smallest Int cannot overflow.
+    let mut rest = n
+    let mut sum = 0
+    while rest != 0 {
+        let digit = rest % 10
+        sum += digit.abs()
+        rest /= 10
+    }
+    sum
+}
+
+test "digit_sum" {
+    expect digit_sum(0) == 0
+    expect digit_sum(123) == 6
+    expect digit_sum(-45) == 9
+    expect digit_sum(1000) == 1
+}

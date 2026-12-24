@@ -1,0 +1,207 @@
+// std.regex through the Drics API (RFC 0011, 5; 0.9.13): the ideas of the `regex` crate's own
+// test suite (literals, classes, Unicode, flags, anchors, repetition, leftmost-first
+// alternation, empty matches, groups, replacement, splitting, escaping, limits), written as
+// Drics tests. `main` prints the results for tests/std.rs to compare the engines.
+import std.regex
+
+// A pattern that must compile; one that does not stops the test (an index out of range).
+fn re(p: Str) -> regex.Regex {
+    match regex.new(p) {
+        Ok(r) => r,
+        Err(_) => {
+            let none: List<regex.Regex> = []
+            none[0]
+        },
+    }
+}
+
+// The texts of every match.
+fn all(p: Str, text: Str) -> List<Str> {
+    regex.find_all(re(p), text).map(fn(m: regex.Match) -> Str { m.text })
+}
+
+// Where every match starts and ends, in characters.
+fn spans(p: Str, text: Str) -> List<(Int, Int)> {
+    regex.find_all(re(p), text).map(fn(m: regex.Match) -> (Int, Int) { (m.start, m.end) })
+}
+
+fn first(p: Str, text: Str) -> Option<Str> {
+    regex.find(re(p), text).map(fn(m: regex.Match) -> Str { m.text })
+}
+
+// `regex.new` of a pattern made at run time, so that E700 does not see it.
+fn error_of(parts: List<Str>) -> Str {
+    match regex.new(parts.join("")) {
+        Ok(_) => "ok",
+        Err(e) => e,
+    }
+}
+
+fn main() uses Io {
+    print(all("a+", "caaab aa"))
+    print(spans("", "aé😀"))
+    print(regex.find(re("(?P<y>\\d{4})-(?P<m>\\d\\d)|(none)"), "on 2026-12-23"))
+    print(regex.replace_all(re("(\\w+)@(\\w+)"), "a@b, c@d", "$2 at \${1}!"))
+    print(regex.split(re("\\s*[,;]\\s*"), " a , b;c,,"))
+    print(regex.escape("a.b*c[d]^$"))
+    print(error_of(["(a)", "\\1"]))
+    print(error_of(["(?<", "=a)b"]))
+    print(error_of(["x{3,1}"]))
+    print(error_of(["a".repeat(5000)]))
+    print(error_of(["\\w{1000}", "{1000}"]))
+    print(re("(?i)straße"))
+}
+
+test "literals and the dot" {
+    expect first("abc", "xxabcxx") == Some("abc")
+    expect first("a.c", "a\nc abc") == Some("abc")
+    expect first("(?s)a.c", "a\nc") == Some("a\nc")
+    expect first("x", "abc") == None
+    expect regex.is_match(re(""), "")
+}
+
+test "classes" {
+    expect all("[a-c]+", "abcdcba") == ["abc", "cba"]
+    expect all("[^0-9 ]+", "ab12 cd") == ["ab", "cd"]
+    expect all("\\d+", "1 22 333") == ["1", "22", "333"]
+    expect all("\\w+", "héllo wörld_1") == ["héllo", "wörld_1"]
+    expect all("\\s", "a b\tc\nd").len() == 3
+    expect all("[[:alpha:]]+", "ab1cd") == ["ab", "cd"]
+    expect all("[a-z&&[^aeiou]]+", "banana") == ["b", "n", "n"]
+    expect all("\\D+", "a1b") == ["a", "b"]
+}
+
+test "Unicode" {
+    expect all("\\p{Greek}+", "abc αβγ def") == ["αβγ"]
+    expect all("\\pL+", "a1é2😀") == ["a", "é"]
+    expect first("(?i)é", "É") == Some("É")
+    expect first("(?i)straße", "STRASSE") == None
+    expect first("\\x{1F600}", "a😀") == Some("😀")
+    expect first(".", "😀") == Some("😀")
+    expect regex.find(re("b"), "😀😀b").map(fn(m: regex.Match) -> Int { m.start }) == Some(2)
+}
+
+test "flags and anchors" {
+    expect all("^\\w", "ab\ncd") == ["a"]
+    expect all("(?m)^\\w", "ab\ncd") == ["a", "c"]
+    expect all("(?m)\\w$", "ab\ncd") == ["b", "d"]
+    expect first("\\Ab", "ab") == None
+    expect first("a\\z", "a\n") == None
+    expect first("(?i)HELLO", "say hello") == Some("hello")
+    expect first("(?x) a \\  b  # a comment", "a b") == Some("a b")
+    expect all("\\bcat\\b", "cat concat cat.") == ["cat", "cat"]
+    expect all("\\Bcat", "cat concat") == ["cat"]
+    expect first("(?i:a)A", "aA") == Some("aA")
+}
+
+test "repetition, greedy and lazy" {
+    expect first("a{2}", "aaaa") == Some("aa")
+    expect first("a{2,}", "aaaa") == Some("aaaa")
+    expect first("a{1,3}", "aaaa") == Some("aaa")
+    expect first("a+?", "aaa") == Some("a")
+    expect first("<.+>", "<a><b>") == Some("<a><b>")
+    expect first("<.+?>", "<a><b>") == Some("<a>")
+    expect first("a??b", "ab") == Some("ab")
+    expect first("(?U)a+", "aaa") == Some("a")
+}
+
+test "alternation is leftmost-first, like Perl" {
+    expect first("a|ab", "ab") == Some("a")
+    expect first("ab|a", "ab") == Some("ab")
+    expect first("b|a", "ab") == Some("a")
+    expect all("cat|dog", "hotdog catalog") == ["dog", "cat"]
+}
+
+test "empty matches" {
+    expect spans("", "abc") == [(0, 0), (1, 1), (2, 2), (3, 3)]
+    expect spans("a*", "baaab") == [(0, 0), (1, 4), (5, 5)]
+    expect spans("", "aé😀") == [(0, 0), (1, 1), (2, 2), (3, 3)]
+    expect regex.split(re(""), "ab") == ["", "a", "b", ""]
+}
+
+test "groups" {
+    let m = regex.find(re("(a)|(b)"), "xb")
+    expect m.map(fn(m: regex.Match) -> List<Option<Str>> { m.groups }) == Some([None, Some("b")])
+    let d = regex.find(re("(?P<y>\\d{4})-(?P<m>\\d\\d)(?:-(?P<d>\\d\\d))?"), "2026-12")
+    match d {
+        Some(m) => {
+            expect m.text == "2026-12"
+            expect m.groups == [Some("2026"), Some("12"), None]
+            expect m.named["y"] == "2026"
+            expect m.named.get("d") == None
+            expect m.named.len() == 2
+        },
+        None => expect false,
+    }
+    let nested = regex.find(re("((a)(b(c)))"), "abc")
+    expect nested.map(fn(m: regex.Match) -> List<Option<Str>> { m.groups })
+        == Some([Some("abc"), Some("a"), Some("bc"), Some("c")])
+    expect regex.find(re("x"), "x").map(fn(m: regex.Match) -> Int { m.groups.len() }) == Some(0)
+}
+
+test "find_all fills groups for each match" {
+    let ms = regex.find_all(re("(\\w)=(\\d)"), "a=1 b=2")
+    expect ms.map(fn(m: regex.Match) -> List<Option<Str>> { m.groups }) == [
+        [Some("a"), Some("1")],
+        [Some("b"), Some("2")],
+    ]
+    expect ms.map(fn(m: regex.Match) -> (Int, Int) { (m.start, m.end) }) == [(0, 3), (4, 7)]
+}
+
+test "replace_all" {
+    let r = re("(?P<k>\\w+)=(?P<v>\\w+)")
+    expect regex.replace_all(r, "a=1 b=2", "$v=$k") == "1=a 2=b"
+    expect regex.replace_all(r, "a=1", "\${v}x") == "1x"
+    expect regex.replace_all(r, "a=1", "$vx") == ""
+    expect regex.replace_all(r, "a=1", "$$") == "$"
+    expect regex.replace_all(r, "a=1", "[$0]") == "[a=1]"
+    expect regex.replace_all(re("x*"), "abc", "-") == "-a-b-c-"
+    expect regex.replace_all(re("é"), "été", "e") == "ete"
+    expect regex.replace_all(re("z"), "abc", "y") == "abc"
+}
+
+test "split" {
+    expect regex.split(re(","), "a,b,,c,") == ["a", "b", "", "c", ""]
+    expect regex.split(re("\\s+"), "  a b  ") == ["", "a", "b", ""]
+    expect regex.split(re("x"), "") == [""]
+    expect regex.split(re("x"), "abc") == ["abc"]
+}
+
+test "escape gives a pattern that matches the text itself" {
+    let texts = ["a.b", "1+1=2", "(x)", "[^$]", "\\d", "a|b", "é{2}", "?*"]
+    for t in texts {
+        let r = re("^" + regex.escape(t) + "$")
+        expect regex.is_match(r, t)
+        expect not regex.is_match(r, t + "x")
+    }
+    expect regex.escape("abc") == "abc"
+}
+
+test "invalid patterns are an Err, with the engine's reason" {
+    expect error_of(["(a", ""]) == "the regex `(a` is invalid: unclosed group"
+    expect error_of(["(a)\\", "1"])
+        == "the regex `(a)\\1` is invalid: `\\1` (a backreference) is not supported: Drics regexes run in linear time; capture the part and compare it in code"
+    expect error_of(["(?", "!a)"])
+        == "the regex `(?!a)` is invalid: `(?!` (look-around) is not supported: Drics regexes run in linear time; capture the part and compare it in code"
+    expect error_of(["[z-", "a]"])
+        == "the regex `[z-a]` is invalid: invalid character class range, the start must be <= the end"
+    expect error_of(["\\p{Nope", "}"])
+        == "the regex `\\p{Nope}` is invalid: Unicode property not found"
+    expect error_of(["(?P<n>a)(?P<n>", "b)"])
+        == "the regex `(?P<n>a)(?P<n>b)` is invalid: duplicate capture group name"
+}
+
+test "limits: 4 KiB of pattern, 1 MiB compiled" {
+    expect error_of(["a".repeat(4096)]) == "ok"
+    expect error_of(["a".repeat(4097)]).ends_with(
+        "is invalid: it is 4097 bytes long, and a pattern has at most 4096",
+    )
+    expect error_of(["\\w{1000}", "{1000}"]).ends_with(
+        "is invalid: it compiles to more than 1048576 bytes (1 MiB)",
+    )
+}
+
+test "a Regex prints as its pattern" {
+    let r = re("a\\d")
+    expect "${r}" == "<regex \"a\\\\d\">"
+}

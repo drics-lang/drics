@@ -1,0 +1,324 @@
+// std.csv: comma-separated values (RFC 4180), and records of them (RFC 0011, 9.4). Pure, and
+// written in Drics, so it behaves the same on every engine.
+//
+//     import std.csv
+//
+//     type Sale { item: Str, qty: Int, price: Option<Float> }
+//
+//     csv.parse("a,\"b,c\"\n1,2\n")       // Ok([["a", "b,c"], ["1", "2"]])
+//     let sales: List<Sale> = csv.decode("item,qty,price\npen,2,1.5\ncap,1,\n")?
+//     csv.encode(sales)                   // "item,qty,price\npen,2,1.5\ncap,1,\n"
+//
+// A field may be quoted, and then hold commas, quotes (doubled: `""`) and line ends. Records
+// end with LF or CRLF, and the last line end may be left out. `format` and `encode` end each
+// record with LF, and quote a field only when it must be. Errors say where they are:
+// "line 2, column 5: this quote is never closed".
+
+// Every record of `text`, each a list of its fields. A blank line is a record of one empty
+// field, so `format(parse(t)?)` gives `t` back for any `t` that `format` writes.
+pub fn parse(text: Str) -> Result<List<List<Str>>, Str> {
+    let (rows, _) = records(text)?
+    Ok(rows)
+}
+
+// The records of `text` as values of a record type: the first record names the columns, and
+// each field of `T` reads the column of its name (`type_` reads `type`). A cell becomes an
+// Int, Float, Bool (`true` or `false`), Str or BigInt; an `Option` field is `None` for an
+// empty cell or a missing column. Columns that no field names are ignored, and so are blank
+// lines. An error names the line and the column: "line 4, column price: expected Int, found
+// \"abc\"".
+pub fn decode<T: Data>(text: Str) -> Result<List<T>, Str> {
+    let (rows, lines) = records(text)?
+    let mut out = []
+    let mut header: List<Str> = []
+    let mut have_header = false
+    for (k, r) in rows.enumerate() {
+        if r.len() == 1 and r[0].is_empty() {
+            continue
+        }
+        if not have_header {
+            header = r.map(fn(h: Str) -> Str { h.trim() })
+            have_header = true
+            let mut seen: Map<Str, Bool> = Map()
+            for h in header {
+                if seen.contains(h) {
+                    return Err("line ${lines[k]}: the column `${h}` is in the header twice")
+                }
+                seen[h] = true
+            }
+            continue
+        }
+        if r.len() != header.len() {
+            return Err("line ${lines[k]}: ${r.len()} field(s), but the header has ${header.len()}")
+        }
+        let mut row: Map<Str, Str> = Map()
+        for (h, c) in header.zip(r) {
+            row[h] = c
+        }
+        match __from_row(row) {
+            Ok(x) => out.push(x),
+            Err(e) => return Err("line ${lines[k]}, ${e}"),
+        }
+    }
+    Ok(out)
+}
+
+// CSV text of the records: fields joined by `,`, each record ended by LF.
+pub fn format(rows: List<List<Str>>) -> Str {
+    let mut out = []
+    for r in rows {
+        out.push(r.map(quote).join(",") + "\n")
+    }
+    out.join("")
+}
+
+// CSV text of values of a record type: a header of the field names, then one record each.
+pub fn encode<T: Data>(rows: List<T>) -> Str {
+    let mut out = [__header(rows)]
+    for x in rows {
+        out.push(__to_row(x))
+    }
+    format(out)
+}
+
+// The toolchain writes these three for each record type they are used at (RFC 0011, 4.1).
+intrinsic fn __from_row<T: Data>(row: Map<Str, Str>) -> Result<T, Str>
+
+intrinsic fn __to_row<T: Data>(x: T) -> List<Str>
+
+intrinsic fn __header<T: Data>(rows: List<T>) -> List<Str>
+
+// ---------------------------------------------------------------- reading
+
+// One field as CSV: in quotes only when it holds a comma, a quote or a line end.
+fn quote(field: Str) -> Str {
+    if field.contains(",") or field.contains("\"") or field.contains("\n") or field.contains("\r") {
+        "\"" + field.replace("\"", "\"\"") + "\""
+    } else {
+        field
+    }
+}
+
+// The records of `text`, and the line each one starts on. A line with no quote is split on
+// its commas at once; a line with a quote is read character by character, as far as its
+// quoted fields go.
+fn records(text: Str) -> Result<(List<List<Str>>, List<Int>), Str> {
+    let mut rows = []
+    let mut starts = []
+    if text.is_empty() {
+        return Ok((rows, starts))
+    }
+    let lines = text.split("\n")
+    // A last line end adds an empty last piece, which is not a record.
+    let count = if lines[lines.len() - 1].is_empty() { lines.len() - 1 } else { lines.len() }
+    let mut k = 0
+    while k < count {
+        let line = lines[k]
+        let body = if line.ends_with("\r") { line.slice(0, line.len() - 1) } else { line }
+        if not body.contains("\"") {
+            match body.index_of("\r") {
+                Some(c) => return Err(
+                    "line ${k + 1}, column ${c + 1}: a carriage return that does not end the line",
+                ),
+                None => {},
+            }
+            rows.push(body.split(","))
+            starts.push(k + 1)
+            k += 1
+            continue
+        }
+        let (fields, next) = quoted_record(lines, k, count)?
+        rows.push(fields)
+        starts.push(k + 1)
+        k = next
+    }
+    Ok((rows, starts))
+}
+
+// The record that starts on line `k` and has a quote: its fields, and the line after it.
+fn quoted_record(lines: List<Str>, k: Int, count: Int) -> Result<(List<Str>, Int), Str> {
+    let mut fields = []
+    let mut field = []
+    let mut quoted = false
+    let mut closed = false
+    let mut qline = 0
+    let mut qcol = 0
+    let mut l = k
+    let mut cs = lines[l].chars()
+    let mut i = 0
+    while true {
+        if i >= cs.len() {
+            if quoted and not closed {
+                // The quoted field goes on to the next line.
+                l += 1
+                if l >= count {
+                    return Err("line ${qline}, column ${qcol}: this quote is never closed")
+                }
+                field.push("\n")
+                cs = lines[l].chars()
+                i = 0
+                continue
+            }
+            fields.push(field.join(""))
+            return Ok((fields, l + 1))
+        }
+        let c = cs[i]
+        if quoted and not closed {
+            if c == "\"" {
+                if i + 1 < cs.len() and cs[i + 1] == "\"" {
+                    field.push("\"")
+                    i += 2
+                    continue
+                }
+                closed = true
+            } else {
+                field.push(c)
+            }
+        } else if c == "," {
+            fields.push(field.join(""))
+            field = []
+            quoted = false
+            closed = false
+        } else if c == "\r" and i == cs.len() - 1 {
+            // CRLF: the CR ends the record with the LF after it.
+        } else if c == "\r" {
+            return Err(
+                "line ${l + 1}, column ${i + 1}: a carriage return that does not end the line",
+            )
+        } else if closed {
+            return Err(
+                "line ${l + 1}, column ${i + 1}: `${c}` after a closing quote: expected `,` or a line end",
+            )
+        } else if c == "\"" {
+            if not field.is_empty() {
+                return Err(
+                    "line ${l + 1}, column ${i + 1}: a quote inside a field that does not start with one: quote the whole field",
+                )
+            }
+            quoted = true
+            qline = l + 1
+            qcol = i + 1
+        } else {
+            field.push(c)
+        }
+        i += 1
+    }
+    Ok((fields, l + 1))
+}
+
+// ---------------------------------------------------------------- helpers of the derived code
+
+fn cell(row: Map<Str, Str>, col: Str) -> Result<Str, Str> {
+    match row.get(col) {
+        Some(c) => Ok(c),
+        None => Err("column ${col}: the header has no such column"),
+    }
+}
+
+fn bad(col: Str, what: Str, c: Str) -> Str {
+    "column ${col}: expected ${what}, found \"${c}\""
+}
+
+fn __cell_str(row: Map<Str, Str>, col: Str) -> Result<Str, Str> {
+    cell(row, col)
+}
+
+fn __cell_int(row: Map<Str, Str>, col: Str) -> Result<Int, Str> {
+    let c = cell(row, col)?
+    c.trim().parse_int().or_err(bad(col, "Int", c))
+}
+
+fn __cell_float(row: Map<Str, Str>, col: Str) -> Result<Float, Str> {
+    let c = cell(row, col)?
+    c.trim().parse_float().or_err(bad(col, "Float", c))
+}
+
+fn __cell_bool(row: Map<Str, Str>, col: Str) -> Result<Bool, Str> {
+    let c = cell(row, col)?
+    match c.trim() {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(bad(col, "Bool (true or false)", c)),
+    }
+}
+
+fn __cell_big(row: Map<Str, Str>, col: Str) -> Result<BigInt, Str> {
+    let c = cell(row, col)?
+    c.trim().parse_big().or_err(bad(col, "BigInt", c))
+}
+
+// An `Option` field: None for an empty cell, or a column the header does not have.
+fn __opt_str(row: Map<Str, Str>, col: Str) -> Result<Option<Str>, Str> {
+    match row.get(col) {
+        Some(c) => if c.is_empty() { Ok(None) } else { Ok(Some(c)) },
+        None => Ok(None),
+    }
+}
+
+fn __opt_int(row: Map<Str, Str>, col: Str) -> Result<Option<Int>, Str> {
+    match __opt_str(row, col)? {
+        Some(_) => Ok(Some(__cell_int(row, col)?)),
+        None => Ok(None),
+    }
+}
+
+fn __opt_float(row: Map<Str, Str>, col: Str) -> Result<Option<Float>, Str> {
+    match __opt_str(row, col)? {
+        Some(_) => Ok(Some(__cell_float(row, col)?)),
+        None => Ok(None),
+    }
+}
+
+fn __opt_bool(row: Map<Str, Str>, col: Str) -> Result<Option<Bool>, Str> {
+    match __opt_str(row, col)? {
+        Some(_) => Ok(Some(__cell_bool(row, col)?)),
+        None => Ok(None),
+    }
+}
+
+fn __opt_big(row: Map<Str, Str>, col: Str) -> Result<Option<BigInt>, Str> {
+    match __opt_str(row, col)? {
+        Some(_) => Ok(Some(__cell_big(row, col)?)),
+        None => Ok(None),
+    }
+}
+
+fn __show_str(x: Str) -> Str {
+    x
+}
+
+fn __show_int(x: Int) -> Str {
+    x.to_str()
+}
+
+fn __show_float(x: Float) -> Str {
+    x.to_str()
+}
+
+fn __show_bool(x: Bool) -> Str {
+    x.to_str()
+}
+
+fn __show_big(x: BigInt) -> Str {
+    x.to_str()
+}
+
+fn __show_opt_str(x: Option<Str>) -> Str {
+    x.unwrap_or("")
+}
+
+fn __show_opt_int(x: Option<Int>) -> Str {
+    x.map(__show_int).unwrap_or("")
+}
+
+fn __show_opt_float(x: Option<Float>) -> Str {
+    x.map(__show_float).unwrap_or("")
+}
+
+fn __show_opt_bool(x: Option<Bool>) -> Str {
+    x.map(__show_bool).unwrap_or("")
+}
+
+fn __show_opt_big(x: Option<BigInt>) -> Str {
+    x.map(__show_big).unwrap_or("")
+}

@@ -1,0 +1,67 @@
+// Every function of std.fs, in a fresh directory given as the first argument (tests/fs.rs).
+// Paths are printed with the directory as `D`, so the output is the same on every machine.
+import std.fs
+import std.path
+
+fn show(d: Str, x: Str) -> Str {
+    x.replace(d, "D")
+}
+
+fn err<T>(r: Result<T, Str>) -> Str {
+    match r { Ok(_) => "ok", Err(e) => e }
+}
+
+fn main() -> Result<Unit, Str> uses Io, File, Env {
+    let d = args()[0]
+    let a = path.join(d, "a.txt")
+    fs.make_dir(path.join(d, "sub/deep"))?
+    print(fs.make_dir(path.join(d, "sub")))
+    fs.write_bytes(a, "hi".bytes())?
+    fs.append(a, "!\n")?
+    fs.append(path.join(d, "sub/log.txt"), "one\n")?
+    print(fs.read_bytes(a)?)
+    print(read_file(a)?.trim())
+    print(fs.list(d)?)
+    // Each entry is a `Result` (0.9.13): `Err` only for a directory that cannot be read.
+    print(
+        fs.walk(d)?.map(fn(r: Result<Str, Str>) -> Str {
+            match r {
+                Ok(p) => show(d, p),
+                Err(e) => "error: " + show(d, e),
+            }
+        }),
+    )
+    match fs.stat(a)? {
+        Some(s) => print((s.is_file, s.is_dir, s.is_link, s.size, s.modified_ms > 0)),
+        None => print("missing"),
+    }
+    match fs.stat(path.join(d, "sub"))? {
+        Some(s) => print((s.is_file, s.is_dir, s.is_link)),
+        None => print("missing"),
+    }
+    print(fs.stat(path.join(d, "nothing"))?.is_none())
+    print((fs.exists(a), fs.exists(path.join(d, "nothing"))))
+    fs.copy(a, path.join(d, "b.txt"))?
+    fs.rename(path.join(d, "b.txt"), path.join(d, "sub/c.txt"))?
+    print(fs.list(path.join(d, "sub"))?)
+    print(read_file(path.join(d, "sub/c.txt"))?.trim())
+    // The errors: the path, then a few fixed words.
+    print(show(d, err(fs.read_bytes(path.join(d, "nothing")))))
+    print(show(d, err(fs.list(a))))
+    print(show(d, err(fs.walk(path.join(d, "nothing")))))
+    print(show(d, err(fs.remove(path.join(d, "sub")))))
+    print(show(d, err(fs.read_bytes(path.join(d, "sub")))))
+    print(show(d, err(fs.copy(path.join(d, "nothing"), a))))
+    print(show(d, err(fs.rename(path.join(d, "nothing"), a))))
+    print(show(d, err(fs.make_dir(path.join(a, "x")))))
+    print(show(d, err(fs.remove_tree(path.join(d, "nothing")))))
+    fs.remove(a)?
+    fs.remove(path.join(d, "sub/deep"))?
+    fs.remove_tree(path.join(d, "sub"))?
+    print(fs.list(d)?)
+    let t = fs.temp_dir()?
+    print((fs.list(t)?, t == d, fs.stat(t)?.is_some()))
+    fs.remove(t)?
+    print(fs.exists(t))
+    Ok(())
+}

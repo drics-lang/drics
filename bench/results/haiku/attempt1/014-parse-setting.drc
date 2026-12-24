@@ -1,0 +1,35 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    match line.index_of("=") {
+        None => Err("missing ="),
+        Some(i) => {
+            let key = line.slice(0, i).trim()
+            let value = line.slice(i + 1, line.len()).trim()
+            if key.is_empty() {
+                Err("empty key")
+            } else {
+                Ok(Setting { key: key, value: value })
+            }
+        }
+    }
+}
+
+test "parse_setting rejects a line without =" {
+    expect parse_setting("name").is_err()
+}
+
+test "parse_setting rejects an empty key" {
+    expect parse_setting("  =value").is_err()
+}
+
+test "parse_setting accepts an empty value" {
+    expect parse_setting("name=").is_ok()
+}
+
+test "parse_setting keeps = inside the value" {
+    expect parse_setting("url=a=b").is_ok()
+}

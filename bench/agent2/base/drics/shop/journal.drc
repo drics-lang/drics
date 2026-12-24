@@ -1,0 +1,23 @@
+// shop/journal.drc: audit lines with a kind: `KIND detail`. Writes the audit log through `audit`.
+import shop.audit
+
+// The text of one journal line.
+pub fn entry(kind: Str, detail: Str) -> Str {
+    "${kind} ${detail}"
+}
+
+// Append one `KIND detail` line to the audit log at `path`.
+pub fn write(path: Str, kind: Str, detail: Str) -> Result<Unit, Str> uses File {
+    audit.append_line(path, entry(kind, detail))
+}
+
+// Append finished lines to the audit log at `path`.
+pub fn write_lines(path: Str, lines: List<Str>) -> Result<Unit, Str> uses File {
+    audit.append_lines(path, lines)
+}
+
+// How many lines of this kind the audit log at `path` holds.
+pub fn count(path: Str, kind: Str) -> Int uses File {
+    let prefix = kind + " "
+    audit.read_log(path).lines().count(fn(line) { line.starts_with(prefix) })
+}

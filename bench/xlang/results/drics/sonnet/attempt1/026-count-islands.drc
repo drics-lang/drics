@@ -1,0 +1,44 @@
+// Counts groups of 1s connected horizontally or vertically.
+// Uses an explicit stack, so large islands cannot hit the recursion limit.
+fn count_islands(grid: List<List<Int>>) -> Int {
+    if grid.is_empty() { return 0 }
+    let width = grid[0].len()
+
+    // Flatten the grid; visited land is overwritten with 0.
+    let mut cells: List<Int> = []
+    for row in grid {
+        for cell in row {
+            cells.push(cell)
+        }
+    }
+
+    let size = cells.len()
+    let mut islands = 0
+    for start in range(0, size) {
+        if cells[start] == 1 {
+            islands += 1
+            let mut stack = [start]
+            while not stack.is_empty() {
+                if let Some(i) = stack.pop() {
+                    if cells[i] == 1 {
+                        cells[i] = 0
+                        if i >= width { stack.push(i - width) }
+                        if i + width < size { stack.push(i + width) }
+                        if i % width > 0 { stack.push(i - 1) }
+                        if i % width < width - 1 { stack.push(i + 1) }
+                    }
+                }
+            }
+        }
+    }
+    islands
+}
+
+test "count_islands" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+    expect count_islands([[], []]) == 0
+    expect count_islands([[1, 0, 1], [1, 1, 1]]) == 1
+    expect count_islands([[0, 1], [1, 0]]) == 2
+}

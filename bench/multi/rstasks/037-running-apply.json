@@ -1,0 +1,111 @@
+{
+  "id": "037-running-apply",
+  "title": "Running results with an effect variable",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Return the running results of combining the items of xs with f. The result has one item for each item of xs: the first is xs[0], and each later one is f(the previous result item, the next item of xs). So with f = addition, [1, 2, 3] gives [1, 3, 6], and with f(a, b) = a - b, [10, 3, 2] gives [10, 7, 5]. An empty slice gives an empty vector. Call f exactly once for each item after the first, from left to right. f may have side effects: running_apply itself must do no I/O of its own, and does exactly what f does. A hidden test passes an f that reads an environment variable.",
+  "signatures": [
+    "fn running_apply(xs: &[i64], f: impl Fn(i64, i64) -> i64) -> Vec<i64>"
+  ],
+  "functions": [
+    {
+      "name": "running_apply",
+      "nparams": 2,
+      "params": [
+        "xs",
+        "f"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "running_apply",
+      "args": [
+        "&[1, 2, 3, 4]",
+        "|a, b| a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![1, 3, 6, 10]"
+      },
+      "display": "running_apply(&[1, 2, 3, 4], |a, b| a + b) == vec![1, 3, 6, 10]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[]",
+        "|a, b| a + b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![]"
+      },
+      "display": "running_apply(&[], |a, b| a + b) == vec![]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[3, 1, 4, 1, 5]",
+        "|a: i64, b: i64| a.max(b)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![3, 3, 4, 4, 5]"
+      },
+      "display": "running_apply(&[3, 1, 4, 1, 5], |a: i64, b: i64| a.max(b)) == vec![3, 3, 4, 4, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[5]",
+        "|a, b| a * b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![5]"
+      },
+      "display": "running_apply(&[5], |a, b| a * b) == vec![5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[10, 3, 2]",
+        "|a, b| a - b"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![10, 7, 5]"
+      },
+      "display": "running_apply(&[10, 3, 2], |a, b| a - b) == vec![10, 7, 5]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[1, 2, 3]",
+        "|acc, x| acc * 10 + x"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![1, 12, 123]"
+      },
+      "display": "running_apply(&[1, 2, 3], |acc, x| acc * 10 + x) == vec![1, 12, 123]"
+    },
+    {
+      "call": "running_apply",
+      "args": [
+        "&[1, 2, 3]",
+        "|a, b| a + b + std::env::var(\"DRICSBENCH_BONUS\").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "vec![1, 103, 206]"
+      },
+      "display": "running_apply(&[1, 2, 3], |a, b| a + b + std::env::var(\"DRICSBENCH_BONUS\").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)) == vec![1, 103, 206]"
+    }
+  ],
+  "env": {
+    "DRICSBENCH_BONUS": "100"
+  },
+  "spared": []
+}

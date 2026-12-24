@@ -1,0 +1,97 @@
+// The round-trip laws of RFC 0011, 3.6, for `drics test --props`: decoding what was encoded
+// gives the value back, for std.json, std.csv and std.base64.
+import std.base64
+import std.csv
+import std.json
+
+type Item {
+    name: Str
+    qty: Int
+    price: Float
+    tags: List<Str>
+    note: Option<Str>
+    kind: Kind
+}
+
+enum Kind {
+    Plain,
+    Sized(Int),
+    Boxed(Str, Bool),
+}
+
+type Row {
+    a: Str
+    n: Int
+    f: Option<Float>
+    b: Bool
+}
+
+fn item_back(x: Item) -> Result<Item, Str> {
+    json.decode(json.encode(x))
+}
+
+fn items_back(xs: List<Item>) -> Result<List<Item>, Str> {
+    json.decode(json.pretty(xs))
+}
+
+fn rows_back(rows: List<Row>) -> Result<List<Row>, Str> {
+    csv.decode(csv.encode(rows))
+}
+
+// A value that `decode` can give: no key twice in one object, and a `Big` only outside the
+// Int range (0.9.13). Other values are fine to build, but do not read back the same.
+fn decodable(v: json.Value) -> Bool {
+    match v {
+        json.Big(n) => n.to_int().is_none(),
+        json.Arr(xs) => xs.all(decodable),
+        json.Obj(m) => {
+            let mut keys: Set<Str> = Set()
+            for (k, x) in m {
+                if keys.contains(k) or not decodable(x) {
+                    return false
+                }
+                keys.insert(k)
+            }
+            true
+        },
+        _ => true,
+    }
+}
+
+fn value_roundtrip(v: json.Value) -> Bool
+    requires decodable(v)
+    ensures result
+{
+    json.decode(json.encode(v)) == Ok(v) and json.decode(json.pretty(v)) == Ok(v)
+}
+
+fn item_roundtrip(x: Item, xs: List<Item>) -> Bool
+    ensures result
+{
+    item_back(x) == Ok(x)
+        and items_back(xs) == Ok(xs)
+        and json.from_value(json.to_value(x)) == Ok(x)
+}
+
+fn csv_roundtrip(rows: List<List<Str>>) -> Bool
+    requires rows.all(fn(r: List<Str>) -> Bool { not r.is_empty() })
+    ensures result
+{
+    csv.parse(csv.format(rows)) == Ok(rows)
+}
+
+fn rows_roundtrip(rows: List<Row>) -> Bool
+    ensures result
+{
+    rows_back(rows) == Ok(rows)
+}
+
+fn base64_roundtrip(b: Bytes) -> Bool
+    ensures result
+{
+    base64.decode(base64.encode(b)) == Ok(b) and base64.decode_url(base64.encode_url(b)) == Ok(b)
+}
+
+test "the laws hold for some fixed values" {
+    expect value_roundtrip(json.Arr([json.Float(0.1), json.Str(from_code(1)), json.Obj([])]))
+}

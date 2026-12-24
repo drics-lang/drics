@@ -1,0 +1,31 @@
+type Interval {
+    lo: Int,
+    hi: Int
+}
+
+fn merge_intervals(xs: List<Interval>) -> List<Interval> {
+    let sorted = xs.sort_by(fn(p) { (p.lo, p.hi) })
+    let mut out: List<Interval> = []
+    for iv in sorted {
+        match out.last() {
+            Some(prev) => {
+                if iv.lo <= prev.hi {
+                    out[out.len() - 1] = Interval { lo: prev.lo, hi: max(prev.hi, iv.hi) }
+                } else {
+                    out.push(iv)
+                }
+            },
+            None => { out.push(iv) },
+        }
+    }
+    out
+}
+
+test "merge_intervals" {
+    let empty: List<Interval> = []
+    expect merge_intervals(empty) == empty
+    let a = [Interval { lo: 1, hi: 3 }, Interval { lo: 2, hi: 6 }, Interval { lo: 8, hi: 10 }]
+    expect merge_intervals(a) == [Interval { lo: 1, hi: 6 }, Interval { lo: 8, hi: 10 }]
+    let b = [Interval { lo: 5, hi: 7 }, Interval { lo: 1, hi: 2 }]
+    expect merge_intervals(b) == [Interval { lo: 1, hi: 2 }, Interval { lo: 5, hi: 7 }]
+}

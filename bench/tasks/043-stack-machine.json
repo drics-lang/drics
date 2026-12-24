@@ -1,0 +1,104 @@
+{
+  "id": "043-stack-machine",
+  "title": "A stack machine with calls and a step limit",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this enum exactly:\n\nenum Instr {\n    Push(Int),\n    Pop,\n    Add,\n    Sub,\n    Mul,\n    Div,\n    Mod,\n    Dup,\n    Swap,\n    Over,\n    Jump(Int),\n    JumpIfZero(Int),\n    Call(Int),\n    Ret,\n    Halt,\n}\n\nRun the program on a stack machine and return the final stack as a list, bottom first, or the first error.\n\nState: a value stack of Ints (empty at the start), a separate call stack of return addresses (empty at the start), and a program counter pc (0 at the start; instruction i is program[i]). The machine repeats: if pc == program.len(), it stops normally; otherwise it executes program[pc] and, unless the instruction says otherwise, continues at pc + 1.\n\nInstructions (\"top\" is the last value pushed, \"second\" the one below it):\n- Push(n): push n.\n- Pop: remove the top.\n- Add, Sub, Mul, Div, Mod: remove the top (b) and then the second (a), and push a + b, a - b, a * b, a / b or a % b. Div and Mod round toward zero like Drics's / and %. If b is 0, Div and Mod give Err(\"division by zero at I\"). The tests never overflow.\n- Dup: push a copy of the top. Over: push a copy of the second. Swap: exchange the top and the second.\n- Jump(t): continue at t.\n- JumpIfZero(t): remove the top; if it was 0, continue at t, otherwise at pc + 1.\n- Call(t): push pc + 1 onto the call stack and continue at t.\n- Ret: remove the top of the call stack and continue there. If the call stack is empty: Err(\"return without call at I\").\n- Halt: stop normally now.\n\nIn every message I is the index of the instruction being executed. Errors, checked in this order for each instruction:\n1. Step limit: count every executed instruction, Halt included. If 100000 instructions have already been executed and the machine has not stopped, return Err(\"step limit exceeded\") instead of executing another one. (A program that executes exactly 100000 instructions and then runs off the end succeeds.)\n2. Underflow: Pop, Dup and JumpIfZero need at least 1 value on the stack, and Add, Sub, Mul, Div, Mod, Swap and Over need at least 2. With fewer: Err(\"stack underflow at I\"), before anything is removed.\n3. Targets: the t of Jump, JumpIfZero and Call must be between 0 and program.len(), both included (jumping to program.len() stops the machine normally). Otherwise Err(\"bad jump target T at I\"). JumpIfZero checks its target every time it runs, after removing the top, even when the value is not 0 and no jump happens.\n4. Division by zero, as above.\n\nThe function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "run",
+    "params": [
+      {
+        "name": "program",
+        "type": "List<Instr>"
+      }
+    ],
+    "returns": "Result<List<Int>, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Instr {\n    Push(Int),\n    Pop,\n    Add,\n    Sub,\n    Mul,\n    Div,\n    Mod,\n    Dup,\n    Swap,\n    Over,\n    Jump(Int),\n    JumpIfZero(Int),\n    Call(Int),\n    Ret,\n    Halt,\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "[Push(6), Push(7), Mul, Push(2), Sub]"
+      ],
+      "expected": "Ok([40])"
+    },
+    {
+      "args": [
+        "[Push(1), Push(0), Div]"
+      ],
+      "expected": "Err(\"division by zero at 2\")"
+    },
+    {
+      "args": [
+        "[Push(0), Push(10), Dup, JumpIfZero(11), Swap, Over, Add, Swap, Push(1), Sub, Jump(2), Pop]"
+      ],
+      "expected": "Ok([55])"
+    },
+    {
+      "args": [
+        "[Push(1), Add]"
+      ],
+      "expected": "Err(\"stack underflow at 1\")"
+    },
+    {
+      "args": [
+        "[JumpIfZero(9)]"
+      ],
+      "expected": "Err(\"stack underflow at 0\")"
+    },
+    {
+      "args": [
+        "[Push(1), JumpIfZero(7)]"
+      ],
+      "expected": "Err(\"bad jump target 7 at 1\")"
+    },
+    {
+      "args": [
+        "[Push(-7), Push(3), Mod, Jump(5), Push(4)]"
+      ],
+      "expected": "Ok([-1])"
+    },
+    {
+      "args": [
+        "[Push(5), Call(4), Push(1), Halt, Dup, Mul, Ret]"
+      ],
+      "expected": "Ok([25, 1])"
+    },
+    {
+      "args": [
+        "[Push(1), Ret]"
+      ],
+      "expected": "Err(\"return without call at 1\")"
+    },
+    {
+      "args": [
+        "[Push(1), Pop, Jump(0)]"
+      ],
+      "expected": "Err(\"step limit exceeded\")"
+    },
+    {
+      "args": [
+        "[Push(7), Pop, Push(7), Pop, Push(7), Push(0), Push(11110), Dup, JumpIfZero(16), Swap, Over, Add, Swap, Push(1), Sub, Jump(7), Pop]"
+      ],
+      "expected": "Ok([7, 61721605])"
+    },
+    {
+      "args": [
+        "[Push(7), Pop, Push(7), Pop, Push(7), Push(0), Push(11110), Dup, JumpIfZero(16), Swap, Over, Add, Swap, Push(1), Sub, Jump(7), Pop, Halt]"
+      ],
+      "expected": "Err(\"step limit exceeded\")"
+    }
+  ],
+  "tags": [
+    "enum",
+    "interpreter",
+    "result",
+    "list",
+    "loops"
+  ]
+}

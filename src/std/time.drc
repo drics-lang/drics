@@ -1,0 +1,280 @@
+// std.time: instants, durations, dates and time zones (RFC 0011, 6; release 0.9.14).
+// Only reading the clock is an effect (`Clock`: `now`, `monotonic`, `sleep`), and learning the
+// machine's zone (`Env`: `local_zone`). Everything else is pure, zone conversion included: the
+// IANA tz database is embedded in the toolchain (version 2026f, through the vendored `jiff`
+// crate), so a conversion gives the same answer on every machine, engine and replay.
+//
+//     import std.time
+//
+//     let t = time.now()                                    // uses Clock
+//     time.format_rfc3339(t)                                // "2026-12-23T09:30:00Z"
+//     let berlin = time.in_zone(t, "Europe/Berlin")?        // a DateTime, the wall time there
+//     let start = time.from_zone(berlin, "America/New_York")?
+//     time.add(t, time.hours(2))
+//     let d = time.date(2026, 12, 23)?
+//     time.weekday(d)                                       // 3 (Wednesday; 1 is Monday)
+//     time.format(time.utc(t), "%a %d %b %Y, %H:%M")?       // "Wed 23 Dec 2026, 09:30"
+//
+// Zones are always named: there is no implicit local time. `local_zone()` is the one way to
+// learn the machine's zone. An `Instant` is nanoseconds since 1970-01-01T00:00:00Z in an Int,
+// which covers 1677 to 2262; there are no leap seconds. Dates have years -9999 to 9999, in the
+// proleptic Gregorian calendar. The records are public, so `Date { year: 2026, month: 13, day:
+// 1 }` can be written: the functions that return a `Result` give an `Err` for it, and the others
+// (`add_days`, `weekday`, `days_between`) stop the run with R006. `drics build` does not compile
+// this module yet (E651).
+
+intrinsic fn __time_now() -> Int uses Clock
+
+intrinsic fn __time_monotonic() -> Int uses Clock
+
+intrinsic fn __time_sleep(ns: Int) uses Clock
+
+intrinsic fn __time_local_zone() -> Str uses Env
+
+intrinsic fn __time_days(year: Int, month: Int, day: Int) -> Int
+
+intrinsic fn __time_civil(days: Int) -> (Int, Int, Int)
+
+intrinsic fn __time_check(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, ns: Int) -> Result<Unit, Str>
+
+intrinsic fn __time_split(ns: Int, zone: Str) -> Result<(Int, Int, Int, Int, Int, Int, Int), Str>
+
+intrinsic fn __time_join(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, ns: Int, zone: Str) -> Result<Int, Str>
+
+intrinsic fn __time_format_rfc3339(ns: Int) -> Str
+
+intrinsic fn __time_parse_rfc3339(text: Str) -> Result<Int, Str>
+
+// A point in time: nanoseconds since 1970-01-01T00:00:00Z.
+pub type Instant {
+    ns: Int
+}
+
+// A length of time in nanoseconds; negative when it goes back.
+pub type Duration {
+    ns: Int
+}
+
+// A day in the proleptic Gregorian calendar.
+pub type Date {
+    year: Int
+    month: Int
+    day: Int
+}
+
+// A wall time with no zone: what a clock on the wall shows somewhere.
+pub type DateTime {
+    date: Date
+    hour: Int
+    minute: Int
+    second: Int
+    ns: Int
+}
+
+// Now, from the system clock (or the fake clock of `--clock`).
+pub fn now() -> Instant uses Clock {
+    Instant { ns: __time_now() }
+}
+
+// Time since an arbitrary start, which never goes back: for measuring how long something took.
+pub fn monotonic() -> Duration uses Clock {
+    Duration { ns: __time_monotonic() }
+}
+
+// Waits for `d` (not at all when it is negative). With `--clock` or in a replay, it does not
+// wait: the fake clock moves on by `d`.
+pub fn sleep(d: Duration) uses Clock {
+    __time_sleep(d.ns)
+}
+
+// The machine's zone, as an IANA name: `TZ`, then the system setting, else "UTC".
+pub fn local_zone() -> Str uses Env {
+    __time_local_zone()
+}
+
+// `n` milliseconds.
+pub fn ms(n: Int) -> Duration {
+    Duration { ns: n * 1000000 }
+}
+
+// `n` seconds.
+pub fn seconds(n: Int) -> Duration {
+    Duration { ns: n * 1000000000 }
+}
+
+// `n` minutes.
+pub fn minutes(n: Int) -> Duration {
+    Duration { ns: n * 60000000000 }
+}
+
+// `n` hours.
+pub fn hours(n: Int) -> Duration {
+    Duration { ns: n * 3600000000000 }
+}
+
+// `n` days of 24 hours. For calendar days in a zone, use `add_days` on the date.
+pub fn days(n: Int) -> Duration {
+    Duration { ns: n * 86400000000000 }
+}
+
+// `t` moved by `d`.
+pub fn add(t: Instant, d: Duration) -> Instant {
+    Instant { ns: t.ns + d.ns }
+}
+
+// The time from `earlier` to `later` (negative if `later` is before `earlier`).
+pub fn since(earlier: Instant, later: Instant) -> Duration {
+    Duration { ns: later.ns - earlier.ns }
+}
+
+// The date, if it is one: `date(2026, 2, 30)` is an `Err`.
+pub fn date(year: Int, month: Int, day: Int) -> Result<Date, Str> {
+    __time_check(year, month, day, 0, 0, 0, 0)?
+    Ok(Date { year: year, month: month, day: day })
+}
+
+fn day_number(d: Date) -> Int {
+    __time_days(d.year, d.month, d.day)
+}
+
+fn from_day_number(n: Int) -> Date {
+    let (y, m, d) = __time_civil(n)
+    Date { year: y, month: m, day: d }
+}
+
+// The date `n` days later (earlier for a negative `n`).
+pub fn add_days(d: Date, n: Int) -> Date {
+    from_day_number(day_number(d) + n)
+}
+
+// The day of the week, by ISO 8601: 1 is Monday, 7 is Sunday.
+pub fn weekday(d: Date) -> Int {
+    ((day_number(d) + 3) % 7 + 7) % 7 + 1
+}
+
+// The days from `a` to `b` (negative if `b` is before `a`).
+pub fn days_between(a: Date, b: Date) -> Int {
+    day_number(b) - day_number(a)
+}
+
+fn to_datetime(f: (Int, Int, Int, Int, Int, Int, Int)) -> DateTime {
+    let (y, mo, d, h, mi, s, ns) = f
+    DateTime { date: Date { year: y, month: mo, day: d }, hour: h, minute: mi, second: s, ns: ns }
+}
+
+// The wall time in UTC.
+pub fn utc(t: Instant) -> DateTime {
+    match __time_split(t.ns, "UTC") {
+        Ok(f) => to_datetime(f),
+        Err(_) => DateTime {
+            date: Date { year: 1970, month: 1, day: 1 },
+            hour: 0,
+            minute: 0,
+            second: 0,
+            ns: 0,
+        },
+    }
+}
+
+// The wall time in `zone`, an IANA name such as "Europe/Berlin" or "UTC".
+pub fn in_zone(t: Instant, zone: Str) -> Result<DateTime, Str> {
+    Ok(to_datetime(__time_split(t.ns, zone)?))
+}
+
+// The instant when the wall clocks of `zone` show `dt`. A wall time that the zone skips (a gap,
+// when clocks go forward) or shows twice (a fold, when they go back) gives the earlier of the
+// two instants it could be, as jiff and Temporal do with `earlier`.
+pub fn from_zone(dt: DateTime, zone: Str) -> Result<Instant, Str> {
+    let ns = __time_join(
+        dt.date.year,
+        dt.date.month,
+        dt.date.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        dt.ns,
+        zone,
+    )?
+    Ok(Instant { ns: ns })
+}
+
+// RFC 3339 in UTC: "2026-12-23T09:30:00Z", with a fraction of a second only when it is not
+// zero, and only the digits it needs ("...T09:30:00.25Z").
+pub fn format_rfc3339(t: Instant) -> Str {
+    __time_format_rfc3339(t.ns)
+}
+
+// Reads an RFC 3339 timestamp: "2026-12-23T09:30:00Z", "2026-12-23T10:30:00.5+01:00". The
+// seconds are required, the fraction has at most 9 digits, and there are no leap seconds.
+pub fn parse_rfc3339(s: Str) -> Result<Instant, Str> {
+    Ok(Instant { ns: __time_parse_rfc3339(s)? })
+}
+
+fn two(n: Int) -> Str {
+    n.to_str().pad_start(2, "0")
+}
+
+// The wall time as text: %Y year (4 digits at least), %m month, %d day, %H hour, %M minute and
+// %S second (2 digits each), %a weekday (Mon), %b month (Jan), %j day of the year (3 digits),
+// %% a `%`. Anything else after a `%` is an `Err`, and so is a `dt` that is not a wall time.
+pub fn format(dt: DateTime, pattern: Str) -> Result<Str, Str> {
+    let d = dt.date
+    __time_check(d.year, d.month, d.day, dt.hour, dt.minute, dt.second, dt.ns)?
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    let months = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ]
+    let year = if d.year < 0 {
+        "-" + (0 - d.year).to_str().pad_start(4, "0")
+    } else {
+        d.year.to_str().pad_start(4, "0")
+    }
+    let cs = pattern.chars()
+    let mut out = []
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c != "%" {
+            out.push(c)
+            i += 1
+            continue
+        }
+        if i + 1 == cs.len() {
+            return Err(
+                "time.format: the pattern `${pattern}` ends with a `%`; write `%%` for a `%`",
+            )
+        }
+        let k = cs[i + 1]
+        let piece = match k {
+            "Y" => year,
+            "m" => two(d.month),
+            "d" => two(d.day),
+            "H" => two(dt.hour),
+            "M" => two(dt.minute),
+            "S" => two(dt.second),
+            "a" => names[weekday(d) - 1],
+            "b" => months[d.month - 1],
+            "j" => (days_between(Date { year: d.year, month: 1, day: 1 }, d) + 1)
+                .to_str()
+                .pad_start(3, "0"),
+            "%" => "%",
+            _ => return Err(
+                "time.format: `%${k}` in the pattern `${pattern}` is not one of %Y %m %d %H %M %S %a %b %j %%",
+            ),
+        }
+        out.push(piece)
+        i += 2
+    }
+    Ok(out.join(""))
+}

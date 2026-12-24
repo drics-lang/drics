@@ -1,0 +1,18 @@
+fn running_apply(xs: List<Int>, f: Fn(Int, Int) -> Int uses e) -> List<Int> uses e {
+    let mut out: List<Int> = []
+    if xs.is_empty() { return out }
+    let mut acc = xs[0]
+    out.push(acc)
+    for i in range(1, xs.len()) {
+        acc = f(acc, xs[i])
+        out.push(acc)
+    }
+    out
+}
+
+test "running_apply" {
+    expect running_apply([1, 2, 3, 4], fn(a: Int, b: Int) -> Int { a + b }) == [1, 3, 6, 10]
+    expect running_apply([10, 3, 2], fn(a: Int, b: Int) -> Int { a - b }) == [10, 7, 5]
+    expect running_apply([], fn(a: Int, b: Int) -> Int { a + b }) == []
+    expect running_apply([3, 1, 4, 1, 5], fn(a: Int, b: Int) -> Int { max(a, b) }) == [3, 3, 4, 4, 5]
+}

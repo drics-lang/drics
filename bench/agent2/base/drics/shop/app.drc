@@ -1,0 +1,153 @@
+// shop/app.drc: the nightly job. Reads the settings and the data files, places the orders in
+// file order, writes the audit log and prints the report.
+//
+// `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+// file is bad.
+import shop.activity
+import shop.billing
+import shop.checkout
+import shop.config
+import shop.inventory
+import shop.journal
+import shop.loyalty
+import shop.model
+import shop.orders
+import shop.report
+import shop.returns
+import shop.risk
+import shop.settings
+import shop.store
+
+// The parsed data files.
+type Loaded {
+    ctx: model.Context
+    stock: Map<Str, model.StockItem>
+    orders: List<model.Order>
+    points: Map<Str, Int>
+    returns: List<returns.Return>
+}
+
+// What taking the returns leaves.
+type Taken {
+    stock: Map<Str, model.StockItem>
+    refunds: List<returns.Refund>
+    refused: List<(Str, Str)>
+}
+
+// The parsed data files: context, stock, orders, point balances, returns.
+fn load(cfg: config.Config) -> Result<Loaded, Str> uses File {
+    let dir = cfg.data_dir
+    let catalog_src = store.read_data(dir, "catalog.csv")?
+    let customers_src = store.read_data(dir, "customers.csv")?
+    let rates_src = store.read_data(dir, "rates.csv")?
+    let zones_src = store.read_data(dir, "zones.csv")?
+    let stock_src = store.read_data(dir, "stock.csv")?
+    let orders_src = store.read_data(dir, "orders.csv")?
+    let points_src = store.read_data(dir, "points.csv")?
+    let returns_src = store.read_data(dir, "returns.csv")?
+    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
+    Ok(Loaded {
+        ctx,
+        stock: inventory.parse_stock(stock_src)?,
+        orders: orders.parse_orders(orders_src)?,
+        points: loyalty.parse_points(points_src)?,
+        returns: returns.parse_returns(returns_src)?,
+    })
+}
+
+// Accept or refuse each return, writing its audit line.
+fn take_returns(
+    cfg: config.Config,
+    ctx: model.Context,
+    stock: Map<Str, model.StockItem>,
+    todo: List<returns.Return>,
+) -> Result<Taken, Str> uses File {
+    let mut left = stock
+    let mut refunds = []
+    let mut refused = []
+    for ret in todo {
+        match returns.check(ctx, ret) {
+            Some(why) => {
+                refused.push((ret.ref, why))
+                journal.write_lines(cfg.audit_path, [returns.refused_event(ret, why)])?
+            },
+            None => {
+                let rf = returns.refund(ctx, ret)
+                left = returns.restock(left, rf)
+                refunds.push(rf)
+                journal.write_lines(cfg.audit_path, [returns.refund_event(rf)])?
+            },
+        }
+    }
+    Ok(Taken { stock: left, refunds, refused })
+}
+
+// Place every order, write the audit log, return the report.
+fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+    let data = load(cfg)?
+    let ctx = data.ctx
+    let first_invoice = settings.get_int("INVOICE_START", 1)?
+    activity.record("RUN", "start ${cfg.run_id}")?
+    let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+    let mut stock = taken.stock
+    let mut points = data.points
+    let mut receipts = []
+    let mut rejects = []
+    for order in data.orders {
+        match checkout.place(ctx, order, stock) {
+            Err(why) => {
+                let rj = model.Reject { order_id: order.id, reason: why }
+                rejects.push(rj)
+                journal.write_lines(cfg.audit_path, [checkout.reject_event(rj)])?
+            },
+            Ok(placed) => match risk.held(ctx, order, placed.receipt) {
+                Some(why) => {
+                    let rj = model.Reject { order_id: order.id, reason: why }
+                    rejects.push(rj)
+                    let held = risk.risk_event(order.id, risk.score(ctx, order, placed.receipt))
+                    journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+                },
+                None => {
+                    stock = placed.stock
+                    receipts.push(placed.receipt)
+                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
+                    let got = loyalty.earned(placed.receipt)
+                    if got > 0 {
+                        points = loyalty.add(points, order.customer, got)
+                        journal.write_lines(
+                            cfg.audit_path,
+                            [loyalty.points_event(order.customer, got, points[order.customer])],
+                        )?
+                    }
+                },
+            },
+        }
+    }
+    let invs = billing.invoices(receipts, first_invoice)
+    journal.write_lines(cfg.audit_path, invs.map(fn(i) { billing.invoice_event(i) }))?
+    activity.record(
+        "RUN",
+        "end ${cfg.run_id} accepted=${receipts.len()} rejected=${rejects.len()}",
+    )?
+    Ok(
+        report.render(
+            cfg.title,
+            cfg.run_id,
+            cfg.currency,
+            receipts,
+            rejects,
+            invs,
+            inventory.low_stock(stock),
+            taken.refunds,
+            taken.refused,
+            loyalty.leaders(points, 3),
+        ),
+    )
+}
+
+fn main() -> Result<Unit, Str> uses Io, File, Env {
+    let cfg = config.load()?
+    let out = run(cfg)?
+    print(out)
+    Ok(())
+}

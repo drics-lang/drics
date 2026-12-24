@@ -1,0 +1,32 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    // Maps each value seen so far to the index where it first appeared.
+    let mut seen: Map<Int, Int> = Map()
+    let mut x = start
+    for i in range(0, 20002) {
+        if seen.contains(x) {
+            let first = seen[x]
+            return Cycle { tail: first, length: i - first }
+        }
+        seen[x] = i
+        x = f(x)
+    }
+    // Not reached: the task guarantees a repeat within 20,000 steps.
+    Cycle { tail: 0, length: 0 }
+}
+
+test "examples" {
+    let a = find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 })
+    expect a.tail == 0
+    expect a.length == 6
+    let b = find_cycle(5, fn(x: Int) -> Int { x })
+    expect b.tail == 0
+    expect b.length == 1
+    let c = find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } })
+    expect c.tail == 1
+    expect c.length == 3
+}

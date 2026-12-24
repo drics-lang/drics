@@ -1,0 +1,28 @@
+fn all_digits(s: Str) -> Bool {
+    if s.is_empty() { return false }
+    for c in s.chars() {
+        if not c.is_digit() { return false }
+    }
+    true
+}
+
+fn parse_port(text: Str) -> Result<Int, Str> {
+    let t = text.trim()
+    let negative = t.starts_with("-")
+    let body = if negative or t.starts_with("+") { t.slice(1, t.len()) } else { t }
+    if not all_digits(body) { return Err("invalid port") }
+    let mut value = 0
+    for c in body.chars() {
+        value = value * 10 + c.code() - 48
+        if value > 65535 { return Err("port out of range") }
+    }
+    if negative or value < 1 { return Err("port out of range") }
+    Ok(value)
+}
+
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        Some(raw) => parse_port(raw),
+        None => Ok(8080),
+    }
+}

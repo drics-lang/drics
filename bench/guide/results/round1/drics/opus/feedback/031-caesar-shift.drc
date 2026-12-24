@@ -1,0 +1,38 @@
+fn rotate(code: Int, base: Int, k: Int) -> Str {
+    from_code(base + (code - base + k) % 26)
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    // `%` rounds toward zero, so normalize into 0..25
+    let k = (shift % 26 + 26) % 26
+    let mut parts: List<Str> = []
+    for c in text {
+        let n = c.code()
+        if n >= 65 and n <= 90 {
+            parts.push(rotate(n, 65, k))
+        } else if n >= 97 and n <= 122 {
+            parts.push(rotate(n, 97, k))
+        } else {
+            parts.push(c)
+        }
+    }
+    parts.join("")
+}
+
+test "basic shifts" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+}
+
+test "negative and large shifts" {
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("abc", -27) == "zab"
+    expect caesar_shift("XYZ", 26) == "XYZ"
+}
+
+test "other characters unchanged" {
+    expect caesar_shift("", 5) == ""
+    expect caesar_shift("é 123!", 5) == "é 123!"
+}

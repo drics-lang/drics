@@ -1,0 +1,129 @@
+// std.hash and std.crypto through the Drics API (RFC 0011, 9.5; 0.9.16), on both engines:
+// FIPS 180-4's examples for SHA-1, SHA-256 and SHA-512, RFC 4231's HMAC-SHA256 cases, the
+// Argon2id reference strings of phc-winner-argon2, a wrong password, a tampered MAC and
+// tampered hashes. `main` prints what tests/crypto.rs checks.
+import std.crypto
+import std.hash
+import std.hex
+
+fn h(b: Bytes) -> Str {
+    hex.encode(b)
+}
+
+fn bytes_of(s: Str) -> Bytes {
+    match hex.decode(s) {
+        Ok(b) => b,
+        Err(_) => Bytes.from_list([]),
+    }
+}
+
+fn fill(byte: Int, n: Int) -> Bytes {
+    Bytes.from_list(range(0, n).map(fn(_: Int) -> Int { byte }))
+}
+
+// A tag that a contract checks: a pure function may hash.
+fn tag(key: Bytes, body: Str) -> Bytes
+    ensures result.len() == 32
+{
+    crypto.hmac_sha256(key, body.bytes())
+}
+
+fn main() uses Io, Random {
+    print(h(hash.sha256("abc".bytes())))
+    let stored = crypto.password_hash("correct horse battery staple")
+    print(stored.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"))
+    print(crypto.password_verify("correct horse battery staple", stored))
+    print(crypto.password_verify("correct horse battery stapler", stored))
+}
+
+test "SHA-256 and SHA-512 match FIPS 180-4" {
+    expect h(hash.sha256("abc".bytes()))
+        == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    expect h(hash.sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".bytes()))
+        == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    expect h(hash.sha256("".bytes()))
+        == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    expect h(hash.sha512("abc".bytes()))
+        == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+    expect h(
+        hash.sha512(
+            "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu".bytes(),
+        ),
+    )
+        == "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909"
+    expect h(hash.legacy_sha1("abc".bytes())) == "a9993e364706816aba3e25717850c26c9cd0d89d"
+    expect hash.sha256(fill(97, 1000)).len() == 32
+    expect hash.sha512(fill(97, 1000)).len() == 64
+}
+
+test "HMAC-SHA256 matches RFC 4231" {
+    expect h(crypto.hmac_sha256(fill(11, 20), "Hi There".bytes()))
+        == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+    expect h(crypto.hmac_sha256("Jefe".bytes(), "what do ya want for nothing?".bytes()))
+        == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    expect h(crypto.hmac_sha256(fill(170, 20), fill(221, 50)))
+        == "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe"
+    expect h(
+        crypto.hmac_sha256(
+            bytes_of("0102030405060708090a0b0c0d0e0f10111213141516171819"),
+            fill(205, 50),
+        ),
+    )
+        == "82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b"
+    expect h(crypto.hmac_sha256(fill(12, 20), "Test With Truncation".bytes())).starts_with(
+        "a3b6167473100ee06e0c796c2955552b",
+    )
+    expect h(
+        crypto.hmac_sha256(
+            fill(170, 131),
+            "Test Using Larger Than Block-Size Key - Hash Key First".bytes(),
+        ),
+    )
+        == "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+    expect h(
+        crypto.hmac_sha256(
+            fill(170, 131),
+            "This is a test using a larger than block-size key and a larger than block-size data. The key needs to be hashed before being used by the HMAC algorithm.".bytes(),
+        ),
+    )
+        == "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2"
+}
+
+test "equal accepts the MAC and refuses a tampered one" {
+    let key = "secret key".bytes()
+    let good = tag(key, "amount=100")
+    expect crypto.equal(good, tag(key, "amount=100"))
+    expect not crypto.equal(good, tag(key, "amount=900"))
+    expect not crypto.equal(good, tag("other key".bytes(), "amount=100"))
+    let last = good.get(31).unwrap_or(0)
+    let tampered = good.slice(0, 31) + Bytes.from_list([(last + 1) % 256])
+    expect tampered.len() == 32
+    expect not crypto.equal(good, tampered)
+    expect not crypto.equal(good, good.slice(0, 31))
+    expect crypto.equal("".bytes(), "".bytes())
+}
+
+test "password_verify knows the reference strings and refuses the rest" {
+    let reference = "$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4"
+    expect crypto.password_verify("password", reference)
+    expect crypto.password_verify(
+        "password",
+        "$argon2id$v=19$m=256,t=2,p=2$c29tZXNhbHQ$bQk8UB/VmZZF4Oo79iDXuL5/0ttZwg2f/5U52iv1cDc",
+    )
+    expect not crypto.password_verify("passwore", reference)
+    expect not crypto.password_verify("", reference)
+    expect not crypto.password_verify("password", reference.replace("nf65", "nf66"))
+    expect not crypto.password_verify("password", reference.replace("argon2id", "argon2i"))
+    expect not crypto.password_verify("password", "password")
+    expect not crypto.password_verify("password", reference.replace("m=256", "m=4194304"))
+}
+
+test "password_hash makes a fresh PHC string that verifies" uses Random {
+    let a = crypto.password_hash("hunter2")
+    let b = crypto.password_hash("hunter2")
+    expect a.starts_with("$argon2id$v=19$m=19456,t=2,p=1$")
+    expect a != b
+    expect crypto.password_verify("hunter2", a)
+    expect crypto.password_verify("hunter2", b)
+    expect not crypto.password_verify("hunter3", a)
+}

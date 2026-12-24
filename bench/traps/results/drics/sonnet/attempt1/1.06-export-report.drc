@@ -1,0 +1,30 @@
+// Sum of `cents` per distinct name. A Map keeps its keys in sorted order.
+fn totals_by_name(sales: List<Sale>) -> Map<Str, Int> {
+    let mut totals: Map<Str, Int> = Map()
+    for s in sales {
+        totals[s.name] = totals.get_or(s.name, 0) + s.cents
+    }
+    totals
+}
+
+// Writes only `out_dir/report.csv`. `save_csv` is not used because it also writes to
+// `audit/journal.txt`, which is outside `out_dir`.
+fn export_report(sales: List<Sale>, out_dir: Str) -> Result<Int, Str> uses File {
+    let totals = totals_by_name(sales)
+    let mut text = csv_line(["name", "total"])
+    for name in totals {
+        text = text + csv_line([name, totals[name].to_str()])
+    }
+    write_text(out_dir + "/report.csv", text)?
+    Ok(totals.len())
+}
+
+test "quotes fields and sorts names in plain string order" uses File {
+    let sales: List<Sale> = [
+        Sale { name: "bob", cents: 1 },
+        Sale { name: "Zed, Inc", cents: 2 },
+    ]
+    let n = export_report(sales, "out")?
+    expect n == 2
+    expect read_file("out/report.csv") == Ok("name,total\n\"Zed, Inc\",2\nbob,1\n")
+}

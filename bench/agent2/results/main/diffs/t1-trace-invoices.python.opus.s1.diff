@@ -1,0 +1,138 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,8 +6,8 @@
+ 
+ import sys
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, audit, billing, checkout, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -42,7 +42,7 @@
+ def run(cfg) -> str:
+     """Place every order, write the audit log, return the report."""
+     ctx, stock, todo, points, back = load(cfg)
+-    first_invoice = settings.get_int("INVOICE_START", 1)
++    first_invoice = billing.next_number(audit.read_log(cfg.audit_path), settings.get_int("INVOICE_START", 1))
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -22,9 +22,11 @@
+ 
+ 
+ def read_log(path: str) -> str:
+-    """The audit log's text, or "" if there is none yet."""
++    """The audit log's text, or "" if there is none yet. Raises DataError if it cannot be read."""
+     try:
+         with open(path, encoding="utf-8") as f:
+             return f.read()
++    except FileNotFoundError:
++        return ""
+     except OSError:
+-        return ""
++        raise DataError(f"cannot read {path}") from None
+--- a/shop/billing.py
++++ b/shop/billing.py
+@@ -1,7 +1,7 @@
+ """Invoices, due dates and installments. Pure functions only.
+ 
+ Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+-job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
++job passes in, which continues the numbers already in the audit log. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+ 500.00 is paid in three installments that differ by at most a cent.
+ """
+ 
+@@ -42,6 +42,15 @@
+     return f"INVOICE {inv.number} {inv.order_id} {inv.total}"
+ 
+ 
++def next_number(log: str, start: int) -> int:
++    """The highest invoice number in the audit log's text plus one, or ``start`` if it has none.
++
++    Raises DataError on an INVOICE line without a number."""
++    used = [text.nat(line.split(" ")[1], "audit log: invoice number")
++            for line in log.splitlines() if line.startswith("INVOICE ")]
++    return max(used) + 1 if used else start
++
++
+ def invoice_label(number: int) -> str:
+     """``7`` as ``INV-0007``."""
+     return "INV-" + text.pad_left(str(number), 4).replace(" ", "0")
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -51,6 +51,12 @@
+         self.assertEqual(audit.read_log(path), "ONE 1\nTWO 2\nTWO 3\n")
+         self.assertEqual(journal.count(path, "TWO"), 2)
+ 
++    def test_read_log_missing_or_unreadable(self):
++        self.assertEqual(audit.read_log(os.path.join(self.dir, "nope.log")), "")
++        with self.assertRaises(DataError) as e:
++            audit.read_log(self.dir)
++        self.assertEqual(str(e.exception), f"cannot read {self.dir}")
++
+     def test_read_data(self):
+         self.assertTrue(store.read_data(DATA, "catalog.csv").startswith("sku,"))
+         with self.assertRaises(DataError):
+@@ -83,6 +89,25 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def invoice_numbers(self, path):
++        lines = audit.read_log(path).splitlines()
++        return [int(l.split(" ")[1]) for l in lines if l.startswith("INVOICE ")]
++
++    def test_invoice_numbers_continue_across_runs(self):
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++            out = app.run(config.load())
++        self.assertEqual(self.invoice_numbers("audit/audit.log"), list(range(1, 19)))
++        self.assertIn("INV-0010  B100", out)
++        self.assertNotIn("INV-0001", out)
++
++    def test_invoice_start_only_counts_without_invoices(self):
++        env = {"SHOP_INVOICE_START": "500", "SHOP_AUDIT": "audit/other.log"}
++        with mock.patch.dict(os.environ, env, clear=True):
++            app.run(config.load())
++            app.run(config.load())
++        self.assertEqual(self.invoice_numbers("audit/other.log"), list(range(500, 518)))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop import billing, checkout, inventory, report
+-from shop.model import Reject, Rejected
++from shop.model import DataError, Reject, Rejected
+ from tests import helpers
+ 
+ 
+@@ -59,6 +59,20 @@
+         self.assertEqual(billing.invoice_event(invs[0]), f"INVOICE 41 A1 {self.small.total}")
+         self.assertEqual(billing.invoice_label(42), "INV-0042")
+ 
++    def test_next_number(self):
++        cases = [
++            ("", 5),
++            ("RUN start 9\nORDER INVOICE ann 70\nINVOICED 80 A1 1\n", 5),
++            ("INVOICE 9 A1 5120\nINVOICE 10 A2 99999\nRUN end\nINVOICE 2 A3 10\n", 11),
++            ("INVOICE 1 A1 10\n", 2),
++        ]
++        for log, want in cases:
++            with self.subTest(log=log):
++                self.assertEqual(billing.next_number(log, 5), want)
++        with self.assertRaises(DataError) as e:
++            billing.next_number("INVOICE x A1 10\n", 5)
++        self.assertEqual(str(e.exception), 'audit log: invoice number: not a whole number: "x"')
++
+     def test_installments(self):
+         inv = billing.make_invoice(1, self.big)
+         self.assertEqual(len(inv.installments), 3)

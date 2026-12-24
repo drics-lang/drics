@@ -1,0 +1,195 @@
+type Big {
+    neg: Bool,
+    mag: List<Int>,
+}
+
+// Remove high-order zeros, keeping at least one digit.
+fn strip(ds: List<Int>) -> List<Int> {
+    let mut r = ds
+    while r.len() > 1 and r.last().unwrap_or(0) == 0 {
+        r.pop();
+    }
+    r
+}
+
+// Build a normalized Big: zero is never negative.
+fn mk_big(neg: Bool, mag: List<Int>) -> Big {
+    let m = strip(mag)
+    if m.len() == 1 and m[0] == 0 { return Big { neg: false, mag: m } }
+    Big { neg: neg, mag: m }
+}
+
+fn digit(ds: List<Int>, i: Int) -> Int {
+    ds.get(i).unwrap_or(0)
+}
+
+// Compare magnitudes: -1, 0 or 1.
+fn cmp_mag(a: List<Int>, b: List<Int>) -> Int {
+    if a.len() < b.len() { return -1 }
+    if a.len() > b.len() { return 1 }
+    let mut i = a.len() - 1
+    while i >= 0 {
+        if a[i] < b[i] { return -1 }
+        if a[i] > b[i] { return 1 }
+        i = i - 1
+    }
+    0
+}
+
+fn add_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut carry = 0
+    let n = max(a.len(), b.len())
+    for i in range(0, n) {
+        let s = digit(a, i) + digit(b, i) + carry
+        out.push(s % 10)
+        carry = s / 10
+    }
+    if carry > 0 { out.push(carry) }
+    strip(out)
+}
+
+// Requires a >= b in magnitude.
+fn sub_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut borrow = 0
+    for i in range(0, a.len()) {
+        let mut d = a[i] - digit(b, i) - borrow
+        if d < 0 {
+            d = d + 10
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        out.push(d)
+    }
+    strip(out)
+}
+
+fn mul_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut acc: List<Int> = []
+    for k in range(0, a.len() + b.len()) {
+        acc.push(0)
+    }
+    for i in range(0, a.len()) {
+        let mut carry = 0
+        for j in range(0, b.len()) {
+            let cur = acc[i + j] + a[i] * b[j] + carry
+            acc[i + j] = cur % 10
+            carry = cur / 10
+        }
+        let mut k = i + b.len()
+        while carry > 0 {
+            let cur = acc[k] + carry
+            acc[k] = cur % 10
+            carry = cur / 10
+            k = k + 1
+        }
+    }
+    strip(acc)
+}
+
+fn big_add(x: Big, y: Big) -> Big {
+    if x.neg == y.neg { return mk_big(x.neg, add_mag(x.mag, y.mag)) }
+    let c = cmp_mag(x.mag, y.mag)
+    if c >= 0 { return mk_big(x.neg, sub_mag(x.mag, y.mag)) }
+    mk_big(y.neg, sub_mag(y.mag, x.mag))
+}
+
+fn big_sub(x: Big, y: Big) -> Big {
+    big_add(x, mk_big(not y.neg, y.mag))
+}
+
+fn big_mul(x: Big, y: Big) -> Big {
+    mk_big(x.neg != y.neg, mul_mag(x.mag, y.mag))
+}
+
+fn apply_op(op: Str, a: Big, b: Big) -> Big {
+    if op == "+" { return big_add(a, b) }
+    if op == "-" { return big_sub(a, b) }
+    big_mul(a, b)
+}
+
+// A number is an optional "-" followed by one or more digits 0-9.
+fn parse_num(t: Str) -> Option<Big> {
+    let cs = t.chars()
+    let mut neg = false
+    let mut start = 0
+    if cs.len() > 0 and cs[0] == "-" {
+        neg = true
+        start = 1
+    }
+    if start >= cs.len() { return None }
+    let mut ds: List<Int> = []
+    let mut i = cs.len() - 1
+    while i >= start {
+        let code = cs[i].code()
+        if code < 48 or code > 57 { return None }
+        ds.push(code - 48)
+        i = i - 1
+    }
+    Some(mk_big(neg, ds))
+}
+
+fn big_to_str(x: Big) -> Str {
+    let mut parts: List<Str> = []
+    let mut i = x.mag.len() - 1
+    while i >= 0 {
+        parts.push(x.mag[i].to_str())
+        i = i - 1
+    }
+    let body = parts.join("")
+    if x.neg { return "-" + body }
+    body
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let toks = src.words()
+    let mut stack: List<Big> = []
+    let mut idx = 0
+    for tok in toks {
+        idx = idx + 1
+        if tok == "+" or tok == "-" or tok == "*" {
+            if stack.len() < 2 { return Err("token ${idx}: stack underflow") }
+            let n = stack.len()
+            let b = stack[n - 1]
+            let a = stack[n - 2]
+            stack.pop();
+            stack.pop();
+            let r = apply_op(tok, a, b)
+            stack.push(r)
+        } else {
+            match parse_num(tok) {
+                Some(v) => stack.push(v),
+                None => return Err("token ${idx}: bad token: ${tok}"),
+            }
+        }
+    }
+    let k = stack.len()
+    if k == 0 { return Err("empty expression") }
+    if k > 1 { return Err("leftover values: ${k}") }
+    Ok(big_to_str(stack[0]))
+}
+
+test "multiply large numbers" {
+    expect rpn_big("12345678901234567890 98765432109876543210 *") == Ok("1219326311370217952237463801111263526900")
+}
+
+test "subtraction gives negative" {
+    expect rpn_big("3 10 -") == Ok("-7")
+}
+
+test "stack underflow" {
+    expect rpn_big("1 2 + *") == Err("token 4: stack underflow")
+}
+
+test "zero normalization" {
+    expect rpn_big("-0 007 +") == Ok("7")
+    expect rpn_big("-5 5 +") == Ok("0")
+}
+
+test "errors" {
+    expect rpn_big("") == Err("empty expression")
+    expect rpn_big("1 2") == Err("leftover values: 2")
+    expect rpn_big("1 x") == Err("token 2: bad token: x")
+}

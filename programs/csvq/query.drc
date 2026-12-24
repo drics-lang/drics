@@ -1,0 +1,367 @@
+// csvq/query.drc: the query language and its evaluation over a `sheet.Table`. A query is stages
+// joined by `|`, run left to right:
+//
+//   where region = west, amount >= 100 | group region: count, sum amount | sort -sum_amount | limit 5
+//
+// Stages: `where COND, COND...` (all must hold; operators = != < <= > >= ~, where ~ is "contains"),
+// `select COL, COL...`, `group COL, COL...: AGG, AGG...` (count, sum C, avg C, min C, max C),
+// `sort COL` or `sort -COL` (descending), `limit N`. Values compare as numbers when both sides
+// are numbers, else as text. drics.toml keeps this module pure.
+import num
+import sheet
+
+pub enum Op { Eq, Ne, Lt, Le, Gt, Ge, Has }
+
+pub type Cond {
+    col: Str
+    op: Op
+    value: Str
+}
+
+pub enum Agg {
+    Count,
+    Sum(Str),
+    Avg(Str),
+    Least(Str),
+    Most(Str),
+}
+
+pub enum Stage {
+    Where(List<Cond>),
+    Select(List<Str>),
+    Group(List<Str>, List<Agg>),
+    Sort(Str, Bool),
+    Limit(Int),
+}
+
+// ---------------------------------------------------------------- parsing
+
+fn parse_cond(text: Str) -> Result<Cond, Str> {
+    // Two-character operators first, so `<=` is not read as `<`.
+    let ops = [("!=", Ne), ("<=", Le), (">=", Ge), ("=", Eq), ("<", Lt), (">", Gt), ("~", Has)]
+    for (sym, op) in ops {
+        if let Some((l, r)) = text.split_once(sym) {
+            let col = l.trim()
+            if col.is_empty() {
+                return Err("no column before `${sym}` in `${text.trim()}`")
+            }
+            return Ok(Cond { col, op, value: r.trim() })
+        }
+    }
+    Err("no operator in `${text.trim()}`: use = != < <= > >= or ~")
+}
+
+fn parse_agg(text: Str) -> Result<Agg, Str> {
+    let ws = text.words()
+    if ws.len() == 1 and ws[0] == "count" {
+        return Ok(Count)
+    }
+    if ws.len() != 2 {
+        return Err("bad aggregate `${text.trim()}`: use count, sum C, avg C, min C or max C")
+    }
+    let c = ws[1]
+    match ws[0] {
+        "sum" => Ok(Sum(c)),
+        "avg" => Ok(Avg(c)),
+        "min" => Ok(Least(c)),
+        "max" => Ok(Most(c)),
+        other => Err("unknown aggregate `${other}`: use count, sum, avg, min or max"),
+    }
+}
+
+fn names(text: Str) -> List<Str> {
+    text.split(",").map(fn(s: Str) -> Str { s.trim() }).filter(fn(s: Str) -> Bool {
+        not s.is_empty()
+    })
+}
+
+fn parse_stage(text: Str) -> Result<Stage, Str> {
+    let t = text.trim()
+    let (word, rest) = match t.split_once(" ") {
+        Some((a, b)) => (a, b.trim()),
+        None => (t, ""),
+    }
+    match word {
+        "where" => {
+            let mut conds = []
+            for part in rest.split(",") {
+                conds.push(parse_cond(part)?)
+            }
+            Ok(Where(conds))
+        },
+        "select" => {
+            let cols = names(rest)
+            if cols.is_empty() { Err("`select` needs columns") } else { Ok(Select(cols)) }
+        },
+        "group" => {
+            let (keys, aggs) = match rest.split_once(":") {
+                Some((k, a)) => (k, a),
+                None => (rest, "count"),
+            }
+            let mut list = []
+            for a in aggs.split(",") {
+                list.push(parse_agg(a)?)
+            }
+            Ok(Group(names(keys), list))
+        },
+        "sort" => {
+            if rest.starts_with("-") {
+                Ok(Sort(rest.slice_from(1).trim(), true))
+            } else if rest.is_empty() {
+                Err("`sort` needs a column")
+            } else {
+                Ok(Sort(rest, false))
+            }
+        },
+        "limit" => match rest.parse_int() {
+            Ok(n) => if n >= 0 { Ok(Limit(n)) } else { Err("`limit` needs a count >= 0") },
+            Err(_) => Err("`limit` needs a number, not `${rest}`"),
+        },
+        "" => Err("an empty stage"),
+        other => Err("unknown stage `${other}`: use where, select, group, sort or limit"),
+    }
+}
+
+pub fn parse_query(text: Str) -> Result<List<Stage>, Str> {
+    if text.trim().is_empty() {
+        return Ok([])
+    }
+    let mut stages = []
+    for part in text.split("|") {
+        stages.push(parse_stage(part)?)
+    }
+    Ok(stages)
+}
+
+// ---------------------------------------------------------------- evaluation
+
+fn column(t: sheet.Table, name: Str) -> Result<Int, Str>
+    ensures match result {
+        Ok(i) => i >= 0 and i < t.header.len(),
+        Err(_) => true,
+    }
+{
+    let sep = ", "
+    t.header.index_of(name).ok_or("no column `${name}`; the columns are ${t.header.join(sep)}")
+}
+
+// -1, 0 or 1: numbers by value, everything else as text.
+fn compare(a: Str, b: Str) -> Int
+    ensures result >= -1 and result <= 1
+{
+    match (num.parse_num(a), num.parse_num(b)) {
+        (Some(x), Some(y)) => if x < y { -1 } else if x > y { 1 } else { 0 },
+        _ => if a < b { -1 } else if a > b { 1 } else { 0 },
+    }
+}
+
+// An ordering against a number is false for a field that is not one: `amount > 3` skips "n/a".
+fn holds(op: Op, field: Str, value: Str) -> Bool {
+    let ordered = match op { Lt | Le | Gt | Ge => true, _ => false }
+    if ordered and num.parse_num(value).is_some() and num.parse_num(field).is_none() {
+        return false
+    }
+    match op {
+        Has => field.contains(value),
+        Eq => compare(field, value) == 0,
+        Ne => compare(field, value) != 0,
+        Lt => compare(field, value) < 0,
+        Le => compare(field, value) <= 0,
+        Gt => compare(field, value) > 0,
+        Ge => compare(field, value) >= 0,
+    }
+}
+
+fn filter(t: sheet.Table, conds: List<Cond>) -> Result<sheet.Table, Str> {
+    let mut idx = []
+    for c in conds {
+        idx.push((column(t, c.col)?, c))
+    }
+    let mut rows = []
+    for r in t.rows {
+        if idx.all(fn(p: (Int, Cond)) -> Bool { holds(p.1.op, r[p.0], p.1.value) }) {
+            rows.push(r)
+        }
+    }
+    Ok(sheet.Table { header: t.header, rows })
+}
+
+fn pick(t: sheet.Table, cols: List<Str>) -> Result<sheet.Table, Str> {
+    let mut idx = []
+    for c in cols {
+        idx.push(column(t, c)?)
+    }
+    let rows = t.rows.map(fn(r: List<Str>) -> List<Str> { idx.map(fn(i: Int) -> Str { r[i] }) })
+    Ok(sheet.Table { header: cols, rows })
+}
+
+fn agg_name(a: Agg) -> Str {
+    match a {
+        Count => "count",
+        Sum(c) => "sum_${c}",
+        Avg(c) => "avg_${c}",
+        Least(c) => "min_${c}",
+        Most(c) => "max_${c}",
+    }
+}
+
+fn agg_col(a: Agg) -> Option<Str> {
+    match a {
+        Count => None,
+        Sum(c) => Some(c),
+        Avg(c) => Some(c),
+        Least(c) => Some(c),
+        Most(c) => Some(c),
+    }
+}
+
+// The aggregate over one group's values of its column; text that is not a number is skipped.
+fn aggregate(a: Agg, values: List<Str>) -> Str {
+    let nums = values.map(num.parse_num)
+        .filter(fn(o: Option<Float>) -> Bool { o.is_some() })
+        .map(fn(o: Option<Float>) -> Float { o.unwrap_or(0.0) })
+    match a {
+        Count => "${values.len()}",
+        Sum(_) => num.show(nums.fold(0.0, fn(s: Float, x: Float) -> Float { s + x })),
+        Avg(_) => if nums.is_empty() {
+            ""
+        } else {
+            num.show(
+                nums.fold(0.0, fn(s: Float, x: Float) -> Float { s + x }) / nums.len().to_float(),
+            )
+        },
+        Least(_) => match nums.min() { Some(x) => num.show(x), None => "" },
+        Most(_) => match nums.max() { Some(x) => num.show(x), None => "" },
+    }
+}
+
+fn group(t: sheet.Table, keys: List<Str>, aggs: List<Agg>) -> Result<sheet.Table, Str> {
+    let mut kidx = []
+    for k in keys {
+        kidx.push(column(t, k)?)
+    }
+    let mut aidx = []
+    for a in aggs {
+        aidx.push(match agg_col(a) { Some(c) => column(t, c)?, None => 0 })
+    }
+    // Groups keep the order of their first row.
+    let mut order: List<List<Str>> = []
+    // Map keys are only Int, Str and Bool (E028), so the key fields are joined with a separator
+    // that cannot appear in CSV text we print (the unit separator).
+    let sep = from_code(31)
+    let mut members: Map<Str, List<Int>> = Map()
+    let mut n = 0
+    for r in t.rows {
+        let key = kidx.map(fn(i: Int) -> Str { r[i] })
+        let k = key.join(sep)
+        if not members.contains(k) {
+            order.push(key)
+            members[k] = []
+        }
+        members[k].push(n)
+        n += 1
+    }
+    let mut rows = []
+    for key in order {
+        let mut out = key
+        let ids = members[key.join(sep)]
+        for j in range(0, aggs.len()) {
+            let values = ids.map(fn(i: Int) -> Str { t.rows[i][aidx[j]] })
+            out.push(aggregate(aggs[j], values))
+        }
+        rows.push(out)
+    }
+    Ok(sheet.Table { header: keys + aggs.map(agg_name), rows })
+}
+
+fn sort(t: sheet.Table, col: Str, desc: Bool) -> Result<sheet.Table, Str> {
+    let i = column(t, col)?
+    // A stable insertion into runs would be faster; the list is small enough to sort by key, and
+    // `sort_by` needs an `Ord` key, so numbers and text get separate keys.
+    let all_num = t.rows.all(fn(r: List<Str>) -> Bool { num.parse_num(r[i]).is_some() })
+    let mut rows = if all_num {
+        t.rows.sort_by(fn(r: List<Str>) -> Float { num.parse_num(r[i]).unwrap_or(0.0) })
+    } else {
+        t.rows.sort_by(fn(r: List<Str>) -> Str { r[i] })
+    }
+    if desc {
+        rows = rows.reverse()
+    }
+    Ok(sheet.Table { header: t.header, rows })
+}
+
+pub fn run(t: sheet.Table, stages: List<Stage>) -> Result<sheet.Table, Str> {
+    let mut cur = t
+    for s in stages {
+        cur = match s {
+            Where(conds) => filter(cur, conds)?,
+            Select(cols) => pick(cur, cols)?,
+            Group(keys, aggs) => group(cur, keys, aggs)?,
+            Sort(col, desc) => sort(cur, col, desc)?,
+            Limit(n) => sheet.Table {
+                header: cur.header,
+                rows: cur.rows.slice(0, min(n, cur.rows.len())),
+            },
+        }
+    }
+    Ok(cur)
+}
+
+// ---------------------------------------------------------------- tests
+
+fn sample() -> sheet.Table {
+    sheet.Table {
+        header: ["region", "item", "amount"],
+        rows: [
+            ["west", "pen", "2.50"],
+            ["east", "ink", "10"],
+            ["west", "pad", "4"],
+            ["north", "pen", "x"],
+        ],
+    }
+}
+
+test "parse a query" {
+    let q = parse_query(
+        "where amount >= 3, item ~ p | group region: count, sum amount | sort -count | limit 2",
+    )?
+    expect q.len() == 4
+    expect q[0]
+        == Where(
+            [Cond { col: "amount", op: Ge, value: "3" }, Cond { col: "item", op: Has, value: "p" }],
+        )
+    expect q[1] == Group(["region"], [Count, Sum("amount")])
+    expect q[2] == Sort("count", true)
+    expect parse_query("")? == []
+    expect parse_query("frob x").is_err()
+    expect parse_query("where amount").is_err()
+    expect parse_query("limit -1").is_err()
+}
+
+test "where, select and limit" {
+    let t = run(sample(), parse_query("where amount > 3 | select item")?)?
+    expect t.header == ["item"]
+    expect t.rows == [["ink"], ["pad"]]
+    let none = run(sample(), parse_query("limit 0")?)?
+    expect none.rows == []
+    match run(sample(), parse_query("select price")?) {
+        Err(e) => expect e.contains("no column `price`"),
+        Ok(_) => expect false,
+    }
+}
+
+test "group and aggregate" {
+    let t = run(sample(), parse_query("group region: count, sum amount, avg amount, max amount")?)?
+    expect t.header == ["region", "count", "sum_amount", "avg_amount", "max_amount"]
+    expect t.rows[0] == ["west", "2", "6.50", "3.25", "4"]
+    expect t.rows[2] == ["north", "1", "0", "", ""]
+}
+
+test "sort numbers as numbers" {
+    let t = run(sample(), parse_query("where amount ~ . | sort amount")?)?
+    expect t.rows.len() == 1
+    let s = run(sample(), parse_query("where region != north | sort -amount")?)?
+    expect s.rows.map(fn(r: List<Str>) -> Str { r[1] }) == ["ink", "pad", "pen"]
+    let byname = run(sample(), parse_query("sort item")?)?
+    expect byname.rows[0][1] == "ink"
+}

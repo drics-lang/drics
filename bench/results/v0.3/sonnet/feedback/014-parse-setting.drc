@@ -1,0 +1,35 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    match line.index_of("=") {
+        Some(i) => {
+            let key = line.slice(0, i).trim()
+            let value = line.slice(i + 1, line.len()).trim()
+            if key.is_empty() {
+                return Err("empty key")
+            }
+            Ok(Setting { key: key, value: value })
+        }
+        None => Err("missing ="),
+    }
+}
+
+test "splits at the first equals sign" {
+    match parse_setting("url=a=b") {
+        Ok(s) => {
+            expect s.key == "url"
+            expect s.value == "a=b"
+        }
+        Err(_) => {
+            expect false
+        }
+    }
+}
+
+test "rejects bad lines" {
+    expect parse_setting("novalue").is_err()
+    expect parse_setting("  = x").is_err()
+}

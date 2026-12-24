@@ -1,0 +1,36 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    let mut seen: Map<Int, Int> = Map()
+    let mut x = start
+    for i in range(0, 20001) {
+        if seen.contains(x) {
+            let first = seen.get(x).unwrap_or(0)
+            return Cycle { tail: first, length: i - first }
+        }
+        seen.insert(x, i)
+        x = f(x)
+    }
+    Cycle { tail: 0, length: 1 }
+}
+
+test "square map cycle" {
+    let c = find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 })
+    expect c.tail == 0
+    expect c.length == 6
+}
+
+test "fixed point" {
+    let c = find_cycle(5, fn(x: Int) -> Int { x })
+    expect c.tail == 0
+    expect c.length == 1
+}
+
+test "tail then cycle" {
+    let c = find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } })
+    expect c.tail == 1
+    expect c.length == 3
+}

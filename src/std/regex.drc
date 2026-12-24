@@ -1,0 +1,98 @@
+// std.regex: regular expressions with a linear-time engine (RFC 0011, 5; release 0.9.13). Pure.
+// The engine is the vendored `regex` crate: every search takes time linear in the text, so no
+// pattern makes a run hang (no ReDoS). The syntax is RE2's, the common part of every regex
+// dialect, without backreferences (`\1`) or look-around (`(?=...)`), which need backtracking.
+//
+//     import std.regex
+//
+//     let re = regex.new("(?P<key>\\w+)=(?P<value>\\d+)")?
+//     regex.is_match(re, "a=1")                     // true
+//     match regex.find(re, "x a=1") { Some(m) => m.named["key"], None => "" }   // "a"
+//     regex.replace_all(re, "a=1 b=2", "$2")        // "1 2"
+//     regex.split(regex.new(",\\s*")?, "a, b,c")    // ["a", "b", "c"]
+//
+// A pattern in a string literal needs `\\` for each backslash (`"\\d+"`). A literal pattern
+// that is invalid is an error before the run (E700); another one is an `Err` from `new`. A
+// pattern is at most 4 KiB, and compiles to at most 1 MiB. Positions count characters, as every
+// Drics index does. Iterating over all matches (`find_all`, `replace_all`, `split`) can take
+// O(m * n * n) time in the worst case, as the engine documents. `drics build` does not link
+// the engine yet, so native code refuses this module (E651).
+
+// A compiled pattern. It is opaque: only `new` makes one, and it cannot be compared, printed
+// as data or encoded; it prints as `<regex "pattern">`.
+pub type Regex {}
+
+// One match: its text, where it starts and ends (`text.slice(start, end)`), every group in
+// order (`None` for a group that took no part in the match), and the named groups
+// (`(?P<name>...)`) that did.
+pub type Match {
+    text: Str
+    start: Int
+    end: Int
+    groups: List<Option<Str>>
+    named: Map<Str, Str>
+}
+
+intrinsic fn __regex_new(pattern: Str) -> Result<Regex, Str>
+
+intrinsic fn __regex_is_match(re: Regex, text: Str) -> Bool
+
+intrinsic fn __regex_find(re: Regex, text: Str) -> Option<(Str, Int, Int, List<Option<Str>>, List<(Str, Str)>)>
+
+intrinsic fn __regex_find_all(re: Regex, text: Str) -> List<(Str, Int, Int, List<Option<Str>>, List<(Str, Str)>)>
+
+intrinsic fn __regex_replace_all(re: Regex, text: Str, with: Str) -> Str
+
+intrinsic fn __regex_split(re: Regex, text: Str) -> List<Str>
+
+intrinsic fn __regex_escape(text: Str) -> Str
+
+// The pattern compiled, or why it is not a regex: "the regex `(a` is invalid: unclosed group".
+// Flags go inside: `(?i)` ignores case, `(?m)` makes `^` and `$` match at line ends, `(?s)`
+// lets `.` match a line end, `(?x)` allows spaces and `#` comments.
+pub fn new(pattern: Str) -> Result<Regex, Str> {
+    __regex_new(pattern)
+}
+
+// True if `re` matches anywhere in `text`.
+pub fn is_match(re: Regex, text: Str) -> Bool {
+    __regex_is_match(re, text)
+}
+
+// The first match, leftmost, with its groups.
+pub fn find(re: Regex, text: Str) -> Option<Match> {
+    match __regex_find(re, text) {
+        Some(m) => Some(to_match(m)),
+        None => None,
+    }
+}
+
+// Every match, left to right, not overlapping. An empty match is never next to the one before.
+pub fn find_all(re: Regex, text: Str) -> List<Match> {
+    __regex_find_all(re, text).map(to_match)
+}
+
+// `text` with every match replaced by `with`, where `$1` is group 1, `$name` the group `name`
+// and `$$` a `$`. Write `${1}` (in a literal, "\${1}") when a letter, digit or `_` follows.
+pub fn replace_all(re: Regex, text: Str, with: Str) -> Str {
+    __regex_replace_all(re, text, with)
+}
+
+// The parts of `text` between the matches, empty ones included.
+pub fn split(re: Regex, text: Str) -> List<Str> {
+    __regex_split(re, text)
+}
+
+// A pattern that matches `text` and nothing else: `regex.escape("1+1")` is "1\\+1".
+pub fn escape(text: Str) -> Str {
+    __regex_escape(text)
+}
+
+fn to_match(m: (Str, Int, Int, List<Option<Str>>, List<(Str, Str)>)) -> Match {
+    let (text, start, end, groups, pairs) = m
+    let mut named = Map()
+    for (k, v) in pairs {
+        named[k] = v
+    }
+    Match { text: text, start: start, end: end, groups: groups, named: named }
+}

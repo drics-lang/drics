@@ -1,0 +1,62 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// `queue` is sorted by time, largest first, so the next event is at the end.
+// Among equal times, the one scheduled first is nearest the end.
+// The result is the first index whose time is not greater than `time`.
+fn insert_position(queue: List<Event>, time: Int) -> Int {
+    let mut lo = 0
+    let mut hi = queue.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if queue[mid].time > time {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = []
+    for first in start {
+        pending.insert(insert_position(pending, first.time), first)
+    }
+
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while not pending.is_empty() {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let current = pending.remove(pending.len() - 1)
+        taken = taken + 1
+        log.push("${current.time} ${current.name}")
+
+        let follow_ups = handler(current)
+        for next in follow_ups {
+            if next.time < current.time {
+                return Err("${current.name} at ${current.time} schedules ${next.name} at ${next.time} in the past")
+            }
+            pending.insert(insert_position(pending, next.time), next)
+        }
+    }
+    Ok(log)
+}
+
+test "same time keeps scheduling order" {
+    let handler = fn(ev: Event) -> List<Event> {
+        if ev.name == "a" {
+            [Event { time: ev.time, name: "c" }, Event { time: ev.time, name: "d" }]
+        } else {
+            []
+        }
+    }
+    let got = simulate([Event { time: 0, name: "a" }, Event { time: 0, name: "b" }], handler, 10)
+    expect got == Ok(["0 a", "0 b", "0 c", "0 d"])
+}

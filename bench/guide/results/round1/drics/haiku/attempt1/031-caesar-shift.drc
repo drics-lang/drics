@@ -1,0 +1,35 @@
+fn shift_char(c: Str, k: Int) -> Str {
+    let code = c.code()
+    if code >= 65 and code <= 90 {
+        from_code(65 + (code - 65 + k) % 26)
+    } else if code >= 97 and code <= 122 {
+        from_code(97 + (code - 97 + k) % 26)
+    } else {
+        c
+    }
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    let k = ((shift % 26) + 26) % 26
+    let mut out = ""
+    for c in text {
+        out += shift_char(c, k)
+    }
+    out
+}
+
+test "caesar basics" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+}
+
+test "caesar negative and large shifts" {
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("ABC", 0) == "ABC"
+}
+
+test "caesar leaves non-letters alone" {
+    expect caesar_shift("123 é!", 5) == "123 é!"
+}

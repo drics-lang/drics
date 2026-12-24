@@ -1,0 +1,31 @@
+// Returns the memo table extended with ways(k) and everything computed on the way.
+fn solve(k: Int, step: Fn(Int) -> List<Int> uses e, memo: Map<Int, Int>) -> Result<Map<Int, Int>, Str> uses e {
+    if memo.contains(k) {
+        return Ok(memo)
+    }
+    let mut table = memo
+    let mut total = 0
+    let moves: List<Int> = step(k)
+    for j in moves {
+        if j < 0 or j >= k {
+            return Err("bad step from ${k} to ${j}")
+        }
+        table = solve(j, step, table)?
+        total = (total + table[j]) % 1000000007
+    }
+    table[k] = total
+    Ok(table)
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let mut start: Map<Int, Int> = Map()
+    start[0] = 1
+    let table = solve(n, step, start)?
+    Ok(table[n])
+}
+
+test "examples" {
+    expect count_paths(5, fn(k: Int) -> List<Int> { if k >= 2 { [k - 1, k - 2] } else { [k - 1] } }) == Ok(8)
+    expect count_paths(3, fn(k: Int) -> List<Int> { [k] }) == Err("bad step from 3 to 3")
+    expect count_paths(0, fn(k: Int) -> List<Int> { [5] }) == Ok(1)
+}

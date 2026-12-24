@@ -1,0 +1,55 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn ascii_words(text: Str) -> List<Str> {
+    let mut words: List<Str> = []
+    let mut current = ""
+    for c in text.chars() {
+        if is_ascii_letter(c) {
+            current = current + c.lower()
+        } else {
+            if not current.is_empty() {
+                words.push(current)
+                current = ""
+            }
+        }
+    }
+    if not current.is_empty() {
+        words.push(current)
+    }
+    words
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 {
+        return []
+    }
+    let mut counts: Map<Str, Int> = Map()
+    for w in ascii_words(text) {
+        counts[w] = counts.get_or(w, 0) + 1
+    }
+    // Map keys are in sorted order and sort_by is stable, so ties stay alphabetical.
+    let ranked = counts.keys().sort_by(fn(w: Str) { 0 - counts.get_or(w, 0) })
+    ranked.slice(0, min(k, ranked.len()))
+}
+
+test "most frequent word" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+}
+
+test "ties are alphabetical" {
+    expect top_words("b a b a c", 2) == ["a", "b"]
+}
+
+test "empty text and non-positive k" {
+    expect top_words("", 3).is_empty()
+    expect top_words("a b", 0).is_empty()
+    expect top_words("a b", -1).is_empty()
+}
+
+test "separators and case" {
+    expect top_words("Don't don", 5) == ["don", "t"]
+    expect top_words("café CAF a1b", 5) == ["caf", "a", "b"]
+}

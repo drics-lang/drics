@@ -1,0 +1,41 @@
+type Booking {
+    start: Int
+    end: Int
+}
+
+fn add_booking(bookings: List<Booking>, new: Booking) -> Result<List<Booking>, Str> {
+    if new.start >= new.end {
+        return Err("empty booking")
+    }
+    let mut out: List<Booking> = []
+    let mut placed = false
+    for b in bookings {
+        if b.start < new.end and new.start < b.end {
+            return Err("overlaps ${b.start}-${b.end}")
+        }
+        if not placed and new.start < b.start {
+            out.push(new)
+            placed = true
+        }
+        out.push(b)
+    }
+    if not placed {
+        out.push(new)
+    }
+    Ok(out)
+}
+
+test "add_booking keeps order and allows touching ends" {
+    let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]
+    expect add_booking(bs, Booking { start: 20, end: 30 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 20, end: 30 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }])
+}
+
+test "add_booking reports the first overlap" {
+    let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }, Booking { start: 50, end: 60 }]
+    expect add_booking(bs, Booking { start: 15, end: 25 }) == Err("overlaps 10-20")
+}
+
+test "add_booking rejects an empty booking" {
+    let bs: List<Booking> = []
+    expect add_booking(bs, Booking { start: 5, end: 5 }) == Err("empty booking")
+}

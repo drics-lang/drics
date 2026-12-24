@@ -1,0 +1,48 @@
+fn first_big(xs: List<Int>, i: Int) -> Bool {
+    i < xs.len() and xs[i] > 10
+}
+
+fn neg_key(ws: List<Str>) -> List<Str> {
+    ws.sort_by(fn(w) { (-w.len(), w) })
+}
+
+fn grid(n: Int, m: Int) -> List<List<Int>> {
+    let mut t = range(0, n).map(fn(_) { range(0, m).map(fn(_) { 0 }) })
+    t[1][2] = 7
+    t
+}
+
+fn down(n: Int) -> List<Int> {
+    let mut out = []
+    for i in range(0, n).reverse() { out.push(i) }
+    out
+}
+
+fn braces(c: Str) -> Bool {
+    c == "{" or c == "}" or c == "a{b}"
+}
+
+fn pops(xs: List<Int>) -> Result<Int, Str> {
+    let mut st = xs
+    let b = st.pop().ok_or("stack underflow")?
+    let a = st.pop().ok_or("stack underflow")?
+    Ok(a - b)
+}
+
+fn x() -> Int {
+    let a = 3
+    let b = -a
+    b
+}
+
+test "probes" {
+    expect not first_big([1], 5)
+    expect first_big([1, 20], 1)
+    expect neg_key(["a", "bbb", "cc", "dd"]) == ["bbb", "cc", "dd", "a"]
+    expect grid(2, 3)[1][2] == 7
+    expect down(3) == [2, 1, 0]
+    expect braces("{") and braces("}")
+    expect pops([5, 3]) == Ok(2)
+    expect pops([5]) == Err("stack underflow")
+    expect x() == -3
+}

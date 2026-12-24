@@ -1,0 +1,47 @@
+# The per-commit gates from docs/PRODUCTION.md section 4.2 that the prototype can already run.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Lints
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test
+      - name: Test count never goes down (docs/PRODUCTION.md 11.4)
+        shell: bash
+        run: |
+          expected=$(cat tests/.test-count)
+          actual=$(cargo test -- --list 2>/dev/null | grep -c ': test$')
+          echo "tests: $actual (minimum $expected)"
+          if [ "$actual" -lt "$expected" ]; then
+            echo "The number of tests went down. Removing tests needs Hardik's approval."; exit 1
+          fi
+      - name: Examples run and their tests pass
+        shell: bash
+        run: |
+          cargo run -q -- run examples/hello.drc
+          cargo run -q -- run examples/shop.drc
+          cargo run -q -- test examples/shop.drc
+          cargo run -q -- test examples/features.drc
+      - name: The mistakes example is rejected, with JSON diagnostics
+        shell: bash
+        run: |
+          if cargo run -q -- check examples/mistakes.drc --json > diags.json; then
+            echo "mistakes.drc should not pass the checker"; exit 1
+          fi
+          grep -q '"code":"E003"' diags.json

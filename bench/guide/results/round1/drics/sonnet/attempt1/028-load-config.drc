@@ -1,0 +1,63 @@
+type Config {
+    name: Str,
+    port: Int,
+    debug: Bool,
+}
+
+fn strip_spaces(s: Str) -> Str {
+    let mut start = 0
+    let mut stop = s.len()
+    while start < stop {
+        if s[start] != " " { break }
+        start += 1
+    }
+    while stop > start {
+        if s[stop - 1] != " " { break }
+        stop -= 1
+    }
+    s.slice(start, stop)
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut number = 0
+
+    for raw in text.split("\n") {
+        number += 1
+        let line = strip_spaces(raw)
+        if line.is_empty() or line.starts_with("#") { continue }
+
+        let malformed = "line ${number}: expected key = value"
+        let at = line.index_of("=").ok_or(malformed)?
+        let key = strip_spaces(line.slice(0, at))
+        let value = strip_spaces(line.slice(at + 1, line.len()))
+        if key.is_empty() { return Err(malformed) }
+
+        match key {
+            "name" => { name = Some(value) },
+            "port" => {
+                let invalid = "line ${number}: invalid port"
+                let p = value.parse_int().map_err(fn(e) { invalid })?
+                if p < 1 or p > 65535 { return Err(invalid) }
+                port = Some(p)
+            },
+            "debug" => {
+                match value {
+                    "true" => { debug = Some(true) },
+                    "false" => { debug = Some(false) },
+                    _ => { return Err("line ${number}: invalid bool") },
+                }
+            },
+            _ => { return Err("line ${number}: unknown key ${key}") },
+        }
+    }
+
+    let final_name = name.ok_or("missing key name")?
+    let final_port = port.ok_or("missing key port")?
+    let final_debug = debug.ok_or("missing key debug")?
+    Ok(Config { name: final_name, port: final_port, debug: final_debug })
+}

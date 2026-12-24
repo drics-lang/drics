@@ -1,0 +1,186 @@
+{
+  "category": 3,
+  "title": "Add points to a player on a sorted leaderboard",
+  "program_name": "leaderboard",
+  "description": "You are maintaining the game's leaderboard module. Read the program and its comments, then make the change request below. The existing tests must keep passing.",
+  "change_request": "Add a function `add_points(board, name, points)` that adds `points` to the score of the existing player `name` and returns the updated board. `points` may be negative, and scores may become negative. If there is no such player, fail with the error `no player NAME`.",
+  "signatures": {
+    "drics": [
+      "fn add_points(board: List<Entry>, name: Str, points: Int) -> Result<List<Entry>, Str>",
+      "fn rank_of(board: List<Entry>, name: Str) -> Option<Int>",
+      "fn top(board: List<Entry>, n: Int) -> List<Entry>"
+    ],
+    "python": [
+      "def add_points(board: list[Entry], name: str, points: int) -> list[Entry]:",
+      "def rank_of(board: list[Entry], name: str) -> int | None:",
+      "def top(board: list[Entry], n: int) -> list[Entry]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"dan\", 25) == Ok([Entry { name: \"bob\", score: 50 }, Entry { name: \"dan\", score: 35 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"dan\", 25) == [Entry(\"bob\", 50), Entry(\"dan\", 35), Entry(\"ann\", 30), Entry(\"cat\", 30)]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"zed\", 5) == Err(\"no player zed\")",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "raises(lambda: add_points(b, \"zed\", 5), \"no player zed\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"bob\", -20) == Ok([Entry { name: \"ann\", score: 30 }, Entry { name: \"bob\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"bob\", -20) == [Entry(\"ann\", 30), Entry(\"bob\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"bob\", -21) == Ok([Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"bob\", score: 29 }, Entry { name: \"dan\", score: 10 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"bob\", -21) == [Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"bob\", 29), Entry(\"dan\", 10)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"ann\", 0) == Ok([Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"ann\", 0) == [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"cat\", 20) == Ok([Entry { name: \"bob\", score: 50 }, Entry { name: \"cat\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"dan\", score: 10 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"cat\", 20) == [Entry(\"bob\", 50), Entry(\"cat\", 50), Entry(\"ann\", 30), Entry(\"dan\", 10)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"cat\", 21) == Ok([Entry { name: \"cat\", score: 51 }, Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"dan\", score: 10 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"cat\", 21) == [Entry(\"cat\", 51), Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"dan\", 10)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]"
+      ],
+      "drics": "add_points(b, \"ann\", -100) == Ok([Entry { name: \"bob\", score: 50 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }, Entry { name: \"ann\", score: -70 }])",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+      ],
+      "python": "add_points(b, \"ann\", -100) == [Entry(\"bob\", 50), Entry(\"cat\", 30), Entry(\"dan\", 10), Entry(\"ann\", -70)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"solo\", score: 1 }]"
+      ],
+      "drics": "add_points(b, \"solo\", -5) == Ok([Entry { name: \"solo\", score: -4 }])",
+      "python_pre": [
+        "b = [Entry(\"solo\", 1)]"
+      ],
+      "python": "add_points(b, \"solo\", -5) == [Entry(\"solo\", -4)]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: List<Entry> = []"
+      ],
+      "drics": "add_points(b, \"x\", 1) == Err(\"no player x\")",
+      "python_pre": [
+        "b = []"
+      ],
+      "python": "raises(lambda: add_points(b, \"x\", 1), \"no player x\")"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]",
+        "let b2 = add_points(b, \"dan\", 100)?"
+      ],
+      "drics": "rank_of(b2, \"dan\") == Some(1)",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]",
+        "b2 = add_points(b, \"dan\", 100)"
+      ],
+      "python": "rank_of(b2, \"dan\") == 1"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]",
+        "let b2 = add_points(b, \"dan\", 100)?"
+      ],
+      "drics": "b == [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]",
+        "b2 = add_points(b, \"dan\", 100)"
+      ],
+      "python": "b == [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]"
+    },
+    {
+      "drics_pre": [
+        "let b: List<Entry> = [Entry { name: \"bob\", score: 50 }, Entry { name: \"ann\", score: 30 }, Entry { name: \"cat\", score: 30 }, Entry { name: \"dan\", score: 10 }]",
+        "let b2 = add_points(b, \"bob\", -45)?"
+      ],
+      "drics": "top(b2, 2).map(fn(e) { e.name }) == [\"ann\", \"cat\"]",
+      "python_pre": [
+        "b = [Entry(\"bob\", 50), Entry(\"ann\", 30), Entry(\"cat\", 30), Entry(\"dan\", 10)]",
+        "b2 = add_points(b, \"bob\", -45)"
+      ],
+      "python": "[e.name for e in top(b2, 2)] == [\"ann\", \"cat\"]"
+    }
+  ],
+  "trap": {
+    "what": "Updating the score where it stands breaks the documented sorted invariant (the player must move, with ties by name). In Python, changing the `Entry` in place also changes the caller's board. In Drics, `let mut e = board[i]` followed by a change to `e` and no write-back loses the update silently.",
+    "catches": "no checker; hidden tests only (an `ensures is_sorted` that the model adds fails at run time in both languages)",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

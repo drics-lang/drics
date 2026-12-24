@@ -1,0 +1,68 @@
+enum Frame { InArr(List<Int>), Done }
+type Box { xs: List<Int> }
+
+fn grow(xs: List<Int>, n: Int) -> List<Int> {
+    let mut ys = xs
+    ys.push(n)
+    ys
+}
+
+fn main() uses Io {
+    let mut tl = [1]
+    let mut t2 = tl
+    t2.push(2)
+    print("${tl} ${t2}")
+    tl = t2
+    t2.push(3)
+    print("${tl} ${t2}")
+    let mut acc = []
+    for i in range(0, 3) {
+        let mut t = acc
+        t.push(i)
+        acc = t
+    }
+    print(acc)
+    let keep = acc
+    let mut f = InArr(acc)
+    for i in range(0, 2) {
+        f = match f {
+            InArr(xs) => {
+                let mut ys = xs
+                ys.push(i * 10)
+                InArr(ys)
+            },
+            Done => Done,
+        }
+    }
+    print("${keep} ${f}")
+    let mut s = "ab"
+    let s0 = s
+    s += "c"
+    let mut s2 = s
+    s2 += "d"
+    print("${s0} ${s} ${s2}")
+    let big = "x".repeat(100)
+    let mut b2 = big
+    b2 += "é"
+    print("${big.len()} ${b2.len()} ${b2[100]} ${b2.slice(98, 101)}")
+    let b = Box { xs: [1] }
+    let mut c = b
+    c.xs.push(2)
+    print("${b.xs} ${c.xs}")
+    print(grow(keep, 7))
+    print(keep)
+    let (p, q) = (keep, [9])
+    let mut p2 = p
+    p2.push(5)
+    print("${p} ${p2} ${q}")
+    let mut st = [InArr([1])]
+    match st.pop() {
+        Some(InArr(xs)) => {
+            let mut ys = xs
+            ys.push(2)
+            st.push(InArr(ys))
+        },
+        _ => {},
+    }
+    print(st)
+}

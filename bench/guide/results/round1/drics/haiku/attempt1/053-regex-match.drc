@@ -1,0 +1,205 @@
+type Atom { dot: Bool, neg: Bool, lo: List<Int>, hi: List<Int>, q: Int }
+
+fn lit_atom(code: Int) -> Atom {
+    let lo: List<Int> = [code]
+    let hi: List<Int> = [code]
+    Atom { dot: false, neg: false, lo: lo, hi: hi, q: 0 }
+}
+
+fn dot_atom() -> Atom {
+    let lo: List<Int> = []
+    let hi: List<Int> = []
+    Atom { dot: true, neg: false, lo: lo, hi: hi, q: 0 }
+}
+
+fn class_atom(neg: Bool, lo: List<Int>, hi: List<Int>) -> Atom {
+    Atom { dot: false, neg: neg, lo: lo, hi: hi, q: 0 }
+}
+
+fn class_member(p: List<Str>, j: Int) -> Result<(Int, Int), Str> {
+    if p[j] == "\\" {
+        if j + 1 >= p.len() {
+            return Err("bad pattern: trailing \\ at ${j}")
+        }
+        return Ok((p[j + 1].code(), j + 2))
+    }
+    Ok((p[j].code(), j + 1))
+}
+
+fn parse_class(p: List<Str>, i: Int) -> Result<(Atom, Int), Str> {
+    let n = p.len()
+    let mut j = i + 1
+    let mut neg = false
+    if j < n and p[j] == "^" {
+        neg = true
+        j += 1
+    }
+    let mut lo: List<Int> = []
+    let mut hi: List<Int> = []
+    while j < n {
+        if p[j] == "]" {
+            if lo.len() == 0 {
+                return Err("bad pattern: empty class at ${i}")
+            }
+            return Ok((class_atom(neg, lo, hi), j + 1))
+        }
+        let start = j
+        let (m, after) = class_member(p, j)?
+        j = after
+        if j + 1 < n and p[j] == "-" and p[j + 1] != "]" {
+            let (e, after2) = class_member(p, j + 1)?
+            if e < m {
+                return Err("bad pattern: bad range at ${start}")
+            }
+            lo.push(m)
+            hi.push(e)
+            j = after2
+        } else {
+            lo.push(m)
+            hi.push(m)
+        }
+    }
+    Err("bad pattern: unclosed [ at ${i}")
+}
+
+fn parse_atom(p: List<Str>, i: Int) -> Result<(Atom, Int), Str> {
+    let n = p.len()
+    let c = p[i]
+    if c == "." {
+        return Ok((dot_atom(), i + 1))
+    }
+    if c == "\\" {
+        if i + 1 >= n {
+            return Err("bad pattern: trailing \\ at ${i}")
+        }
+        return Ok((lit_atom(p[i + 1].code()), i + 2))
+    }
+    if c == "[" {
+        return parse_class(p, i)
+    }
+    Ok((lit_atom(c.code()), i + 1))
+}
+
+fn parse_pattern(pattern: Str) -> Result<List<Atom>, Str> {
+    let p = pattern.chars()
+    let n = p.len()
+    let mut atoms: List<Atom> = []
+    let mut i = 0
+    while i < n {
+        if p[i] == "*" or p[i] == "+" or p[i] == "?" {
+            return Err("bad pattern: nothing to repeat at ${i}")
+        }
+        let (atom, next) = parse_atom(p, i)?
+        let mut a = atom
+        i = next
+        if i < n {
+            if p[i] == "*" {
+                a.q = 1
+                i += 1
+            } else if p[i] == "+" {
+                a.q = 2
+                i += 1
+            } else if p[i] == "?" {
+                a.q = 3
+                i += 1
+            }
+        }
+        atoms.push(a)
+    }
+    Ok(atoms)
+}
+
+fn in_class(a: Atom, code: Int) -> Bool {
+    let mut inside = false
+    for k in range(0, a.lo.len()) {
+        if code >= a.lo[k] and code <= a.hi[k] {
+            inside = true
+        }
+    }
+    inside
+}
+
+fn atom_matches(a: Atom, c: Str) -> Bool {
+    if a.dot {
+        return true
+    }
+    let inside = in_class(a, c.code())
+    if a.neg {
+        not inside
+    } else {
+        inside
+    }
+}
+
+fn falses(n: Int) -> List<Bool> {
+    let mut out: List<Bool> = []
+    for k in range(0, n) {
+        out.push(false)
+    }
+    out
+}
+
+// positions reachable after consuming exactly one character with atom a
+fn step(a: Atom, cur: List<Bool>, t: List<Str>) -> List<Bool> {
+    let n = t.len()
+    let mut out = falses(n + 1)
+    for p in range(0, n) {
+        if cur[p] and atom_matches(a, t[p]) {
+            out[p + 1] = true
+        }
+    }
+    out
+}
+
+// positions reachable by zero or more consumptions of atom a
+fn star_close(a: Atom, cur: List<Bool>, t: List<Str>) -> List<Bool> {
+    let n = t.len()
+    let mut out = cur
+    for p in range(0, n) {
+        if out[p] and atom_matches(a, t[p]) {
+            out[p + 1] = true
+        }
+    }
+    out
+}
+
+fn apply_atom(a: Atom, cur: List<Bool>, t: List<Str>) -> List<Bool> {
+    let once = step(a, cur, t)
+    if a.q == 0 {
+        return once
+    }
+    if a.q == 1 {
+        return star_close(a, cur, t)
+    }
+    if a.q == 2 {
+        return star_close(a, once, t)
+    }
+    // zero or one
+    let mut out = cur
+    for p in range(0, t.len() + 1) {
+        if once[p] {
+            out[p] = true
+        }
+    }
+    out
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let atoms = parse_pattern(pattern)?
+    let t = text.chars()
+    let n = t.len()
+    let mut cur = falses(n + 1)
+    cur[0] = true
+    for a in atoms {
+        cur = apply_atom(a, cur, t)
+    }
+    Ok(cur[n])
+}
+
+test "examples" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2") == Ok(true)
+    expect matches("colou?r\\.", "color.") == Ok(true)
+    expect matches("a**", "aa") == Err("bad pattern: nothing to repeat at 2")
+    expect matches("a", "ab") == Ok(false)
+    expect matches("", "") == Ok(true)
+}

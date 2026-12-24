@@ -1,0 +1,103 @@
+// shop/billing.drc: invoices, due dates and installments.
+//
+// Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+// job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+// 500.00 is paid in three installments that differ by at most a cent.
+import shop.model
+import shop.money
+import shop.text
+
+// Days to pay, by tier.
+pub fn due_days(tier: Str) -> Int {
+    if tier == "gold" { 30 } else if tier == "silver" { 14 } else { 7 }
+}
+
+// Gold invoices from this many cents are paid in installments.
+pub fn installment_min() -> Int {
+    50000
+}
+
+// The amounts to pay: three even parts for a large gold invoice, else the whole total.
+pub fn installments(total: Int, tier: Str) -> List<Int>
+    requires total >= 0
+{
+    if tier == "gold" and total >= installment_min() {
+        money.split_even(total, 3)
+    } else {
+        [total]
+    }
+}
+
+// The invoice of one receipt.
+pub fn make_invoice(number: Int, r: model.Receipt) -> model.Invoice
+    requires r.total >= 0
+{
+    model.Invoice {
+        number,
+        order_id: r.order_id,
+        customer_name: r.customer_name,
+        tier: r.tier,
+        net: r.total - r.tax,
+        tax: r.tax,
+        total: r.total,
+        due_days: due_days(r.tier),
+        installments: installments(r.total, r.tier),
+    }
+}
+
+// One invoice per receipt, numbered from `first`.
+pub fn invoices(receipts: List<model.Receipt>, first: Int) -> List<model.Invoice> {
+    let mut out = []
+    for i in range(0, receipts.len()) {
+        out.push(make_invoice(first + i, receipts[i]))
+    }
+    out
+}
+
+// The audit line of an invoice.
+pub fn invoice_event(inv: model.Invoice) -> Str {
+    "INVOICE ${inv.number} ${inv.order_id} ${inv.total}"
+}
+
+// 7 as "INV-0007".
+pub fn invoice_label(number: Int) -> Str {
+    let space = " "
+    let zero = "0"
+    "INV-" + text.pad_left(number.to_str(), 4).replace(space, zero)
+}
+
+// How the invoice is paid, for people.
+pub fn format_installments(inv: model.Invoice, currency: Str) -> Str {
+    if inv.installments.len() == 1 {
+        return "due in ${inv.due_days} days"
+    }
+    let sep = ", "
+    let parts = inv.installments.map(fn(a) { money.fmt(a) }).join(sep)
+    "${inv.installments.len()} installments of ${currency} ${parts}, first due in ${inv.due_days} days"
+}
+
+// The report lines of one invoice.
+pub fn format_invoice(inv: model.Invoice, currency: Str) -> List<Str> {
+    let head = invoice_label(inv.number)
+        + "  "
+        + text.pad_right(inv.order_id, 6)
+        + text.pad_right(inv.customer_name, 10)
+        + text.pad_left(money.fmt_cur(inv.total, currency), 14)
+    [
+        head,
+        "         net ${money.fmt(inv.net)}, tax ${money.fmt(inv.tax)}; ${format_installments(inv, currency)}",
+    ]
+}
+
+// (net, tax, total) over the invoices.
+pub fn totals(invs: List<model.Invoice>) -> (Int, Int, Int) {
+    let mut net = 0
+    let mut tax = 0
+    let mut total = 0
+    for i in invs {
+        net += i.net
+        tax += i.tax
+        total += i.total
+    }
+    (net, tax, total)
+}

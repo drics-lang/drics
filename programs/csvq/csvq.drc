@@ -1,0 +1,115 @@
+// csvq: query a CSV file from the command line, written in Drics 0.9.6 for dogfooding.
+//
+//   drics run programs/csvq/csvq.drc --allow Io,File:.,Env -- \
+//       [--csv] sales.csv 'where region = west | group item: sum amount | sort -sum_amount'
+//
+// The file `-` is standard input. `--csv` prints CSV instead of a table. Since 0.9.10 the file
+// and the query are arguments (`args()`, RFC 0011, 9.1; they came from environment variables
+// before), and an error ends the run with status 1 (`exit`), or 2 for a bad command line, so
+// csvq can fail a script or CI. Only this module has effects; drics.toml keeps sheet, num,
+// query and table pure.
+import query
+import sheet
+import table
+
+pub type Options {
+    file: Str
+    query: Str
+    as_csv: Bool
+}
+
+pub fn usage() -> Str {
+    "usage: csvq [--csv] FILE [QUERY]  (FILE `-` reads standard input)"
+}
+
+// The command line, read. Pure, so the tests use it.
+pub fn options(words: List<Str>) -> Result<Options, Str> {
+    let mut as_csv = false
+    let mut rest = []
+    for w in words {
+        if w == "--csv" {
+            as_csv = true
+        } else if w.starts_with("--") {
+            return Err("unknown option `${w}`")
+        } else {
+            rest.push(w)
+        }
+    }
+    match rest.len() {
+        0 => Err("no file given"),
+        1 => Ok(Options { file: rest[0], query: "", as_csv: as_csv }),
+        2 => Ok(Options { file: rest[0], query: rest[1], as_csv: as_csv }),
+        n => Err("${n - 1} words after the file, but the query is one argument: quote it"),
+    }
+}
+
+fn read_input(path: Str) -> Result<Str, Str> uses Io, File {
+    if path == "-" { read_stdin() } else { read_file(path) }
+}
+
+// Everything between reading the text and printing the lines: pure, so the tests use it.
+pub fn answer(text: Str, q: Str, as_csv: Bool) -> Result<List<Str>, Str> {
+    let t = sheet.parse(text)?
+    let stages = query.parse_query(q).map_err(fn(e: Str) -> Str { "bad query: ${e}" })?
+    let res = query.run(t, stages)?
+    if as_csv { Ok(sheet.format(res).lines()) } else { Ok(table.render(res)) }
+}
+
+fn main() uses Io, File, Env {
+    let o = match options(args()) {
+        Ok(o) => o,
+        Err(e) => {
+            eprint("csvq: ${e}")
+            eprint(usage())
+            exit(2)
+        },
+    }
+    let text = match read_input(o.file) {
+        Ok(t) => t,
+        Err(why) => {
+            eprint("csvq: cannot read ${o.file}: ${why}")
+            exit(1)
+        },
+    }
+    match answer(text, o.query, o.as_csv) {
+        Ok(lines) => for l in lines {
+            print(l)
+        },
+        Err(e) => {
+            eprint("csvq: ${o.file}: ${e}")
+            exit(1)
+        },
+    }
+}
+
+test "the sample file" uses File {
+    let text = read_file("programs/csvq/sample.csv")?
+    let out = answer(text, "group region: count, sum amount | sort -sum_amount", false)?
+    expect out[0] == "region  count  sum_amount"
+    expect out.len() == 2 + 4 + 1
+    let csvout = answer(text, "where item ~ blue | select item", true)?
+    expect csvout == ["item", "\"pens, blue\""]
+}
+
+test "errors name the place" {
+    match answer("a,b\n1,\"2\n", "", false) {
+        Err(e) => expect e == "line 2, column 3: this quote is never closed",
+        Ok(_) => expect false,
+    }
+    match answer("a\n1\n", "sort b", false) {
+        Err(e) => expect e.contains("no column `b`"),
+        Ok(_) => expect false,
+    }
+}
+
+test "the command line" {
+    expect options(["a.csv"]) == Ok(Options { file: "a.csv", query: "", as_csv: false })
+    expect options(["--csv", "-", "sort a"]) == Ok(Options {
+        file: "-",
+        query: "sort a",
+        as_csv: true,
+    })
+    expect options([]) == Err("no file given")
+    expect options(["--tsv", "a.csv"]) == Err("unknown option `--tsv`")
+    expect options(["a.csv", "sort", "a"]).is_err()
+}

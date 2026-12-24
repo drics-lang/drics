@@ -1,0 +1,154 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -173,6 +173,7 @@
+     customer: Str
+     lines: List<Line>
+     codes: List<Str>    // discount codes, in the order they apply
++    error: Option<Str>  // why the order's line could not be parsed; such an order is rejected
+ }
+ 
+ // One item, written SKUxQTY, such as KB-01x2.
+@@ -190,19 +191,33 @@
+     text.split(";").map(fn(s) { s.trim() }).filter(fn(s) { not s.is_empty() })
+ }
+ 
+-fn parse_orders(text: Str) -> Result<List<Order>, Str> {
++// The order on line `n` of the orders file.
++fn parse_order(n: Int, line: Str) -> Result<Order, Str> {
++    let f = fields("orders", n, line, 4)?
++    let mut lines: List<Line> = []
++    for item in split_list(f[2]) {
++        let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
++        lines.push(l)
++    }
++    Ok(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]), error: None })
++}
++
++// Every data line gives an order. A line that cannot be parsed gives one carrying the error, so
++// that it is rejected without stopping the others.
++fn parse_orders(text: Str) -> List<Order> {
+     let mut out: List<Order> = []
+     for entry in data_lines(text) {
+         let (n, line) = entry
+-        let f = fields("orders", n, line, 4)?
+-        let mut lines: List<Line> = []
+-        for item in split_list(f[2]) {
+-            let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
+-            lines.push(l)
+-        }
+-        out.push(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]) })
+-    }
+-    Ok(out)
++        match parse_order(n, line) {
++            Ok(o) => out.push(o),
++            Err(why) => {
++                let mut id = line.split(",")[0].trim()
++                if id.is_empty() { id = "line-${n}" }
++                out.push(Order { id, customer: "", lines: [], codes: [], error: Some(why) })
++            },
++        }
++    }
++    out
+ }
+ 
+ // ===== pricing =====
+@@ -319,12 +334,20 @@
+     stock: Map<Str, Int>            // the stock after the accepted orders
+ }
+ 
++// The limits that the contracts of pricing and discounts put on an order.
++fn max_items() -> Int { 100 }
++fn max_qty() -> Int { 1000000 }
++fn max_unit_price() -> Int { 1000000000 }
++fn max_subtotal() -> Int { 1000000000000 }
++
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+ // the stock is unchanged.
+ fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+     -> Result<(Receipt, Map<Str, Int>), Str>
+ {
++    if let Some(why) = order.error { return Err(why) }
+     if order.lines.is_empty() { return Err("no items") }
++    if order.lines.len() > max_items() { return Err("too many items: ${order.lines.len()}") }
+     let mut left = stock
+     let mut lines: List<PricedLine> = []
+     for item in order.lines {
+@@ -332,10 +355,15 @@
+             Some(p) => p,
+             None => return Err("unknown SKU ${item.sku}"),
+         }
++        if item.qty <= 0 or item.qty > max_qty() {
++            return Err("bad quantity ${item.qty} for ${item.sku}")
++        }
++        if p.price > max_unit_price() { return Err("price of ${item.sku} is too high") }
+         left = reserve(left, item.sku, item.qty)?
+         lines.push(price_line(p, item.qty))
+     }
+     let sub = subtotal(lines)
++    if sub > max_subtotal() { return Err("order total is too high") }
+     let off = total_discount(lines, order.codes)?
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+@@ -456,7 +484,7 @@
+     let cfg = load_config()?
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+-    let orders = parse_orders(read_data(cfg, "orders.csv")?)?
++    let orders = parse_orders(read_data(cfg, "orders.csv")?)
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+     append_audit(cfg.audit_path, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+@@ -488,7 +516,7 @@
+     for i in split_list(items) {
+         if let Ok(l) = parse_item(i) { lines.push(l) }
+     }
+-    Order { id, customer: "test", lines, codes: split_list(codes) }
++    Order { id, customer: "test", lines, codes: split_list(codes), error: None }
+ }
+ 
+ test "config defaults and overrides" {
+@@ -519,11 +547,42 @@
+ }
+ 
+ test "order parsing" {
+-    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")?
++    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")
+     expect os.len() == 2
+     expect os[0].lines == [Line { sku: "KB-01", qty: 2 }, Line { sku: "CB-02", qty: 1 }]
+     expect os[0].codes == ["SAVE10", "TENOFF"] and os[1].codes.is_empty()
+-    expect parse_orders("h\nA1,ann,KB-01xx,").is_err()
++    let bad = parse_orders("h\nA1,ann,KB-01xx,\n,bo\n")
++    expect bad[0].id == "A1" and bad[0].error == Some("orders line 2: bad item 'KB-01xx'")
++    expect bad[1].id == "line-3" and bad[1].error == Some("orders line 3: expected 4 fields, got 2")
++}
++
++test "bad order data rejects only that order" {
++    let os = parse_orders("h\nA1,ann,KB-01x1;CB-02x0,\nA2,bo,KB-01x-2,SAVE10\nA3,cy,KB-01xtwo,\nA4,di\nA5,ed,KB-01x1000001,\nA6,flo,BK-04x1,\n")
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect b.rejected == [
++        ("A1", "bad quantity 0 for CB-02"),
++        ("A2", "bad quantity -2 for KB-01"),
++        ("A3", "orders line 4: bad quantity in 'KB-01xtwo'"),
++        ("A4", "orders line 5: expected 4 fields, got 2"),
++        ("A5", "bad quantity 1000001 for KB-01"),
++    ]
++    expect b.receipts.len() == 1 and b.receipts[0].order_id == "A6"
++    expect b.stock["KB-01"] == 5 and b.stock["CB-02"] == 20 and b.stock["BK-04"] == 1
++    expect batch_events(os, b).len() == 6
++}
++
++test "orders over the pricing limits are rejected" {
++    let catalog = [
++        Product { sku: "A", name: "a", category: "c", price: 1000000000 },
++        Product { sku: "B", name: "b", category: "c", price: 1000000001 },
++    ]
++    let mut stock: Map<Str, Int> = Map()
++    stock["A"] = 2000
++    stock["B"] = 1
++    let many = order("M", "A x1".replace(" ", "") + ";Ax1".repeat(100), "SAVE10")
++    expect place_order(catalog, stock, many, 800) == Err("too many items: 101")
++    expect place_order(catalog, stock, order("P", "Bx1", "SAVE10"), 800) == Err("price of B is too high")
++    expect place_order(catalog, stock, order("T", "Ax1001", "SAVE10"), 800) == Err("order total is too high")
+ }
+ 
+ test "pricing and tax" {

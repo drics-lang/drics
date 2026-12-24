@@ -1,0 +1,84 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn all_deps_placed(job: Job, placed: Map<Str, Bool>) -> Bool {
+    let mut ok = true
+    for d in job.deps {
+        if not placed.contains(d) {
+            ok = false
+        }
+    }
+    ok
+}
+
+fn pick_next(jobs: List<Job>, placed: Map<Str, Bool>) -> Option<Str> {
+    let mut found = false
+    let mut best = ""
+    for job in jobs {
+        if (not placed.contains(job.name)) and all_deps_placed(job, placed) {
+            let better = (not found) or (job.name < best)
+            if better {
+                found = true
+                best = job.name
+            }
+        }
+    }
+    if not found {
+        return None
+    }
+    Some(best)
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    let mut names: Map<Str, Bool> = Map()
+    for job in jobs {
+        if names.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        names[job.name] = true
+    }
+    for job in jobs {
+        for dep in job.deps {
+            if not names.contains(dep) {
+                return Err("unknown dependency: ${dep} of ${job.name}")
+            }
+        }
+    }
+    let mut placed: Map<Str, Bool> = Map()
+    let mut order: List<Str> = []
+    while order.len() < jobs.len() {
+        let choice = pick_next(jobs, placed)
+        if choice.is_none() {
+            break
+        }
+        let name = choice.unwrap_or("")
+        placed[name] = true
+        order.push(name)
+    }
+    if order.len() < jobs.len() {
+        let mut left: List<Str> = []
+        for job in jobs {
+            if not placed.contains(job.name) {
+                left.push(job.name)
+            }
+        }
+        left.sort()
+        let text = left.join(", ")
+        return Err("cannot order: ${text}")
+    }
+    Ok(order)
+}
+
+test "empty list is ok" {
+    expect build_order([]).is_ok()
+}
+
+test "unknown dependency is an error" {
+    expect build_order([Job { name: "a", deps: ["b"] }]).is_err()
+}
+
+test "cycle is an error" {
+    expect build_order([Job { name: "a", deps: ["b"] }, Job { name: "b", deps: ["a"] }]).is_err()
+}

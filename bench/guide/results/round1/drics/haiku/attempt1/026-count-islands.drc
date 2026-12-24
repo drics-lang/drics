@@ -1,0 +1,56 @@
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let h = grid.len()
+    if h == 0 { return 0 }
+    let w = grid[0].len()
+    let dirs: List<(Int, Int)> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    let mut seen: Map<Int, Bool> = Map()
+    let mut count = 0
+    for r in range(0, h) {
+        for c in range(0, w) {
+            let start = r * w + c
+            if grid[r][c] == 1 and not seen.contains(start) {
+                count += 1
+                let mut stack: List<Int> = [start]
+                seen.insert(start, true)
+                while stack.len() > 0 {
+                    if let Some(cur) = stack.pop() {
+                        let cr = cur / w
+                        let cc = cur % w
+                        for d in dirs {
+                            let nr = cr + d.0
+                            let nc = cc + d.1
+                            if nr >= 0 and nr < h and nc >= 0 and nc < w {
+                                let id = nr * w + nc
+                                if grid[nr][nc] == 1 and not seen.contains(id) {
+                                    seen.insert(id, true)
+                                    stack.push(id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    count
+}
+
+test "example islands" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+}
+
+test "empty grid" {
+    expect count_islands([]) == 0
+}
+
+test "all water" {
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "diagonal is not connected" {
+    expect count_islands([[1, 0], [0, 1]]) == 2
+}
+
+test "single row island" {
+    expect count_islands([[1, 1, 1]]) == 1
+}

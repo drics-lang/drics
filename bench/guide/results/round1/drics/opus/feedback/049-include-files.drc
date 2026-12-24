@@ -1,0 +1,89 @@
+fn is_blank(c: Str) -> Bool {
+    c.code() == 32 or c.code() == 9
+}
+
+fn trim_blanks(s: Str) -> Str {
+    let mut a = 0
+    let mut b = s.len()
+    while a < b and is_blank(s[a]) { a += 1 }
+    while b > a and is_blank(s[b - 1]) { b -= 1 }
+    s.slice(a, b)
+}
+
+fn include_target(line: Str) -> Option<Str> {
+    let prefix = "#include "
+    if not line.starts_with(prefix) { return None }
+    let target = trim_blanks(line.slice(prefix.len(), line.len()))
+    if target.is_empty() { return None }
+    for c in target {
+        if c.is_space() { return None }
+    }
+    Some(target)
+}
+
+fn base_name(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+fn folder_of(path: Str) -> Str {
+    path.slice(0, path.len() - base_name(path).len())
+}
+
+fn cycle_message(chain: List<Str>, target: Str) -> Str {
+    let paths = chain + [target]
+    let names = paths.map(fn(p) { base_name(p) })
+    "include cycle: " + names.join(" -> ")
+}
+
+// `chain` holds the paths being expanded, from the root to `path` itself.
+fn expand_text(path: Str, text: Str, chain: List<Str>) -> Result<Str, Str> uses File {
+    let folder = folder_of(path)
+    let mut parts: List<Str> = []
+    let mut number = 0
+    for line in text.lines() {
+        number += 1
+        match include_target(line) {
+            None => { parts.push(line + "\n") },
+            Some(name) => {
+                let target = folder + name
+                if chain.contains(target) {
+                    return Err(cycle_message(chain, target))
+                }
+                match read_file(target) {
+                    Ok(body) => {
+                        let inner = expand_text(target, body, chain + [target])?
+                        parts.push(inner)
+                    },
+                    Err(_) => {
+                        let file = base_name(path)
+                        return Err("${file} line ${number}: cannot include ${name}")
+                    },
+                }
+            },
+        }
+    }
+    Ok(parts.join(""))
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    match read_file(path) {
+        Ok(text) => expand_text(path, text, [path]),
+        Err(_) => Err("cannot read " + base_name(path)),
+    }
+}
+
+test "include_target" {
+    expect include_target("#include   b.txt ") == Some("b.txt")
+    expect include_target("  #include b.txt").is_none()
+    expect include_target("#includeb.txt").is_none()
+    expect include_target("#include").is_none()
+    expect include_target("#include ").is_none()
+    expect include_target("#include a b").is_none()
+}
+
+test "path helpers" {
+    expect base_name("x/y/a.txt") == "a.txt"
+    expect folder_of("x/y/a.txt") == "x/y/"
+    expect folder_of("a.txt") == ""
+    expect cycle_message(["d/a.txt", "d/b.txt"], "d/a.txt") == "include cycle: a.txt -> b.txt -> a.txt"
+}

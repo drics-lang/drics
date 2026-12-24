@@ -1,0 +1,170 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -12,6 +12,7 @@
+ import shop.loyalty
+ import shop.model
+ import shop.orders
++import shop.overrides
+ import shop.report
+ import shop.returns
+ import shop.risk
+@@ -45,7 +46,9 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let built = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    // Flash prices (data/overrides.csv, if there is one) apply before anything is priced.
++    let ctx = overrides.apply_optional(built, store.read_optional(dir, "overrides.csv"))?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/overrides.drc
++++ b/shop/overrides.drc
+@@ -0,0 +1,118 @@
++// shop/overrides.drc: flash prices. `data/overrides.csv` (`sku,price`, the price in cents) replaces
++// the list price of each product it lists, for the whole run: before any order, return or refund
++// is priced. Pure: `app` reads the file and passes its text in.
++import shop.model
++import shop.text
++
++// overrides.csv as a map from sku to the new price. Fails on a line without exactly two fields,
++// on a sku that is not in `products`, and on a price that is not a whole number. A sku listed
++// twice takes the price of its last line.
++pub fn parse(src: Str, products: Map<Str, model.Product>) -> Result<Map<Str, Int>, Str> {
++    let mut out = Map()
++    for line in text.data_lines(src) {
++        let f = text.fields(line, 2, "overrides")?
++        let sku = f[0]
++        if not products.contains(sku) {
++            return Err("overrides: unknown sku ${sku}")
++        }
++        let price = text.nat(f[1], "overrides ${sku} price")?
++        out[sku] = price
++    }
++    Ok(out)
++}
++
++// The products with the prices of `prices` replaced.
++fn with_prices(
++    products: Map<Str, model.Product>,
++    prices: Map<Str, Int>,
++) -> Map<Str, model.Product> {
++    let mut out = products
++    for sku in prices.keys() {
++        let mut p = out[sku]
++        p.price = prices[sku]
++        out[sku] = p
++    }
++    out
++}
++
++// The context with the flash prices of overrides.csv (`src`, its text) in its catalog.
++pub fn apply(ctx: model.Context, src: Str) -> Result<model.Context, Str> {
++    let prices = parse(src, ctx.catalog)?
++    let mut out = ctx
++    out.catalog = with_prices(ctx.catalog, prices)
++    Ok(out)
++}
++
++// `apply` when there is an overrides.csv (`src` is its text); the context unchanged when there is none.
++pub fn apply_optional(ctx: model.Context, src: Option<Str>) -> Result<model.Context, Str> {
++    match src { Some(s) => apply(ctx, s), None => Ok(ctx) }
++}
++
++fn product(sku: Str, price: Int) -> model.Product {
++    model.Product { sku, name: sku, category: "hardware", price, weight_g: 100, tax_class: "std" }
++}
++
++fn products() -> Map<Str, model.Product> {
++    let mut out = Map()
++    out["KB-01"] = product("KB-01", 4999)
++    out["MS-03"] = product("MS-03", 2499)
++    out
++}
++
++test "parse reads the prices" {
++    let src = "sku,price\nKB-01,3999\n# flash\n\n MS-03 , 1999 \n"
++    let prices = parse(src, products())?
++    expect prices.len() == 2
++    expect prices["KB-01"] == 3999
++    expect prices["MS-03"] == 1999
++}
++
++test "a header alone overrides nothing" {
++    expect parse("sku,price\n", products())?.len() == 0
++}
++
++test "a sku listed twice takes its last price" {
++    let prices = parse("sku,price\nKB-01,1\nKB-01,2\n", products())?
++    expect prices["KB-01"] == 2
++}
++
++test "bad overrides stop the job" {
++    let p = products()
++    expect parse("sku,price\nZZ-9,100\n", p) == Err("overrides: unknown sku ZZ-9")
++    expect parse("sku,price\nKB-01\n", p) == Err("overrides: expected 2 fields, got 1: KB-01")
++    expect parse("sku,price\nKB-01,1,2\n", p)
++        == Err("overrides: expected 2 fields, got 3: KB-01,1,2")
++    expect parse("sku,price\nKB-01,4.99\n", p)
++        == Err("overrides KB-01 price: not a whole number: \"4.99\"")
++    expect parse("sku,price\nKB-01,-5\n", p)
++        == Err("overrides KB-01 price: not a whole number: \"-5\"")
++    expect parse("sku,price\nKB-01,\n", p) == Err("overrides KB-01 price: not a whole number: \"\"")
++}
++
++test "apply replaces only the listed list prices" {
++    let ctx = model.Context {
++        catalog: products(),
++        customers: Map(),
++        rates: [],
++        zones: Map(),
++        strict: false,
++    }
++    let new = apply(ctx, "sku,price\nKB-01,3500\n")?
++    expect new.catalog["KB-01"].price == 3500
++    expect new.catalog["KB-01"].name == "KB-01"
++    expect new.catalog["MS-03"].price == 2499
++    expect ctx.catalog["KB-01"].price == 4999
++}
++
++test "no overrides file changes nothing" {
++    let ctx = model.Context {
++        catalog: products(),
++        customers: Map(),
++        rates: [],
++        zones: Map(),
++        strict: false,
++    }
++    let same = apply_optional(ctx, None)?
++    expect same.catalog["KB-01"].price == 4999
++    expect apply_optional(ctx, Some("sku,price\nMS-03,1\n"))?.catalog["MS-03"].price == 1
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -14,6 +14,7 @@
+ import shop.model
+ import shop.money
+ import shop.orders
++import shop.overrides
+ import shop.pricing
+ import shop.report
+ import shop.returns
+@@ -237,6 +238,17 @@
+     ]
+ }
+ 
++test "flash prices reach orders and refunds" {
++    let ctx = overrides.apply(context(false), "sku,price\nKB-01,4000\n")?
++    let o = order("F1", "cat", one("KB-01", 1), [], "standard")
++    let p = checkout.place(ctx, o, stock())?
++    expect p.receipt.subtotal == 4000
++    let rets = returns.parse_returns(returns_csv())?
++    // ann is gold (10% off): two units at 4000 less 10%, against 4499 each without the override
++    expect returns.refund(ctx, rets[0]).amount == 2 * 3600
++    expect returns.refund(context(false), rets[0]).amount == 2 * 4499
++}
++
+ test "refund and restock" {
+     let rets = returns.parse_returns(returns_csv())?
+     let ctx = context(false)

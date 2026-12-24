@@ -1,0 +1,234 @@
+type Big {
+    neg: Bool
+    digits: List<Int>
+}
+
+// Drop zero digits at the high end (the end of a little-endian list).
+fn trim_high(xs: List<Int>) -> List<Int> {
+    let mut ds = xs
+    while ds.len() > 0 and ds.last().unwrap_or(1) == 0 {
+        ds.pop();
+    }
+    ds
+}
+
+// Build a canonical Big: no leading zeros, and zero is never negative.
+fn make_big(neg: Bool, ds: List<Int>) -> Big {
+    let t = trim_high(ds)
+    let mut ng = neg
+    if t.is_empty() {
+        ng = false
+    }
+    Big { neg: ng, digits: t }
+}
+
+fn zero_big() -> Big {
+    make_big(false, [])
+}
+
+// True when t is an optional "-" followed by one or more digits 0-9.
+fn is_number(t: Str) -> Bool {
+    let mut body = t
+    if t.starts_with("-") {
+        body = t.slice(1, t.len())
+    }
+    if body.is_empty() {
+        return false
+    }
+    for c in body.chars() {
+        if c.code() < 48 or c.code() > 57 {
+            return false
+        }
+    }
+    true
+}
+
+// Parse a token that is_number accepted. Digits are stored little-endian.
+fn parse_big(t: Str) -> Big {
+    let mut neg = false
+    let mut body = t
+    if t.starts_with("-") {
+        neg = true
+        body = t.slice(1, t.len())
+    }
+    let mut ds: List<Int> = []
+    for c in body.chars() {
+        ds.push(c.code() - 48)
+    }
+    make_big(neg, ds.reverse())
+}
+
+// Compare magnitudes: -1, 0 or 1.
+fn cmp_mag(a: List<Int>, b: List<Int>) -> Int {
+    if a.len() < b.len() {
+        return -1
+    }
+    if a.len() > b.len() {
+        return 1
+    }
+    let mut i = a.len() - 1
+    while i >= 0 {
+        if a[i] < b[i] {
+            return -1
+        }
+        if a[i] > b[i] {
+            return 1
+        }
+        i = i - 1
+    }
+    0
+}
+
+fn add_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut carry = 0
+    let n = max(a.len(), b.len())
+    let mut i = 0
+    while i < n {
+        let mut x = 0
+        let mut y = 0
+        if i < a.len() {
+            x = a[i]
+        }
+        if i < b.len() {
+            y = b[i]
+        }
+        let s = x + y + carry
+        out.push(s % 10)
+        carry = s / 10
+        i = i + 1
+    }
+    if carry > 0 {
+        out.push(carry)
+    }
+    trim_high(out)
+}
+
+// Requires |a| >= |b|.
+fn sub_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut borrow = 0
+    let mut i = 0
+    while i < a.len() {
+        let mut y = 0
+        if i < b.len() {
+            y = b[i]
+        }
+        let mut d = a[i] - y - borrow
+        if d < 0 {
+            d = d + 10
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        out.push(d)
+        i = i + 1
+    }
+    trim_high(out)
+}
+
+// Schoolbook multiplication.
+fn mul_mag(a: List<Int>, b: List<Int>) -> List<Int> {
+    let la = a.len()
+    let lb = b.len()
+    if la == 0 or lb == 0 {
+        return []
+    }
+    let mut res: List<Int> = []
+    let mut k = 0
+    while k < la + lb {
+        res.push(0)
+        k = k + 1
+    }
+    let mut i = 0
+    while i < la {
+        let mut carry = 0
+        let mut j = 0
+        while j < lb {
+            let cur = res[i + j] + a[i] * b[j] + carry
+            res[i + j] = cur % 10
+            carry = cur / 10
+            j = j + 1
+        }
+        res[i + lb] = res[i + lb] + carry
+        i = i + 1
+    }
+    trim_high(res)
+}
+
+fn add_big(a: Big, b: Big) -> Big {
+    if a.neg == b.neg {
+        return make_big(a.neg, add_mag(a.digits, b.digits))
+    }
+    let c = cmp_mag(a.digits, b.digits)
+    if c >= 0 {
+        return make_big(a.neg, sub_mag(a.digits, b.digits))
+    }
+    make_big(b.neg, sub_mag(b.digits, a.digits))
+}
+
+fn sub_big(a: Big, b: Big) -> Big {
+    add_big(a, make_big(not b.neg, b.digits))
+}
+
+fn mul_big(a: Big, b: Big) -> Big {
+    let neg = not (a.neg == b.neg)
+    make_big(neg, mul_mag(a.digits, b.digits))
+}
+
+fn apply_op(op: Str, a: Big, b: Big) -> Big {
+    if op == "+" {
+        return add_big(a, b)
+    }
+    if op == "-" {
+        return sub_big(a, b)
+    }
+    mul_big(a, b)
+}
+
+// Canonical decimal text: "0", or "-" followed by a nonzero number.
+fn to_text(b: Big) -> Str {
+    if b.digits.is_empty() {
+        return "0"
+    }
+    let mut parts: List<Str> = []
+    let mut i = b.digits.len() - 1
+    while i >= 0 {
+        let d = b.digits[i]
+        parts.push(d.to_str())
+        i = i - 1
+    }
+    let body = parts.join("")
+    if b.neg {
+        return "-" + body
+    }
+    body
+}
+
+fn rpn_big(src: Str) -> Result<Str, Str> {
+    let mut stack: List<Big> = []
+    let mut n = 0
+    for t in src.words() {
+        n = n + 1
+        if t == "+" or t == "-" or t == "*" {
+            if stack.len() < 2 {
+                return Err("token ${n}: stack underflow")
+            }
+            let b = stack.pop().unwrap_or(zero_big())
+            let a = stack.pop().unwrap_or(zero_big())
+            stack.push(apply_op(t, a, b))
+        } else if is_number(t) {
+            stack.push(parse_big(t))
+        } else {
+            return Err("token ${n}: bad token: ${t}")
+        }
+    }
+    let k = stack.len()
+    if k == 0 {
+        return Err("empty expression")
+    }
+    if k > 1 {
+        return Err("leftover values: ${k}")
+    }
+    Ok(to_text(stack[0]))
+}

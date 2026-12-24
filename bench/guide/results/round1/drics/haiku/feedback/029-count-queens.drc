@@ -1,0 +1,44 @@
+fn safe(cols: List<Int>, col: Int) -> Bool {
+    let row = cols.len()
+    let mut ok = true
+    for i in range(0, row) {
+        let c = cols[i]
+        let d = row - i
+        if c == col or (c - col).abs() == d { ok = false }
+    }
+    ok
+}
+
+fn place(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n { return 1 }
+    let mut total = 0
+    for col in range(0, n) {
+        if safe(cols, col) {
+            let mut next = cols
+            next.push(col)
+            total += place(n, next)
+        }
+    }
+    total
+}
+
+fn count_queens(n: Int) -> Int
+    requires 0 <= n and n <= 8
+{
+    let start: List<Int> = []
+    place(n, start)
+}
+
+test "count_queens small boards" {
+    expect count_queens(0) == 1
+    expect count_queens(1) == 1
+    expect count_queens(2) == 0
+    expect count_queens(3) == 0
+    expect count_queens(4) == 2
+}
+
+test "count_queens larger boards" {
+    expect count_queens(5) == 10
+    expect count_queens(6) == 4
+    expect count_queens(8) == 92
+}

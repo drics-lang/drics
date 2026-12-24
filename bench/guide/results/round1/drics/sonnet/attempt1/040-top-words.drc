@@ -1,0 +1,34 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    (c >= "a" and c <= "z") or (c >= "A" and c <= "Z")
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 { return [] }
+
+    let mut counts: Map<Str, Int> = Map()
+    let mut word = ""
+    for c in text {
+        if is_ascii_letter(c) {
+            word = word + c.lower()
+        } else {
+            if not word.is_empty() {
+                counts[word] = counts.get_or(word, 0) + 1
+                word = ""
+            }
+        }
+    }
+    if not word.is_empty() {
+        counts[word] = counts.get_or(word, 0) + 1
+    }
+
+    let ranked = counts.keys().sort_by(fn(w) { (0 - counts[w], w) })
+    ranked.slice(0, min(k, ranked.len()))
+}
+
+test "top_words" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+    expect top_words("b a b a c", 2) == ["a", "b"]
+    expect top_words("", 3).is_empty()
+    expect top_words("don't café", 10) == ["caf", "don", "t"]
+    expect top_words("a b", 0).is_empty()
+}

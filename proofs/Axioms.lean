@@ -1,0 +1,32 @@
+import Drics
+open Drics
+#print axioms theorem1_progress
+#print axioms theorem2_preservation
+#print axioms theorem3_effect_safety
+#print axioms theorem4_purity
+#print axioms theorem4_may_abort
+#print axioms HasType.substT
+#print axioms Bnd.subst
+#print axioms dec22_preservation_fails
+#print axioms dec22_purity_fails
+#print axioms progress_needs_inhabited
+#print axioms paper_rejects_t05
+#print axioms paper_rejects_p04
+#print axioms dec22_lemma8_fails
+#print axioms lemma7_ord
+#print axioms lemma7_eq
+#print axioms lemma8_parametric
+#print axioms termination
+#print axioms join_not_sub
+#print axioms steps_iff_osteps
+#print axioms Col.effect_safety
+#print axioms Col.bridge_steps
+#print axioms Col.lift_typing
+#print axioms theorem6_sandboxing
+#print axioms narrow_reading_false
+#print axioms t5_typed
+#print axioms t5_all_runs_silent
+#print axioms callback_performs_io
+#print axioms Check.infer_sound
+#print axioms Check.check_sound
+#print axioms Check.chk_sound

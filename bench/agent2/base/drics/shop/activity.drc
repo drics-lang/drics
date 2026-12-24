@@ -1,0 +1,19 @@
+// shop/activity.drc: audit lines written to the configured audit log (SHOP_AUDIT), for code that
+// has no Config at hand. Reads the setting and writes through `journal`.
+import shop.journal
+import shop.settings
+
+// The configured audit log.
+pub fn log_path() -> Str uses Env {
+    settings.get("AUDIT", "audit/audit.log")
+}
+
+// Append one `KIND detail` line to the configured audit log.
+pub fn record(kind: Str, detail: Str) -> Result<Unit, Str> uses File, Env {
+    journal.write(log_path(), kind, detail)
+}
+
+// Append one line of this kind per detail.
+pub fn record_all(kind: Str, details: List<Str>) -> Result<Unit, Str> uses File, Env {
+    journal.write_lines(log_path(), details.map(fn(d) { journal.entry(kind, d) }))
+}

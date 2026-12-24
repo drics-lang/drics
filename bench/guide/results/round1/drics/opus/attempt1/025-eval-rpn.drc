@@ -1,0 +1,70 @@
+fn is_integer(t: Str) -> Bool {
+    let mut digits = t
+    if t.starts_with("+") or t.starts_with("-") {
+        digits = t.slice(1, t.len())
+    }
+    if digits.is_empty() { return false }
+    for c in digits {
+        if c < "0" or c > "9" { return false }
+    }
+    true
+}
+
+fn parse_token(t: Str) -> Result<Int, Str> {
+    if not is_integer(t) { return Err("invalid token: ${t}") }
+    let mut body = t
+    if t.starts_with("+") {
+        body = t.slice(1, t.len())
+    }
+    body.parse_int().map_err(fn(e) { "invalid token: ${t}" })
+}
+
+fn is_operator(t: Str) -> Bool {
+    t == "+" or t == "-" or t == "*" or t == "/"
+}
+
+fn apply_op(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    if op == "+" { return Ok(a + b) }
+    if op == "-" { return Ok(a - b) }
+    if op == "*" { return Ok(a * b) }
+    if b == 0 { return Err("division by zero") }
+    Ok(a / b)
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.split(" ").filter(fn(t) { not t.is_empty() })
+    if tokens.is_empty() { return Err("empty expression") }
+    let mut stack: List<Int> = []
+    for t in tokens {
+        if is_operator(t) {
+            if stack.len() < 2 { return Err("stack underflow") }
+            let b = stack.pop().unwrap_or(0)
+            let a = stack.pop().unwrap_or(0)
+            let v = apply_op(t, a, b)?
+            stack.push(v)
+        } else {
+            let n = parse_token(t)?
+            stack.push(n)
+        }
+    }
+    if stack.len() != 1 { return Err("leftover values") }
+    Ok(stack[0])
+}
+
+test "eval_rpn values" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+    expect eval_rpn("-7 2 /") == Ok(-3)
+    expect eval_rpn("  +5   -7  + ") == Ok(-2)
+}
+
+test "eval_rpn errors" {
+    expect eval_rpn("") == Err("empty expression")
+    expect eval_rpn("   ") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 x +") == Err("invalid token: x")
+    expect eval_rpn("1 +-2 +") == Err("invalid token: +-2")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

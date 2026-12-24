@@ -1,0 +1,84 @@
+// Soak program 1 (bench/timers): an event loop with Map, List and Str churn and std.json.
+// Each line on standard input is one event; `quit` or the end of input stops it. The working
+// set is bounded by construction (a sliding window of keys), so memory must stay flat.
+// Builds natively (no std.fs, std.regex, std.time or std.random) and runs on the VM.
+import std.json
+
+type Event {
+    id: Int,
+    kind: Str,
+    tags: List<Str>,
+    weight: Int,
+}
+
+fn kind_of(n: Int) -> Str {
+    match n % 5 {
+        0 => "open",
+        1 => "close",
+        2 => "write",
+        3 => "read",
+        _ => "flush",
+    }
+}
+
+fn make_event(n: Int) -> Event {
+    let mut tags: List<Str> = []
+    let mut i = 0
+    while i < n % 4 + 1 {
+        tags.push("t${(n * 7 + i) % 97}")
+        i += 1
+    }
+    Event { id: n, kind: kind_of(n), tags: tags, weight: (n * 31) % 1009 }
+}
+
+fn main() uses Io {
+    let window = 512
+    let mut live: Map<Str, Int> = Map()
+    let mut counts: Map<Str, Int> = Map()
+    let mut recent: List<Str> = []
+    let mut sum = 0
+    let mut n = 0
+    let mut done = false
+    while not done {
+        match read_line() {
+            None => {
+                done = true
+            },
+            Some(line) => {
+                if line.trim() == "quit" {
+                    done = true
+                } else {
+                    n += 1
+                    let e = make_event(n)
+                    let text = json.encode(e)
+                    let back: Result<Event, Str> = json.decode(text)
+                    match back {
+                        Ok(b) => {
+                            sum = (sum + b.weight + b.tags.len()) % 1000003
+                        },
+                        Err(msg) => {
+                            print("json error: ${msg}")
+                        },
+                    }
+                    let key = "k${n}-${e.kind}"
+                    live[key] = e.weight
+                    counts[e.kind] = counts.get_or(e.kind, 0) + 1
+                    recent.push(key)
+                    if recent.len() > window {
+                        let old = recent.remove(0)
+                        let _ = live.remove(old)
+                    }
+                    let words = "${line} ${text}".replace("\"", " ").words()
+                    sum = (sum + words.len() + words.join("-").len()) % 1000003
+                    if n % 2000 == 0 {
+                        let ks = live.keys()
+                        let big = ks.map(fn(k: Str) -> Str { k.upper() }).join(",")
+                        sum = (sum + big.len()) % 1000003
+                        print("events ${n} live ${live.len()} recent ${recent.len()} kinds ${counts.len()} sum ${sum}")
+                    }
+                }
+            },
+        }
+    }
+    print("done ${n} live ${live.len()} sum ${sum}")
+}

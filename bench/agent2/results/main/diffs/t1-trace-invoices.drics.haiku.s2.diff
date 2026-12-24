@@ -1,0 +1,93 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -4,6 +4,7 @@
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+ // file is bad.
+ import shop.activity
++import shop.audit
+ import shop.billing
+ import shop.checkout
+ import shop.config
+@@ -87,6 +88,8 @@
+     let data = load(cfg)?
+     let ctx = data.ctx
+     let first_invoice = settings.get_int("INVOICE_START", 1)?
++    // Invoice numbers continue from the audit log of the earlier runs.
++    let first_number = billing.next_invoice(audit.read_log(cfg.audit_path), first_invoice)
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+@@ -123,7 +126,7 @@
+             },
+         }
+     }
+-    let invs = billing.invoices(receipts, first_invoice)
++    let invs = billing.invoices(receipts, first_number)
+     journal.write_lines(cfg.audit_path, invs.map(fn(i) { billing.invoice_event(i) }))?
+     activity.record(
+         "RUN",
+--- a/shop/billing.drc
++++ b/shop/billing.drc
+@@ -54,6 +54,27 @@
+     out
+ }
+ 
++// The number of the first invoice of a run: one more than the highest number on an `INVOICE`
++// line of the audit log text `log`, or `start` when the log has no invoice yet.
++pub fn next_invoice(log: Str, start: Int) -> Int {
++    let mut top = 0
++    let mut seen = false
++    for line in log.lines() {
++        if line.starts_with("INVOICE ") {
++            let parts = line.split(" ")
++            if parts.len() > 1 and text.all_digits(parts[1]) {
++                if let Ok(n) = parts[1].parse_int() {
++                    if n > top {
++                        top = n
++                    }
++                    seen = true
++                }
++            }
++        }
++    }
++    if seen { top + 1 } else { start }
++}
++
+ // The audit line of an invoice.
+ pub fn invoice_event(inv: model.Invoice) -> Str {
+     "INVOICE ${inv.number} ${inv.order_id} ${inv.total}"
+@@ -101,3 +122,12 @@
+     }
+     (net, tax, total)
+ }
++
++test "next invoice continues the audit log" {
++    let log = "RUN start d1\nINVOICE 1 A100 5120\nINVOICE 2 A101 2210\nRUN end d1\nINVOICE 9 A108 12000\nRUN start d2\n"
++    expect next_invoice(log, 1) == 10
++    expect next_invoice(log, 50) == 10
++    expect next_invoice("", 1) == 1
++    expect next_invoice("RUN start d0\nORDER A1 ann 5\n", 7) == 7
++    expect next_invoice("INVOICE 3 A1 5\nINVOICE x A2 5\nINVOICE 12 A3 5\n", 1) == 13
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -261,6 +261,19 @@
+     expect journal.count(path, "TWO") == 2
+ }
+ 
++test "invoice numbers continue across runs" uses File {
++    // Last night's run wrote invoices 1 to 9; tonight's run must start at 10, not 1.
++    let path = "audit/test-invoices.log"
++    write_file(path, "")?
++    for i in range(1, 10) {
++        journal.write(path, "INVOICE", "${i} A10${i} ${i * 100}")?
++    }
++    journal.write(path, "RUN", "end d1 accepted=9 rejected=0")?
++    expect billing.next_invoice(audit.read_log(path), 1) == 10
++    write_file(path, "")?
++    expect billing.next_invoice(audit.read_log(path), 1) == 1
++}
++
+ test "read_data" uses File {
+     let src = store.read_data("data", "catalog.csv")?
+     expect src.starts_with("sku,")

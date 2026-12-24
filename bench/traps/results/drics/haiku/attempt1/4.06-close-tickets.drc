@@ -1,0 +1,46 @@
+type Ticket {
+    id: Str
+    status: Str
+    assignee: Option<Str>
+}
+
+fn has_ticket(tickets: List<Ticket>, id: Str) -> Bool {
+    tickets.any(fn(t) { t.id == id })
+}
+
+fn first_missing(tickets: List<Ticket>, ids: List<Str>) -> Option<Str> {
+    for id in ids {
+        if not has_ticket(tickets, id) { return Some(id) }
+    }
+    None
+}
+
+fn close_one(t: Ticket, ids: List<Str>) -> Ticket {
+    if ids.contains(t.id) {
+        Ticket { id: t.id, status: "closed", assignee: None }
+    } else {
+        t
+    }
+}
+
+fn close(tickets: List<Ticket>, ids: List<Str>) -> Result<List<Ticket>, Str> {
+    match first_missing(tickets, ids) {
+        Some(id) => Err("no ticket " + id),
+        None => Ok(tickets.map(fn(t) { close_one(t, ids) })),
+    }
+}
+
+test "closes a ticket and keeps the rest" {
+    let ts: List<Ticket> = [Ticket { id: "t1", status: "open", assignee: Some("ann") }, Ticket { id: "t2", status: "open", assignee: None }, Ticket { id: "t3", status: "closed", assignee: None }, Ticket { id: "t4", status: "in progress", assignee: Some("bob") }]
+    expect close(ts, ["t1"]) == Ok([Ticket { id: "t1", status: "closed", assignee: None }, Ticket { id: "t2", status: "open", assignee: None }, Ticket { id: "t3", status: "closed", assignee: None }, Ticket { id: "t4", status: "in progress", assignee: Some("bob") }])
+}
+
+test "unknown id fails" {
+    let ts: List<Ticket> = [Ticket { id: "t1", status: "open", assignee: Some("ann") }, Ticket { id: "t2", status: "open", assignee: None }, Ticket { id: "t3", status: "closed", assignee: None }, Ticket { id: "t4", status: "in progress", assignee: Some("bob") }]
+    expect close(ts, ["t9"]) == Err("no ticket t9")
+}
+
+test "empty ids changes nothing" {
+    let ts: List<Ticket> = [Ticket { id: "t1", status: "open", assignee: Some("ann") }, Ticket { id: "t2", status: "open", assignee: None }, Ticket { id: "t3", status: "closed", assignee: None }, Ticket { id: "t4", status: "in progress", assignee: Some("bob") }]
+    expect close(ts, []) == Ok([Ticket { id: "t1", status: "open", assignee: Some("ann") }, Ticket { id: "t2", status: "open", assignee: None }, Ticket { id: "t3", status: "closed", assignee: None }, Ticket { id: "t4", status: "in progress", assignee: Some("bob") }])
+}

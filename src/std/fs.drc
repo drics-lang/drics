@@ -1,0 +1,146 @@
+// std.fs: files and directories (RFC 0011, 2.1 and Appendix A; release 0.9.12). Every function
+// uses `File`, and each one is a single effect call: the sandbox checks it, and the journal
+// records it (as `fs.list`, and so on), so `drics replay` answers it from the trace.
+//
+//     import std.fs
+//     for r in fs.walk("docs")? { ... }          // every entry under docs, sorted, depth first
+//     match fs.stat("a.md")? { Some(s) => s.size, None => 0 }
+//     fs.write_bytes("out.bin", b)?
+//
+// Text files are read and written with the prelude's `read_file` and `write_file`; `std.fs` has
+// no second way to do it (RFC 0011, principle 1).
+//
+// Errors are values: `Err("PATH: WHAT")`, where WHAT is one of `not found`, `permission denied`,
+// `already exists`, `is a directory`, `is not a directory`, `the directory is not empty` or,
+// rarely, the system's own words. `rename` and `copy` name both paths: `Err("A -> B: WHAT")`. A
+// path the run's `--allow` does not grant is not an error: the run stops with R015, before the
+// file system is asked (RFC 0011, 3.3). `drics build` does not compile these functions yet
+// (E651), because native code has no sandbox.
+
+intrinsic fn __fs_read_bytes(path: Str) -> Result<Bytes, Str> uses File
+
+intrinsic fn __fs_write_bytes(path: Str, data: Bytes) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_append(path: Str, text: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_list(dir: Str) -> Result<List<Str>, Str> uses File
+
+intrinsic fn __fs_walk(dir: Str) -> Result<List<Result<Str, Str>>, Str> uses File
+
+intrinsic fn __fs_stat(path: Str) -> Result<Option<(Bool, Bool, Bool, Int, Int)>, Str> uses File
+
+intrinsic fn __fs_exists(path: Str) -> Bool uses File
+
+intrinsic fn __fs_make_dir(path: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_remove(path: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_remove_tree(path: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_rename(from: Str, to: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_copy(from: Str, to: Str) -> Result<Unit, Str> uses File
+
+intrinsic fn __fs_temp_dir() -> Result<Str, Str> uses File
+
+// What `stat` knows about a path. For a symbolic link, `is_link` is true and the rest describe
+// what it points to (a broken link is neither a file nor a directory, with size 0).
+// `modified_ms` is the last change, in milliseconds since 1970, as `now_ms()` counts.
+pub type Stat {
+    is_file: Bool
+    is_dir: Bool
+    is_link: Bool
+    size: Int
+    modified_ms: Int
+}
+
+// The names in the directory `dir`, sorted, without `.` and `..`; names only, not paths.
+pub fn list(dir: Str) -> Result<List<Str>, Str> uses File {
+    __fs_list(dir)
+}
+
+// Every file, directory and link under `dir`, as `Ok` of a path that starts with `dir`
+// (`docs/a.md`), depth first: each directory's entries sorted, a directory just before what it
+// holds. `dir` itself is not in the list. Symbolic links are listed but never followed. A
+// directory below `dir` that cannot be read (`permission denied`) is listed, and then one
+// `Err("docs/private: permission denied")` takes the place of its entries, and the walk goes
+// on; only `dir` itself not being readable is the outer `Err`.
+//
+//     for r in fs.walk("docs")? {
+//         match r { Ok(p) => if path.ext(p) == ".md" { ... }, Err(e) => eprint(e) }
+//     }
+pub fn walk(dir: Str) -> Result<List<Result<Str, Str>>, Str> uses File {
+    __fs_walk(dir)
+}
+
+// What is at `path`, or `Ok(None)` if nothing is.
+pub fn stat(path: Str) -> Result<Option<Stat>, Str> uses File {
+    match __fs_stat(path)? {
+        Some((is_file, is_dir, is_link, size, modified_ms)) => Ok(
+            Some(Stat {
+                is_file: is_file,
+                is_dir: is_dir,
+                is_link: is_link,
+                size: size,
+                modified_ms: modified_ms,
+            }),
+        ),
+        None => Ok(None),
+    }
+}
+
+// True if anything is at `path`, a broken symbolic link included; false if nothing is, or if
+// the system will not say.
+pub fn exists(path: Str) -> Bool uses File {
+    __fs_exists(path)
+}
+
+// Creates the directory `path`, and its parents that are missing. A directory that is already
+// there is `Ok`.
+pub fn make_dir(path: Str) -> Result<Unit, Str> uses File {
+    __fs_make_dir(path)
+}
+
+// Removes a file, a symbolic link (not what it points to) or an empty directory.
+pub fn remove(path: Str) -> Result<Unit, Str> uses File {
+    __fs_remove(path)
+}
+
+// Removes `path` and, for a directory, everything in it. Symbolic links inside are removed,
+// never followed.
+pub fn remove_tree(path: Str) -> Result<Unit, Str> uses File {
+    __fs_remove_tree(path)
+}
+
+// Moves `from` to `to`, replacing a file at `to`. Both paths must be granted for writing.
+pub fn rename(from: Str, to: Str) -> Result<Unit, Str> uses File {
+    __fs_rename(from, to)
+}
+
+// Copies the file `from` to `to`, replacing a file at `to`. `from` must be granted for
+// reading and `to` for writing.
+pub fn copy(from: Str, to: Str) -> Result<Unit, Str> uses File {
+    __fs_copy(from, to)
+}
+
+// The whole of a file, as bytes.
+pub fn read_bytes(path: Str) -> Result<Bytes, Str> uses File {
+    __fs_read_bytes(path)
+}
+
+// Writes `data` to the file `path`, replacing what was there.
+pub fn write_bytes(path: Str, data: Bytes) -> Result<Unit, Str> uses File {
+    __fs_write_bytes(path, data)
+}
+
+// Adds `text` at the end of the file `path`, creating it if it is missing.
+pub fn append(path: Str, text: Str) -> Result<Unit, Str> uses File {
+    __fs_append(path, text)
+}
+
+// Creates a new, empty directory in the system's temporary directory and gives its path. It
+// is not removed at the end of the run: call `remove_tree` when done. Under `--allow`, the
+// system's temporary directory must be granted for writing.
+pub fn temp_dir() -> Result<Str, Str> uses File {
+    __fs_temp_dir()
+}

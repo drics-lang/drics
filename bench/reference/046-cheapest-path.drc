@@ -1,0 +1,94 @@
+type Edge {
+    from: Int
+    to: Int
+    cost: Int
+}
+
+type Route {
+    cost: Int
+    path: List<Int>
+}
+
+fn valid_edge(e: Edge, n: Int) -> Bool {
+    e.from >= 0 and e.from < n and e.to >= 0 and e.to < n and e.cost >= 0
+}
+
+// Lexicographic order on two node lists.
+fn path_less(a: List<Int>, b: List<Int>) -> Bool {
+    let mut i = 0
+    while i < a.len() and i < b.len() {
+        if a[i] != b[i] {
+            return a[i] < b[i]
+        }
+        i = i + 1
+    }
+    a.len() < b.len()
+}
+
+fn route_less(a: Route, b: Route) -> Bool {
+    if a.cost != b.cost {
+        return a.cost < b.cost
+    }
+    if a.path.len() != b.path.len() {
+        return a.path.len() < b.path.len()
+    }
+    path_less(a.path, b.path)
+}
+
+fn cheapest_path(n: Int, edges: List<Edge>, start: Int, goal: Int) -> Option<Route>
+    requires n > 0 and start >= 0 and start < n and goal >= 0 and goal < n
+    requires edges.all(fn(e: Edge) -> Bool { valid_edge(e, n) })
+{
+    let mut out: List<List<Edge>> = []
+    for i in range(0, n) {
+        out.push([])
+    }
+    for e in edges {
+        let mut list = out[e.from]
+        list.push(e)
+        out[e.from] = list
+    }
+    // best[v] is the best route to v found so far; done[v] once it is final.
+    let mut best: List<Option<Route>> = []
+    let mut done: List<Bool> = []
+    for i in range(0, n) {
+        best.push(None)
+        done.push(false)
+    }
+    best[start] = Some(Route { cost: 0, path: [start] })
+    while true {
+        let mut pick = -1
+        let mut pick_route = Route { cost: 0, path: [] }
+        let mut i = 0
+        for r in best {
+            if not done[i] {
+                match r {
+                    Some(route) => if pick < 0 or route_less(route, pick_route) {
+                        pick = i
+                        pick_route = route
+                    },
+                    None => {},
+                }
+            }
+            i = i + 1
+        }
+        if pick < 0 or pick == goal {
+            break
+        }
+        done[pick] = true
+        for e in out[pick] {
+            if not done[e.to] {
+                let mut path = pick_route.path
+                path.push(e.to)
+                let cand = Route { cost: pick_route.cost + e.cost, path: path }
+                match best[e.to] {
+                    Some(old) => if route_less(cand, old) {
+                        best[e.to] = Some(cand)
+                    },
+                    None => best[e.to] = Some(cand),
+                }
+            }
+        }
+    }
+    best[goal]
+}

@@ -1,0 +1,29 @@
+// csvq/bench.drc: times std.csv on generated text, for `drics run` against `drics build`.
+// It reads no file and has no clock, because `drics build` has neither `read_file` nor `now_ms`
+// yet (E651), so time it from outside: `time drics run ...` against `time ./csvq-bench`.
+import std.csv
+
+fn row(i: Int) -> Str {
+    let regions = ["west", "east", "north", "south"]
+    let items = ["pen", "\"pens, blue\"", "pad", "\"the \"\"big\"\" pad\""]
+    "2026-12-${i % 28 + 10},${regions[i % 4]},${items[i / 4 % 4]},${i % 9999}.${i % 100},${i % 50}\n"
+}
+
+fn main() uses Io {
+    let mut parts = ["date,region,item,amount,qty\n"]
+    for i in range(0, 50000) {
+        parts.push(row(i))
+    }
+    let empty = ""
+    let text = parts.join(empty)
+    match csv.parse(text) {
+        Ok(rs) => {
+            let mut fields = 0
+            for r in rs {
+                fields += r.len()
+            }
+            print("${rs.len()} records, ${fields} fields, ${text.len()} characters")
+        },
+        Err(e) => print(e),
+    }
+}

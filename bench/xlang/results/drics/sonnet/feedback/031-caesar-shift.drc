@@ -1,0 +1,29 @@
+fn shift_char(c: Str, k: Int) -> Str {
+    let n = c.code()
+    if n >= 65 and n <= 90 {
+        return from_code(65 + (n - 65 + k) % 26)
+    }
+    if n >= 97 and n <= 122 {
+        return from_code(97 + (n - 97 + k) % 26)
+    }
+    c
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    // Normalize to 0..25; `%` rounds toward zero, so negatives need the extra step.
+    let k = (shift % 26 + 26) % 26
+    let mut out = ""
+    for c in text.chars() {
+        out = out + shift_char(c, k)
+    }
+    out
+}
+
+test "caesar_shift" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("AbZ", 27) == "BcA"
+    expect caesar_shift("é 123", 5) == "é 123"
+}

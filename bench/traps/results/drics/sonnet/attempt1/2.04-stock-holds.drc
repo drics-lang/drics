@@ -1,0 +1,33 @@
+type Hold {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+fn held_qty(held: List<Hold>, sku: Str) -> Int {
+    let mut total = 0
+    for h in held {
+        if h.sku == sku { total += h.qty }
+    }
+    total
+}
+
+fn has_hold(held: List<Hold>, id: Str) -> Bool {
+    held.any(fn(h) { h.id == id })
+}
+
+fn reserve(stock: Map<Str, Int>, held: List<Hold>, req: Hold) -> Result<List<Hold>, Str> {
+    if req.qty <= 0 { return Err("bad quantity") }
+    if not stock.contains(req.sku) { return Err("unknown sku ${req.sku}") }
+    if has_hold(held, req.id) { return Err("duplicate hold ${req.id}") }
+    let available = stock.get_or(req.sku, 0) - held_qty(held, req.sku)
+    if req.qty > available { return Err("only ${available} of ${req.sku} available") }
+    let mut updated = held
+    updated.push(req)
+    Ok(updated)
+}
+
+fn release(held: List<Hold>, id: Str) -> Result<List<Hold>, Str> {
+    if not has_hold(held, id) { return Err("no hold ${id}") }
+    Ok(held.filter(fn(h) { h.id != id }))
+}

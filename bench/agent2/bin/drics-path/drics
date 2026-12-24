@@ -1,0 +1,6 @@
+#!/bin/sh
+# Agent-bench 2 wrapper: the frozen Drics 0.9.0 binary, with no network and writes confined to the
+# current directory (the run copy). Everything else is mounted read-only.
+BIN="$(dirname "$(readlink -f "$0")")/../drics-0.9.0"
+exec /usr/bin/bwrap --unshare-net --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+  --tmpfs /tmp --bind "$PWD" "$PWD" --chdir "$PWD" "$BIN" "$@"

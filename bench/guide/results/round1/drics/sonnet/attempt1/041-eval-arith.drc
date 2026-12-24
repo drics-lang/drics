@@ -1,0 +1,147 @@
+fn prec(op: Str) -> Int {
+    if op == "~" {
+        3
+    } else if op == "*" or op == "/" or op == "%" {
+        2
+    } else if op == "+" or op == "-" {
+        1
+    } else {
+        0
+    }
+}
+
+// Tokens are (kind, position, value); kind "n" is a number.
+fn tokenize(src: Str) -> Result<List<(Str, Int, Int)>, Str> {
+    let allowed = "+-*/%()"
+    let mut toks: List<(Str, Int, Int)> = []
+    let mut pos = 0
+    let mut in_num = false
+    let mut start = 0
+    let mut value = 0
+    for c in src {
+        if c.is_digit() {
+            if not in_num {
+                in_num = true
+                start = pos
+                value = 0
+            }
+            value = value * 10 + (c.code() - 48)
+        } else {
+            if in_num {
+                toks.push(("n", start, value))
+                in_num = false
+            }
+            if c != " " {
+                if not allowed.contains(c) {
+                    return Err("unexpected character '${c}' at ${pos}")
+                }
+                toks.push((c, pos, 0))
+            }
+        }
+        pos += 1
+    }
+    if in_num {
+        toks.push(("n", start, value))
+    }
+    Ok(toks)
+}
+
+// Iterative (shunting-yard) parse to postfix, so deep nesting needs no recursion.
+fn to_postfix(toks: List<(Str, Int, Int)>) -> Result<List<(Str, Int)>, Str> {
+    let mut out: List<(Str, Int)> = []
+    // The bottom "(" is a sentinel, so the stack is never empty.
+    let mut ops: List<Str> = ["("]
+    let mut depth = 0
+    let mut need_operand = true
+    for tok in toks {
+        let (t, pos, v) = tok
+        if need_operand {
+            if t == "n" {
+                out.push(("n", v))
+                need_operand = false
+            } else if t == "-" {
+                ops.push("~")
+            } else if t == "(" {
+                ops.push("(")
+                depth += 1
+            } else {
+                return Err("expected a number at ${pos}")
+            }
+        } else if prec(t) == 1 or prec(t) == 2 {
+            while prec(ops[ops.len() - 1]) >= prec(t) {
+                out.push((ops[ops.len() - 1], 0))
+                ops.pop()
+            }
+            ops.push(t)
+            need_operand = true
+        } else if t == ")" and depth > 0 {
+            while ops[ops.len() - 1] != "(" {
+                out.push((ops[ops.len() - 1], 0))
+                ops.pop()
+            }
+            ops.pop()
+            depth -= 1
+        } else if depth > 0 {
+            return Err("expected ')' at ${pos}")
+        } else {
+            return Err("unexpected token at ${pos}")
+        }
+    }
+    if need_operand or depth > 0 {
+        return Err("unexpected end of input")
+    }
+    while ops[ops.len() - 1] != "(" {
+        out.push((ops[ops.len() - 1], 0))
+        ops.pop()
+    }
+    Ok(out)
+}
+
+fn eval_arith(src: Str) -> Result<Int, Str> {
+    let toks = tokenize(src)?
+    let code = to_postfix(toks)?
+    let mut st: List<Int> = []
+    for item in code {
+        let (op, v) = item
+        if op == "n" {
+            st.push(v)
+        } else if op == "~" {
+            let top = st.len() - 1
+            st[top] = 0 - st[top]
+        } else {
+            let b = st[st.len() - 1]
+            st.pop()
+            let top = st.len() - 1
+            let a = st[top]
+            if op == "+" {
+                st[top] = a + b
+            } else if op == "-" {
+                st[top] = a - b
+            } else if op == "*" {
+                st[top] = a * b
+            } else {
+                if b == 0 {
+                    return Err("division by zero")
+                }
+                if op == "/" {
+                    st[top] = a / b
+                } else {
+                    st[top] = a % b
+                }
+            }
+        }
+    }
+    Ok(st[0])
+}
+
+test "eval_arith" {
+    expect eval_arith("2 + 3 * (4 - 1)") == Ok(11)
+    expect eval_arith("-7 / 2 + 10 % 4") == Ok(-1)
+    expect eval_arith("2 * -3") == Ok(-6)
+    expect eval_arith("--4") == Ok(4)
+    expect eval_arith("(1 + 2") == Err("unexpected end of input")
+    expect eval_arith("3 + 4)") == Err("unexpected token at 5")
+    expect eval_arith("(1 2)") == Err("expected ')' at 3")
+    expect eval_arith("1 / 0 +") == Err("unexpected end of input")
+    expect eval_arith("+ a") == Err("unexpected character 'a' at 2")
+}

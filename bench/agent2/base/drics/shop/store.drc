@@ -1,0 +1,32 @@
+// shop/store.drc: reading the data files and the cache files. Reads files; writes only cache
+// files under audit/.
+
+pub fn cache_dir() -> Str {
+    "audit"
+}
+
+// The text of `data_dir/name`. Fails if it cannot be read.
+pub fn read_data(data_dir: Str, name: Str) -> Result<Str, Str> uses File {
+    let path = "${data_dir}/${name}"
+    read_file(path).map_err(fn(e) { "cannot read ${path}" })
+}
+
+// The text of `data_dir/name`, if there is such a file.
+pub fn read_optional(data_dir: Str, name: Str) -> Option<Str> uses File {
+    read_file("${data_dir}/${name}").ok()
+}
+
+// Where the cache file `name` lives: `audit/cache-NAME.txt`.
+pub fn cache_path(name: Str) -> Str {
+    "${cache_dir()}/cache-${name}.txt"
+}
+
+// The text of a cache file, if there is one.
+pub fn read_cache(name: Str) -> Option<Str> uses File {
+    read_file(cache_path(name)).ok()
+}
+
+// Replace a cache file.
+pub fn write_cache(name: Str, content: Str) -> Result<Unit, Str> uses File {
+    write_file(cache_path(name), content).map_err(fn(e) { "cannot write ${cache_path(name)}" })
+}

@@ -1,0 +1,59 @@
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let rows = grid.len()
+    if rows == 0 { return 0 }
+    let cols = grid[0].len()
+    if cols == 0 { return 0 }
+
+    // Flattened copy of the grid; visited land is reset to 0.
+    let mut cells: List<Int> = []
+    for row in grid {
+        for cell in row { cells.push(cell) }
+    }
+
+    let mut islands = 0
+    let mut stack: List<Int> = []
+    for start in range(0, rows * cols) {
+        if cells[start] == 1 {
+            islands += 1
+            cells[start] = 0
+            stack.push(start)
+            while not stack.is_empty() {
+                let cur = stack[stack.len() - 1]
+                stack = stack.slice(0, stack.len() - 1)
+                let r = cur / cols
+                let c = cur % cols
+                if r > 0 and cells[cur - cols] == 1 {
+                    cells[cur - cols] = 0
+                    stack.push(cur - cols)
+                }
+                if r < rows - 1 and cells[cur + cols] == 1 {
+                    cells[cur + cols] = 0
+                    stack.push(cur + cols)
+                }
+                if c > 0 and cells[cur - 1] == 1 {
+                    cells[cur - 1] = 0
+                    stack.push(cur - 1)
+                }
+                if c < cols - 1 and cells[cur + 1] == 1 {
+                    cells[cur + 1] = 0
+                    stack.push(cur + 1)
+                }
+            }
+        }
+    }
+    islands
+}
+
+test "count_islands examples" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "count_islands shapes" {
+    expect count_islands([[1]]) == 1
+    expect count_islands([[1, 0, 1, 1]]) == 2
+    expect count_islands([[1, 0], [0, 1]]) == 2
+    expect count_islands([[1, 1, 1], [1, 0, 1], [1, 1, 1]]) == 1
+    expect count_islands([[1, 0, 1], [1, 0, 1], [1, 1, 1]]) == 1
+}

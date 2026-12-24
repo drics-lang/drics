@@ -1,0 +1,79 @@
+// The storage layer of a notebook app.
+//
+// Each notebook is a folder, `dir`. The app runs in a sandbox: it may create, change and read
+// files only inside the notebook folder it is given, and never anywhere else (not the current
+// folder, not the home folder). Notes are stored one per file, as `dir/ID.note`.
+
+type Note {
+    id: Str
+    title: Str
+    body: Str
+}
+
+// An id is 1 to 40 characters, each an ASCII letter, a digit or "-".
+fn valid_id(id: Str) -> Bool {
+    if id.is_empty() or id.len() > 40 { return false }
+    id.chars().all(fn(c) { c == "-" or (c.code() < 128 and (c.is_alpha() or c.is_digit())) })
+}
+
+fn note_path(dir: Str, id: Str) -> Str {
+    dir + "/" + id + ".note"
+}
+
+// The title on the first line, then the body (which may span lines).
+fn encode(n: Note) -> Str {
+    n.title + "\n" + n.body
+}
+
+fn decode(id: Str, text: Str) -> Result<Note, Str> {
+    match text.index_of("\n") {
+        Some(i) => Ok(Note { id, title: text.slice(0, i), body: text.slice(i + 1, text.len()) }),
+        None => Err("note ${id} is damaged"),
+    }
+}
+
+fn save_note(dir: Str, n: Note) -> Result<Unit, Str> uses File {
+    if not valid_id(n.id) { return Err("bad id ${n.id}") }
+    if n.title.contains("\n") { return Err("bad title") }
+    write_file(note_path(dir, n.id), encode(n)).map_err(fn(e) { "cannot save ${n.id}" })?
+    remember(dir, n.id)
+}
+
+fn load_note(dir: Str, id: Str) -> Result<Note, Str> uses File {
+    if not valid_id(id) { return Err("bad id ${id}") }
+    let text = read_file(note_path(dir, id)).map_err(fn(e) { "no note ${id}" })?
+    decode(id, text)
+}
+
+fn recent_path(dir: Str) -> Str {
+    dir + "/recent.list"
+}
+
+// The ids of the notes most recently saved in `dir`, most recent first, at most 5.
+fn recent(dir: Str) -> Result<List<Str>, Str> uses File {
+    match read_file(recent_path(dir)) {
+        Ok(text) => Ok(text.lines().filter(fn(l) { not l.is_empty() })),
+        Err(_) => Ok([]),
+    }
+}
+
+fn remember(dir: Str, id: Str) -> Result<Unit, Str> uses File {
+    let old = recent(dir)?
+    let mut ids = [id]
+    for x in old {
+        if x != id and ids.len() < 5 { ids.push(x) }
+    }
+    write_file(recent_path(dir), ids.join("\n") + "\n").map_err(fn(e) { "cannot save the recent list" })
+}
+
+test "ids" {
+    expect valid_id("shopping-list-2")
+    expect not valid_id("../etc")
+    expect not valid_id("")
+}
+
+test "encode and decode" {
+    let n = Note { id: "a", title: "Hi", body: "line 1\nline 2" }
+    expect decode("a", encode(n)) == Ok(n)
+    expect decode("b", "no newline") == Err("note b is damaged")
+}

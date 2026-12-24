@@ -1,0 +1,49 @@
+fn split_cents(total: Int, weights: List<Int>) -> Result<List<Int>, Str> {
+    if total < 0 { return Err("negative total") }
+    if weights.any(fn(w) { w < 0 }) { return Err("negative weight") }
+    let weight_sum = weights.sum()
+    if weight_sum == 0 { return Err("no weights") }
+
+    let mut shares: List<Int> = []
+    let mut order: List<(Int, Int)> = []
+    let mut given = 0
+    for i in range(0, weights.len()) {
+        let product = total * weights[i]
+        let share = product / weight_sum
+        let remainder = product % weight_sum
+        shares.push(share)
+        // Negated remainder: the largest remainder sorts first, then the earlier index.
+        order.push((0 - remainder, i))
+        given += share
+    }
+
+    let sorted_order = order.sort_by(fn(t: (Int, Int)) { t.0 })
+    // The leftover is always smaller than the number of weights.
+    let leftover = total - given
+    for k in range(0, leftover) {
+        let entry = sorted_order[k]
+        let index = entry.1
+        shares[index] = shares[index] + 1
+    }
+    Ok(shares)
+}
+
+test "equal weights give extra cents to earlier shares" {
+    let ws: List<Int> = [1, 1, 1]
+    expect split_cents(100, ws) == Ok([34, 33, 33])
+}
+
+test "equal remainders prefer the earlier index" {
+    let ws: List<Int> = [3, 1]
+    expect split_cents(10, ws) == Ok([8, 2])
+}
+
+test "errors are checked in order" {
+    let none: List<Int> = []
+    let bad: List<Int> = [1, -1]
+    let zeros: List<Int> = [0, 0]
+    expect split_cents(5, none) == Err("no weights")
+    expect split_cents(-1, bad) == Err("negative total")
+    expect split_cents(5, bad) == Err("negative weight")
+    expect split_cents(5, zeros) == Err("no weights")
+}

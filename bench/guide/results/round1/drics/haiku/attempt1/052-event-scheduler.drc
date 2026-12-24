@@ -1,0 +1,42 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending = start
+    let mut out: List<Str> = []
+    let mut taken = 0
+    while pending.len() > 0 {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let n = pending.len()
+        let mut best = 0
+        for i in range(1, n) {
+            if pending[i].time < pending[best].time { best = i }
+        }
+        let ev = pending[best]
+        let mut rest: List<Event> = []
+        for j in range(0, n) {
+            if j != best { rest.push(pending[j]) }
+        }
+        pending = rest
+        taken += 1
+        out.push("${ev.time} ${ev.name}")
+        let follow = handler(ev)
+        for f in follow {
+            if f.time < ev.time {
+                return Err("${ev.name} at ${ev.time} schedules ${f.name} at ${f.time} in the past")
+            }
+        }
+        for f in follow { pending.push(f) }
+    }
+    Ok(out)
+}
+
+test "ping pong" {
+    expect simulate([Event { time: 3, name: "ping" }, Event { time: 1, name: "boot" }, Event { time: 8, name: "ping" }], fn(e: Event) -> List<Event> { if e.name == "ping" { [Event { time: e.time + 5, name: "pong" }] } else { [] } }, 10) == Ok(["1 boot", "3 ping", "8 ping", "8 pong", "13 pong"])
+}

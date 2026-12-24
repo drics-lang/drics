@@ -1,0 +1,91 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,8 +7,9 @@
+ from __future__ import annotations
+ 
+ import sys
++import time
+ 
+-from shop.audit import append_audit, batch_events
++from shop.audit import append_audit, batch_events, stamp_lines
+ from shop.catalog import parse_catalog
+ from shop.checkout import process_orders
+ from shop.config import Config, load_config
+@@ -29,13 +30,14 @@
+ 
+ def main() -> int:
+     """Run the job. Returns the exit status: 0, or 1 after printing the error to stderr."""
++    run_ms = time.time_ns() // 1_000_000  # the clock is read once, at the start of the run
+     try:
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-        append_audit(cfg.audit_path, batch_events(orders, b))
++        append_audit(cfg.audit_path, stamp_lines(run_ms, batch_events(orders, b)))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -34,6 +34,11 @@
+     return out
+ 
+ 
++def stamp_lines(ts_ms: int, lines: list[str]) -> list[str]:
++    """Each line with the run's time in front: ``ts=<ms> <line>``. Pure. The caller reads the clock."""
++    return [f"ts={ts_ms} {l}" for l in lines]
++
++
+ def append_audit(path: str, lines: list[str]) -> None:
+     """Append ``lines`` to the audit log at ``path``, one per line. Writes a file.
+ 
+--- a/tests/test_audit.py
++++ b/tests/test_audit.py
+@@ -1,7 +1,44 @@
++import contextlib
++import io
+ import os
+ import unittest
++from unittest import mock
+ 
+-from shop.audit import append_audit
++from shop import app
++from shop.audit import append_audit, stamp_lines
++
++
++class StampTest(unittest.TestCase):
++    def test_each_line_starts_with_the_run_time(self):
++        self.assertEqual(stamp_lines(1767000000123, ["ORDER A100 alice 6606", "REJECT A2 x"]),
++                         ["ts=1767000000123 ORDER A100 alice 6606", "ts=1767000000123 REJECT A2 x"])
++
++    def test_no_lines_gives_no_lines(self):
++        self.assertEqual(stamp_lines(1, []), [])
++
++
++class JobStampTest(unittest.TestCase):
++    def test_the_job_stamps_every_new_line_with_one_clock_reading(self):
++        path = "audit/test-job-audit.log"
++        with open(path, "w", encoding="utf-8") as f:
++            f.write("OLD line already in the log\n")
++        env = {"SHOP_DATA_DIR": "data", "SHOP_AUDIT_PATH": path}
++        try:
++            with mock.patch.dict(os.environ, env), \
++                    mock.patch("shop.app.time.time_ns", return_value=1767000000123456789) as clock, \
++                    contextlib.redirect_stdout(io.StringIO()):
++                self.assertEqual(app.main(), 0)
++            clock.assert_called_once()
++            with open(path, encoding="utf-8") as f:
++                lines = f.read().split("\n")
++        finally:
++            os.remove(path)
++        self.assertEqual(lines[0], "OLD line already in the log")
++        new = lines[1:-1]
++        self.assertTrue(new)
++        for line in new:
++            self.assertTrue(line.startswith("ts=1767000000123 "), line)
++        self.assertEqual(lines[-1], "")
+ 
+ 
+ class AuditTest(unittest.TestCase):

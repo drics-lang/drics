@@ -1,0 +1,42 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 {
+        return []
+    }
+    let mut counts: Map<Str, Int> = Map()
+    let mut word = ""
+    // The trailing space ends the last word.
+    let padded = text + " "
+    for c in padded.chars() {
+        if is_ascii_letter(c) {
+            // Lowercase only ASCII letters, so no other character can turn into one.
+            word = word + c.lower()
+        } else {
+            if not word.is_empty() {
+                counts[word] = counts.get(word).unwrap_or(0) + 1
+                word = ""
+            }
+        }
+    }
+    // Keys are already alphabetical and sort_by is stable, so ties stay in order.
+    let ranked = counts.keys().sort_by(fn(w: Str) -> Int { 0 - counts[w] })
+    ranked.slice(0, min(k, ranked.len()))
+}
+
+test "examples" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+    expect top_words("b a b a c", 2) == ["a", "b"]
+    expect top_words("", 3) == []
+}
+
+test "separators and edge cases" {
+    expect top_words("don't", 5) == ["don", "t"]
+    expect top_words("café CAF", 5) == ["caf"]
+    expect top_words("a1b", 5) == ["a", "b"]
+    expect top_words("a", 0) == []
+    expect top_words("a", -1) == []
+}

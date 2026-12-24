@@ -1,0 +1,18 @@
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read file"),
+    }
+    let mut total = 0
+    let mut line_no = 0
+    for line in text.split("\n") {
+        line_no = line_no + 1
+        let t = line.trim()
+        if t.is_empty() { continue }
+        match t.parse_int() {
+            Ok(n) => { total = total + n }
+            Err(_) => return Err("line ${line_no}: not a number"),
+        }
+    }
+    Ok(total)
+}

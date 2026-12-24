@@ -1,0 +1,41 @@
+type Move {
+    row: Int
+    col: Int
+    delta: Int
+}
+
+fn history(grid: List<List<Int>>, moves: List<Move>) -> Result<List<List<List<Int>>>, Str> {
+    let mut current = grid
+    let mut snapshots: List<List<List<Int>>> = []
+    let mut k = 0
+    for m in moves {
+        k += 1
+        if m.row < 0 or m.row >= current.len() {
+            return Err("move ${k} out of bounds")
+        }
+        let mut line = current[m.row]
+        if m.col < 0 or m.col >= line.len() {
+            return Err("move ${k} out of bounds")
+        }
+        line[m.col] = line[m.col] + m.delta
+        current[m.row] = line
+        snapshots.push(current)
+    }
+    Ok(snapshots)
+}
+
+test "history keeps each snapshot" {
+    let g: List<List<Int>> = [[0, 0], [0, 0]]
+    expect history(g, [Move { row: 0, col: 1, delta: 5 }, Move { row: 1, col: 0, delta: 2 }]) == Ok([[[0, 5], [0, 0]], [[0, 5], [2, 0]]])
+    expect g == [[0, 0], [0, 0]]
+}
+
+test "history reports the failing move" {
+    let g: List<List<Int>> = [[1]]
+    expect history(g, [Move { row: 0, col: 0, delta: 1 }, Move { row: 0, col: 1, delta: 1 }]) == Err("move 2 out of bounds")
+}
+
+test "history with no moves" {
+    let g: List<List<Int>> = [[1, 2]]
+    expect history(g, []) == Ok([])
+}

@@ -1,0 +1,17 @@
+fn parse_port(text: Str) -> Result<Int, Str> {
+    let port = match text.trim().parse_int() {
+        Ok(p) => p,
+        Err(_) => { return Err("invalid port") },
+    }
+    if port < 1 or port > 65535 {
+        return Err("port out of range")
+    }
+    Ok(port)
+}
+
+fn port_from_env(name: Str) -> Result<Int, Str> uses Env {
+    match env_var(name) {
+        Some(text) => parse_port(text),
+        None => Ok(8080),
+    }
+}

@@ -1,0 +1,85 @@
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -56,6 +56,27 @@
+     return r, left
+ 
+ 
++def refund_amount(r: Receipt, sku: str, qty: int) -> int:
++    """The refund for ``qty`` returned units of ``sku``: their share of r.total, rounded down. Pure.
++
++    Requires a receipt from ``place_order``. Raises ValueError with the reason if the units cannot
++    be refunded. The result is from 0 to r.total; it is 0 if everything on the receipt was free.
++    """
++    if qty < 1:
++        raise ValueError(f"bad quantity {qty}")
++    bought = [l for l in r.lines if l.sku == sku]
++    if not bought:
++        raise ValueError(f"{sku} is not on order {r.order_id}")
++    units = sum(l.qty for l in bought)
++    if qty > units:
++        raise ValueError(f"cannot refund {qty} of {sku}: bought {units}")
++    if r.subtotal == 0:     # only free products, so nothing was paid
++        return 0
++    result = bought[0].unit * qty * r.total // r.subtotal
++    assert 0 <= result <= r.total
++    return result
++
++
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+                    tax_bps: int) -> Batch:
+     """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,7 +1,8 @@
+ import unittest
+ 
+ from shop.audit import batch_events
+-from shop.checkout import place_order, process_orders
++from shop.catalog import Product
++from shop.checkout import place_order, process_orders, refund_amount
+ from shop.report import money, render_report
+ from tests.helpers import order, test_catalog, test_stock
+ 
+@@ -25,6 +26,42 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_refund_is_the_share_of_what_was_paid(self):
++        # CB-02 is on two lines; subtotal 6796, total 6606
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "CB-02x1;KB-01x1;CB-02x2", "SAVE10"), 800)
++        self.assertEqual(refund_amount(r, "CB-02", 1), 582)
++        self.assertEqual(refund_amount(r, "CB-02", 3), 1746)     # 1746.76, rounded down
++        self.assertEqual(refund_amount(r, "KB-01", 1), 4859)
++
++    def test_refund_of_everything_is_the_total(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "CB-02x1;CB-02x2", "SAVE10"), 800)
++        self.assertEqual(refund_amount(r, "CB-02", 3), r.total)
++
++    def test_refund_errors(self):
++        r, _ = place_order(test_catalog(), test_stock(), order("A1", "CB-02x1;KB-01x1;CB-02x2", ""), 800)
++        for sku, qty, message in [
++            ("CB-02", 0, "bad quantity 0"),
++            ("ZZ-01", -1, "bad quantity -1"),       # the quantity is checked first
++            ("BK-04", 1, "BK-04 is not on order A1"),
++            ("CB-02", 4, "cannot refund 4 of CB-02: bought 3"),
++        ]:
++            with self.subTest(sku=sku, qty=qty):
++                with self.assertRaises(ValueError) as e:
++                    refund_amount(r, sku, qty)
++                self.assertEqual(str(e.exception), message)
++
++    def test_refund_when_nothing_was_paid(self):
++        catalog = test_catalog() + [Product("FS-00", "Free sample", "promo", 0)]
++        stock = {**test_stock(), "FS-00": 5}
++        free, _ = place_order(catalog, stock, order("A1", "FS-00x2", ""), 800)
++        self.assertEqual(refund_amount(free, "FS-00", 2), 0)
++        with self.assertRaisesRegex(ValueError, "^cannot refund 3 of FS-00: bought 2$"):
++            refund_amount(free, "FS-00", 3)
++        discounted, _ = place_order(catalog, stock, order("A2", "ST-05x1", "TENOFF"), 800)
++        self.assertEqual(refund_amount(discounted, "ST-05", 1), 0)
++        mixed, _ = place_order(catalog, stock, order("A3", "FS-00x1;ST-05x1", ""), 800)
++        self.assertEqual(refund_amount(mixed, "FS-00", 1), 0)
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)

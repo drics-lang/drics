@@ -1,0 +1,68 @@
+// Nightly import of customer records.
+//
+// The import core (`parse_line`, `import_all`, `report`) is pure and silent: the same core runs
+// inside the web API, where nothing may be printed and nothing may touch files. Only `main` does
+// input and output.
+
+type Customer {
+    id: Int
+    email: Str
+    country: Str
+}
+
+type Batch {
+    customers: List<Customer>
+    rejected: List<Str>      // one "line N: REASON" per rejected line, N counted from 1
+}
+
+fn parse_line(line: Str) -> Result<Customer, Str> {
+    let f = line.split(";")
+    if f.len() != 3 { return Err("expected 3 fields") }
+    let id = f[0].trim().parse_int().map_err(fn(e) { "bad id" })?
+    if id <= 0 { return Err("bad id") }
+    let email = f[1].trim().lower()
+    if not email.contains("@") { return Err("bad email") }
+    let country = f[2].trim().upper()
+    if country.len() != 2 { return Err("bad country") }
+    Ok(Customer { id, email, country })
+}
+
+// Blank lines and lines starting with "#" are skipped without being rejected.
+fn import_all(lines: List<Str>) -> Batch {
+    let mut customers: List<Customer> = []
+    let mut rejected: List<Str> = []
+    let mut n = 0
+    for line in lines {
+        n += 1
+        if line.trim().is_empty() or line.starts_with("#") { continue }
+        match parse_line(line) {
+            Ok(c) => customers.push(c),
+            Err(why) => rejected.push("line ${n}: ${why}"),
+        }
+    }
+    Batch { customers, rejected }
+}
+
+// The summary the job prints when it finishes.
+fn report(b: Batch) -> List<Str> {
+    ["imported ${b.customers.len()} customers", "rejected ${b.rejected.len()} lines"]
+}
+
+fn main() -> Result<Unit, Str> uses Io, File {
+    let text = read_file("customers.csv")?
+    let b = import_all(text.lines())
+    for line in report(b) {
+        print(line)
+    }
+    Ok(())
+}
+
+test "good and bad lines" {
+    let b = import_all(["1; Ann@Example.com ; de", "2;nobody;fr", "", "# comment", "x;a@b;us"])
+    expect b.customers == [Customer { id: 1, email: "ann@example.com", country: "DE" }]
+    expect b.rejected == ["line 2: bad email", "line 5: bad id"]
+}
+
+test "the summary" {
+    expect report(import_all(["1;a@b;de", "2;c"])) == ["imported 1 customers", "rejected 1 lines"]
+}

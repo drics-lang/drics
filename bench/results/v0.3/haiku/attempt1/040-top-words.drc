@@ -1,0 +1,71 @@
+fn is_letter_code(n: Int) -> Bool {
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn lower_code(n: Int) -> Int {
+    let mut out = n
+    if n >= 65 and n <= 90 {
+        out = n + 32
+    }
+    out
+}
+
+fn split_words(text: Str) -> List<Str> {
+    let mut words: List<Str> = "".words()
+    let mut cur = ""
+    for c in text.chars() {
+        let n = c.code()
+        if is_letter_code(n) {
+            cur = cur + from_code(lower_code(n))
+        } else {
+            if not cur.is_empty() {
+                words.push(cur)
+                cur = ""
+            }
+        }
+    }
+    if not cur.is_empty() {
+        words.push(cur)
+    }
+    words
+}
+
+fn count_words(words: List<Str>) -> Map<Str, Int> {
+    let mut counts: Map<Str, Int> = Map()
+    for w in words {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    counts
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 {
+        return "".words()
+    }
+    let counts = count_words(split_words(text))
+    let ranked = counts.keys().sort_by(fn(w: Str) -> Int {
+        0 - counts.get(w).unwrap_or(0)
+    })
+    ranked.slice(0, min(k, ranked.len()))
+}
+
+test "most frequent first, ties alphabetical" {
+    expect top_words("the cat and the hat", 1).join(",") == "the"
+    expect top_words("b a b a c", 2).join(",") == "a,b"
+}
+
+test "empty and non-positive k" {
+    expect top_words("", 3).is_empty()
+    expect top_words("abc", 0).is_empty()
+    expect top_words("abc", -2).is_empty()
+}
+
+test "separators and non-ASCII" {
+    expect top_words("don't", 5).join(",") == "don,t"
+    expect top_words("café", 5).join(",") == "caf"
+    expect top_words("Hello hello HELLO", 1).join(",") == "hello"
+}
+
+test "fewer distinct words than k" {
+    expect top_words("x y", 10).join(",") == "x,y"
+}

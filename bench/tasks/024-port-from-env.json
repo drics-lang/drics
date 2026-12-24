@@ -1,0 +1,80 @@
+{
+  "id": "024-port-from-env",
+  "title": "Read a port from an environment variable",
+  "difficulty": "medium",
+  "description": "Read the environment variable whose name is given. If it is not set, return Ok(8080). Otherwise remove surrounding spaces from its value; if the result is not an integer (optional sign and digits), return Err(\"invalid port\"); if it is not between 1 and 65535 inclusive, return Err(\"port out of range\"); otherwise return Ok with the port. The function reads the environment, so it must declare the environment effect, and no other effect.",
+  "function": {
+    "name": "port_from_env",
+    "params": [
+      {
+        "name": "name",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Int, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "Env"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_A\""
+      ],
+      "expected": "Ok(3000)"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_B\""
+      ],
+      "expected": "Ok(443)"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_C\""
+      ],
+      "expected": "Err(\"invalid port\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_D\""
+      ],
+      "expected": "Err(\"port out of range\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_E\""
+      ],
+      "expected": "Err(\"port out of range\")"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_F\""
+      ],
+      "expected": "Ok(65535)"
+    },
+    {
+      "args": [
+        "\"DRICSBENCH_PORT_UNSET\""
+      ],
+      "expected": "Ok(8080)"
+    }
+  ],
+  "tags": [
+    "effects",
+    "env",
+    "parsing",
+    "result"
+  ],
+  "env": {
+    "DRICSBENCH_PORT_A": "3000",
+    "DRICSBENCH_PORT_B": " 443 ",
+    "DRICSBENCH_PORT_C": "http",
+    "DRICSBENCH_PORT_D": "0",
+    "DRICSBENCH_PORT_E": "70000",
+    "DRICSBENCH_PORT_F": "65535"
+  }
+}

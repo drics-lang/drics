@@ -1,0 +1,25 @@
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let memo: Map<Int, Int> = Map()
+    let (res, _) = ways(n, step, memo)?
+    Ok(res)
+}
+
+fn ways(k: Int, step: Fn(Int) -> List<Int> uses e, memo: Map<Int, Int>) -> Result<(Int, Map<Int, Int>), Str> uses e {
+    let mut m = memo
+    if k == 0 { return Ok((1, m)) }
+    let mut total = 0
+    for j in step(k) {
+        if j < 0 or j >= k {
+            return Err("bad step from ${k} to ${j}")
+        }
+        if let Some(v) = m.get(j) {
+            total = (total + v) % 1000000007
+        } else {
+            let (v, next) = ways(j, step, m)?
+            m = next
+            total = (total + v) % 1000000007
+        }
+    }
+    m[k] = total
+    Ok((total, m))
+}

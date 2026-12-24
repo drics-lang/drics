@@ -1,0 +1,16 @@
+fn money(cents: Int, currency: Str) -> Str {
+    format_cents(cents) + " " + currency
+}
+
+fn invoice_lines(items: List<Item>, currency: Str) -> List<Str> {
+    let mut out: List<Str> = []
+    let mut total = 0
+    for it in items {
+        if it.qty == 0 { continue }
+        let amount = it.qty * it.unit_cents
+        out.push("${it.name} x${it.qty} @ " + money(it.unit_cents, currency) + " = " + money(amount, currency))
+        total += amount
+    }
+    out.push("TOTAL " + money(total, currency))
+    out
+}

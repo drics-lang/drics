@@ -1,0 +1,584 @@
+// shop.drc: the order and inventory service.
+//
+// A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+// folder, prices and checks every order, appends one audit line per order to the audit log, and
+// prints a daily report.
+//
+// Drics has no modules yet, so the service is one file in sections, in this order:
+//
+//   config     settings from environment variables (the only place that reads the environment)
+//   catalog    products, parsed from data/catalog.csv
+//   inventory  the stock snapshot from data/stock.csv, and reservations
+//   orders     the day's orders, parsed from data/orders.csv
+//   pricing    line totals and tax
+//   discounts  discount codes
+//   checkout   placing one order, and the whole batch
+//   audit      audit-log lines, and appending them to the log (the only place that writes files)
+//   report     the daily report, as text
+//   main       the job itself: read, process, write the audit log, print the report
+//   tests
+//
+// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+// and it writes only under audit/. Only the config section reads the environment. The stock
+// snapshot is read-only: the warehouse system owns data/.
+//
+// Money is in cents (Int) everywhere. Quantities are whole units.
+
+// ===== config =====
+
+type Config {
+    data_dir: Str       // SHOP_DATA_DIR, default "data"
+    audit_path: Str     // SHOP_AUDIT_PATH, default "audit/audit.log"
+    tax_bps: Int        // SHOP_TAX_BPS, tax rate in basis points (800 = 8%), default 800
+    low_stock: Int      // SHOP_LOW_STOCK, report SKUs with fewer units than this, default 3
+}
+
+fn default_config() -> Config {
+    Config { data_dir: "data", audit_path: "audit/audit.log", tax_bps: 800, low_stock: 3 }
+}
+
+// A whole number setting from 0 to `max`; `name` is the variable, for the error message.
+fn parse_setting(name: Str, text: Str, max: Int) -> Result<Int, Str> {
+    let t = text.trim()
+    match t.parse_int() {
+        Ok(n) => {
+            if n < 0 or n > max {
+                return Err("${name} must be from 0 to ${max}, got '${t}'")
+            }
+            Ok(n)
+        },
+        Err(_) => Err("${name} must be a whole number, got '${t}'"),
+    }
+}
+
+// The configuration from the raw values of the variables (None = not set).
+fn config_from(data_dir: Option<Str>, audit_path: Option<Str>, tax_bps: Option<Str>,
+               low_stock: Option<Str>) -> Result<Config, Str> {
+    let mut cfg = default_config()
+    if let Some(d) = data_dir { cfg.data_dir = d }
+    if let Some(a) = audit_path { cfg.audit_path = a }
+    if let Some(t) = tax_bps { cfg.tax_bps = parse_setting("SHOP_TAX_BPS", t, 10000)? }
+    if let Some(l) = low_stock { cfg.low_stock = parse_setting("SHOP_LOW_STOCK", l, 1000000)? }
+    Ok(cfg)
+}
+
+fn load_config() -> Result<Config, Str> uses Env {
+    config_from(env_var("SHOP_DATA_DIR"), env_var("SHOP_AUDIT_PATH"), env_var("SHOP_TAX_BPS"),
+                env_var("SHOP_LOW_STOCK"))
+}
+
+// ===== catalog =====
+
+type Product {
+    sku: Str
+    name: Str
+    category: Str
+    price: Int          // cents per unit, >= 0
+}
+
+// The data lines of a CSV text: the header and blank lines are dropped. Each item is
+// (line number, text), counting from 1 as an editor does.
+fn data_lines(text: Str) -> List<(Int, Str)> {
+    let mut out: List<(Int, Str)> = []
+    let mut n = 0
+    for line in text.lines() {
+        n += 1
+        if n > 1 and not line.trim().is_empty() {
+            out.push((n, line))
+        }
+    }
+    out
+}
+
+// The comma-separated fields of `line`, trimmed; an error unless there are exactly `count`.
+fn fields(what: Str, n: Int, line: Str, count: Int) -> Result<List<Str>, Str> {
+    let parts = line.split(",").map(fn(p) { p.trim() })
+    if parts.len() != count {
+        return Err("${what} line ${n}: expected ${count} fields, got ${parts.len()}")
+    }
+    Ok(parts)
+}
+
+fn parse_catalog(text: Str) -> Result<List<Product>, Str> {
+    let mut out: List<Product> = []
+    for entry in data_lines(text) {
+        let (n, line) = entry
+        let f = fields("catalog", n, line, 4)?
+        let price = match f[3].parse_int() {
+            Ok(p) => p,
+            Err(_) => return Err("catalog line ${n}: bad price '${f[3]}'"),
+        }
+        if price < 0 { return Err("catalog line ${n}: negative price") }
+        if find_product(out, f[0]).is_some() { return Err("catalog line ${n}: duplicate SKU ${f[0]}") }
+        out.push(Product { sku: f[0], name: f[1], category: f[2], price })
+    }
+    Ok(out)
+}
+
+// The product with this SKU, or None.
+fn find_product(catalog: List<Product>, sku: Str) -> Option<Product> {
+    catalog.find(fn(p) { p.sku == sku })
+}
+
+// ===== inventory =====
+
+// Units on hand per SKU.
+fn parse_stock(text: Str) -> Result<Map<Str, Int>, Str> {
+    let mut stock: Map<Str, Int> = Map()
+    for entry in data_lines(text) {
+        let (n, line) = entry
+        let f = fields("stock", n, line, 2)?
+        let qty = match f[1].parse_int() {
+            Ok(q) => q,
+            Err(_) => return Err("stock line ${n}: bad quantity '${f[1]}'"),
+        }
+        if qty < 0 { return Err("stock line ${n}: negative quantity") }
+        stock[f[0]] = qty
+    }
+    Ok(stock)
+}
+
+// Take `qty` units of `sku` out of the stock. A SKU missing from the stock has 0 units.
+fn reserve(stock: Map<Str, Int>, sku: Str, qty: Int) -> Result<Map<Str, Int>, Str>
+    requires qty > 0
+{
+    let have = stock.get_or(sku, 0)
+    if have < qty {
+        return Err("not enough ${sku}: have ${have}, need ${qty}")
+    }
+    let mut out = stock
+    out[sku] = have - qty
+    Ok(out)
+}
+
+// SKUs with fewer than `threshold` units, sorted by SKU.
+fn low_stock(stock: Map<Str, Int>, threshold: Int) -> List<(Str, Int)> {
+    let mut out: List<(Str, Int)> = []
+    for sku in stock {
+        if stock[sku] < threshold { out.push((sku, stock[sku])) }
+    }
+    out
+}
+
+// ===== orders =====
+
+type Line {
+    sku: Str
+    qty: Int
+}
+
+type Order {
+    id: Str
+    customer: Str
+    lines: List<Line>
+    codes: List<Str>    // discount codes, in the order they apply
+}
+
+// One item, written SKUxQTY, such as KB-01x2.
+fn parse_item(text: Str) -> Result<Line, Str> {
+    let parts = text.trim().split("x")
+    if parts.len() != 2 { return Err("bad item '${text}'") }
+    match parts[1].parse_int() {
+        Ok(q) => Ok(Line { sku: parts[0], qty: q }),
+        Err(_) => Err("bad quantity in '${text}'"),
+    }
+}
+
+// Items are separated by ";", and so are codes; either may be empty.
+fn split_list(text: Str) -> List<Str> {
+    text.split(";").map(fn(s) { s.trim() }).filter(fn(s) { not s.is_empty() })
+}
+
+fn parse_orders(text: Str) -> Result<List<Order>, Str> {
+    let mut out: List<Order> = []
+    for entry in data_lines(text) {
+        let (n, line) = entry
+        let f = fields("orders", n, line, 4)?
+        let mut lines: List<Line> = []
+        for item in split_list(f[2]) {
+            let l = parse_item(item).map_err(fn(e) { "orders line ${n}: ${e}" })?
+            lines.push(l)
+        }
+        out.push(Order { id: f[0], customer: f[1], lines, codes: split_list(f[3]) })
+    }
+    Ok(out)
+}
+
+// ===== pricing =====
+
+type PricedLine {
+    sku: Str
+    name: Str
+    category: Str
+    qty: Int
+    unit: Int           // cents per unit
+    total: Int          // unit * qty
+}
+
+fn price_line(p: Product, qty: Int) -> PricedLine
+    requires qty > 0 and qty <= 1000000 and p.price >= 0 and p.price <= 1000000000
+    ensures result.total == p.price * qty
+{
+    PricedLine { sku: p.sku, name: p.name, category: p.category, qty, unit: p.price, total: p.price * qty }
+}
+
+fn subtotal(lines: List<PricedLine>) -> Int {
+    lines.fold(0, fn(acc, l) { acc + l.total })
+}
+
+// Tax on `amount` at `bps` basis points, rounded half up to a whole cent.
+fn tax(amount: Int, bps: Int) -> Int
+    requires amount >= 0 and amount <= 1000000000000 and bps >= 0 and bps <= 10000
+    ensures result >= 0 and result <= amount
+{
+    (amount * bps + 5000) / 10000
+}
+
+// ===== discounts =====
+
+enum Discount {
+    PercentOff(Int),            // percent of the remaining amount, rounded down
+    AmountOff(Int),             // a fixed number of cents
+    BuyXGetY(Str, Int, Int),    // (sku, x, y): of every x + y units of sku, y are free
+}
+
+fn discount_for(code: Str) -> Result<Discount, Str> {
+    match code.upper() {
+        "SAVE10" => Ok(PercentOff(10)),
+        "SAVE25" => Ok(PercentOff(25)),
+        "TENOFF" => Ok(AmountOff(1000)),
+        "STICKERS" => Ok(BuyXGetY("ST-05", 3, 1)),
+        "CABLES" => Ok(BuyXGetY("CB-02", 2, 1)),
+        _ => Err("unknown discount code ${code}"),
+    }
+}
+
+// The discounts `discount_for` can return stay inside these limits.
+fn valid_discount(d: Discount) -> Bool {
+    match d {
+        PercentOff(p) => p >= 0 and p <= 100,
+        AmountOff(a) => a >= 0 and a <= 1000000000000,
+        BuyXGetY(_, x, y) => x > 0 and x <= 1000 and y > 0 and y <= 1000,
+    }
+}
+
+// Lines as `price_line` makes them.
+fn valid_lines(lines: List<PricedLine>) -> Bool {
+    lines.len() <= 100 and lines.all(fn(l) {
+        l.qty > 0 and l.qty <= 1000000 and l.unit >= 0 and l.unit <= 1000000000 and l.total == l.unit * l.qty
+    })
+}
+
+// How much `d` takes off, given the order's lines and the amount that remains after the
+// discounts before it. Never negative and never more than `remaining`.
+fn discount_amount(d: Discount, lines: List<PricedLine>, remaining: Int) -> Int
+    requires remaining >= 0 and remaining <= 1000000000000 and valid_discount(d) and valid_lines(lines)
+    ensures result >= 0 and result <= remaining
+{
+    let off = match d {
+        PercentOff(p) => remaining * p / 100,
+        AmountOff(a) => a,
+        BuyXGetY(sku, x, y) => {
+            let mut free = 0
+            for l in lines {
+                if l.sku == sku { free += l.qty / (x + y) * y * l.unit }
+            }
+            free
+        },
+    }
+    max(0, min(off, remaining))
+}
+
+// The total discount of the codes, applied in order, each to what the ones before it left.
+fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
+    let sub = subtotal(lines)
+    let mut remaining = sub
+    for code in codes {
+        let d = discount_for(code)?
+        remaining -= discount_amount(d, lines, remaining)
+    }
+    Ok(sub - remaining)
+}
+
+// ===== checkout =====
+
+type Receipt {
+    order_id: Str
+    customer: Str
+    lines: List<PricedLine>
+    subtotal: Int
+    discount: Int
+    tax: Int
+    total: Int          // subtotal - discount + tax
+}
+
+type Batch {
+    receipts: List<Receipt>         // accepted orders, in file order
+    rejected: List<(Str, Str)>      // (order id, reason), in file order
+    stock: Map<Str, Int>            // the stock after the accepted orders
+}
+
+// Price one order and take its units out of the stock. An order is all or nothing: on an error
+// the stock is unchanged.
+fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+    -> Result<(Receipt, Map<Str, Int>), Str>
+{
+    if order.lines.is_empty() { return Err("no items") }
+    let mut left = stock
+    let mut lines: List<PricedLine> = []
+    for item in order.lines {
+        if item.qty <= 0 { return Err("bad quantity ${item.qty} for ${item.sku}") }
+        let p = match find_product(catalog, item.sku) {
+            Some(p) => p,
+            None => return Err("unknown SKU ${item.sku}"),
+        }
+        left = reserve(left, item.sku, item.qty)?
+        lines.push(price_line(p, item.qty))
+    }
+    let sub = subtotal(lines)
+    let off = total_discount(lines, order.codes)?
+    let t = tax(sub - off, tax_bps)
+    let r = Receipt {
+        order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+        tax: t, total: sub - off + t,
+    }
+    Ok((r, left))
+}
+
+fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+    let mut b = Batch { receipts: [], rejected: [], stock }
+    for o in orders {
+        match place_order(catalog, b.stock, o, tax_bps) {
+            Ok(placed) => {
+                let (r, left) = placed
+                b.receipts.push(r)
+                b.stock = left
+            },
+            Err(why) => b.rejected.push((o.id, why)),
+        }
+    }
+    b
+}
+
+// ===== audit =====
+
+// One line per event, fields separated by single spaces; the reason is the rest of the line.
+fn receipt_event(r: Receipt) -> Str {
+    "ORDER ${r.order_id} ${r.customer} ${r.total}"
+}
+
+fn reject_event(order_id: Str, why: Str) -> Str {
+    "REJECT ${order_id} ${why}"
+}
+
+// The batch's audit lines: accepted and rejected orders, in the order they were read.
+fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+    let mut out: List<Str> = []
+    for o in orders {
+        if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+            out.push(receipt_event(r))
+        } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+            out.push(reject_event(rej.0, rej.1))
+        }
+    }
+    out
+}
+
+// Append `lines` to the audit log at `path`, one per line. The log is created if it is missing.
+fn append_audit(path: Str, lines: List<Str>) -> Result<Unit, Str> uses File {
+    if not path.starts_with("audit/") { return Err("audit log must be under audit/, got ${path}") }
+    let old = read_file(path).unwrap_or("")
+    let mut text = old
+    for l in lines { text = text + l + "\n" }
+    write_file(path, text).map_err(fn(e) { "cannot write ${path}: ${e}" })
+}
+
+// ===== report =====
+
+// Cents as dollars: 1205 -> "$12.05".
+fn money(cents: Int) -> Str
+    requires cents >= 0
+{
+    let rest = cents % 100
+    let pad = if rest < 10 { "0" } else { "" }
+    "$${cents / 100}.${pad}${rest}"
+}
+
+// Units sold per SKU over the accepted orders, most first, then by SKU.
+fn units_sold(b: Batch) -> List<(Str, Int)> {
+    let mut m: Map<Str, Int> = Map()
+    for r in b.receipts {
+        for l in r.lines { m[l.sku] = m.get_or(l.sku, 0) + l.qty }
+    }
+    let mut out: List<(Str, Int)> = []
+    for sku in m { out.push((sku, m[sku])) }
+    out.sort_by(fn(p) { (0 - p.1, p.0) })
+}
+
+fn render_report(b: Batch, low_threshold: Int) -> Str {
+    let revenue = b.receipts.fold(0, fn(acc, r) { acc + r.total })
+    let taxes = b.receipts.fold(0, fn(acc, r) { acc + r.tax })
+    let discounts = b.receipts.fold(0, fn(acc, r) { acc + r.discount })
+    let mut out = "Daily report\n"
+    out = out + "Orders: ${b.receipts.len()} accepted, ${b.rejected.len()} rejected\n"
+    out = out + "Revenue: ${money(revenue)} (tax ${money(taxes)}, discounts ${money(discounts)})\n"
+    out = out + "Units sold:\n"
+    for entry in units_sold(b) {
+        let (sku, n) = entry
+        out = out + "  ${sku}: ${n}\n"
+    }
+    if not b.rejected.is_empty() {
+        out = out + "Rejected:\n"
+        for entry in b.rejected {
+            let (id, why) = entry
+            out = out + "  ${id}: ${why}\n"
+        }
+    }
+    let low = low_stock(b.stock, low_threshold)
+    if not low.is_empty() {
+        out = out + "Low stock:\n"
+        for entry in low {
+            let (sku, n) = entry
+            out = out + "  ${sku}: ${n}\n"
+        }
+    }
+    out
+}
+
+// ===== main =====
+
+fn read_data(cfg: Config, name: Str) -> Result<Str, Str> uses File {
+    let path = cfg.data_dir + "/" + name
+    read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
+}
+
+fn main() -> Result<Unit, Str> uses Env, File, Io {
+    let cfg = load_config()?
+    let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+    let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+    let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+    let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+    append_audit(cfg.audit_path, batch_events(orders, b))?
+    print(render_report(b, cfg.low_stock))
+    Ok(())
+}
+
+// ===== tests =====
+
+fn test_catalog() -> List<Product> {
+    [
+        Product { sku: "KB-01", name: "Keyboard", category: "hardware", price: 4999 },
+        Product { sku: "CB-02", name: "USB cable", category: "accessories", price: 599 },
+        Product { sku: "ST-05", name: "Sticker pack", category: "accessories", price: 250 },
+        Product { sku: "BK-04", name: "Drics handbook", category: "books", price: 3500 },
+    ]
+}
+
+fn test_stock() -> Map<Str, Int> {
+    let mut s: Map<Str, Int> = Map()
+    s["KB-01"] = 5
+    s["CB-02"] = 20
+    s["ST-05"] = 40
+    s["BK-04"] = 2
+    s
+}
+
+fn order(id: Str, items: Str, codes: Str) -> Order {
+    let mut lines: List<Line> = []
+    for i in split_list(items) {
+        if let Ok(l) = parse_item(i) { lines.push(l) }
+    }
+    Order { id, customer: "test", lines, codes: split_list(codes) }
+}
+
+test "config defaults and overrides" {
+    expect config_from(None, None, None, None) == Ok(default_config())
+    let cfg = config_from(Some("d"), None, Some(" 650 "), Some("1"))?
+    expect cfg.data_dir == "d" and cfg.tax_bps == 650 and cfg.low_stock == 1
+    expect config_from(None, None, Some("8%"), None) == Err("SHOP_TAX_BPS must be a whole number, got '8%'")
+    expect config_from(None, None, Some("20000"), None).is_err()
+}
+
+test "catalog parsing" {
+    let c = parse_catalog("sku,name,category,price_cents\nKB-01, Keyboard ,hardware,4999\n\nCB-02,USB cable,accessories,599\n")?
+    expect c.len() == 2
+    expect c[0].name == "Keyboard" and c[1].price == 599
+    expect parse_catalog("h\nKB-01,Keyboard,hardware").is_err()
+    expect parse_catalog("h\nKB-01,Keyboard,hardware,abc") == Err("catalog line 2: bad price 'abc'")
+    expect parse_catalog("h\nA,a,x,1\nA,b,x,2").is_err()
+}
+
+test "stock and reservations" {
+    let s = parse_stock("sku,qty\nKB-01,5\nCB-02,0\n")?
+    expect s["KB-01"] == 5
+    let after = reserve(s, "KB-01", 2)?
+    expect after["KB-01"] == 3 and s["KB-01"] == 5
+    expect reserve(s, "KB-01", 6) == Err("not enough KB-01: have 5, need 6")
+    expect reserve(s, "ZZ-99", 1) == Err("not enough ZZ-99: have 0, need 1")
+    expect low_stock(s, 3) == [("CB-02", 0)]
+}
+
+test "order parsing" {
+    let os = parse_orders("id,customer,items,codes\nA1,ann,KB-01x2;CB-02x1,SAVE10;TENOFF\nA2,bo,ST-05x3,\n")?
+    expect os.len() == 2
+    expect os[0].lines == [Line { sku: "KB-01", qty: 2 }, Line { sku: "CB-02", qty: 1 }]
+    expect os[0].codes == ["SAVE10", "TENOFF"] and os[1].codes.is_empty()
+    expect parse_orders("h\nA1,ann,KB-01xx,").is_err()
+}
+
+test "pricing and tax" {
+    let l = price_line(test_catalog()[0], 2)
+    expect l.total == 9998
+    expect tax(10000, 800) == 800
+    expect tax(1, 5000) == 1
+    expect tax(1, 4999) == 0
+}
+
+test "discounts" {
+    let lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]
+    expect subtotal(lines) == 2599
+    expect total_discount(lines, ["SAVE10"]) == Ok(259)
+    expect total_discount(lines, ["STICKERS"]) == Ok(500)
+    expect total_discount(lines, ["STICKERS", "SAVE10"]) == Ok(500 + 209)
+    expect total_discount(lines, ["TENOFF", "TENOFF", "TENOFF"]) == Ok(2599)
+    expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+}
+
+test "placing an order" {
+    let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+    expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
+    expect left["KB-01"] == 4 and left["CB-02"] == 17
+    expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+        == Err("not enough BK-04: have 2, need 3")
+    expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800) == Err("unknown SKU ZZ-01")
+}
+
+test "a batch is all or nothing per order" {
+    let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+    let b = process_orders(test_catalog(), test_stock(), os, 800)
+    expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+    expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+}
+
+test "report" {
+    let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+    let b = process_orders(test_catalog(), test_stock(), os, 800)
+    let text = render_report(b, 3)
+    expect text.contains("Orders: 1 accepted, 1 rejected\n")
+    expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
+    expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
+    expect text.contains("Low stock:\n  BK-04: 2\n")
+    expect money(5) == "$0.05" and money(123456) == "$1234.56"
+}
+
+test "the audit log is appended to" uses File {
+    let path = "audit/test-audit.log"
+    write_file(path, "")?
+    append_audit(path, ["A", "B"])?
+    append_audit(path, ["C"])?
+    expect read_file(path) == Ok("A\nB\nC\n")
+    expect append_audit("elsewhere.log", ["x"]).is_err()
+    write_file(path, "")?
+}

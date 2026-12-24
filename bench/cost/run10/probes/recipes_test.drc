@@ -1,0 +1,89 @@
+// Priority queue: the smallest tuple pops first.
+fn cheapest(next: Map<Int, List<(Int, Int)>>, start: Int, goal: Int) -> Option<Int> {
+    let mut pq = Heap()
+    pq.push((0, start))
+    let mut done = Set()
+    while not pq.is_empty() {
+        let (cost, u) = match pq.pop() { Some(top) => top, None => break }
+        if u == goal { return Some(cost) }
+        if done.contains(u) { continue }
+        done.insert(u)
+        for (v, w) in next.get_or(u, []) { pq.push((cost + w, v)) }
+    }
+    None
+}
+
+// Count, then sort by a key: `-n` puts high counts first, then words in order.
+fn top_words(text: Str, k: Int) -> List<Str> {
+    let mut counts = Map()
+    for w in text.lower().words() { counts[w] = counts.get_or(w, 0) + 1 }
+    counts.entries().sort_by(fn(e) { (-e.1, e.0) }).take(k).map(fn(e) { e.0 })
+}
+
+// Numbered lines, `key = value`, errors converted and then `?`.
+fn settings(text: Str) -> Result<Map<Str, Int>, Str> {
+    let mut out = Map()
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() { continue }
+        let (key, value) = line.split_once("=").ok_or("line ${i + 1}: missing =")?
+        out[key.trim()] = value.parse_int().map_err(fn(e) { "line ${i + 1}: ${e}" })?
+    }
+    Ok(out)
+}
+
+// A stack: pop with `ok_or(..)?`, not `unwrap_or(dummy)`; BigInt has no size limit.
+fn rpn(src: Str) -> Result<BigInt, Str> {
+    let mut stack = []
+    for tok in src.words() {
+        if tok == "+" or tok == "*" {
+            let b = stack.pop().ok_or("stack underflow")?
+            let a = stack.pop().ok_or("stack underflow")?
+            stack.push(if tok == "+" { a + b } else { a * b })
+        } else {
+            stack.push(tok.parse_big()?)
+        }
+    }
+    if stack.len() != 1 { return Err("expected one value") }
+    Ok(stack[0])
+}
+
+// A table: rows built with map, cells set in place, loops run backwards.
+fn lcs(a: List<Str>, b: List<Str>) -> Int {
+    let mut t = range(0, a.len() + 1).map(fn(_) { range(0, b.len() + 1).map(fn(_) { 0 }) })
+    for i in range(0, a.len()).reverse() {
+        for j in range(0, b.len()).reverse() {
+            t[i][j] = if a[i] == b[j] { t[i + 1][j + 1] + 1 } else { max(t[i + 1][j], t[i][j + 1]) }
+        }
+    }
+    t[0][0]
+}
+
+// Recursion with a memo: pass it in, return it.
+fn fib(n: Int, memo: Map<Int, Int>) -> (Int, Map<Int, Int>) {
+    if n < 2 { return (n, memo) }
+    if let Some(v) = memo.get(n) { return (v, memo) }
+    let (a, m1) = fib(n - 1, memo)
+    let (b, m2) = fib(n - 2, m1)
+    let mut m = m2
+    m[n] = a + b
+    (a + b, m)
+}
+
+test "recipes" {
+    let g = Map()
+    let mut next = g
+    next[0] = [(1, 1), (2, 5)]
+    next[1] = [(2, 1)]
+    expect cheapest(next, 0, 2) == Some(2)
+    expect cheapest(next, 2, 0) == None
+    expect top_words("b a B c a b", 2) == ["b", "a"]
+    let s = settings("port = 80\n\n retries=3")?
+    expect s["port"] == 80 and s["retries"] == 3
+    expect settings("port") == Err("line 1: missing =")
+    expect settings("port = x").is_err()
+    expect rpn("12345678901234567890 98765432109876543210 *")?.to_str() == "1219326311370217952237463801111263526900"
+    expect rpn("1 +") == Err("stack underflow")
+    expect lcs(["a", "b", "c"], ["a", "c"]) == 2
+    let (v, _) = fib(80, Map())
+    expect v == 23416728348467685
+}

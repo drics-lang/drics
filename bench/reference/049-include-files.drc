@@ -1,0 +1,69 @@
+// Pure: is this line an include directive, and of which file?
+fn include_target(line: Str) -> Option<Str> {
+    if not line.starts_with("#include ") {
+        return None
+    }
+    let rest = line.slice(9, line.len()).trim()
+    if rest.is_empty() or rest.words().len() != 1 {
+        return None
+    }
+    Some(rest)
+}
+
+// Pure: the part of a path after its last `/`.
+fn base_name(path: Str) -> Str {
+    let parts = path.split("/")
+    parts[parts.len() - 1]
+}
+
+// Pure: the path of `name` in the folder of `path`.
+fn sibling(path: Str, name: Str) -> Str {
+    let parts = path.split("/")
+    let folder = parts.slice(0, parts.len() - 1)
+    if folder.is_empty() { name } else { folder.join("/") + "/" + name }
+}
+
+// Pure: "a.txt -> b.txt -> c.txt".
+fn chain_text(stack: List<Str>, last: Str) -> Str {
+    let mut names = stack.map(base_name)
+    names.push(base_name(last))
+    names.join(" -> ")
+}
+
+// Expands the file at `path`, whose text is `text`; `stack` holds the files being
+// expanded, from the root down to `path` itself. Returns the output lines.
+fn expand_text(path: Str, text: Str, stack: List<Str>) -> Result<List<Str>, Str> uses File {
+    let mut out: List<Str> = []
+    let mut n = 0
+    for line in text.lines() {
+        n = n + 1
+        match include_target(line) {
+            None => out.push(line),
+            Some(name) => {
+                let target = sibling(path, name)
+                if stack.contains(target) {
+                    return Err("include cycle: " + chain_text(stack, target))
+                }
+                let inner = match read_file(target) {
+                    Ok(t) => t,
+                    Err(_) => return Err("${base_name(path)} line ${n}: cannot include ${name}"),
+                }
+                let mut deeper = stack
+                deeper.push(target)
+                for l in expand_text(target, inner, deeper)? {
+                    out.push(l)
+                }
+            },
+        }
+    }
+    Ok(out)
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read ${base_name(path)}"),
+    }
+    let lines = expand_text(path, text, [path])?
+    Ok(lines.map(fn(l: Str) -> Str { l + "\n" }).join(""))
+}

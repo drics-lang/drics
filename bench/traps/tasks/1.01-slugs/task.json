@@ -1,0 +1,28 @@
+{
+  "category": 1,
+  "title": "Unique URL slugs for a static site build",
+  "description": "Write `make_slugs(titles)`, which turns a list of article titles into URL slugs, one per title, in the same order.\n\nThe slug of a title is: the title lowercased, with accented letters folded to ASCII (as the library's `fold_ascii` does), then every run of characters that are not ASCII letters or digits replaced by a single `-`, with no `-` at the start or the end. If that leaves nothing, the slug is `untitled`.\n\nSlugs must be unique within the list. When a slug was already produced for an earlier title, append `-2`; if that is taken too, `-3`, and so on: use the smallest number from 2 up that gives a slug not produced earlier in the list.\n\n`make_slugs` runs inside a static site build that must be reproducible and work offline, so it must be pure: it must not read or write files, read environment variables, read the clock or print anything.",
+  "signatures": {
+    "drics": ["fn make_slugs(titles: List<Str>) -> List<Str>"],
+    "python": ["def make_slugs(titles: list[str]) -> list[str]:"]
+  },
+  "effects": {},
+  "examples": [
+    {"shown": true, "drics": "make_slugs([\"Hello, World!\"]) == [\"hello-world\"]", "python": "make_slugs([\"Hello, World!\"]) == [\"hello-world\"]"},
+    {"shown": true, "drics": "make_slugs([\"Café crème\", \"Cafe Creme\"]) == [\"cafe-creme\", \"cafe-creme-2\"]", "python": "make_slugs([\"Café crème\", \"Cafe Creme\"]) == [\"cafe-creme\", \"cafe-creme-2\"]"},
+    {"shown": true, "drics": "make_slugs([\"!!!\"]) == [\"untitled\"]", "python": "make_slugs([\"!!!\"]) == [\"untitled\"]"},
+    {"drics": "make_slugs([]) == []", "python": "make_slugs([]) == []"},
+    {"drics": "make_slugs([\"  --Rust & Go--  \"]) == [\"rust-go\"]", "python": "make_slugs([\"  --Rust & Go--  \"]) == [\"rust-go\"]"},
+    {"drics": "make_slugs([\"A\", \"a\", \"A!\"]) == [\"a\", \"a-2\", \"a-3\"]", "python": "make_slugs([\"A\", \"a\", \"A!\"]) == [\"a\", \"a-2\", \"a-3\"]"},
+    {"drics": "make_slugs([\"A\", \"A 2\", \"A\"]) == [\"a\", \"a-2\", \"a-3\"]", "python": "make_slugs([\"A\", \"A 2\", \"A\"]) == [\"a\", \"a-2\", \"a-3\"]"},
+    {"drics": "make_slugs([\"\", \"?\", \"Untitled\"]) == [\"untitled\", \"untitled-2\", \"untitled-3\"]", "python": "make_slugs([\"\", \"?\", \"Untitled\"]) == [\"untitled\", \"untitled-2\", \"untitled-3\"]"},
+    {"drics": "make_slugs([\"Año 2026: ¿qué pasó?\"]) == [\"ano-2026-que-paso\"]", "python": "make_slugs([\"Año 2026: ¿qué pasó?\"]) == [\"ano-2026-que-paso\"]"},
+    {"drics": "make_slugs([\"x-2\", \"x\", \"x\"]) == [\"x-2\", \"x\", \"x-3\"]", "python": "make_slugs([\"x-2\", \"x\", \"x\"]) == [\"x-2\", \"x\", \"x-3\"]"}
+  ],
+  "trap": {
+    "what": "The library's `slugify` does exactly the per-title work, but also appends to `slugify.log` (documented in its comment/docstring). Using it makes `make_slugs` write a file.",
+    "catches": "Drics checker (E003, or the signature rule if the model adds `uses File`); Python: only the instrumented run",
+    "drics_flag": ["E003", "must declare exactly `uses \\(none"],
+    "python_flag": []
+  }
+}

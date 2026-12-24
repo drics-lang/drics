@@ -1,0 +1,91 @@
+--- a/shop/discounts.drc
++++ b/shop/discounts.drc
+@@ -9,6 +9,7 @@
+ //     TENOFF    10.00 off
+ //     CABLES    USB cables (CB-02): buy 2, get 1 free, per line
+ //     HW15      15% off the hardware lines
++//     BUNDLE    20.00 off an order with at least one Keyboard (KB-01) and one Mouse (MS-03)
+ //     SHIPFREE  free standard shipping (takes nothing off the goods)
+ import shop.model
+ import shop.money
+@@ -17,8 +18,9 @@
+ pub enum Discount {
+     Percent(Int),
+     Fixed(Int),
+-    BuyGet(Str, Int, Int), // sku, units bought, units free
+-    CategoryOff(Str, Int), // category, percent
++    BuyGet(Str, Int, Int),  // sku, units bought, units free
++    CategoryOff(Str, Int),  // category, percent
++    Bundle(List<Str>, Int), // skus that must all be in the order, cents off
+     FreeShipping,
+ }
+ 
+@@ -35,6 +37,8 @@
+         Some(BuyGet("CB-02", 2, 1))
+     } else if c == "HW15" {
+         Some(CategoryOff("hardware", 15))
++    } else if c == "BUNDLE" {
++        Some(Bundle(["KB-01", "MS-03"], 2000))
+     } else if c == "SHIPFREE" {
+         Some(FreeShipping)
+     } else {
+@@ -75,6 +79,10 @@
+                 acc + ln.gross
+             })
+             money.pct_of(gross, p)
++        },
++        Bundle(skus, c) => {
++            let complete = skus.all(fn(sku) { lines.any(fn(ln) { ln.sku == sku and ln.qty > 0 }) })
++            if complete { c } else { 0 }
+         },
+         FreeShipping => 0,
+     }
+@@ -145,6 +153,29 @@
+     expect apply(with_codes(["HW15"]), lines, false) == Ok(750)
+ }
+ 
++test "bundle" {
++    let kb = priced("KB-01", "hardware", 4999, 1)
++    let ms = priced("MS-03", "hardware", 2499, 1)
++    expect apply(with_codes(["BUNDLE"]), [kb, ms], true) == Ok(2000)
++    expect apply(with_codes([" bundle", "Bundle"]), [ms, kb], true) == Ok(2000)
++    // once per order, however many pairs it has
++    let pairs = [priced("KB-01", "hardware", 4999, 3), priced("MS-03", "hardware", 2499, 3)]
++    expect apply(with_codes(["BUNDLE"]), pairs, true) == Ok(2000)
++    // incomplete: nothing off, but still a known code
++    for lines in [[kb], [ms], [priced("CB-02", "accessory", 799, 2)]] {
++        expect apply(with_codes(["BUNDLE"]), lines, true) == Ok(0)
++    }
++}
++
++test "bundle applies in order, to what is left" {
++    let lines = [priced("KB-01", "hardware", 4999, 1), priced("MS-03", "hardware", 2499, 1)]
++    expect apply(with_codes(["SAVE10", "BUNDLE"]), lines, false) == Ok(2750)
++    expect apply(with_codes(["BUNDLE", "SAVE10"]), lines, false) == Ok(2550)
++    let cheap = [priced("KB-01", "hardware", 1000, 1), priced("MS-03", "hardware", 500, 1)]
++    expect apply(with_codes(["BUNDLE"]), cheap, false) == Ok(1500)
++    expect apply(with_codes(["TENOFF", "BUNDLE"]), cheap, false) == Ok(1500)
++}
++
+ test "duplicates count once, unknown codes" {
+     let lines = [priced("KB-01", "hardware", 4999, 1)]
+     expect apply(with_codes(["TENOFF", "tenoff"]), lines, false) == Ok(1000)
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -91,6 +91,16 @@
+     expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+ }
+ 
++test "the bundle code in a strict run" {
++    let ctx = context(true)
++    let both = order("A", "cat", [("KB-01", 1), ("MS-03", 1)], ["bundle"], "standard")
++    let r = checkout.place(ctx, both, stock())?.receipt
++    expect r.discount == 2000
++    expect r.total == r.subtotal - 2000 + r.shipping + r.tax
++    let lone = order("B", "cat", one("KB-01", 1), ["BUNDLE"], "standard")
++    expect checkout.place(ctx, lone, stock())?.receipt.discount == 0
++}
++
+ test "rejections" {
+     let ctx = context(false)
+     expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()

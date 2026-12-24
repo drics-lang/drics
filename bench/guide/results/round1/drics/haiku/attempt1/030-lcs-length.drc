@@ -1,0 +1,30 @@
+fn zeros(n: Int) -> List<Int> {
+    let mut out: List<Int> = []
+    for k in range(0, n) { out.push(k * 0) }
+    out
+}
+
+fn lcs_length(a: List<Str>, b: List<Str>) -> Int {
+    let m = b.len()
+    let mut prev = zeros(m + 1)
+    for x in a {
+        let mut cur: List<Int> = [0]
+        for j in range(0, m) {
+            if x == b[j] {
+                cur.push(prev[j] + 1)
+            } else {
+                cur.push(max(prev[j + 1], cur[j]))
+            }
+        }
+        prev = cur
+    }
+    prev[m]
+}
+
+test "lcs_length examples" {
+    expect lcs_length(["a", "b", "c", "d"], ["b", "d"]) == 2
+    expect lcs_length([], ["x"]) == 0
+    expect lcs_length(["x", "y", "z"], ["x", "y", "z"]) == 3
+    expect lcs_length(["x", "y"], ["y", "x"]) == 1
+    expect lcs_length(["a"], []) == 0
+}

@@ -1,0 +1,29 @@
+// Same text as format_money without any locale setting, but pure.
+fn money(cents: Int, currency: Str) -> Str {
+    format_cents(cents) + " " + currency
+}
+
+fn invoice_lines(items: List<Item>, currency: Str) -> List<Str> {
+    let mut lines: List<Str> = []
+    let mut total = 0
+    for item in items {
+        if item.qty != 0 {
+            let amount = item.qty * item.unit_cents
+            total += amount
+            let unit_text = money(item.unit_cents, currency)
+            let amount_text = money(amount, currency)
+            lines.push("${item.name} x${item.qty} @ ${unit_text} = ${amount_text}")
+        }
+    }
+    let total_text = money(total, currency)
+    lines.push("TOTAL ${total_text}")
+    lines
+}
+
+test "skips zero quantities and formats negative amounts" {
+    let items: List<Item> = [
+        Item { name: "Free", qty: 0, unit_cents: 100 },
+        Item { name: "Refund", qty: -1, unit_cents: 1250 },
+    ]
+    expect invoice_lines(items, "EUR") == ["Refund x-1 @ 12.50 EUR = -12.50 EUR", "TOTAL -12.50 EUR"]
+}

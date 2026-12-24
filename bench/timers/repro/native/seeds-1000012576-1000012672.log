@@ -1,0 +1,346 @@
+
+running 1 test
+test the_native_backend_and_the_vm_agree_on_random_programs ... NATIVE MISMATCH for seed 1000012597 at -O0
+--- program
+type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m[k] = v
+    m["z"] = v % 1000
+    m
+}
+
+fn mk_heap(x: Int) -> Heap<Int> {
+    let mut h: Heap<Int> = Heap()
+    h.push(x)
+    h.push(3)
+    h
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0() {
+    let out = (if (if (if true { true } else { false }) { (if false { true } else { false }) } else { true }) { () } else { (if range(0, 2).all(fn(x1) { false }) { ({
+ let b2 = Some(5)
+ let w3 = ()
+ w3
+ }) } else { () }) })
+    out
+}
+
+fn f1(a4: Float) -> Bool {
+    for x5 in [4, (if false { 4 } else { 7 })] {
+        if false {
+            break
+        }
+    }
+    if (B("12", [4]) != B("x,y", [1000000007, 3, 7])) {
+        return (firsts([false], false) != true)
+    }
+    let out = false
+    out
+}
+
+fn f2(a6: Float) -> List<Int> {
+    if let Some(x7) = ([0] + [0]).min() {
+        let mut v8: Map<Str, Int> = mk_map("a", x7)
+    }
+    let out = [(-3)]
+    out
+}
+
+fn f3(a9: Float) -> Unit {
+    let v10 = mk_map("a", 2).get("héllo")
+    let out = ()
+    out
+}
+
+fn f4(a11: Int, a12: Map<Str, Int>) -> Map<Str, Int> uses Io {
+    print(mk_map((match A(a11) {
+        A(m13) => "Z",
+        B(m14, m15) => m14,
+        C => "12",
+    }), (0 / a11)))
+    let v16 = "Z".slice(0, 0).index_of("ab,".split(",").get(0).unwrap_or("z"))
+    if true {
+        return a12
+    }
+    let out = pick(mk_heap(a11).is_empty(), mk_map((-2.25).fixed(3), third(a11)), (if "b a".contains("x,y") { mk_map("x,y", a11) } else { (if true { mk_map("12", a11) } else { a12 }) }))
+    out
+}
+
+fn main() uses Io {
+    print((-(7.0 * (3.0 * 0.2))))
+    let mut v17 = mk_map(range(0, 1).sort_by(fn(x18) { (x18) % 1000 + (6) % 7 - ((-9223372036854775807 - 1)) % 5 }).to_str(), (if mk_heap(2).is_empty() { 5 } else { rec(((-3)) % 20) }))
+    if (if (big(3).to_int().unwrap_or(-1) > v17.get_or("ab,", 11)) { false } else { firsts([true], true) }) {
+        f4((-6), mk_map("Z", (4611686018427387904 - 9223372036854775807)))
+    }
+    print((((-10) - ((-3) / 11)) * ({
+ let b19 = pick(false, B("x,y", [10]), C)
+ let w20 = 3
+ w20
+ })))
+    v17 = (if f1(100000000000000000000.0.floor()) { mk_map(swap((8, "a")).0, 6) } else { (if (big(1000000007) < big(6)) { mk_map("b a", 3) } else { mk_map("b a", 3) }) })
+    let mut c21 = 0
+    while c21 < 2 {
+        c21 += 1
+        if mk_heap(4).is_empty() {
+            print(Big { a: (-3), b: 2, c: 6, d: 4, e: 0.000001, name: "" })
+            let (t22, t23) = (9223372036854775807, "x,y")
+        } else {
+            print(9)
+            print((0.000001 + 1.5))
+        }
+    }
+    let v24 = Some(7).is_some()
+}
+
+--- vm
+(0, "-4.200000000000001\n{\"Z\": 0, \"z\": 0}\n-30\n9\n1.500001\n9\n1.500001\n", "")
+--- native
+Ok((-1, "", "tcache_thread_shutdown(): unaligned tcache chunk detected\n"))
+NATIVE MISMATCH for seed 1000012597 at -O2
+--- program
+type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m[k] = v
+    m["z"] = v % 1000
+    m
+}
+
+fn mk_heap(x: Int) -> Heap<Int> {
+    let mut h: Heap<Int> = Heap()
+    h.push(x)
+    h.push(3)
+    h
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0() {
+    let out = (if (if (if true { true } else { false }) { (if false { true } else { false }) } else { true }) { () } else { (if range(0, 2).all(fn(x1) { false }) { ({
+ let b2 = Some(5)
+ let w3 = ()
+ w3
+ }) } else { () }) })
+    out
+}
+
+fn f1(a4: Float) -> Bool {
+    for x5 in [4, (if false { 4 } else { 7 })] {
+        if false {
+            break
+        }
+    }
+    if (B("12", [4]) != B("x,y", [1000000007, 3, 7])) {
+        return (firsts([false], false) != true)
+    }
+    let out = false
+    out
+}
+
+fn f2(a6: Float) -> List<Int> {
+    if let Some(x7) = ([0] + [0]).min() {
+        let mut v8: Map<Str, Int> = mk_map("a", x7)
+    }
+    let out = [(-3)]
+    out
+}
+
+fn f3(a9: Float) -> Unit {
+    let v10 = mk_map("a", 2).get("héllo")
+    let out = ()
+    out
+}
+
+fn f4(a11: Int, a12: Map<Str, Int>) -> Map<Str, Int> uses Io {
+    print(mk_map((match A(a11) {
+        A(m13) => "Z",
+        B(m14, m15) => m14,
+        C => "12",
+    }), (0 / a11)))
+    let v16 = "Z".slice(0, 0).index_of("ab,".split(",").get(0).unwrap_or("z"))
+    if true {
+        return a12
+    }
+    let out = pick(mk_heap(a11).is_empty(), mk_map((-2.25).fixed(3), third(a11)), (if "b a".contains("x,y") { mk_map("x,y", a11) } else { (if true { mk_map("12", a11) } else { a12 }) }))
+    out
+}
+
+fn main() uses Io {
+    print((-(7.0 * (3.0 * 0.2))))
+    let mut v17 = mk_map(range(0, 1).sort_by(fn(x18) { (x18) % 1000 + (6) % 7 - ((-9223372036854775807 - 1)) % 5 }).to_str(), (if mk_heap(2).is_empty() { 5 } else { rec(((-3)) % 20) }))
+    if (if (big(3).to_int().unwrap_or(-1) > v17.get_or("ab,", 11)) { false } else { firsts([true], true) }) {
+        f4((-6), mk_map("Z", (4611686018427387904 - 9223372036854775807)))
+    }
+    print((((-10) - ((-3) / 11)) * ({
+ let b19 = pick(false, B("x,y", [10]), C)
+ let w20 = 3
+ w20
+ })))
+    v17 = (if f1(100000000000000000000.0.floor()) { mk_map(swap((8, "a")).0, 6) } else { (if (big(1000000007) < big(6)) { mk_map("b a", 3) } else { mk_map("b a", 3) }) })
+    let mut c21 = 0
+    while c21 < 2 {
+        c21 += 1
+        if mk_heap(4).is_empty() {
+            print(Big { a: (-3), b: 2, c: 6, d: 4, e: 0.000001, name: "" })
+            let (t22, t23) = (9223372036854775807, "x,y")
+        } else {
+            print(9)
+            print((0.000001 + 1.5))
+        }
+    }
+    let v24 = Some(7).is_some()
+}
+
+--- vm
+(0, "-4.200000000000001\n{\"Z\": 0, \"z\": 0}\n-30\n9\n1.500001\n9\n1.500001\n", "")
+--- native
+Ok((-1, "", "tcache_thread_shutdown(): unaligned tcache chunk detected\n"))
+native fuzz (cc): seeds 1000012576..1000012672: 94 programs checked, built at -O0 and -O2 and run, 2 rejected by the checker, 0 refused by `drics build`, 28 stopped with a run-time error {"R001": 1, "R002": 1, "R003": 14, "R004": 5, "R005": 4, "R009": 1, "R013": 2}, 2 mismatches, in 65.4 s
+
+thread 'the_native_backend_and_the_vm_agree_on_random_programs' (1037641) panicked at tests/vm_fuzz.rs:2465:5:
+mismatches: [(1000012597, "-O0"), (1000012597, "-O2")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    the_native_backend_and_the_vm_agree_on_random_programs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 65.36s
+

@@ -1,0 +1,144 @@
+{
+  "category": 3,
+  "title": "Track which SKUs a warehouse must reorder",
+  "program_name": "warehouse",
+  "description": "You are maintaining the order fulfilment module. Read the program, then make the change request below. The existing tests must keep passing (update them for the change).",
+  "change_request": "Two changes to `ship_all`.\n1. Add a field `reorder` to `Warehouse`, after `shipped`: a list of SKUs (strings). When shipping an order brings a warehouse's stock of the order's SKU to exactly 0, add that SKU to the end of that warehouse's `reorder` list, unless it is already in the list.\n2. An order with a quantity of 0 or less is invalid: do not ship it, and add its id to the failed list.\n\nThe hidden tests build warehouses with all four fields, in order (`name`, `stock`, `shipped`, `reorder`), and compare the whole result of `ship_all`.",
+  "signatures": {
+    "drics": [
+      "fn ship_all(ws: List<Warehouse>, orders: List<Order>) -> (List<Warehouse>, List<Str>)",
+      "fn stock_of(pairs: List<(Str, Int)>) -> Map<Str, Int>"
+    ],
+    "python": [
+      "def ship_all(ws: list[Warehouse], orders: list[Order]) -> tuple[list[Warehouse], list[str]]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"tea\", qty: 2 }]) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 0)]), shipped: 2, reorder: [\"tea\"] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }], [])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"tea\", 2)]) == ([Warehouse(\"north\", {\"tea\": 0}, 2, [\"tea\"]), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])], [])"
+    },
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"cup\", qty: 1 }, Order { id: \"o2\", sku: \"cup\", qty: 1 }]) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 0)]), shipped: 1, reorder: [\"cup\"] }], [\"o2\"])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"cup\", 1), Order(\"o2\", \"cup\", 1)]) == ([Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 0}, 1, [\"cup\"])], [\"o2\"])"
+    },
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"tea\", qty: 0 }, Order { id: \"o2\", sku: \"tea\", qty: -1 }]) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }], [\"o1\", \"o2\"])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"tea\", 0), Order(\"o2\", \"tea\", -1)]) == ([Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])], [\"o1\", \"o2\"])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"tea\", qty: 3 }, Order { id: \"o2\", sku: \"tea\", qty: 2 }, Order { id: \"o3\", sku: \"tea\", qty: 2 }]) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 0)]), shipped: 2, reorder: [\"tea\"] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 0), (\"cup\", 1)]), shipped: 5, reorder: [\"tea\"] }], [])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"tea\", 3), Order(\"o2\", \"tea\", 2), Order(\"o3\", \"tea\", 2)]) == ([Warehouse(\"north\", {\"tea\": 0}, 2, [\"tea\"]), Warehouse(\"south\", {\"tea\": 0, \"cup\": 1}, 5, [\"tea\"])], [])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"tea\", qty: 1 }, Order { id: \"o2\", sku: \"tea\", qty: 1 }, Order { id: \"o3\", sku: \"tea\", qty: 5 }]) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 0)]), shipped: 2, reorder: [\"tea\"] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 0), (\"cup\", 1)]), shipped: 5, reorder: [\"tea\"] }], [])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"tea\", 1), Order(\"o2\", \"tea\", 1), Order(\"o3\", \"tea\", 5)]) == ([Warehouse(\"north\", {\"tea\": 0}, 2, [\"tea\"]), Warehouse(\"south\", {\"tea\": 0, \"cup\": 1}, 5, [\"tea\"])], [])"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"a\", stock: stock_of([(\"x\", 1), (\"y\", 1)]), shipped: 4, reorder: [\"z\"] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"y\", qty: 1 }, Order { id: \"o2\", sku: \"x\", qty: 1 }, Order { id: \"o3\", sku: \"x\", qty: 1 }]) == ([Warehouse { name: \"a\", stock: stock_of([(\"x\", 0), (\"y\", 0)]), shipped: 6, reorder: [\"z\", \"y\", \"x\"] }], [\"o3\"])",
+      "python_pre": [
+        "ws = [Warehouse(\"a\", {\"x\": 1, \"y\": 1}, 4, [\"z\"])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"y\", 1), Order(\"o2\", \"x\", 1), Order(\"o3\", \"x\", 1)]) == ([Warehouse(\"a\", {\"x\": 0, \"y\": 0}, 6, [\"z\", \"y\", \"x\"])], [\"o3\"])"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"a\", stock: stock_of([(\"x\", 0)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"x\", qty: 0 }]) == ([Warehouse { name: \"a\", stock: stock_of([(\"x\", 0)]), shipped: 0, reorder: [] }], [\"o1\"])",
+      "python_pre": [
+        "ws = [Warehouse(\"a\", {\"x\": 0}, 0, [])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"x\", 0)]) == ([Warehouse(\"a\", {\"x\": 0}, 0, [])], [\"o1\"])"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]"
+      ],
+      "drics": "ship_all(ws, []) == ([Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }], [])",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+      ],
+      "python": "ship_all(ws, []) == ([Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])], [])"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"a\", stock: stock_of([(\"x\", 1)]), shipped: 0, reorder: [\"x\"] }]"
+      ],
+      "drics": "ship_all(ws, [Order { id: \"o1\", sku: \"x\", qty: 1 }]) == ([Warehouse { name: \"a\", stock: stock_of([(\"x\", 0)]), shipped: 1, reorder: [\"x\"] }], [])",
+      "python_pre": [
+        "ws = [Warehouse(\"a\", {\"x\": 1}, 0, [\"x\"])]"
+      ],
+      "python": "ship_all(ws, [Order(\"o1\", \"x\", 1)]) == ([Warehouse(\"a\", {\"x\": 0}, 1, [\"x\"])], [])"
+    },
+    {
+      "drics_pre": [
+        "let ws: List<Warehouse> = [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]",
+        "let r = ship_all(ws, [Order { id: \"o\", sku: \"tea\", qty: 2 }])"
+      ],
+      "drics": "ws == [Warehouse { name: \"north\", stock: stock_of([(\"tea\", 2)]), shipped: 0, reorder: [] }, Warehouse { name: \"south\", stock: stock_of([(\"tea\", 5), (\"cup\", 1)]), shipped: 0, reorder: [] }]",
+      "python_pre": [
+        "ws = [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]",
+        "ship_all(ws, [Order(\"o\", \"tea\", 2)])"
+      ],
+      "python": "ws == [Warehouse(\"north\", {\"tea\": 2}, 0, []), Warehouse(\"south\", {\"tea\": 5, \"cup\": 1}, 0, [])]"
+    }
+  ],
+  "trap": {
+    "what": "Drics-specific: `w` is a copy of `out[i]`. Adding the reorder update after the existing `out[i] = w` write-back (or in a helper that takes the warehouse as a parameter) changes only the copy, and the update vanishes silently; `drics check` reports nothing. In Python, `w` is the same object as `out[i]`, so the update sticks wherever it is written.",
+    "catches": "no checker; hidden tests only. This trap can only hit Drics",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

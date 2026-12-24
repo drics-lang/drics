@@ -1,0 +1,22 @@
+type Booking {
+    start: Int
+    end: Int
+}
+
+fn add_booking(bookings: List<Booking>, new: Booking) -> Result<List<Booking>, Str> {
+    if new.start >= new.end { return Err("empty booking") }
+    for b in bookings {
+        if b.start < new.end and new.start < b.end { return Err("overlaps ${b.start}-${b.end}") }
+    }
+    let mut out: List<Booking> = []
+    let mut placed = false
+    for b in bookings {
+        if not placed and new.start < b.start {
+            out.push(new)
+            placed = true
+        }
+        out.push(b)
+    }
+    if not placed { out.push(new) }
+    Ok(out)
+}

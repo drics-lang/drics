@@ -1,0 +1,168 @@
+// shop/report.drc: the printed daily report. `render` returns the text and the job prints it.
+import shop.billing
+import shop.model
+import shop.money
+import shop.pricing
+import shop.returns
+import shop.statements
+import shop.text
+
+// An amount right-aligned in a 10-character column.
+pub fn money_cell(cents: Int) -> Str {
+    text.pad_left(money.fmt(cents), 10)
+}
+
+// One accepted order.
+pub fn receipt_row(r: model.Receipt) -> Str {
+    "  "
+        + text.pad_right(r.order_id, 6)
+        + text.pad_right(r.customer_id, 5)
+        + money_cell(r.subtotal)
+        + money_cell(r.discount)
+        + money_cell(r.shipping)
+        + money_cell(r.tax)
+        + money_cell(r.total)
+}
+
+pub type TopRow {
+    sku: Str
+    name: Str
+    units: Int
+}
+
+// The `n` products sold most, most first, ties by sku.
+pub fn top_products(receipts: List<model.Receipt>, n: Int) -> List<TopRow> {
+    let mut units = Map()
+    let mut names = Map()
+    for r in receipts {
+        for ln in r.lines {
+            units[ln.sku] = units.get_or(ln.sku, 0) + ln.qty
+            names[ln.sku] = ln.name
+        }
+    }
+    let rows = units.keys().sort_by(fn(s) { (0 - units[s], s) })
+    rows.slice(0, min(n, rows.len())).map(fn(s) {
+        TopRow { sku: s, name: names[s], units: units[s] }
+    })
+}
+
+// The day's totals.
+pub fn totals_section(receipts: List<model.Receipt>) -> List<Str> {
+    let rows = [
+        ("gross", receipts.fold(0, fn(a, r) { a + r.subtotal })),
+        ("discounts", receipts.fold(0, fn(a, r) { a + r.discount })),
+        ("shipping", receipts.fold(0, fn(a, r) { a + r.shipping })),
+        ("tax", receipts.fold(0, fn(a, r) { a + r.tax })),
+        ("revenue", receipts.fold(0, fn(a, r) { a + r.total })),
+    ]
+    let mut out = ["Totals"]
+    for (name, v) in rows {
+        out.push("  " + text.pad_right(name, 10) + money_cell(v))
+    }
+    out
+}
+
+// Accepted and refused returns.
+pub fn returns_section(refunds: List<returns.Refund>, refused: List<(Str, Str)>) -> List<Str> {
+    let mut out = ["Returns: ${refunds.len()} accepted, ${refused.len()} refused"]
+    for rf in refunds {
+        let note = if rf.restock { "" } else { ", not restocked" }
+        out.push(
+            "  "
+                + text.pad_right(rf.ref, 6)
+                + text.pad_right(rf.sku, 7)
+                + "x${rf.qty}"
+                + money_cell(rf.amount)
+                + note,
+        )
+    }
+    for (r, why) in refused {
+        out.push("  " + text.pad_right(r, 6) + "refused: ${why}")
+    }
+    out.push("  refunded ${money.fmt(refunds.fold(0, fn(a, rf) { a + rf.amount }))}")
+    out
+}
+
+// The whole report.
+pub fn render(
+    title: Str,
+    run_id: Str,
+    currency: Str,
+    receipts: List<model.Receipt>,
+    rejects: List<model.Reject>,
+    invoices: List<model.Invoice>,
+    low: List<model.StockItem>,
+    refunds: List<returns.Refund>,
+    refused: List<(Str, Str)>,
+    leaders: List<(Str, Int)>,
+) -> Str {
+    let mut out = ["== ${title} ==", "run ${run_id}, amounts in ${currency}", ""]
+    out.push("Accepted orders: ${receipts.len()}")
+    if not receipts.is_empty() {
+        let mut head = "  " + text.pad_right("order", 6) + text.pad_right("cust", 5)
+        for h in ["subtotal", "discount", "shipping", "tax", "total"] {
+            head = head + text.pad_left(h, 10)
+        }
+        out.push(head)
+    }
+    for r in receipts {
+        out.push(receipt_row(r))
+    }
+    out.push("")
+    out.push("Rejected orders: ${rejects.len()}")
+    for rj in rejects {
+        out.push("  " + text.pad_right(rj.order_id, 6) + rj.reason)
+    }
+    out.push("")
+    out = out + totals_section(receipts)
+    out.push("")
+    out.push("Top products")
+    let top = top_products(receipts, 3)
+    if top.is_empty() {
+        out.push("  (none)")
+    }
+    for t in top {
+        out.push(
+            "  "
+                + text.pad_right(t.sku, 7)
+                + text.pad_right(t.name, 14)
+                + text.pad_left(t.units.to_str(), 4),
+        )
+    }
+    out.push("")
+    out.push("Low stock")
+    if low.is_empty() {
+        out.push("  (none)")
+    }
+    for item in low {
+        out.push(
+            "  "
+                + text.pad_right(item.sku, 7)
+                + "${item.units} left (reorder at ${item.reorder_at})",
+        )
+    }
+    out.push("")
+    out.push("Invoices: ${invoices.len()}")
+    for inv in invoices {
+        for line in billing.format_invoice(inv, currency) {
+            out.push("  " + line)
+        }
+    }
+    let (net, tx, total) = billing.totals(invoices)
+    out.push("  invoiced ${money.fmt(total)} (net ${money.fmt(net)}, tax ${money.fmt(tx)})")
+    out.push("  units sold ${receipts.fold(0, fn(a, r) { a + pricing.units(r.lines) })}")
+    out.push("")
+    out = out + statements.section(invoices, currency)
+    out.push("")
+    out = out + returns_section(refunds, refused)
+    out.push("")
+    out.push("Loyalty leaders")
+    if leaders.is_empty() {
+        out.push("  (none)")
+    }
+    for (id, pts) in leaders {
+        out.push("  " + text.pad_right(id, 6) + text.pad_left(pts.to_str(), 7))
+    }
+    let nl = "\n"
+    out.join(nl)
+}

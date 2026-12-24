@@ -1,0 +1,73 @@
+type Op {
+    is_put: Bool
+    key: Int
+    value: Int
+}
+
+fn number(text: Str, n: Int) -> Result<Int, Str> {
+    match text.parse_int() {
+        Ok(v) => Ok(v),
+        Err(_) => Err("op ${n}: bad number: ${text}"),
+    }
+}
+
+fn parse_op(line: Str, n: Int) -> Result<Op, Str> {
+    let w = line.words()
+    if w.is_empty() {
+        return Err("op ${n}: empty op")
+    }
+    let cmd = w[0]
+    if cmd == "put" {
+        if w.len() != 3 {
+            return Err("op ${n}: wrong number of arguments")
+        }
+        let k = number(w[1], n)?
+        let v = number(w[2], n)?
+        return Ok(Op { is_put: true, key: k, value: v })
+    }
+    if cmd == "get" {
+        if w.len() != 2 {
+            return Err("op ${n}: wrong number of arguments")
+        }
+        let k = number(w[1], n)?
+        return Ok(Op { is_put: false, key: k, value: 0 })
+    }
+    Err("op ${n}: unknown command: ${cmd}")
+}
+
+// Moves key to the end (most recent) of the recency list.
+fn touch(order: List<Int>, key: Int) -> List<Int> {
+    let mut out = order.filter(fn(k: Int) -> Bool { k != key })
+    out.push(key)
+    out
+}
+
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut values: Map<Int, Int> = Map()
+    let mut order: List<Int> = []
+    let mut out: List<Int> = []
+    let mut n = 0
+    for line in ops {
+        n = n + 1
+        let op = parse_op(line, n)?
+        if op.is_put {
+            values[op.key] = op.value
+            order = touch(order, op.key)
+            if order.len() > capacity {
+                let old = order.remove(0)
+                values.remove(old)
+            }
+        } else {
+            match values.get(op.key) {
+                Some(v) => {
+                    out.push(v)
+                    order = touch(order, op.key)
+                },
+                None => out.push(-1),
+            }
+        }
+    }
+    Ok(out)
+}

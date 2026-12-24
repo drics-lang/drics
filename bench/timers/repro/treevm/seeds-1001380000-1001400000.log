@@ -1,0 +1,147 @@
+
+running 1 test
+test the_vm_and_the_tree_walker_agree_on_random_programs ... MISMATCH for seed 1001399277
+--- program
+type Point {
+    x: Int
+    y: Int
+}
+
+enum Shape {
+    Circle(Int),
+    Rect(Int, Int),
+    Empty,
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0(a1: Int, a2: Int) -> Int
+    requires a1 != 3
+    ensures result >= (-100)
+{
+    match Empty {
+        Circle(r3) => {
+        let v6 = Rect(r3, r3)
+        },
+        Rect(w4, h5) => {
+        },
+        Empty => {
+        match Rect(a2, a2) {
+            Circle(r7) => {
+            let mut v10: Fn(Int) -> Int = fn(q: Int) -> Int { q + 5 }
+            },
+            Rect(w8, h9) => {
+            },
+            Empty => {
+            let mut v11 = a1
+            },
+        }
+        },
+    }
+    let out = 8
+    out
+}
+
+fn main() uses Io {
+    if (not [].reverse().contains(11)) {
+        if let Some(s12) = [10].filter(fn(z: Int) -> Bool { true }).first() {
+            let (a13, b14) = (7, s12)
+            print((9223372036854775807, b14))
+        } else {
+        }
+        print([].sort().len())
+    } else {
+        let v15 = (if (true or false) { Some(7).unwrap_or(6) } else { 1 })
+    }
+    print((if ((if true { [8, 4611686018427387904, 11, 11] } else { [] }) == [4, 9].map(fn(z: Int) -> Int { 8 })) { [9223372036854775807, 5, 4611686018427387904].reverse()[1] } else { 5 }))
+    if range(0, 1).get("s0".len()).is_some() {
+        let mut v16: List<Int> = range(0, 0)
+    }
+    let mut v17: List<Int> = (if [9223372036854775807, (-3)].contains(3) { [] } else { ([10, 2] + [(-3), 8]) }).map(fn(z: Int) -> Int { (if true { 8 } else { "s1".len() }) })
+    let mut w18 = v17
+    w18.push((5, 9223372036854775807).0)
+    if let Some(s21) = Some(0) {
+        match (if (s21 <= s21) { Rect(s21, s21) } else { Circle((-3)) }) {
+            Circle(r22) => {
+            for i25 in range(2, 5) {
+                if true {
+                    break
+                }
+                w18 = [10]
+            }
+            },
+            Rect(w23, h24) => {
+            if let Some(s26) = [11].find(fn(z: Int) -> Bool { false }) {
+                w18[(-4611686018427387904)] += s21
+                let (a27, b28) = (7, 9)
+            } else {
+                print(s21)
+            }
+            },
+            Empty => {
+            let mut v29 = (if true { ((-3), 2) } else { (3, 9223372036854775807) })
+            },
+        }
+    } else {
+    }
+    if let Some(s30) = v17.get(Some(0).unwrap_or((fn(q: Int) -> Int { q + 11 })(2))) {
+        if ([].get(s30) == None) {
+            v17[11] += match None {
+ Some(m31) => m31,
+ None => s30,
+ }
+            if let Some(s32) = v17.get(s30) {
+                print(w18)
+                print(0)
+            } else {
+                let v33 = 2
+            }
+            let (a34, b35) = (0, (-3))
+        } else {
+            v17[2] = f0(s30, 3)
+        }
+    } else {
+        print(0)
+    }
+}
+
+test "t0" {
+    let mut c36 = 0
+    while c36 < 1 {
+        c36 += 1
+        let (a37, b38) = (1, 6)
+    }
+    expect Some(c36).unwrap_or(c36) == rec(((if false { c36 } else { c36 })) % 20)
+    expect (f0(c36, 10) <= c36) 
+}
+
+
+--- tree
+main: Ok("()")
+output: ["(9223372036854775807, 10)", "0", "5", "0", "0"]
+test t0: Diag { severity: Error, code: "R008", msg: "expect failed: Some(c36).unwrap_or(c36) == rec(((if false { c36 } else { c36 })) % 20)", at: 2950, fix: None, notes: ["left:  1", "right: 2"], edit: None, aux: None }
+
+--- vm
+main: Err(Diag { severity: Error, code: "R005", msg: "index 11 is out of bounds for a list of length 4", at: 2485, fix: Some("check the length first, or use `.get(i)`, which returns an Option"), notes: [], edit: None, aux: None })
+output: ["(9223372036854775807, 10)", "0", "5", "0"]
+test t0: Diag { severity: Error, code: "R008", msg: "expect failed: Some(c36).unwrap_or(c36) == rec(((if false { c36 } else { c36 })) % 20)", at: 2950, fix: None, notes: ["left:  1", "right: 2"], edit: None, aux: None }
+
+fuzz: seeds 1001380000..1001400000: 20000 programs checked and run on both engines, 0 rejected by the checker, 5434 stopped with a run-time error {"R001": 24, "R002": 7, "R003": 1589, "R004": 412, "R005": 3364, "R009": 38}, 1 mismatches
+
+thread 'the_vm_and_the_tree_walker_agree_on_random_programs' (1024691) panicked at tests/vm_fuzz.rs:916:5:
+mismatches: [1001399277]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    the_vm_and_the_tree_walker_agree_on_random_programs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 46.44s
+

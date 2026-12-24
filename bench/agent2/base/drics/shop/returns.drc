@@ -1,0 +1,106 @@
+// shop/returns.drc: returns of earlier orders.
+//
+// returns.csv is `ref,customer,sku,qty,reason`. A return is accepted when the customer and the
+// product exist and the reason is one of `damaged`, `unwanted` or `late`. An accepted return
+// puts the units back in stock and refunds the customer's tier unit price (no bulk reduction) for
+// each unit; `damaged` returns are not restocked. A refund is never taxed.
+import shop.catalog
+import shop.model
+import shop.pricing
+import shop.text
+
+pub type Return {
+    ref: Str
+    customer: Str
+    sku: Str
+    qty: Int
+    reason: Str
+}
+
+pub type Refund {
+    ref: Str
+    customer: Str
+    sku: Str
+    qty: Int
+    amount: Int
+    restock: Bool
+}
+
+pub fn reasons() -> List<Str> {
+    ["damaged", "unwanted", "late"]
+}
+
+// returns.csv as a list of Returns, in file order.
+pub fn parse_returns(src: Str) -> Result<List<Return>, Str> {
+    let mut out = []
+    for line in text.data_lines(src) {
+        let f = text.fields(line, 5, "returns")?
+        let ref = f[0]
+        let n = text.nat(f[3], "return ${ref} qty")?
+        if n == 0 {
+            return Err("return ${ref}: qty must be at least 1")
+        }
+        out.push(Return { ref, customer: f[1], sku: f[2], qty: n, reason: f[4] })
+    }
+    Ok(out)
+}
+
+// Why a return cannot be accepted, if it cannot.
+pub fn check(ctx: model.Context, ret: Return) -> Option<Str> {
+    if catalog.find_customer(ctx.customers, ret.customer).is_none() {
+        return Some("unknown customer ${ret.customer}")
+    }
+    if catalog.find_product(ctx.catalog, ret.sku).is_none() {
+        return Some("unknown product ${ret.sku}")
+    }
+    if not reasons().contains(ret.reason) {
+        return Some("unknown reason ${ret.reason}")
+    }
+    None
+}
+
+// The refund of an accepted return.
+pub fn refund(ctx: model.Context, ret: Return) -> Refund {
+    let cust = ctx.customers[ret.customer]
+    let product = ctx.catalog[ret.sku]
+    let unit = pricing.unit_price(product, cust.tier, 1)
+    Refund {
+        ref: ret.ref,
+        customer: ret.customer,
+        sku: ret.sku,
+        qty: ret.qty,
+        amount: unit * ret.qty,
+        restock: ret.reason != "damaged",
+    }
+}
+
+// The stock after a refund's units are put back (unchanged for a damaged return).
+pub fn restock(stock: Map<Str, model.StockItem>, rf: Refund) -> Map<Str, model.StockItem> {
+    if not rf.restock {
+        return stock
+    }
+    let mut out = stock
+    match out.get(rf.sku) {
+        Some(item) => out[rf.sku] = model.StockItem {
+            sku: rf.sku,
+            units: item.units + rf.qty,
+            reorder_at: item.reorder_at,
+        },
+        None => out[rf.sku] = model.StockItem { sku: rf.sku, units: rf.qty, reorder_at: 0 },
+    }
+    out
+}
+
+// The audit line of a refund.
+pub fn refund_event(rf: Refund) -> Str {
+    "REFUND ${rf.ref} ${rf.customer} ${rf.sku} ${rf.qty} ${rf.amount}"
+}
+
+// The audit line of a refused return.
+pub fn refused_event(ret: Return, why: Str) -> Str {
+    "NORETURN ${ret.ref} ${why}"
+}
+
+test "zero quantity" {
+    expect parse_returns("h\nR1,ann,KB-01,0,late\n").is_err()
+}

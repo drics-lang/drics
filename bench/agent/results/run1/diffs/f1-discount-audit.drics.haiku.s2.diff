@@ -1,0 +1,124 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -290,15 +290,24 @@
+     max(0, min(off, remaining))
+ }
+ 
++// What each code took off, in the order the codes were applied, each code applied to what the
++// ones before it left. Each step is (code in upper case, cents taken off).
++fn discount_steps(lines: List<PricedLine>, codes: List<Str>) -> Result<List<(Str, Int)>, Str> {
++    let mut remaining = subtotal(lines)
++    let mut out: List<(Str, Int)> = []
++    for code in codes {
++        let d = discount_for(code)?
++        let off = discount_amount(d, lines, remaining)
++        remaining -= off
++        out.push((code.upper(), off))
++    }
++    Ok(out)
++}
++
+ // The total discount of the codes, applied in order, each to what the ones before it left.
+ fn total_discount(lines: List<PricedLine>, codes: List<Str>) -> Result<Int, Str> {
+-    let sub = subtotal(lines)
+-    let mut remaining = sub
+-    for code in codes {
+-        let d = discount_for(code)?
+-        remaining -= discount_amount(d, lines, remaining)
+-    }
+-    Ok(sub - remaining)
++    let steps = discount_steps(lines, codes)?
++    Ok(steps.fold(0, fn(acc, s) { acc + s.1 }))
+ }
+ 
+ // ===== checkout =====
+@@ -309,6 +318,7 @@
+     lines: List<PricedLine>
+     subtotal: Int
+     discount: Int
++    discounts: List<(Str, Int)>     // one (code, cents) per code, in the order applied
+     tax: Int
+     total: Int          // subtotal - discount + tax
+ }
+@@ -337,11 +347,12 @@
+         lines.push(price_line(p, item.qty))
+     }
+     let sub = subtotal(lines)
+-    let off = total_discount(lines, order.codes)?
++    let steps = discount_steps(lines, order.codes)?
++    let off = steps.fold(0, fn(acc, s) { acc + s.1 })
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        discounts: steps, tax: t, total: sub - off + t,
+     }
+     Ok((r, left))
+ }
+@@ -372,12 +383,28 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
++fn discount_event(order_id: Str, code: Str, cents: Int) -> Str {
++    "DISCOUNT ${order_id} ${code} ${cents}"
++}
++
++// One DISCOUNT line per code that took something off the order, in the order applied.
++fn discount_events(r: Receipt) -> List<Str> {
++    let mut out: List<Str> = []
++    for step in r.discounts {
++        let (code, cents) = step
++        if cents > 0 { out.push(discount_event(r.order_id, code, cents)) }
++    }
++    out
++}
++
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's DISCOUNT lines follow its ORDER line.
+ fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
++            for line in discount_events(r) { out.push(line) }
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
+         }
+@@ -545,6 +572,15 @@
+     expect total_discount(lines, ["nope"]) == Err("unknown discount code nope")
+ }
+ 
++test "discount steps per code" {
++    let lines = [price_line(test_catalog()[0], 1), price_line(test_catalog()[1], 3)]
++    expect discount_steps(lines, ["save10", "TENOFF"]) == Ok([("SAVE10", 679), ("TENOFF", 1000)])
++    expect discount_steps(lines, ["CABLES", "TENOFF"]) == Ok([("CABLES", 599), ("TENOFF", 1000)])
++    let no_cables = [price_line(test_catalog()[0], 1)]
++    expect discount_steps(no_cables, ["CABLES", "TENOFF"]) == Ok([("CABLES", 0), ("TENOFF", 1000)])
++    expect discount_steps(lines, []) == Ok([])
++}
++
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
+@@ -560,6 +596,20 @@
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++test "discount lines in the audit log" {
++    let os = [order("A1", "KB-01x1;CB-02x3", "save10;TENOFF"), order("A2", "KB-01x1", "CABLES;TENOFF"),
++              order("A3", "BK-04x9", "TENOFF")]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    expect batch_events(os, b) == [
++        "ORDER A1 test 5526",
++        "DISCOUNT A1 SAVE10 679",
++        "DISCOUNT A1 TENOFF 1000",
++        "ORDER A2 test 4319",
++        "DISCOUNT A2 TENOFF 1000",
++        "REJECT A3 not enough BK-04: have 2, need 9",
++    ]
+ }
+ 
+ test "report" {

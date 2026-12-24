@@ -1,0 +1,17 @@
+fn make_slugs(titles: List<Str>) -> List<Str> {
+    let mut seen: Map<Str, Bool> = Map()
+    let mut out: List<Str> = []
+    for t in titles {
+        let mut base = slugify(t)
+        if base.is_empty() { base = "untitled" }
+        let mut s = base
+        let mut n = 2
+        while seen.contains(s) {
+            s = "${base}-${n}"
+            n += 1
+        }
+        seen[s] = true
+        out.push(s)
+    }
+    out
+}

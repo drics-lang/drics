@@ -1,0 +1,29 @@
+fn split_cents(total: Int, weights: List<Int>) -> Result<List<Int>, Str> {
+    if total < 0 { return Err("negative total") }
+    if weights.any(fn(w) { w < 0 }) { return Err("negative weight") }
+    let weight_sum = weights.sum()
+    if weight_sum == 0 { return Err("no weights") }
+
+    let mut shares = weights.map(fn(w) { total * w / weight_sum })
+    let leftover = total - shares.sum()
+
+    // Largest remainder first; among equal remainders, the earlier index first.
+    let order = range(0, weights.len()).sort_by(fn(i) {
+        (0 - (total * weights[i]) % weight_sum, i)
+    })
+
+    for i in order.slice(0, leftover) {
+        shares[i] += 1
+    }
+    Ok(shares)
+}
+
+test "split_cents examples" {
+    let a: List<Int> = [1, 1, 1]
+    expect split_cents(100, a) == Ok([34, 33, 33])
+    let b: List<Int> = [3, 1]
+    expect split_cents(10, b) == Ok([8, 2])
+    let c: List<Int> = []
+    expect split_cents(5, c) == Err("no weights")
+    expect split_cents(0 - 1, [0 - 1]) == Err("negative total")
+}

@@ -1,0 +1,42 @@
+fn symbol_value(c: Str) -> Option<Int> {
+    if c == "I" { return Some(1) }
+    if c == "V" { return Some(5) }
+    if c == "X" { return Some(10) }
+    if c == "L" { return Some(50) }
+    if c == "C" { return Some(100) }
+    if c == "D" { return Some(500) }
+    if c == "M" { return Some(1000) }
+    None
+}
+
+fn roman_to_int(s: Str) -> Result<Int, Str> {
+    if s.is_empty() { return Err("empty numeral") }
+    let mut total = 0
+    let mut previous = 0
+    for c in s.chars() {
+        let current = match symbol_value(c) {
+            Some(n) => n,
+            None => return Err("invalid character: ${c}"),
+        }
+        total = total + current
+        // The previous symbol was added, but it should have been subtracted.
+        if previous < current {
+            total = total - 2 * previous
+        }
+        previous = current
+    }
+    Ok(total)
+}
+
+test "converts numerals" {
+    expect roman_to_int("III") == Ok(3)
+    expect roman_to_int("MCMXCIV") == Ok(1994)
+    expect roman_to_int("IIII") == Ok(4)
+    expect roman_to_int("IM") == Ok(999)
+}
+
+test "rejects bad input" {
+    expect roman_to_int("") == Err("empty numeral")
+    expect roman_to_int("XiV") == Err("invalid character: i")
+    expect roman_to_int("X V") == Err("invalid character:  ")
+}

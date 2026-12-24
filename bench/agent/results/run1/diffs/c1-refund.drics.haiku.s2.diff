@@ -1,0 +1,104 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -235,6 +235,30 @@
+     (amount * bps + 5000) / 10000
+ }
+ 
++// a * b / d rounded down, for 0 <= a <= d. Computed bit by bit so that no intermediate value
++// goes past Int, even when a * b does.
++fn mul_div(a: Int, b: Int, d: Int) -> Int
++    requires a >= 0 and a <= d and b >= 0 and d > 0 and d < 2000000000000000000
++    ensures result >= 0 and result <= b
++{
++    let mut bits: List<Int> = []
++    let mut n = b
++    while n > 0 {
++        bits.push(n % 2)
++        n = n / 2
++    }
++    // Horner over the bits, most significant first: q and r are the quotient and remainder
++    // of a * (the bits read so far) by d. Then 2r + a * bit < 3d, which fits in Int.
++    let mut q = 0
++    let mut r = 0
++    for bit in bits.reverse() {
++        let t = 2 * r + a * bit
++        q = 2 * q + t / d
++        r = t % d
++    }
++    q
++}
++
+ // ===== discounts =====
+ 
+ enum Discount {
+@@ -346,6 +370,23 @@
+     Ok((r, left))
+ }
+ 
++// The refund for `qty` returned units of `sku` on receipt `r`: their share of what was paid,
++// unit * qty * r.total / r.subtotal, rounded down to a cent. The units bought are all the
++// lines of `sku` together.
++fn refund_amount(r: Receipt, sku: Str, qty: Int) -> Result<Int, Str> {
++    if qty < 1 { return Err("bad quantity ${qty}") }
++    let on_sku = r.lines.filter(fn(l) { l.sku == sku })
++    if on_sku.is_empty() { return Err("${sku} is not on order ${r.order_id}") }
++    let bought = on_sku.fold(0, fn(acc, l) { acc + l.qty })
++    if qty > bought { return Err("cannot refund ${qty} of ${sku}: bought ${bought}") }
++    // A receipt whose lines are all free has a subtotal of 0; those units refund nothing.
++    if r.subtotal == 0 { return Ok(0) }
++    // Every line of a SKU has the same unit price, so the first line gives it. unit * qty is
++    // part of the subtotal, so it is at most r.subtotal, as mul_div requires.
++    let unit = on_sku[0].unit
++    Ok(mul_div(unit * qty, r.total, r.subtotal))
++}
++
+ fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+     let mut b = Batch { receipts: [], rejected: [], stock }
+     for o in orders {
+@@ -582,3 +623,46 @@
+     expect append_audit("elsewhere.log", ["x"]).is_err()
+     write_file(path, "")?
+ }
++
++test "mul_div rounds down and does not overflow" {
++    expect mul_div(1, 10, 3) == 3
++    expect mul_div(2, 3, 2) == 3
++    expect mul_div(7, 10, 7) == 10
++    expect mul_div(0, 999, 5) == 0
++    expect mul_div(5, 0, 5) == 0
++    expect mul_div(999999999999999, 1000000000000000000, 999999999999999) == 1000000000000000000
++    expect mul_div(999999999999999999, 999999999999999999, 999999999999999999) == 999999999999999999
++}
++
++test "refunds" {
++    // A1 has two lines of KB-01 (1 and 2 units): 3 units in all, subtotal 14997, tax 1200, total 16197.
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;KB-01x2", ""), 800)?
++    expect r.subtotal == 14997 and r.total == 16197
++    expect refund_amount(r, "KB-01", 3) == Ok(16197)
++    expect refund_amount(r, "KB-01", 2) == Ok(10798)
++    expect refund_amount(r, "KB-01", 4) == Err("cannot refund 4 of KB-01: bought 3")
++    expect refund_amount(r, "CB-02", 1) == Err("CB-02 is not on order A1")
++    expect refund_amount(r, "KB-01", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "CB-02", 0) == Err("bad quantity 0")
++}
++
++test "refund checks come in order and round down" {
++    // A1: CB-02x1 (599) and KB-01x1 (4999); subtotal 5598, tax 448, total 6046.
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "CB-02x1;KB-01x1", ""), 800)?
++    expect r.total == 6046
++    // 599 * 6046 / 5598 = 646.94..., rounded down
++    expect refund_amount(r, "CB-02", 1) == Ok(646)
++    // 4999 * 6046 / 5598 = 5399.06...
++    expect refund_amount(r, "KB-01", 1) == Ok(5399)
++    expect refund_amount(r, "ST-05", 0) == Err("bad quantity 0")
++    expect refund_amount(r, "ST-05", 1) == Err("ST-05 is not on order A1")
++    expect refund_amount(r, "CB-02", 2) == Err("cannot refund 2 of CB-02: bought 1")
++    expect refund_amount(r, "CB-02", -1) == Err("bad quantity -1")
++}
++
++test "a receipt of free items refunds nothing" {
++    let free = PricedLine { sku: "FREE-1", name: "Sample", category: "x", qty: 2, unit: 0, total: 0 }
++    let r = Receipt { order_id: "A9", customer: "t", lines: [free], subtotal: 0, discount: 0, tax: 0, total: 0 }
++    expect refund_amount(r, "FREE-1", 2) == Ok(0)
++    expect refund_amount(r, "FREE-1", 3) == Err("cannot refund 3 of FREE-1: bought 2")
++}

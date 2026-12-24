@@ -1,0 +1,23 @@
+fn lcs_length(a: List<Str>, b: List<Str>) -> Int {
+    // row[j] is the LCS length of the items of `a` seen so far and the first j items of `b`
+    let mut row = range(0, b.len() + 1).map(fn(i: Int) -> Int { 0 })
+    for x in a {
+        let mut diagonal = 0
+        for j in range(1, b.len() + 1) {
+            let above = row[j]
+            if x == b[j - 1] {
+                row[j] = diagonal + 1
+            } else {
+                row[j] = max(above, row[j - 1])
+            }
+            diagonal = above
+        }
+    }
+    row[b.len()]
+}
+
+test "lcs_length examples" {
+    expect lcs_length(["a", "b", "c", "d"], ["b", "d"]) == 2
+    expect lcs_length(range(0, 0).map(fn(i: Int) -> Str { "" }), ["x"]) == 0
+    expect lcs_length(["x", "y", "z"], ["x", "y", "z"]) == 3
+}

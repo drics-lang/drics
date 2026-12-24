@@ -1,0 +1,156 @@
+{
+  "id": "028-load-config",
+  "title": "Load a configuration file",
+  "difficulty": "hard",
+  "tier": 1,
+  "description": "Declare this dataclass exactly:\n\n@dataclass\nclass Config:\n    name: str\n    port: int\n    debug: bool\n\nRead the text file at path and build a Config. Lines are separated by \"\\n\" and numbered from 1, counting every line. Ignore lines that are empty after removing spaces, and lines whose first non-space character is \"#\". Every other line must have the form key = value: split at the first \"=\" and remove surrounding spaces from key and value. Rules, checked line by line in order: a line with no \"=\" or an empty key raises ValueError(\"line N: expected key = value\"); the key must be name, port or debug, else ValueError(\"line N: unknown key K\"); port must be an integer from 1 to 65535, else ValueError(\"line N: invalid port\"); debug must be exactly true or false, else ValueError(\"line N: invalid bool\"). If a key appears twice, the later value wins. After all lines, if a key is missing raise ValueError(\"missing key K\"), checking name, then port, then debug. If the file cannot be read, raise ValueError(\"cannot read file\"). Errors are reported by raising ValueError with exactly the given message. The function reads a file; it must not do any other I/O.",
+  "signatures": [
+    "def load_config(path: str) -> Config:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "load_config",
+      "nparams": 1,
+      "params": [
+        "path"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/good.cfg'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Config(name='shop', port=8080, debug=False)"
+      },
+      "display": "load_config('$DIR/good.cfg') == Config(name='shop', port=8080, debug=False)"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/spaced.cfg'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Config(name='api server', port=9000, debug=True)"
+      },
+      "display": "load_config('$DIR/spaced.cfg') == Config(name='api server', port=9000, debug=True)"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/missing.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'missing key debug'"
+      },
+      "display": "load_config('$DIR/missing.cfg')  # raises ValueError('missing key debug')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/badport.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: invalid port'"
+      },
+      "display": "load_config('$DIR/badport.cfg')  # raises ValueError('line 2: invalid port')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/badbool.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 3: invalid bool'"
+      },
+      "display": "load_config('$DIR/badbool.cfg')  # raises ValueError('line 3: invalid bool')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/unknown.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: unknown key color'"
+      },
+      "display": "load_config('$DIR/unknown.cfg')  # raises ValueError('line 2: unknown key color')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/noeq.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: expected key = value'"
+      },
+      "display": "load_config('$DIR/noeq.cfg')  # raises ValueError('line 1: expected key = value')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/nope.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot read file'"
+      },
+      "display": "load_config('$DIR/nope.cfg')  # raises ValueError('cannot read file')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/dup.cfg'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Config(name='b', port=1, debug=True)"
+      },
+      "display": "load_config('$DIR/dup.cfg') == Config(name='b', port=1, debug=True)"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/onlyport.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'missing key name'"
+      },
+      "display": "load_config('$DIR/onlyport.cfg')  # raises ValueError('missing key name')"
+    },
+    {
+      "call": "load_config",
+      "args": [
+        "'$DIR/range.cfg'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: invalid port'"
+      },
+      "display": "load_config('$DIR/range.cfg')  # raises ValueError('line 2: invalid port')"
+    }
+  ],
+  "files": {
+    "good.cfg": "# app\nname = shop\nport = 8080\ndebug = false\n",
+    "spaced.cfg": "\n  # comment\n debug=true \nport= 9000\nname =  api server \n",
+    "missing.cfg": "name = x\nport = 1\n",
+    "badport.cfg": "name = x\nport = eighty\ndebug = true\n",
+    "badbool.cfg": "name = x\nport = 80\ndebug = yes\n",
+    "unknown.cfg": "name = x\ncolor = red\n",
+    "noeq.cfg": "name x\n",
+    "dup.cfg": "name = a\nport = 1\ndebug = true\nname = b\n",
+    "onlyport.cfg": "port = 1\n",
+    "range.cfg": "name = x\nport = 70000\ndebug = true\n"
+  },
+  "spared": []
+}

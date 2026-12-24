@@ -1,0 +1,48 @@
+fn is_opener(c: Str) -> Bool {
+    c == "(" or c == "[" or c == "{"
+}
+
+fn is_closer(c: Str) -> Bool {
+    c == ")" or c == "]" or c == "}"
+}
+
+fn opener_for(c: Str) -> Str {
+    if c == ")" { "(" } else if c == "]" { "[" } else { "{" }
+}
+
+fn is_balanced(s: Str) -> Bool {
+    let mut stack: List<Str> = "".chars()
+    for c in s.chars() {
+        if is_opener(c) {
+            stack.push(c)
+        } else if is_closer(c) {
+            match stack.pop() {
+                Some(top) => {
+                    if top != opener_for(c) {
+                        return false
+                    }
+                }
+                None => return false,
+            }
+        }
+    }
+    stack.is_empty()
+}
+
+test "balanced examples" {
+    expect is_balanced("([]{})") == true
+    expect is_balanced("(]") == false
+    expect is_balanced("") == true
+}
+
+test "ignores other characters" {
+    expect is_balanced("a(b[c]{d}e)f") == true
+    expect is_balanced("x = (1 + 2") == false
+}
+
+test "wrong nesting and extra closers" {
+    expect is_balanced("([)]") == false
+    expect is_balanced(")(") == false
+    expect is_balanced("}") == false
+    expect is_balanced("{[()()]}") == true
+}

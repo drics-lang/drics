@@ -1,0 +1,18 @@
+fn word_frequency(text: Str) -> Map<Str, Int> {
+    let mut counts: Map<Str, Int> = Map()
+    for w in text.lower().words() {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    counts
+}
+
+test "word_frequency ignores case" {
+    let counts = word_frequency("Go go GO")
+    expect counts.len() == 1
+    expect counts["go"] == 3
+}
+
+test "word_frequency of blank text is empty" {
+    expect word_frequency("").is_empty()
+    expect word_frequency(" \t\n ").is_empty()
+}

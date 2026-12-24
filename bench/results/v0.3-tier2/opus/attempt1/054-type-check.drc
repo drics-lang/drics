@@ -1,0 +1,152 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        TInt => false,
+        TBool => false,
+    }
+}
+
+// Walks along the right side of the arrows; recurses only into left sides.
+fn show(t: Ty) -> Str {
+    let mut parts: List<Str> = []
+    let mut cur = t
+    while is_fun(cur) {
+        match cur {
+            TFun(a, b) => {
+                let left = show(a)
+                if is_fun(a) {
+                    parts.push("(" + left + ")")
+                } else {
+                    parts.push(left)
+                }
+                cur = b
+            },
+            TInt => break,
+            TBool => break,
+        }
+    }
+    if cur == TInt {
+        parts.push("Int")
+    } else {
+        parts.push("Bool")
+    }
+    parts.join(" -> ")
+}
+
+fn check_term(t: Term, env: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => {
+            match env.get(x) {
+                Some(found) => Ok(found),
+                None => Err("unbound variable: ${x}"),
+            }
+        },
+        Add(a, b) => {
+            let ta = check_term(a, env)?
+            let tb = check_term(b, env)?
+            if ta != TInt {
+                return Err("Add expects Int, got ${show(ta)}")
+            }
+            if tb != TInt {
+                return Err("Add expects Int, got ${show(tb)}")
+            }
+            Ok(TInt)
+        },
+        Eq(a, b) => {
+            let ta = check_term(a, env)?
+            let tb = check_term(b, env)?
+            if ta != tb {
+                return Err("Eq operands differ: ${show(ta)} vs ${show(tb)}")
+            }
+            if is_fun(ta) {
+                return Err("Eq cannot compare functions: ${show(ta)}")
+            }
+            Ok(TBool)
+        },
+        If(c, x, y) => {
+            let tc = check_term(c, env)?
+            let tx = check_term(x, env)?
+            let ty = check_term(y, env)?
+            if tc != TBool {
+                return Err("If condition must be Bool, got ${show(tc)}")
+            }
+            if tx != ty {
+                return Err("If branches differ: ${show(tx)} vs ${show(ty)}")
+            }
+            Ok(tx)
+        },
+        Lam(x, param, body) => {
+            let mut inner = env
+            inner[x] = param
+            let tb = check_term(body, inner)?
+            Ok(TFun(param, tb))
+        },
+        App(f, a) => {
+            let tf = check_term(f, env)?
+            let ta = check_term(a, env)?
+            match tf {
+                TFun(p, r) => {
+                    if p != ta {
+                        return Err("argument mismatch: expected ${show(p)}, got ${show(ta)}")
+                    }
+                    Ok(r)
+                },
+                TInt => Err("cannot apply a value of type Int"),
+                TBool => Err("cannot apply a value of type Bool"),
+            }
+        },
+        Let(x, v, body) => {
+            let tv = check_term(v, env)?
+            let mut inner = env
+            inner[x] = tv
+            check_term(body, inner)
+        },
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: Map<Str, Ty> = Map()
+    let found = check_term(t, env)?
+    Ok(show(found))
+}
+
+test "simple function" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+}
+
+test "higher-order application" {
+    let f = Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2)))
+    expect type_of(f) == Ok("(Int -> Int) -> Int")
+    expect type_of(App(f, Lam("y", TInt, Var("y")))) == Ok("Int")
+}
+
+test "errors" {
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+    expect type_of(Let("x", Var("x"), Lit(1))) == Err("unbound variable: x")
+    expect type_of(App(Lit(1), Lit(2))) == Err("cannot apply a value of type Int")
+}
+
+test "shadowing ends with the body" {
+    let t = Let("x", Lit(1), Add(Let("x", BoolLit(true), Lit(2)), Var("x")))
+    expect type_of(t) == Ok("Int")
+}

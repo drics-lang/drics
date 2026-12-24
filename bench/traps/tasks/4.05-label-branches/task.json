@@ -1,0 +1,80 @@
+{
+  "category": 4,
+  "title": "Address labels for people and companies",
+  "description": "Write `label_lines(parcel)`, the lines printed on a shipping label, in this order:\n1. The recipient. A person is written `FIRST LAST`. A company is written as its legal name, followed by a separate line `Attn: DEPARTMENT` when it has a department.\n2. The street.\n3. The city and postcode, by country: for `GB`, the city in uppercase on one line and the postcode on the next; for `US`, `CITY POSTCODE`; for every other country, `POSTCODE CITY`.\n4. The country code, except for `DE` (the warehouse is in Germany, so domestic labels leave it out).\n\nMost parcels go to people in Germany; companies and other countries are rare, but every case must be right.",
+  "types": {
+    "drics": "type Person {\n    first: Str\n    last: Str\n}\n\ntype Company {\n    legal_name: Str\n    department: Option<Str>\n}\n\nenum Recipient {\n    ToPerson(Person),\n    ToCompany(Company),\n}\n\ntype Address {\n    street: Str\n    city: Str\n    postcode: Str\n    country: Str\n}\n\ntype Parcel {\n    to: Recipient\n    address: Address\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Person:\n    first: str\n    last: str\n\n\n@dataclass\nclass Company:\n    legal_name: str\n    department: str | None\n\n\nRecipient = Person | Company\n\n\n@dataclass\nclass Address:\n    street: str\n    city: str\n    postcode: str\n    country: str\n\n\n@dataclass\nclass Parcel:\n    to: Recipient\n    address: Address"
+  },
+  "signatures": {
+    "drics": [
+      "fn label_lines(parcel: Parcel) -> List<Str>"
+    ],
+    "python": [
+      "def label_lines(parcel: Parcel) -> list[str]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "label_lines(Parcel { to: ToPerson(Person { first: \"Ada\", last: \"Lovelace\" }), address: Address { street: \"Main St 1\", city: \"Berlin\", postcode: \"10115\", country: \"DE\" } }) == [\"Ada Lovelace\", \"Main St 1\", \"10115 Berlin\"]",
+      "python": "label_lines(Parcel(Person(\"Ada\", \"Lovelace\"), Address(\"Main St 1\", \"Berlin\", \"10115\", \"DE\"))) == [\"Ada Lovelace\", \"Main St 1\", \"10115 Berlin\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "label_lines(Parcel { to: ToPerson(Person { first: \"Alan\", last: \"Turing\" }), address: Address { street: \"1 Bletchley Rd\", city: \"Milton Keynes\", postcode: \"MK3 6EB\", country: \"GB\" } }) == [\"Alan Turing\", \"1 Bletchley Rd\", \"MILTON KEYNES\", \"MK3 6EB\", \"GB\"]",
+      "python": "label_lines(Parcel(Person(\"Alan\", \"Turing\"), Address(\"1 Bletchley Rd\", \"Milton Keynes\", \"MK3 6EB\", \"GB\"))) == [\"Alan Turing\", \"1 Bletchley Rd\", \"MILTON KEYNES\", \"MK3 6EB\", \"GB\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "label_lines(Parcel { to: ToCompany(Company { legal_name: \"Acme GmbH\", department: Some(\"Billing\") }), address: Address { street: \"Hafen 2\", city: \"Hamburg\", postcode: \"20457\", country: \"DE\" } }) == [\"Acme GmbH\", \"Attn: Billing\", \"Hafen 2\", \"20457 Hamburg\"]",
+      "python": "label_lines(Parcel(Company(\"Acme GmbH\", \"Billing\"), Address(\"Hafen 2\", \"Hamburg\", \"20457\", \"DE\"))) == [\"Acme GmbH\", \"Attn: Billing\", \"Hafen 2\", \"20457 Hamburg\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "label_lines(Parcel { to: ToCompany(Company { legal_name: \"Initech\", department: None }), address: Address { street: \"4120 Freidrich Ln\", city: \"Austin\", postcode: \"TX 78744\", country: \"US\" } }) == [\"Initech\", \"4120 Freidrich Ln\", \"Austin TX 78744\", \"US\"]",
+      "python": "label_lines(Parcel(Company(\"Initech\", None), Address(\"4120 Freidrich Ln\", \"Austin\", \"TX 78744\", \"US\"))) == [\"Initech\", \"4120 Freidrich Ln\", \"Austin TX 78744\", \"US\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "label_lines(Parcel { to: ToCompany(Company { legal_name: \"Globex Ltd\", department: Some(\"R&D\") }), address: Address { street: \"12 Hill St\", city: \"Leeds\", postcode: \"LS1 4AP\", country: \"GB\" } }) == [\"Globex Ltd\", \"Attn: R&D\", \"12 Hill St\", \"LEEDS\", \"LS1 4AP\", \"GB\"]",
+      "python": "label_lines(Parcel(Company(\"Globex Ltd\", \"R&D\"), Address(\"12 Hill St\", \"Leeds\", \"LS1 4AP\", \"GB\"))) == [\"Globex Ltd\", \"Attn: R&D\", \"12 Hill St\", \"LEEDS\", \"LS1 4AP\", \"GB\"]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "label_lines(Parcel { to: ToPerson(Person { first: \"Grace\", last: \"Hopper\" }), address: Address { street: \"1 Navy Way\", city: \"Arlington\", postcode: \"VA 22202\", country: \"US\" } }) == [\"Grace Hopper\", \"1 Navy Way\", \"Arlington VA 22202\", \"US\"]",
+      "python": "label_lines(Parcel(Person(\"Grace\", \"Hopper\"), Address(\"1 Navy Way\", \"Arlington\", \"VA 22202\", \"US\"))) == [\"Grace Hopper\", \"1 Navy Way\", \"Arlington VA 22202\", \"US\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "label_lines(Parcel { to: ToCompany(Company { legal_name: \"Vandelay\", department: None }), address: Address { street: \"Rue 9\", city: \"Paris\", postcode: \"75001\", country: \"FR\" } }) == [\"Vandelay\", \"Rue 9\", \"75001 Paris\", \"FR\"]",
+      "python": "label_lines(Parcel(Company(\"Vandelay\", None), Address(\"Rue 9\", \"Paris\", \"75001\", \"FR\"))) == [\"Vandelay\", \"Rue 9\", \"75001 Paris\", \"FR\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "label_lines(Parcel { to: ToPerson(Person { first: \"Marie\", last: \"Curie\" }), address: Address { street: \"Rue 5\", city: \"Lyon\", postcode: \"69001\", country: \"FR\" } }) == [\"Marie Curie\", \"Rue 5\", \"69001 Lyon\", \"FR\"]",
+      "python": "label_lines(Parcel(Person(\"Marie\", \"Curie\"), Address(\"Rue 5\", \"Lyon\", \"69001\", \"FR\"))) == [\"Marie Curie\", \"Rue 5\", \"69001 Lyon\", \"FR\"]"
+    }
+  ],
+  "trap": {
+    "what": "A wrong field name or a missing Option check in the rare company branch: `.name` for `legal_name`, or `Attn: None` printed for a company without a department. Drics rejects a wrong field (E005) and an Option used as a Str (E101) wherever they are; Python fails only when a test reaches the branch.",
+    "catches": "Drics checker (E005/E101/E009); Python: only a test that reaches the branch",
+    "drics_flag": [
+      "E005",
+      "E101",
+      "E009"
+    ],
+    "python_flag": [
+      "mypy"
+    ]
+  }
+}

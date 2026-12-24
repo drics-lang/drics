@@ -1,0 +1,162 @@
+// shop/discounts.drc: discount codes.
+//
+// Codes are case-insensitive and an order may list several, separated by `;`. They are applied
+// in the order written, each to what the codes before it left; a code written twice counts once.
+// An unknown code rejects the order when the context is strict, and is ignored otherwise.
+//
+//     SAVE10    10% off
+//     SAVE25    25% off
+//     TENOFF    10.00 off
+//     CABLES    USB cables (CB-02): buy 2, get 1 free, per line
+//     HW15      15% off the hardware lines
+//     SHIPFREE  free standard shipping (takes nothing off the goods)
+import shop.model
+import shop.money
+import shop.pricing
+
+pub enum Discount {
+    Percent(Int),
+    Fixed(Int),
+    BuyGet(Str, Int, Int), // sku, units bought, units free
+    CategoryOff(Str, Int), // category, percent
+    FreeShipping,
+}
+
+// The discount of a code (any case), if it is a known code.
+pub fn lookup(code: Str) -> Option<Discount> {
+    let c = code.trim().upper()
+    if c == "SAVE10" {
+        Some(Percent(10))
+    } else if c == "SAVE25" {
+        Some(Percent(25))
+    } else if c == "TENOFF" {
+        Some(Fixed(1000))
+    } else if c == "CABLES" {
+        Some(BuyGet("CB-02", 2, 1))
+    } else if c == "HW15" {
+        Some(CategoryOff("hardware", 15))
+    } else if c == "SHIPFREE" {
+        Some(FreeShipping)
+    } else {
+        None
+    }
+}
+
+// The codes in upper case, each once, in the order first written.
+pub fn normalize(codes: List<Str>) -> List<Str> {
+    let mut out = []
+    for c in codes {
+        let u = c.trim().upper()
+        if u != "" and not out.contains(u) {
+            out.push(u)
+        }
+    }
+    out
+}
+
+// What discount `d` takes off lines whose discounted subtotal so far is `remaining`.
+pub fn amount(d: Discount, lines: List<model.PricedLine>, remaining: Int) -> Int
+    requires remaining >= 0
+{
+    let off = match d {
+        Percent(p) => money.pct_of(remaining, p),
+        Fixed(c) => c,
+        BuyGet(sku, buy, free) => {
+            let mut n = 0
+            for ln in lines {
+                if ln.sku == sku {
+                    n += ln.qty / (buy + free) * free * ln.unit
+                }
+            }
+            n
+        },
+        CategoryOff(cat, p) => {
+            let gross = lines.filter(fn(ln) { ln.category == cat }).fold(0, fn(acc, ln) {
+                acc + ln.gross
+            })
+            money.pct_of(gross, p)
+        },
+        FreeShipping => 0,
+    }
+    money.clamp(off, 0, remaining)
+}
+
+// Fails with "unknown code CODE" for the first unknown code, when strict.
+pub fn check_codes(codes: List<Str>, strict: Bool) -> Result<Unit, Str> {
+    if strict {
+        for c in normalize(codes) {
+            if lookup(c).is_none() {
+                return Err("unknown code ${c}")
+            }
+        }
+    }
+    Ok(())
+}
+
+// The total discount of the order's codes on its priced lines.
+pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
+    let codes = normalize(order.codes)
+    check_codes(codes, strict)?
+    let sub = pricing.subtotal(lines)
+    let mut remaining = sub
+    for c in codes {
+        match lookup(c) {
+            Some(d) => {
+                let off = amount(d, lines, remaining)
+                remaining -= off
+            },
+            None => continue,
+        }
+    }
+    Ok(sub - remaining)
+}
+
+// Whether one of the codes gives free standard shipping.
+pub fn free_shipping(codes: List<Str>) -> Bool {
+    normalize(codes).any(fn(c) { match lookup(c) { Some(FreeShipping) => true, _ => false } })
+}
+
+fn priced(sku: Str, category: Str, unit: Int, qty: Int) -> model.PricedLine {
+    model.PricedLine {
+        sku,
+        name: sku,
+        category,
+        qty,
+        unit,
+        gross: unit * qty,
+        tax_class: "std",
+        weight_g: 0,
+    }
+}
+
+fn with_codes(codes: List<Str>) -> model.Order {
+    model.Order { id: "A", customer: "cat", lines: [], codes, ship: "standard" }
+}
+
+test "codes apply in order" {
+    let lines = [priced("KB-01", "hardware", 4999, 2)]
+    expect apply(with_codes(["save10", "TENOFF"]), lines, false) == Ok(2000)
+    expect apply(with_codes(["TENOFF", "SAVE10"]), lines, false) == Ok(1900)
+}
+
+test "buy-get and category" {
+    let lines = [priced("CB-02", "accessory", 799, 7), priced("KB-01", "hardware", 4999, 1)]
+    expect apply(with_codes(["CABLES"]), lines, false) == Ok(1598)
+    expect apply(with_codes(["HW15"]), lines, false) == Ok(750)
+}
+
+test "duplicates count once, unknown codes" {
+    let lines = [priced("KB-01", "hardware", 4999, 1)]
+    expect apply(with_codes(["TENOFF", "tenoff"]), lines, false) == Ok(1000)
+    expect apply(with_codes(["NOPE"]), lines, false) == Ok(0)
+    expect apply(with_codes(["TENOFF", "NOPE"]), lines, true) == Err("unknown code NOPE")
+}
+
+test "a discount never exceeds the goods" {
+    expect apply(with_codes(["TENOFF"]), [priced("ST-05", "accessory", 299, 1)], false) == Ok(299)
+}
+
+test "free shipping" {
+    expect free_shipping(["shipfree"])
+    expect not free_shipping(["SAVE10"])
+}

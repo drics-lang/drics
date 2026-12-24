@@ -1,0 +1,80 @@
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let rows = grid.len()
+    if rows == 0 { return 0 }
+    let cols = grid[0].len()
+    let total = rows * cols
+    if total == 0 { return 0 }
+
+    // seen[r * cols + c] marks cells already counted or queued.
+    let mut seen: List<Bool> = range(0, total).map(fn(i: Int) -> Bool { false })
+    let mut count = 0
+
+    for start in range(0, total) {
+        let r0 = start / cols
+        let c0 = start % cols
+        if grid[r0][c0] == 1 and not seen[start] {
+            count = count + 1
+            seen[start] = true
+            let mut stack: List<Int> = range(0, 0)
+            stack.push(start)
+
+            // Each cell is pushed at most once, so `total` iterations are enough.
+            for step in range(0, total) {
+                if stack.is_empty() { break }
+                let cur = stack.pop().unwrap_or(0)
+                let r = cur / cols
+                let c = cur % cols
+
+                if r > 0 {
+                    let up = (r - 1) * cols + c
+                    if grid[r - 1][c] == 1 and not seen[up] {
+                        seen[up] = true
+                        stack.push(up)
+                    }
+                }
+                if r + 1 < rows {
+                    let down = (r + 1) * cols + c
+                    if grid[r + 1][c] == 1 and not seen[down] {
+                        seen[down] = true
+                        stack.push(down)
+                    }
+                }
+                if c > 0 {
+                    let left = r * cols + (c - 1)
+                    if grid[r][c - 1] == 1 and not seen[left] {
+                        seen[left] = true
+                        stack.push(left)
+                    }
+                }
+                if c + 1 < cols {
+                    let right = r * cols + (c + 1)
+                    if grid[r][c + 1] == 1 and not seen[right] {
+                        seen[right] = true
+                        stack.push(right)
+                    }
+                }
+            }
+        }
+    }
+    count
+}
+
+test "two islands in an L shape and a corner" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+}
+
+test "empty grid has no islands" {
+    expect count_islands([]) == 0
+}
+
+test "all water has no islands" {
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "diagonal cells are separate islands" {
+    expect count_islands([[1, 0], [0, 1]]) == 2
+}
+
+test "one big island" {
+    expect count_islands([[1, 1], [1, 1]]) == 1
+}

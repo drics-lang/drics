@@ -1,0 +1,93 @@
+// The forms that docs/guide/drics-for-models.md tells models to write, inline in its prose.
+type P { name: Str, age: Int }
+
+fn limit() -> Int { 100 }
+
+fn sum_ok(lines: List<Str>) -> Int {
+    let mut total = 0
+    for l in lines {
+        match l.parse_int() {
+            Ok(n) => { total += n },
+            Err(_) => {},
+        }
+        match l.parse_int() {
+            Ok(n) => total = total + n,
+            Err(_) => continue,
+        }
+    }
+    total
+}
+
+fn rev(xs: List<Int>) -> List<Int> {
+    let mut ys = xs
+    ys.push(9)
+    ys = ys.reverse()
+    ys
+}
+
+fn joined(xs: List<Str>) -> Str {
+    let sep = ", "
+    "${xs.join(sep)}"
+}
+
+fn smallest(xs: List<Int>) -> Int
+    requires xs.len() > 0
+{
+    xs.fold(xs[0], fn(a, x) { min(a, x) })
+}
+
+fn by_age(ps: List<P>) -> List<P> { ps.sort_by(fn(p) { (p.age, p.name) }) }
+
+fn mk(name: Str, age: Int) -> P { P { name, age } }
+
+fn lower_char(c: Str) -> Bool { c >= "a" and c <= "z" and c.code() >= 97 }
+
+fn ratio(a: Int, b: Int) -> Float { a.to_float() / b.to_float() }
+
+fn first_or(o: Option<Int>) -> Int {
+    if let Some(x) = o { x } else { 0 }
+}
+
+fn conv(s: Str) -> Result<Int, Str> {
+    let n = s.parse_int().map_err(fn(e) { "bad number" })?
+    let m = [n].first().ok_or("empty")?
+    Ok(max(n, m))
+}
+
+fn largest<T: Ord>(xs: List<T>) -> Option<T> {
+    let mut best = xs.first()?
+    for x in xs {
+        if x > best { best = x }
+    }
+    Some(best)
+}
+
+fn idx(xs: List<Int>) -> Int {
+    let mut s = 0
+    for i in range(0, xs.len()) { s += i * xs[i] }
+    s
+}
+
+fn sq_sum(a: Int, b: Int) -> Int {
+    let sq = fn(x: Int) -> Int { x * x }
+    let d = sq(a) -
+        sq(b)
+    d
+}
+
+test "trap forms" {
+    expect sum_ok(["1", "x", "2"]) == 6
+    expect rev([1, 2]) == [9, 2, 1]
+    expect joined(["a", "b"]) == "a, b"
+    expect smallest([3, 1, 2]) == 1
+    expect by_age([mk("b", 2), mk("a", 2), mk("c", 1)]) == [mk("c", 1), mk("a", 2), mk("b", 2)]
+    expect lower_char("q")
+    expect ratio(1, 2) == 0.5
+    expect first_or(None) == 0
+    expect conv("4") == Ok(4)
+    expect largest([2, 7, 3]) == Some(7)
+    expect idx([5, 5]) == 5
+    expect sq_sum(3, 1) == 8
+    expect limit() == 100
+    expect -7 / 2 == -3
+}

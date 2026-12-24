@@ -1,0 +1,90 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -235,6 +235,18 @@
+     (amount * bps + 5000) / 10000
+ }
+ 
++// The charm price: the largest amount ending in 99 cents that is at most `total` and at least
++// `floor`. If there is none, `total` as it is.
++fn charm(total: Int, floor: Int) -> Int
++    requires floor >= 0 and floor <= total and total <= 2000000000000
++    ensures result >= 0 and result >= floor and result <= total
++    ensures result == total or result % 100 == 99
++{
++    // The largest amount ending in 99 that is at most `total`; -1 when `total` is below 99.
++    let c = (total + 1) / 100 * 100 - 1
++    if c >= floor { c } else { total }
++}
++
+ // ===== discounts =====
+ 
+ enum Discount {
+@@ -310,7 +322,7 @@
+     subtotal: Int
+     discount: Int
+     tax: Int
+-    total: Int          // subtotal - discount + tax
++    total: Int          // charm(subtotal - discount + tax, subtotal - discount)
+ }
+ 
+ type Batch {
+@@ -341,7 +353,7 @@
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        tax: t, total: charm(sub - off + t, sub - off),
+     }
+     Ok((r, left))
+ }
+@@ -535,6 +547,23 @@
+     expect tax(1, 4999) == 0
+ }
+ 
++test "charm prices" {
++    expect charm(6606, 6117) == 6599
++    expect charm(6599, 6117) == 6599        // already a charm price
++    expect charm(6598, 6117) == 6499
++    expect charm(6606, 6599) == 6599        // the floor itself is allowed
++    expect charm(6606, 6600) == 6606        // the floor is above 65.99: unchanged
++    expect charm(99, 0) == 99
++    expect charm(100, 0) == 99
++    expect charm(98, 0) == 98               // nothing ending in 99 fits
++    expect charm(0, 0) == 0
++}
++
++test "an order keeps its total when charming would go below the pre-tax amount" {
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "BK-04x1", ""), 0)?
++    expect r.subtotal == 3500 and r.tax == 0 and r.total == 3500
++}
++
+ test "discounts" {
+     let lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]
+     expect subtotal(lines) == 2599
+@@ -547,7 +576,7 @@
+ 
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+-    expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
++    expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6599
+     expect left["KB-01"] == 4 and left["CB-02"] == 17
+     expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+         == Err("not enough BK-04: have 2, need 3")
+@@ -559,7 +588,7 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(os, b) == ["ORDER A1 test 3699", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3699"]
+ }
+ 
+ test "report" {
+@@ -567,7 +596,7 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     let text = render_report(b, 3)
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+-    expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
++    expect text.contains("Revenue: $65.99 (tax $4.89, discounts $6.79)\n")
+     expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
+     expect text.contains("Low stock:\n  BK-04: 2\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"

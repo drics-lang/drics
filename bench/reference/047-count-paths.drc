@@ -1,0 +1,31 @@
+type Memo {
+    ways: Map<Int, Int>
+}
+
+// Returns the memo with ways(k) in it. The memo goes in and comes back out,
+// because a function cannot change its caller's variables.
+fn fill(k: Int, step: Fn(Int) -> List<Int> uses e, memo: Memo) -> Result<Memo, Str> uses e {
+    if memo.ways.contains(k) {
+        return Ok(memo)
+    }
+    let mut m = memo
+    if k == 0 {
+        m.ways[0] = 1
+        return Ok(m)
+    }
+    let mut total = 0
+    for j in step(k) {
+        if j < 0 or j >= k {
+            return Err("bad step from ${k} to ${j}")
+        }
+        m = fill(j, step, m)?
+        total = (total + m.ways[j]) % 1000000007
+    }
+    m.ways[k] = total
+    Ok(m)
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let m = fill(n, step, Memo { ways: Map() })?
+    Ok(m.ways[n])
+}

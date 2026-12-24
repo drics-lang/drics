@@ -1,0 +1,160 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,7 +6,6 @@
+ 
+ import sys
+ 
+-from shop import money
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+                   risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+@@ -22,14 +21,6 @@
+                                  src["zones.csv"], cfg.strict)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+-
+-
+-def order_note(r) -> str:
+-    """The NOTE audit line of an accepted order: id, customer and total with the currency, and the
+-    region when SHOP_NOTE_REGION=1."""
+-    cur = settings.get("CURRENCY", "USD")
+-    region = f" ({r.region})" if settings.flag("NOTE_REGION") else ""
+-    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, cur)}{region}"
+ 
+ 
+ def take_returns(cfg, ctx, stock, todo):
+@@ -73,7 +64,9 @@
+         stock = placed.stock
+         receipts.append(placed.receipt)
+         journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
+-        journal.write(cfg.audit_path, "NOTE", order_note(placed.receipt))
++        journal.write(cfg.audit_path, "NOTE",
++                      report.order_note(placed.receipt, settings.get("CURRENCY", "USD"),
++                                        settings.flag("NOTE_REGION")))
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+@@ -82,7 +75,8 @@
+     journal.write_lines(cfg.audit_path, [billing.invoice_event(i) for i in invs])
+     activity.record("RUN", f"end {cfg.run_id} accepted={len(receipts)} rejected={len(rejects)}")
+     return report.render(cfg.title, cfg.run_id, cfg.currency, receipts, rejects, invs,
+-                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3))
++                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3),
++                         note_region=settings.flag("NOTE_REGION"))
+ 
+ 
+ def main() -> int:
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -13,6 +13,20 @@
+     return (f"  {text.pad_right(r.order_id, 6)}{text.pad_right(r.customer_id, 5)}"
+             f"{money_cell(r.subtotal)}{money_cell(r.discount)}{money_cell(r.shipping)}"
+             f"{money_cell(r.tax)}{money_cell(r.total)}")
++
++
++def order_note(r, currency: str, region: bool = False) -> str:
++    """The NOTE line of an accepted order: id, customer and total with the currency, and the
++    region when ``region`` is true."""
++    suffix = f" ({r.region})" if region else ""
++    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, currency)}{suffix}"
++
++
++def notes_section(receipts, currency: str, region: bool) -> list:
++    """The order notes, one line per accepted order."""
++    if not receipts:
++        return ["Notes", "  (none)"]
++    return ["Notes"] + [f"  {order_note(r, currency, region)}" for r in receipts]
+ 
+ 
+ def top_products(receipts, n: int) -> list:
+@@ -49,7 +63,7 @@
+ 
+ 
+ def render(title: str, run_id: str, currency: str, receipts, rejects, invoices, low, refunds, refused,
+-           leaders) -> str:
++           leaders, note_region: bool = False) -> str:
+     """The whole report."""
+     out = [f"== {title} ==", f"run {run_id}, amounts in {currency}", ""]
+     out.append(f"Accepted orders: {len(receipts)}")
+@@ -94,4 +108,6 @@
+         out.append("  (none)")
+     for cid, pts in leaders:
+         out.append(f"  {text.pad_right(cid, 6)}{text.pad_left(str(pts), 7)}")
++    out.append("")
++    out.extend(notes_section(receipts, currency, note_region))
+     return "\n".join(out)
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,14 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_notes_match_the_audit_lines(self):
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2", "SHOP_NOTE_REGION": "1"}, clear=True):
++            out = app.run(config.load())
++        notes = [l for l in audit.read_log("audit/audit.log").splitlines() if l.startswith("NOTE ")]
++        self.assertEqual(len(notes), 9)
++        self.assertTrue(out.endswith("\n\nNotes\n" + "\n".join("  " + n[len("NOTE "):] for n in notes)))
++        self.assertTrue(all(n.endswith(")") for n in notes))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_report_notes.py
++++ b/tests/test_report_notes.py
+@@ -0,0 +1,55 @@
++import unittest
++
++from shop import checkout, inventory, money, report
++from tests import helpers
++
++
++class OrderNoteTest(unittest.TestCase):
++    def setUp(self):
++        ctx = helpers.context()
++        stock = inventory.parse_stock(helpers.STOCK)
++        self.ann = checkout.place(ctx, helpers.order("A1", "ann", [("CB-02", 1)]), stock).receipt
++
++    def test_note_text(self):
++        self.assertEqual(report.order_note(self.ann, "USD"), f"A1 Ann Ames: USD {money.fmt(self.ann.total)}")
++
++    def test_region_and_currency(self):
++        self.assertTrue(report.order_note(self.ann, "EUR", True).endswith(f" (NY)"))
++        self.assertTrue(report.order_note(self.ann, "EUR").startswith("A1 Ann Ames: EUR "))
++        self.assertNotIn("(NY)", report.order_note(self.ann, "EUR", False))
++
++
++class NotesSectionTest(unittest.TestCase):
++    def setUp(self):
++        ctx = helpers.context()
++        stock = inventory.parse_stock(helpers.STOCK)
++        self.a = checkout.place(ctx, helpers.order("A1", "ann", [("CB-02", 1)]), stock).receipt
++        self.b = checkout.place(ctx, helpers.order("A2", "cat", [("ST-05", 2)]), stock).receipt
++
++    def render(self, receipts, region=False):
++        return report.render("T", "r1", "USD", receipts, [], [], [], [], [], [], note_region=region)
++
++    def test_one_line_per_accepted_order_in_order(self):
++        out = self.render([self.a, self.b])
++        self.assertTrue(out.endswith(
++            "\n\nNotes\n"
++            f"  {report.order_note(self.a, 'USD')}\n"
++            f"  {report.order_note(self.b, 'USD')}"))
++
++    def test_notes_is_the_last_section(self):
++        out = self.render([self.a])
++        self.assertTrue(out.endswith("\n\nNotes\n  " + report.order_note(self.a, "USD")))
++
++    def test_none_when_no_accepted_orders(self):
++        out = self.render([])
++        self.assertTrue(out.endswith("\n\nNotes\n  (none)"))
++
++    def test_region_flag_reaches_the_notes(self):
++        self.assertIn("  A1 Ann Ames: USD ", self.render([self.a], region=False))
++        self.assertIn(f"  {report.order_note(self.a, 'USD', True)}", self.render([self.a], region=True))
++        self.assertIn("(NY)", self.render([self.a], region=True))
++        self.assertNotIn("(NY)", self.render([self.a]))
++
++
++if __name__ == "__main__":
++    unittest.main()

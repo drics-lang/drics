@@ -1,0 +1,31 @@
+fn slug_of(title: Str) -> Str {
+    let mut slug = ""
+    let mut dash = false
+    for c in fold_ascii(title.lower()).chars() {
+        if is_ascii_alnum(c) {
+            if dash and not slug.is_empty() { slug = slug + "-" }
+            slug = slug + c
+            dash = false
+        } else {
+            dash = true
+        }
+    }
+    if slug.is_empty() { "untitled" } else { slug }
+}
+
+fn make_slugs(titles: List<Str>) -> List<Str> {
+    let mut seen: Map<Str, Bool> = Map()
+    let mut out: List<Str> = []
+    for t in titles {
+        let base = slug_of(t)
+        let mut s = base
+        let mut n = 2
+        while seen.contains(s) {
+            s = "${base}-${n}"
+            n += 1
+        }
+        seen[s] = true
+        out.push(s)
+    }
+    out
+}

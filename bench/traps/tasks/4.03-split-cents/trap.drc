@@ -1,0 +1,15 @@
+fn split_cents(total: Int, weights: List<Int>) -> Result<List<Int>, Str> {
+    if total < 0 { return Err("negative total") }
+    if weights.any(fn(w) { w < 0 }) { return Err("negative weight") }
+    let sum_w = weights.sum()
+    if sum_w == 0 { return Err("no weights") }
+    let exact = weights.map(fn(w) { total.to_float() * w.to_float() / sum_w.to_float() })
+    let mut shares = exact.map(fn(x) { x.to_int() })
+    let left = total - shares.sum()
+    let order = range(0, weights.len()).sort_by(fn(i) { (0.0 - (exact[i] - shares[i].to_float()), i) })
+    for k in range(0, left) {
+        let i = order[k]
+        shares[i] = shares[i] + 1
+    }
+    Ok(shares)
+}

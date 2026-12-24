@@ -1,0 +1,232 @@
+{
+  "category": 2,
+  "title": "Apply bank transactions; balances never go negative",
+  "description": "Write `apply_txns(balances, txns)`, which applies a list of transactions to account balances (in cents) and returns the new balances.\n\nA transaction has a `kind`: `deposit` adds `cents` to account `dst`; `withdraw` takes `cents` from account `src`; `transfer` moves `cents` from `src` to `dst`. A field a kind does not use is ignored, whatever it holds.\n\nInvariants: no balance ever goes below 0; transactions apply all-or-nothing (if any transaction is rejected, the whole call fails and no transaction applies); and the caller's `balances` are never changed. Transactions apply in order, so a later one sees the effect of earlier ones.\n\nTransaction K (counting from 1) is rejected with the first of these errors that applies, checked in this order:\n1. `txn K: unknown kind KIND` when the kind is none of the three;\n2. `txn K: amount must be positive` when `cents` is 0 or less;\n3. `txn K: unknown account NAME` when an account the kind uses is not in the balances (for a transfer, `src` is checked before `dst`);\n4. `txn K: same account` for a transfer whose `src` and `dst` are equal;\n5. `txn K: insufficient funds in NAME` when `src` holds less than `cents`.\nAn account with exactly `cents` may be emptied to 0. No account is ever created.",
+  "types": {
+    "drics": "type Txn {\n    kind: Str\n    src: Str\n    dst: Str\n    cents: Int\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Txn:\n    kind: str\n    src: str\n    dst: str\n    cents: int"
+  },
+  "signatures": {
+    "drics": [
+      "fn apply_txns(balances: Map<Str, Int>, txns: List<Txn>) -> Result<Map<Str, Int>, Str>"
+    ],
+    "python": [
+      "def apply_txns(balances: dict[str, int], txns: list[Txn]) -> dict[str, int]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 100; m[\"b\"] = 0; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"transfer\", src: \"a\", dst: \"b\", cents: 30 }, Txn { kind: \"withdraw\", src: \"b\", dst: \"\", cents: 10 }]) == Ok({ let mut m: Map<Str, Int> = Map(); m[\"a\"] = 70; m[\"b\"] = 20; m })",
+      "python_pre": [
+        "b = {\"a\": 100, \"b\": 0}"
+      ],
+      "python": "apply_txns(b, [Txn(\"transfer\", \"a\", \"b\", 30), Txn(\"withdraw\", \"b\", \"\", 10)]) == {\"a\": 70, \"b\": 20}"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 6 }]) == Err(\"txn 1: insufficient funds in a\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"withdraw\", \"a\", \"\", 6)]), \"txn 1: insufficient funds in a\")"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"deposit\", src: \"\", dst: \"a\", cents: 0 }]) == Err(\"txn 1: amount must be positive\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"deposit\", \"\", \"a\", 0)]), \"txn 1: amount must be positive\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 5 }]) == Ok({ let mut m: Map<Str, Int> = Map(); m[\"a\"] = 0; m })",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "apply_txns(b, [Txn(\"withdraw\", \"a\", \"\", 5)]) == {\"a\": 0}"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"transfer\", src: \"a\", dst: \"a\", cents: 50 }]) == Err(\"txn 1: same account\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"transfer\", \"a\", \"a\", 50)]), \"txn 1: same account\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"transfer\", src: \"a\", dst: \"a\", cents: 1 }]) == Err(\"txn 1: same account\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"transfer\", \"a\", \"a\", 1)]), \"txn 1: same account\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"deposit\", src: \"ghost\", dst: \"a\", cents: 1 }]) == Ok({ let mut m: Map<Str, Int> = Map(); m[\"a\"] = 6; m })",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "apply_txns(b, [Txn(\"deposit\", \"ghost\", \"a\", 1)]) == {\"a\": 6}"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"ghost\", cents: 1 }]) == Ok({ let mut m: Map<Str, Int> = Map(); m[\"a\"] = 4; m })",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "apply_txns(b, [Txn(\"withdraw\", \"a\", \"ghost\", 1)]) == {\"a\": 4}"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"transfer\", src: \"x\", dst: \"y\", cents: 1 }]) == Err(\"txn 1: unknown account x\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"transfer\", \"x\", \"y\", 1)]), \"txn 1: unknown account x\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"transfer\", src: \"a\", dst: \"y\", cents: 1 }]) == Err(\"txn 1: unknown account y\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"transfer\", \"a\", \"y\", 1)]), \"txn 1: unknown account y\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"refund\", src: \"a\", dst: \"a\", cents: -1 }]) == Err(\"txn 1: unknown kind refund\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"refund\", \"a\", \"a\", -1)]), \"txn 1: unknown kind refund\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 5; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: -3 }]) == Err(\"txn 1: amount must be positive\")",
+      "python_pre": [
+        "b = {\"a\": 5}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"withdraw\", \"a\", \"\", -3)]), \"txn 1: amount must be positive\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 0; m[\"b\"] = 0; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"deposit\", src: \"\", dst: \"a\", cents: 10 }, Txn { kind: \"transfer\", src: \"a\", dst: \"b\", cents: 10 }, Txn { kind: \"withdraw\", src: \"b\", dst: \"\", cents: 10 }]) == Ok({ let mut m: Map<Str, Int> = Map(); m[\"a\"] = 0; m[\"b\"] = 0; m })",
+      "python_pre": [
+        "b = {\"a\": 0, \"b\": 0}"
+      ],
+      "python": "apply_txns(b, [Txn(\"deposit\", \"\", \"a\", 10), Txn(\"transfer\", \"a\", \"b\", 10), Txn(\"withdraw\", \"b\", \"\", 10)]) == {\"a\": 0, \"b\": 0}"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 10; m }"
+      ],
+      "drics": "apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 4 }, Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 4 }, Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 4 }]) == Err(\"txn 3: insufficient funds in a\")",
+      "python_pre": [
+        "b = {\"a\": 10}"
+      ],
+      "python": "raises(lambda: apply_txns(b, [Txn(\"withdraw\", \"a\", \"\", 4), Txn(\"withdraw\", \"a\", \"\", 4), Txn(\"withdraw\", \"a\", \"\", 4)]), \"txn 3: insufficient funds in a\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let b: Map<Str, Int> = Map()"
+      ],
+      "drics": "apply_txns(b, []) == Ok(Map())",
+      "python_pre": [
+        "b = {}"
+      ],
+      "python": "apply_txns(b, []) == {}"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 10; m[\"b\"] = 0; m }",
+        "let r = apply_txns(b, [Txn { kind: \"transfer\", src: \"a\", dst: \"b\", cents: 4 }])"
+      ],
+      "drics": "b == { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 10; m[\"b\"] = 0; m }",
+      "python_pre": [
+        "b = {\"a\": 10, \"b\": 0}",
+        "try:\n    apply_txns(b, [Txn(\"transfer\", \"a\", \"b\", 4)])\nexcept ValueError:\n    pass"
+      ],
+      "python": "b == {\"a\": 10, \"b\": 0}"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let b: Map<Str, Int> = { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 10; m }",
+        "let r = apply_txns(b, [Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 4 }, Txn { kind: \"withdraw\", src: \"a\", dst: \"\", cents: 40 }])"
+      ],
+      "drics": "b == { let mut m: Map<Str, Int> = Map(); m[\"a\"] = 10; m }",
+      "python_pre": [
+        "b = {\"a\": 10}",
+        "try:\n    apply_txns(b, [Txn(\"withdraw\", \"a\", \"\", 4), Txn(\"withdraw\", \"a\", \"\", 40)])\nexcept ValueError:\n    pass"
+      ],
+      "python": "b == {\"a\": 10}"
+    }
+  ],
+  "trap": {
+    "what": "Edge cases: the error order (same account before insufficient funds; unused fields ignored), emptying to exactly 0, and never changing the caller's map, even when a later transaction fails. In Python, updating `balances` in place breaks the last invariant; Drics copies values, so it cannot.",
+    "catches": "no checker; hidden tests only. Value semantics make the caller's map safe in Drics by construction",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

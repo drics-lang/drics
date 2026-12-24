@@ -1,0 +1,57 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -108,9 +108,11 @@
+                     journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+                 },
+                 None => {
++                    let mut lines = inventory.reorder_events(stock, placed.stock, order.lines)
++                    lines.push(checkout.receipt_event(placed.receipt))
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(cfg.audit_path, lines)?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.drc
++++ b/shop/inventory.drc
+@@ -72,6 +72,25 @@
+     stock.values().filter(fn(item) { item.units <= item.reorder_at })
+ }
+ 
++// The REORDER lines of an accepted order: one for each sku the order takes that was above its
++// reorder level before the order and is at or below it after, `REORDER sku units-left`, in the
++// order the skus first appear in the order's lines.
++pub fn reorder_events(
++    before: Map<Str, model.StockItem>,
++    after: Map<Str, model.StockItem>,
++    lines: List<model.Line>,
++) -> List<Str> {
++    let mut out = []
++    for ln in needed(lines) {
++        if let Some(item) = after.get(ln.sku) {
++            if available(before, ln.sku) > item.reorder_at and item.units <= item.reorder_at {
++                out.push("REORDER ${ln.sku} ${item.units}")
++            }
++        }
++    }
++    out
++}
++
+ // All units in stock.
+ pub fn total_units(stock: Map<Str, model.StockItem>) -> Int {
+     stock.values().fold(0, fn(acc, item) { acc + item.units })
+@@ -107,3 +126,13 @@
+     expect low_stock(stock).map(fn(i) { i.sku }) == ["MS-03"]
+     expect total_units(stock) == 157
+ }
++
++test "reorder events" {
++    let stock = sample()
++    let taken = [line("BK-07", 1), line("KB-01", 2), line("MS-03", 1), line("KB-01", 5)]
++    let left = reserve(stock, taken)?
++    // KB-01 goes from 10 to 3 (at its level), BK-07 from 2 to 1; MS-03 was already at its level.
++    expect reorder_events(stock, left, taken) == ["REORDER BK-07 1", "REORDER KB-01 3"]
++    let small = [line("CB-02", 1)]
++    expect reorder_events(stock, reserve(stock, small)?, small) == []
++}

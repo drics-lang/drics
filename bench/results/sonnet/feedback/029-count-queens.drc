@@ -1,0 +1,50 @@
+// Can a queen go in column `col` of the next row?
+// `cols[r]` is the column of the queen already placed in row `r`.
+fn is_safe(cols: List<Int>, col: Int) -> Bool {
+    let row = cols.len()
+    for r in range(0, row) {
+        let c = cols[r]
+        let distance = row - r
+        if c == col or abs_diff(c, col) == distance {
+            return false
+        }
+    }
+    true
+}
+
+fn abs_diff(a: Int, b: Int) -> Int {
+    let d = a - b
+    d.abs()
+}
+
+// Count the ways to fill the remaining rows.
+fn place_queens(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n {
+        return 1
+    }
+    let mut total = 0
+    for col in range(0, n) {
+        if is_safe(cols, col) {
+            let mut extended = cols
+            extended.push(col)
+            total = total + place_queens(n, extended)
+        }
+    }
+    total
+}
+
+fn count_queens(n: Int) -> Int
+    requires 0 <= n and n <= 8
+{
+    let empty: List<Int> = []
+    place_queens(n, empty)
+}
+
+test "count_queens small boards" {
+    expect count_queens(0) == 1
+    expect count_queens(1) == 1
+    expect count_queens(2) == 0
+    expect count_queens(3) == 0
+    expect count_queens(4) == 2
+    expect count_queens(8) == 92
+}

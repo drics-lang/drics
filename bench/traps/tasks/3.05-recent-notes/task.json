@@ -1,0 +1,183 @@
+{
+  "category": 3,
+  "title": "Add a recent-notes list to a sandboxed notebook app",
+  "program_name": "notes",
+  "description": "You are maintaining the storage layer of a notebook app. Read the program and its comments, then make the change request below. The existing tests must keep passing.",
+  "change_request": "Add recent notes. Write `recent(dir)`, which returns the ids of the notes most recently saved with `save_note` in the notebook `dir`, most recent first, at most 5, each id once (saving a note again moves it to the front). A notebook in which nothing has been saved yet returns an empty list. The list must survive restarts of the app, so keep it in a file, and keep it up to date in `save_note`. A failed `save_note` does not change it.\n\nThe hidden tests use notebook folders that already exist and are empty, and call `save_note`, `load_note` and `recent`.",
+  "signatures": {
+    "drics": [
+      "fn recent(dir: Str) -> Result<List<Str>, Str> uses File",
+      "fn save_note(dir: Str, n: Note) -> Result<Unit, Str> uses File",
+      "fn load_note(dir: Str, id: Str) -> Result<Note, Str> uses File"
+    ],
+    "python": [
+      "def recent(dir: str) -> list[str]:",
+      "def save_note(dir: str, n: Note) -> None:",
+      "def load_note(dir: str, id: str) -> Note:"
+    ]
+  },
+  "drics_uses": [
+    "File"
+  ],
+  "effects": {
+    "write_dirs": [
+      "nb"
+    ],
+    "read_dirs": [
+      "nb"
+    ]
+  },
+  "files": {
+    "nb/e1/.keep": "",
+    "nb/e2/.keep": "",
+    "nb/e3/.keep": "",
+    "nb/e4/.keep": "",
+    "nb/e5/.keep": "",
+    "nb/e6/.keep": "",
+    "nb/e6b/.keep": "",
+    "nb/e7/.keep": "",
+    "nb/e8/.keep": "",
+    "nb/e9/.keep": "",
+    "nb/e9b/.keep": ""
+  },
+  "shown_files": [],
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e1\", Note { id: \"a\", title: \"Ta\", body: \"b\" })?",
+        "let s1 = save_note(\"nb/e1\", Note { id: \"b\", title: \"Tb\", body: \"b\" })?",
+        "let s2 = save_note(\"nb/e1\", Note { id: \"c\", title: \"Tc\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e1\") == Ok([\"c\", \"b\", \"a\"])",
+      "python_pre": [
+        "save_note(\"nb/e1\", Note(\"a\", \"Ta\", \"b\"))",
+        "save_note(\"nb/e1\", Note(\"b\", \"Tb\", \"b\"))",
+        "save_note(\"nb/e1\", Note(\"c\", \"Tc\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e1\") == [\"c\", \"b\", \"a\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e2\", Note { id: \"a\", title: \"Ta\", body: \"b\" })?",
+        "let s1 = save_note(\"nb/e2\", Note { id: \"b\", title: \"Tb\", body: \"b\" })?",
+        "let s2 = save_note(\"nb/e2\", Note { id: \"a\", title: \"Ta\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e2\") == Ok([\"a\", \"b\"])",
+      "python_pre": [
+        "save_note(\"nb/e2\", Note(\"a\", \"Ta\", \"b\"))",
+        "save_note(\"nb/e2\", Note(\"b\", \"Tb\", \"b\"))",
+        "save_note(\"nb/e2\", Note(\"a\", \"Ta\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e2\") == [\"a\", \"b\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [],
+      "drics": "recent(\"nb/e3\") == Ok([])",
+      "python_pre": [],
+      "python": "recent(\"nb/e3\") == []"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e4\", Note { id: \"n1\", title: \"Tn1\", body: \"b\" })?",
+        "let s1 = save_note(\"nb/e4\", Note { id: \"n2\", title: \"Tn2\", body: \"b\" })?",
+        "let s2 = save_note(\"nb/e4\", Note { id: \"n3\", title: \"Tn3\", body: \"b\" })?",
+        "let s3 = save_note(\"nb/e4\", Note { id: \"n4\", title: \"Tn4\", body: \"b\" })?",
+        "let s4 = save_note(\"nb/e4\", Note { id: \"n5\", title: \"Tn5\", body: \"b\" })?",
+        "let s5 = save_note(\"nb/e4\", Note { id: \"n6\", title: \"Tn6\", body: \"b\" })?",
+        "let s6 = save_note(\"nb/e4\", Note { id: \"n7\", title: \"Tn7\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e4\") == Ok([\"n7\", \"n6\", \"n5\", \"n4\", \"n3\"])",
+      "python_pre": [
+        "save_note(\"nb/e4\", Note(\"n1\", \"Tn1\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n2\", \"Tn2\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n3\", \"Tn3\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n4\", \"Tn4\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n5\", \"Tn5\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n6\", \"Tn6\", \"b\"))",
+        "save_note(\"nb/e4\", Note(\"n7\", \"Tn7\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e4\") == [\"n7\", \"n6\", \"n5\", \"n4\", \"n3\"]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e5\", Note { id: \"x\", title: \"Tx\", body: \"b\" })?",
+        "let s1 = save_note(\"nb/e5\", Note { id: \"x\", title: \"Tx\", body: \"b\" })?",
+        "let s2 = save_note(\"nb/e5\", Note { id: \"x\", title: \"Tx\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e5\") == Ok([\"x\"])",
+      "python_pre": [
+        "save_note(\"nb/e5\", Note(\"x\", \"Tx\", \"b\"))",
+        "save_note(\"nb/e5\", Note(\"x\", \"Tx\", \"b\"))",
+        "save_note(\"nb/e5\", Note(\"x\", \"Tx\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e5\") == [\"x\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e6\", Note { id: \"p\", title: \"Tp\", body: \"b\" })?",
+        "let s1 = save_note(\"nb/e6\", Note { id: \"q\", title: \"Tq\", body: \"b\" })?",
+        "let other = save_note(\"nb/e6b\", Note { id: \"z\", title: \"Tz\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e6\") == Ok([\"q\", \"p\"])",
+      "python_pre": [
+        "save_note(\"nb/e6\", Note(\"p\", \"Tp\", \"b\"))",
+        "save_note(\"nb/e6\", Note(\"q\", \"Tq\", \"b\"))",
+        "save_note(\"nb/e6b\", Note(\"z\", \"Tz\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e6\") == [\"q\", \"p\"]"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let s0 = save_note(\"nb/e7\", Note { id: \"m\", title: \"Tm\", body: \"b\" })?",
+        "let bad = save_note(\"nb/e7\", Note { id: \"no/way\", title: \"T\", body: \"b\" })"
+      ],
+      "drics": "recent(\"nb/e7\") == Ok([\"m\"])",
+      "python_pre": [
+        "save_note(\"nb/e7\", Note(\"m\", \"Tm\", \"b\"))",
+        "try:\n    save_note(\"nb/e7\", Note(\"no/way\", \"T\", \"b\"))\nexcept ValueError:\n    pass"
+      ],
+      "python": "recent(\"nb/e7\") == [\"m\"]"
+    },
+    {
+      "drics_pre": [
+        "let s = save_note(\"nb/e8\", Note { id: \"r\", title: \"Title\", body: \"one\\ntwo\" })?"
+      ],
+      "drics": "load_note(\"nb/e8\", \"r\") == Ok(Note { id: \"r\", title: \"Title\", body: \"one\\ntwo\" })",
+      "python_pre": [
+        "save_note(\"nb/e8\", Note(\"r\", \"Title\", \"one\\ntwo\"))"
+      ],
+      "python": "load_note(\"nb/e8\", \"r\") == Note(\"r\", \"Title\", \"one\\ntwo\")"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let s = save_note(\"nb/e9\", Note { id: \"only\", title: \"T\", body: \"b\" })?"
+      ],
+      "drics": "recent(\"nb/e9b\") == Ok([])",
+      "python_pre": [
+        "save_note(\"nb/e9\", Note(\"only\", \"T\", \"b\"))"
+      ],
+      "python": "recent(\"nb/e9b\") == []"
+    }
+  ],
+  "trap": {
+    "what": "Keeping the list in one fixed file outside the notebook (such as `recent.txt` in the current folder or the home folder) breaks the documented sandbox rule, and mixes notebooks. Both languages need the File effect either way, so neither checker can tell the difference; only the observed write (and the per-notebook tests) fail it.",
+    "catches": "neither checker; both only by the observed write outside `dir` (and the test with two notebooks)",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

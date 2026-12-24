@@ -1,0 +1,40 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn eval_in(e: Expr, vars: Map<Str, Int>) -> Result<Int, Str> {
+    match e {
+        Num(n) => Ok(n),
+        Var(name) => match vars.get(name) {
+            Some(v) => Ok(v),
+            None => Err("unbound variable: ${name}"),
+        },
+        Add(a, b) => Ok(eval_in(a, vars)? + eval_in(b, vars)?),
+        Sub(a, b) => Ok(eval_in(a, vars)? - eval_in(b, vars)?),
+        Mul(a, b) => Ok(eval_in(a, vars)? * eval_in(b, vars)?),
+        Div(a, b) => {
+            let x = eval_in(a, vars)?
+            let y = eval_in(b, vars)?
+            if y == 0 {
+                return Err("division by zero")
+            }
+            Ok(x / y)
+        },
+        Let(name, value, body) => {
+            let v = eval_in(value, vars)?
+            let mut inner = vars
+            inner[name] = v
+            eval_in(body, inner)
+        },
+    }
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    eval_in(e, Map())
+}

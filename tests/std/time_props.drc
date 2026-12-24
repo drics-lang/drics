@@ -1,0 +1,89 @@
+// The laws of std.time for `drics test --props` (RFC 0011, 3.6; 0.9.14): RFC 3339 text reads
+// back as the instant it came from, at every Int (with --props=extreme, the ends of the range
+// too); the calendar counts days both ways; a zone's wall time goes back to an instant that
+// shows the same wall time, and to the instant itself outside a fold; `format` agrees with
+// `format_rfc3339` in UTC; and a seeded generator repeats itself.
+import std.random
+import std.time
+
+fn rfc3339_roundtrip(t: time.Instant) -> Bool
+    ensures result
+{
+    time.parse_rfc3339(time.format_rfc3339(t)) == Ok(t)
+}
+
+// RFC 3339 text with a whole second, written with an offset of `minutes` instead of `Z`.
+fn with_offset(t: time.Instant, minutes: Int) -> Str {
+    let local = time.add(t, time.minutes(minutes))
+    let text = time.format_rfc3339(local)
+    let sign = if minutes < 0 { "-" } else { "+" }
+    let m = minutes.abs()
+    let hh = (m / 60).to_str().pad_start(2, "0")
+    let mm = (m % 60).to_str().pad_start(2, "0")
+    text.slice(0, text.len() - 1) + "${sign}${hh}:${mm}"
+}
+
+fn offset_roundtrip(s: Int, minutes: Int) -> Bool
+    requires s > -9000000000 and s < 9000000000 and minutes > -1440 and minutes < 1440
+    ensures result
+{
+    let t = time.Instant { ns: s * 1000000000 }
+    time.parse_rfc3339(with_offset(t, minutes)) == Ok(t)
+}
+
+fn days_roundtrip(n: Int) -> Bool
+    requires n > -3000000 and n < 2900000
+    ensures result
+{
+    let epoch = time.Date { year: 1970, month: 1, day: 1 }
+    let d = time.add_days(epoch, n)
+    time.days_between(epoch, d) == n
+        and time.date(d.year, d.month, d.day) == Ok(d)
+        and time.weekday(time.add_days(d, 7)) == time.weekday(d)
+}
+
+// An instant `s` steps of about 50 minutes and `m` minutes from 1970, which reaches 95 years
+// either way.
+fn instant(s: Int, m: Int) -> time.Instant {
+    time.Instant { ns: s * 3000000000000 + m * 60000000000 }
+}
+
+fn zone_roundtrip(s: Int, m: Int, k: Int) -> Bool
+    requires s > -1000000 and s < 1000000 and m >= 0 and m < 60 and k >= 0 and k < 6
+    ensures result
+{
+    let t = instant(s, m)
+    let zone = [
+        "Europe/Berlin",
+        "America/New_York",
+        "Australia/Lord_Howe",
+        "Pacific/Apia",
+        "Asia/Kolkata",
+        "UTC",
+    ][k]
+    match time.in_zone(t, zone) {
+        Ok(dt) => match time.from_zone(dt, zone) {
+            Ok(back) => back.ns <= t.ns and time.in_zone(back, zone) == Ok(dt),
+            Err(_) => false,
+        },
+        Err(_) => false,
+    }
+}
+
+fn format_agrees(s: Int, m: Int) -> Bool
+    requires s > -1000000 and s < 1000000 and m >= 0 and m < 60
+    ensures result
+{
+    let t = instant(s, m)
+    time.format(time.utc(t), "%Y-%m-%dT%H:%M:%SZ") == Ok(time.format_rfc3339(t))
+}
+
+fn seeded_repeats(seed: Int, lo: Int, span: Int) -> Bool
+    requires span > 0 and span < 1000000000 and lo > -1000000000000 and lo < 1000000000000
+    ensures result
+{
+    let (a, g) = random.next_int(random.seeded(seed), lo, lo + span)
+    let (b, _) = random.next_int(random.seeded(seed), lo, lo + span)
+    let (x, _) = random.next_float(g)
+    a == b and a >= lo and a < lo + span and x >= 0.0 and x < 1.0
+}

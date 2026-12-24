@@ -1,0 +1,84 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// `pending` is ordered by descending time, so the next event is at the end.
+// A new event goes in front of all events with the same time, so it is taken after them.
+fn insert_position(pending: List<Event>, time: Int) -> Int {
+    let mut lo = 0
+    let mut hi = pending.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if pending[mid].time > time {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = []
+    for s in start {
+        let pos = insert_position(pending, s.time)
+        pending.insert(pos, s)
+    }
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while pending.len() > 0 {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let ev = match pending.pop() {
+            Some(x) => x,
+            None => return Ok(log),
+        }
+        taken += 1
+        log.push("${ev.time} ${ev.name}")
+        let followups = handler(ev)
+        for next in followups {
+            if next.time < ev.time {
+                return Err("${ev.name} at ${ev.time} schedules ${next.name} at ${next.time} in the past")
+            }
+            let pos = insert_position(pending, next.time)
+            pending.insert(pos, next)
+        }
+    }
+    Ok(log)
+}
+
+test "same time keeps scheduling order" {
+    let start = [Event { time: 0, name: "a" }, Event { time: 0, name: "b" }]
+    let res = simulate(start, fn(ev: Event) -> List<Event> {
+        if ev.name == "a" {
+            [Event { time: ev.time, name: "c" }, Event { time: ev.time, name: "d" }]
+        } else {
+            []
+        }
+    }, 10)
+    expect res == Ok(["0 a", "0 b", "0 c", "0 d"])
+}
+
+test "past event is an error" {
+    let start = [Event { time: 2, name: "ok" }, Event { time: 4, name: "late" }]
+    let res = simulate(start, fn(ev: Event) -> List<Event> {
+        if ev.name == "late" {
+            [Event { time: ev.time - 1, name: "oops" }]
+        } else {
+            []
+        }
+    }, 10)
+    expect res == Err("late at 4 schedules oops at 3 in the past")
+}
+
+test "limit" {
+    let start = [Event { time: 0, name: "t" }]
+    let res = simulate(start, fn(ev: Event) -> List<Event> {
+        [Event { time: ev.time + 1, name: "t" }]
+    }, 3)
+    expect res == Err("stopped after 3 events")
+}

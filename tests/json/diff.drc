@@ -1,0 +1,47 @@
+// The differential test of std.json's Rust fast path (tests/json_diff.rs): each line of the
+// file named by the first argument is a JSON text in base64. For each, this prints what
+// `json.decode` gives, as a `json.Value` and into a record, and the text of the value from
+// `json.encode` and `json.pretty`. tests/json_diff.rs runs it with the fast path and with
+// `DRICS_JSON=reference`, on the tree-walker and the VM, and compares the outputs.
+import std.base64
+import std.json
+
+type Point {
+    x: Int
+    y: Option<Float>
+    tags: List<Str>
+    big: Option<BigInt>
+}
+
+fn show(text: Str) -> Str {
+    let r: Result<json.Value, Str> = json.decode(text)
+    let typed: Result<Point, Str> = json.decode(text)
+    let t = match typed {
+        Ok(p) => "point ${json.encode(p)}",
+        Err(e) => "point error ${e}",
+    }
+    match r {
+        Ok(v) => "ok ${v}\n${json.encode(v)}\n${json.pretty(v)}\n${t}",
+        Err(e) => "error ${e}\n${t}",
+    }
+}
+
+fn main() uses Io, File, Env {
+    let path = args().first().unwrap_or("")
+    let lines = match read_file(path) {
+        Ok(s) => s.lines(),
+        Err(e) => {
+            eprint(e)
+            exit(2)
+        },
+    }
+    let mut i = 0
+    for line in lines {
+        let text = match base64.decode(line) {
+            Ok(b) => b.utf8().unwrap_or(""),
+            Err(e) => e,
+        }
+        print("#${i} ${show(text)}")
+        i += 1
+    }
+}

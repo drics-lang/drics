@@ -1,0 +1,23 @@
+// shop/settings.drc: single settings by name, with defaults, for code that needs one value.
+// Reads the environment through `config`.
+import shop.config
+import shop.text
+
+// The setting SHOP_<name>, or `default`.
+pub fn get(name: Str, default: Str) -> Str uses Env {
+    config.or_default(name, default)
+}
+
+// The setting SHOP_<name> as a whole number, or `default`. Fails if it is not one.
+pub fn get_int(name: Str, default: Int) -> Result<Int, Str> uses Env {
+    let v = config.or_default(name, "")
+    if v == "" {
+        return Ok(default)
+    }
+    text.nat(v, "SHOP_" + name).map_err(fn(e) { "SHOP_${name} must be a whole number, got ${v}" })
+}
+
+// Whether the setting SHOP_<name> is `1`.
+pub fn flag(name: Str) -> Bool uses Env {
+    config.or_default(name, "0") == "1"
+}

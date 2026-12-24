@@ -1,0 +1,57 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// A pending event and the order in which it was scheduled.
+type Pending {
+    event: Event
+    seq: Int
+}
+
+// The index of the pending event to take next: smallest time, then smallest seq.
+fn next_index(queue: List<Pending>) -> Int
+    requires queue.len() > 0
+{
+    let mut best = 0
+    let mut i = 0
+    let mut best_p = queue[0]
+    for p in queue {
+        if p.event.time < best_p.event.time
+            or (p.event.time == best_p.event.time and p.seq < best_p.seq) {
+            best = i
+            best_p = p
+        }
+        i = i + 1
+    }
+    best
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut queue: List<Pending> = []
+    let mut seq = 0
+    for ev in start {
+        queue.push(Pending { event: ev, seq: seq })
+        seq = seq + 1
+    }
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while not queue.is_empty() {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let ev = queue.remove(next_index(queue)).event
+        log.push("${ev.time} ${ev.name}")
+        taken = taken + 1
+        for next in handler(ev) {
+            if next.time < ev.time {
+                return Err("${ev.name} at ${ev.time} schedules ${next.name} at ${next.time} in the past")
+            }
+            queue.push(Pending { event: next, seq: seq })
+            seq = seq + 1
+        }
+    }
+    Ok(log)
+}

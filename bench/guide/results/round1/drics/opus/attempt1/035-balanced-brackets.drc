@@ -1,0 +1,50 @@
+// Returns the code of the opening bracket matched by a closing bracket code,
+// or 0 if the code is not a closing bracket.
+fn opener_for(code: Int) -> Int {
+    match code {
+        41 => 40,    // ( )
+        93 => 91,    // [ ]
+        125 => 123,  // curly braces
+        _ => 0,
+    }
+}
+
+fn is_opener(code: Int) -> Bool {
+    code == 40 or code == 91 or code == 123
+}
+
+fn is_balanced(s: Str) -> Bool {
+    let mut stack: List<Int> = []
+    for c in s {
+        let code = c.code()
+        if is_opener(code) {
+            stack.push(code)
+        } else {
+            let want = opener_for(code)
+            if want != 0 {
+                match stack.pop() {
+                    Some(top) => {
+                        if top != want { return false }
+                    },
+                    None => { return false },
+                }
+            }
+        }
+    }
+    stack.is_empty()
+}
+
+test "is_balanced" {
+    expect is_balanced("")
+    expect is_balanced("a(b[c]d)e")
+    expect is_balanced("()[]")
+    expect not is_balanced("(]")
+    expect not is_balanced("([)]")
+    expect not is_balanced("(")
+    expect not is_balanced(")")
+    let open = from_code(123)
+    let close = from_code(125)
+    expect is_balanced("([]${open}${close})")
+    expect not is_balanced("${open})")
+    expect not is_balanced("${close}${open}")
+}

@@ -1,0 +1,24 @@
+fn to_roman(n: Int) -> Result<Str, Str> {
+    if n < 1 or n > 3999 { return Err("out of range") }
+    let values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+    let symbols = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"]
+    let mut rest = n
+    let mut out = ""
+    for i in range(0, values.len()) {
+        while rest >= values[i] {
+            out += symbols[i]
+            rest -= values[i]
+        }
+    }
+    Ok(out)
+}
+
+test "to_roman" {
+    expect to_roman(1) == Ok("I")
+    expect to_roman(4) == Ok("IV")
+    expect to_roman(9) == Ok("IX")
+    expect to_roman(1994) == Ok("MCMXCIV")
+    expect to_roman(3999) == Ok("MMMCMXCIX")
+    expect to_roman(0) == Err("out of range")
+    expect to_roman(4000) == Err("out of range")
+}

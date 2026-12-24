@@ -1,0 +1,249 @@
+// std.path: paths as text (RFC 0011, 2.1; release 0.9.12). Pure, and written in Drics, so it
+// behaves the same on every engine. Paths are separated by `/`.
+//
+//     import std.path
+//     path.join("docs", "guide.md")          // "docs/guide.md"
+//     path.parent("docs/ref/a.md")           // "docs/ref"
+//     path.name("docs/ref/a.md")             // "a.md"
+//     path.stem("a.tar.gz")                  // "a.tar"
+//     path.ext("a.tar.gz")                   // ".gz"
+//     path.normalize("a/./b/../c/")          // "a/c"
+//     path.glob_match("docs/**/*.md", "docs/ref/a.md")   // true
+//
+// Nothing here reads the file system. `normalize` works on the text alone, so it does not know
+// where a symbolic link leads: `link/..` becomes `.` even when `link` points elsewhere. The
+// sandbox resolves links itself before it compares a path with a grant (see `std.fs`).
+
+// `p` without the `/`s at its end, except a path that is only `/`s, which is `/`.
+fn trim_end_slashes(p: Str) -> Str {
+    let mut t = p
+    while t.len() > 1 and t.ends_with("/") {
+        t = t.slice(0, t.len() - 1)
+    }
+    t
+}
+
+// Where the last `/` of `t` is, if it has one.
+fn last_slash(t: Str) -> Option<Int> {
+    let cs = t.chars()
+    let mut i = cs.len() - 1
+    while i >= 0 {
+        if cs[i] == "/" {
+            return Some(i)
+        }
+        i -= 1
+    }
+    None
+}
+
+// `b` after `a`, with one `/` between them. An absolute `b` is the result on its own, and an
+// empty side gives the other. The result is not normalized: `join("a", "../b")` is `a/../b`.
+pub fn join(a: Str, b: Str) -> Str {
+    if b.starts_with("/") or a.is_empty() {
+        b
+    } else if b.is_empty() {
+        a
+    } else if a.ends_with("/") {
+        a + b
+    } else {
+        a + "/" + b
+    }
+}
+
+// The directory that holds `p`, from its text: `parent("a/b")` is `a`, `parent("a")` is `.`,
+// `parent("/a")` and `parent("/")` are `/`. Slashes at the end of `p` are ignored.
+pub fn parent(p: Str) -> Str {
+    let t = trim_end_slashes(p)
+    match last_slash(t) {
+        None => ".",
+        Some(i) => {
+            let head = trim_end_slashes(t.slice(0, i))
+            if head.is_empty() { "/" } else { head }
+        },
+    }
+}
+
+// The last part of `p`: `name("a/b.md")` is `b.md`. Slashes at the end are ignored, and the
+// root and the empty path have no name (`""`).
+pub fn name(p: Str) -> Str {
+    let t = trim_end_slashes(p)
+    if t == "/" {
+        return ""
+    }
+    match last_slash(t) {
+        None => t,
+        Some(i) => t.slice(i + 1, t.len()),
+    }
+}
+
+// Where the extension of a name starts: its last `.`, unless that is the first character.
+fn dot(n: Str) -> Option<Int> {
+    let cs = n.chars()
+    let mut i = cs.len() - 1
+    while i > 0 {
+        if cs[i] == "." {
+            return Some(i)
+        }
+        i -= 1
+    }
+    None
+}
+
+// The name of `p` without its extension: `stem("a.tar.gz")` is `a.tar`, `stem(".bashrc")` is
+// `.bashrc`. Always `stem(p) + ext(p) == name(p)`.
+pub fn stem(p: Str) -> Str {
+    let n = name(p)
+    match dot(n) { Some(i) => n.slice(0, i), None => n }
+}
+
+// The extension of `p`'s name, with its dot: `ext("a.tar.gz")` is `.gz`, `ext("Makefile")` and
+// `ext(".bashrc")` are `""`.
+pub fn ext(p: Str) -> Str {
+    let n = name(p)
+    match dot(n) { Some(i) => n.slice(i, n.len()), None => "" }
+}
+
+// `p` with `.` parts, repeated `/`s and a `/` at the end removed, and each `..` taking away the
+// part before it, from the text alone: `normalize("a/./b/../c/")` is `a/c`. A relative path
+// keeps the `..`s that climb above it (`../x`); at the root, `..` stays at the root. The empty
+// path is `.`.
+pub fn normalize(p: Str) -> Str {
+    let absolute = p.starts_with("/")
+    let mut kept = []
+    for part in p.split("/") {
+        if part == "" or part == "." {
+            continue
+        }
+        if part == ".." {
+            if kept.len() > 0 and kept[kept.len() - 1] != ".." {
+                kept.pop()
+            } else if not absolute {
+                kept.push("..")
+            }
+        } else {
+            kept.push(part)
+        }
+    }
+    let body = kept.join("/")
+    if absolute { "/" + body } else if body.is_empty() { "." } else { body }
+}
+
+// The index after the character class that starts at `p[i]` (a `[`), and whether it holds
+// `c`; None if the class has no closing `]`, so the `[` is an ordinary character. A class
+// holds characters and ranges (`[a-z0-9_]`); `[!...]` holds every other character.
+fn class(p: List<Str>, i: Int, c: Str) -> Option<(Int, Bool)> {
+    let mut k = i + 1
+    let negate = k < p.len() and p[k] == "!"
+    if negate {
+        k += 1
+    }
+    let mut found = false
+    let mut first = true
+    while k < p.len() {
+        if p[k] == "]" and not first {
+            return Some((k + 1, found != negate))
+        }
+        first = false
+        if k + 2 < p.len() and p[k + 1] == "-" and p[k + 2] != "]" {
+            if c.code() >= p[k].code() and c.code() <= p[k + 2].code() {
+                found = true
+            }
+            k += 3
+        } else {
+            if p[k] == c {
+                found = true
+            }
+            k += 1
+        }
+    }
+    None
+}
+
+// One part of a path against one part of a pattern: `*` is any run of characters, `?` one
+// character, `[...]` one character of a class, and anything else itself.
+fn part_match(p: List<Str>, s: List<Str>) -> Bool {
+    let mut pi = 0
+    let mut si = 0
+    let mut star = -1
+    let mut mark = 0
+    while si < s.len() {
+        let mut step = -1
+        if pi < p.len() and p[pi] == "*" {
+            star = pi
+            mark = si
+            pi += 1
+            continue
+        }
+        if pi < p.len() {
+            if p[pi] == "?" {
+                step = pi + 1
+            } else if p[pi] == "[" {
+                match class(p, pi, s[si]) {
+                    Some((next, held)) => {
+                        if held {
+                            step = next
+                        }
+                    },
+                    None => {
+                        if s[si] == "[" {
+                            step = pi + 1
+                        }
+                    },
+                }
+            } else if p[pi] == s[si] {
+                step = pi + 1
+            }
+        }
+        if step >= 0 {
+            pi = step
+            si += 1
+        } else if star >= 0 {
+            pi = star + 1
+            mark += 1
+            si = mark
+        } else {
+            return false
+        }
+    }
+    while pi < p.len() and p[pi] == "*" {
+        pi += 1
+    }
+    pi == p.len()
+}
+
+// True if `path` matches the glob `pattern`, part by part between `/`s: `*`, `?` and `[...]`
+// match within one part, and a part that is `**` matches any number of whole parts, none
+// included (`docs/**/*.md` matches `docs/a.md` and `docs/x/y/a.md`). There are no braces
+// (`{a,b}`), and `*` also matches names that start with `.`. Both are compared as text, so
+// normalize them first if they may hold `.` or `..`.
+pub fn glob_match(pattern: Str, path: Str) -> Bool {
+    let ps = pattern.split("/")
+    let ts = path.split("/")
+    let np = ps.len()
+    let nt = ts.len()
+    // `next[j]`: the parts of the pattern after `i` match the path's parts from `j`.
+    let mut next = []
+    for j in range(0, nt + 1) {
+        next.push(j == nt)
+    }
+    let mut i = np - 1
+    while i >= 0 {
+        let pc = ps[i].chars()
+        // The row for `i`, from `j = nt` down to 0; its last item is the one for `j + 1`.
+        let mut back = []
+        let mut j = nt
+        while j >= 0 {
+            let later = j < nt and back[back.len() - 1]
+            let v = if ps[i] == "**" {
+                next[j] or later
+            } else {
+                j < nt and next[j + 1] and part_match(pc, ts[j].chars())
+            }
+            back.push(v)
+            j -= 1
+        }
+        next = back.reverse()
+        i -= 1
+    }
+    next[0]
+}

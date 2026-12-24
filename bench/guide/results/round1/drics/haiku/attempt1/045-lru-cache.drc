@@ -1,0 +1,70 @@
+fn parse_num(s: Str) -> Option<Int> {
+    match s.parse_int() {
+        Ok(x) => Some(x),
+        Err(_) => None,
+    }
+}
+
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut entries: List<(Int, Int)> = []
+    let mut results: List<Int> = []
+    for i in range(0, ops.len()) {
+        let n = i + 1
+        let w = ops[i].words()
+        if w.len() == 0 { return Err("op ${n}: empty op") }
+        let cmd = w[0]
+        if cmd == "put" {
+            if w.len() != 3 { return Err("op ${n}: wrong number of arguments") }
+            let ks = w[1]
+            let ko = parse_num(ks)
+            if ko.is_none() { return Err("op ${n}: bad number: ${ks}") }
+            let vs = w[2]
+            let vo = parse_num(vs)
+            if vo.is_none() { return Err("op ${n}: bad number: ${vs}") }
+            let k = ko.unwrap_or(0)
+            let v = vo.unwrap_or(0)
+            let mut kept: List<(Int, Int)> = []
+            for e in entries {
+                if e.0 != k { kept.push(e) }
+            }
+            kept.push((k, v))
+            if kept.len() > capacity {
+                entries = kept.slice(1, kept.len())
+            } else {
+                entries = kept
+            }
+        } else if cmd == "get" {
+            if w.len() != 2 { return Err("op ${n}: wrong number of arguments") }
+            let ks = w[1]
+            let ko = parse_num(ks)
+            if ko.is_none() { return Err("op ${n}: bad number: ${ks}") }
+            let k = ko.unwrap_or(0)
+            let mut kept: List<(Int, Int)> = []
+            let mut hit: Option<Int> = None
+            for e in entries {
+                if e.0 == k {
+                    hit = Some(e.1)
+                } else {
+                    kept.push(e)
+                }
+            }
+            match hit {
+                Some(v) => {
+                    kept.push((k, v))
+                    entries = kept
+                    results.push(v)
+                },
+                None => { results.push(-1) },
+            }
+        } else {
+            return Err("op ${n}: unknown command: ${cmd}")
+        }
+    }
+    Ok(results)
+}
+
+test "lru examples" {
+    expect lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"]) == Ok([10, -1, 30, 10])
+}

@@ -1,0 +1,193 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,8 +1,9 @@
+ """The order and inventory service.
+ 
+ A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-folder, prices and checks every order, appends one audit line per order to the audit log, and
+-prints a daily report.
++folder, prices and checks every order, appends to the audit log one line per order (plus one per
++backordered line), and prints a daily report. An order ships what is in stock and backorders the
++rest; it is rejected if nothing ships.
+ 
+ Modules, in dependency order:
+ 
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -15,18 +15,26 @@
+     return f"ORDER {r.order_id} {r.customer} {r.total}"
+ 
+ 
++def backorder_event(order_id: str, sku: str, units: int) -> str:
++    """The audit line of one backordered line of an accepted order. Pure."""
++    return f"BACKORDER {order_id} {sku} {units}"
++
++
+ def reject_event(order_id: str, why: str) -> str:
+     """The audit line of a rejected order; the reason is the rest of the line. Pure."""
+     return f"REJECT {order_id} {why}"
+ 
+ 
+ def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++    """The batch's audit lines: accepted and rejected orders, in the order they were read, each
++    accepted order followed by its backordered lines. Pure.
++    """
+     out: list[str] = []
+     for o in orders:
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+             out.append(receipt_event(r))
++            out.extend(backorder_event(r.order_id, sku, n) for sku, n in r.backorders)
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -20,6 +20,8 @@
+     discount: int
+     tax: int
+     total: int          # subtotal - discount + tax
++    # (sku, units not shipped) per backordered line, in the order's line order
++    backorders: list[tuple[str, int]] = field(default_factory=list)
+ 
+ 
+ @dataclass
+@@ -31,28 +33,42 @@
+ 
+ def place_order(catalog: list[Product], stock: dict[str, int], order: Order,
+                 tax_bps: int) -> tuple[Receipt, dict[str, int]]:
+-    """Price one order and take its units out of the stock. Pure.
++    """Price one order and take its shipped units out of the stock. Pure.
+ 
+-    Returns the receipt and the new stock. An order is all or nothing: raises ValueError with the
+-    reason, and ``stock`` is never changed.
++    Each line ships as many of its units as are in stock, taking from the stock in line order; the
++    rest of the line is backordered. Only shipped units are on the receipt and priced.
++
++    Returns the receipt and the new stock. Raises ValueError with the reason if the order is
++    rejected: a bad line, then nothing in stock, then an unknown discount code. ``stock`` is never
++    changed.
+     """
+     if not order.lines:
+         raise ValueError("no items")
+-    left = stock
+-    lines: list[PricedLine] = []
++    products: list[Product] = []
+     for item in order.lines:
+         if item.qty <= 0:
+             raise ValueError(f"bad quantity {item.qty} for {item.sku}")
+         p = find_product(catalog, item.sku)
+         if p is None:
+             raise ValueError(f"unknown SKU {item.sku}")
+-        left = reserve(left, item.sku, item.qty)
+-        lines.append(price_line(p, item.qty))
++        products.append(p)
++    left = stock
++    lines: list[PricedLine] = []
++    backorders: list[tuple[str, int]] = []
++    for item, p in zip(order.lines, products):
++        shipped = min(item.qty, left.get(item.sku, 0))
++        if shipped > 0:
++            left = reserve(left, item.sku, shipped)
++            lines.append(price_line(p, shipped))
++        if shipped < item.qty:
++            backorders.append((item.sku, item.qty - shipped))
++    if not lines:
++        raise ValueError("nothing in stock")
+     sub = subtotal(lines)
+     off = total_discount(lines, order.codes)
+     t = tax(sub - off, tax_bps)
+     r = Receipt(order_id=order.id, customer=order.customer, lines=lines, subtotal=sub,
+-                discount=off, tax=t, total=sub - off + t)
++                discount=off, tax=t, total=sub - off + t, backorders=backorders)
+     return r, left
+ 
+ 
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -32,6 +32,11 @@
+     out += "Units sold:\n"
+     for sku, n in units_sold(b):
+         out += f"  {sku}: {n}\n"
++    backorders = [(r.order_id, sku, n) for r in b.receipts for sku, n in r.backorders]
++    if backorders:
++        out += "Backorders:\n"
++        for order_id, sku, n in backorders:
++            out += f"  {order_id} {sku}: {n}\n"
+     if b.rejected:
+         out += "Rejected:\n"
+         for order_id, why in b.rejected:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -11,24 +11,60 @@
+         r, left = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)
+         self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6606))
+         self.assertEqual((left["KB-01"], left["CB-02"]), (4, 17))
+-        with self.assertRaisesRegex(ValueError, "^not enough BK-04: have 2, need 3$"):
+-            place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
++        self.assertEqual(r.backorders, [])
+         with self.assertRaisesRegex(ValueError, "^unknown SKU ZZ-01$"):
+             place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800)
+ 
+-    def test_a_batch_is_all_or_nothing_per_order(self):
+-        os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
++    def test_a_short_line_ships_what_is_in_stock(self):
++        stock = test_stock()
++        r, left = place_order(test_catalog(), stock, order("A1", "BK-04x3", "SAVE10"), 800)
++        self.assertEqual([(l.sku, l.qty, l.total) for l in r.lines], [("BK-04", 2, 7000)])
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (7000, 700, 504, 6804))
++        self.assertEqual(r.backorders, [("BK-04", 1)])
++        self.assertEqual((left["BK-04"], stock["BK-04"]), (0, 2))
++
++    def test_lines_of_the_same_sku_share_the_stock(self):
++        r, left = place_order(test_catalog(), test_stock(), order("A1", "BK-04x1;BK-04x3;BK-04x2", ""), 800)
++        self.assertEqual([(l.sku, l.qty) for l in r.lines], [("BK-04", 1), ("BK-04", 1)])
++        self.assertEqual(r.backorders, [("BK-04", 2), ("BK-04", 2)])
++        self.assertEqual(left["BK-04"], 0)
++
++    def test_discounts_count_shipped_units_only(self):
++        stock = {"ST-05": 3}
++        r, _ = place_order(test_catalog(), stock, order("A1", "ST-05x8", "STICKERS"), 0)
++        self.assertEqual((r.subtotal, r.discount, r.total), (750, 0, 750))
++
++    def test_rejections_and_their_precedence(self):
++        cases = [
++            ("BK-04x1", "BOGUS", "nothing in stock"),
++            ("BK-04x1;ZZ-01x1", "BOGUS", "unknown SKU ZZ-01"),
++            ("BK-04x1;KB-01x0", "BOGUS", "bad quantity 0 for KB-01"),
++            ("KB-01x1;BK-04x1", "BOGUS", "unknown discount code BOGUS"),
++        ]
++        for items, codes, why in cases:
++            with self.subTest(items=items):
++                stock = {"KB-01": 5 if "discount" in why else 0, "BK-04": 0}
++                before = dict(stock)
++                b = process_orders(test_catalog(), stock, [order("A1", items, codes)], 800)
++                self.assertEqual((b.receipts, b.rejected), ([], [("A1", why)]))
++                self.assertEqual(b.stock, before)
++
++    def test_backorders_in_a_batch(self):
++        os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x7;BK-04x5", ""), order("A3", "BK-04x1", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+-        self.assertEqual(len(b.receipts), 2)
+-        self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+-        self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        self.assertEqual(b.rejected, [("A3", "nothing in stock")])
++        self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 0))
++        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "ORDER A2 test 30775",
++                                                "BACKORDER A2 KB-01 2", "BACKORDER A2 BK-04 4",
++                                                "REJECT A3 nothing in stock"])
++        self.assertIn("Units sold:\n  KB-01: 5\n  BK-04: 2\nBackorders:\n  A2 KB-01: 2\n  A2 BK-04: 4\n"
++                      "Rejected:\n  A3: nothing in stock\n", render_report(b, 3))
+ 
+     def test_report(self):
+-        os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
++        os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "ZZ-01x1", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+         text = render_report(b, 3)
++        self.assertNotIn("Backorders:", text)
+         self.assertIn("Orders: 1 accepted, 1 rejected\n", text)
+         self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
+         self.assertIn("Units sold:\n  CB-02: 3\n  KB-01: 1\n", text)

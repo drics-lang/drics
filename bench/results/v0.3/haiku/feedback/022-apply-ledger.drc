@@ -1,0 +1,39 @@
+type Txn {
+    kind: Str
+    amount: Int
+}
+
+fn apply_ledger(balance: Int, txns: List<Txn>) -> Result<Int, Str> {
+    let mut bal = balance
+    let mut n = 0
+    for t in txns {
+        n = n + 1
+        if not (t.kind == "deposit" or t.kind == "withdraw") {
+            return Err("txn ${n}: unknown kind ${t.kind}")
+        }
+        if t.amount <= 0 {
+            return Err("txn ${n}: bad amount")
+        }
+        if t.kind == "withdraw" {
+            if t.amount > bal {
+                return Err("txn ${n}: insufficient funds")
+            }
+            bal = bal - t.amount
+        } else {
+            bal = bal + t.amount
+        }
+    }
+    Ok(bal)
+}
+
+test "deposit then withdraw" {
+    expect apply_ledger(100, [Txn { kind: "deposit", amount: 50 }, Txn { kind: "withdraw", amount: 30 }]) == Ok(120)
+}
+
+test "empty ledger keeps balance" {
+    expect apply_ledger(0, []) == Ok(0)
+}
+
+test "insufficient funds" {
+    expect apply_ledger(10, [Txn { kind: "withdraw", amount: 20 }]) == Err("txn 1: insufficient funds")
+}

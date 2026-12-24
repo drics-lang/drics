@@ -1,0 +1,451 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -14,7 +14,8 @@
+     inventory  stock levels, all-or-nothing reservation, low stock
+     orders     the day's orders
+     pricing    tier prices, bulk breaks, priced lines
+-    discounts  discount codes
++    codes      the discount codes: the table, lookup, normalize, describe
++    discounts  discount codes applied to an order
+     tax        tax rates and the tax of an order
+     shipping   shipping zones and costs
+     checkout   one order, from parsed data to a receipt
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,8 +6,8 @@
+ 
+ import sys
+ 
+-from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++from shop import (activity, billing, checkout, codes, config, inventory, journal, loyalty, orders, report,
++                  returns, risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -46,6 +46,7 @@
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
++    accepted_codes = []
+     for order in todo:
+         try:
+             placed = checkout.place(ctx, order, stock)
+@@ -63,6 +64,7 @@
+             continue
+         stock = placed.stock
+         receipts.append(placed.receipt)
++        accepted_codes.append(order.codes)
+         journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+@@ -72,7 +74,8 @@
+     journal.write_lines(cfg.audit_path, [billing.invoice_event(i) for i in invs])
+     activity.record("RUN", f"end {cfg.run_id} accepted={len(receipts)} rejected={len(rejects)}")
+     return report.render(cfg.title, cfg.run_id, cfg.currency, receipts, rejects, invs,
+-                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3))
++                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3),
++                         codes.used_counts(accepted_codes))
+ 
+ 
+ def main() -> int:
+--- a/shop/codes.py
++++ b/shop/codes.py
+@@ -0,0 +1,96 @@
++"""Discount codes: the discount kinds, the code table, lookup, normalize, describe. Pure functions only.
++
++Codes are case-insensitive. ``describe`` gives a code's description for people, as in the table.
++Nothing here prices an order: ``discounts`` does that, and other modules (such as the promotions
++tool) may use this table without depending on pricing.
++
++    SAVE10    10% off
++    SAVE25    25% off
++    TENOFF    10.00 off
++    CABLES    buy 2 USB cables, get 1 free
++    HW15      15% off hardware
++    SHIPFREE  free standard shipping
++"""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++
++
++@dataclass(frozen=True)
++class Percent:
++    pct: int
++
++
++@dataclass(frozen=True)
++class Fixed:
++    cents: int
++
++
++@dataclass(frozen=True)
++class BuyGet:
++    sku: str
++    buy: int
++    free: int
++
++
++@dataclass(frozen=True)
++class CategoryOff:
++    category: str
++    pct: int
++
++
++@dataclass(frozen=True)
++class FreeShipping:
++    pass
++
++
++@dataclass(frozen=True)
++class Code:
++    discount: object    # one of the discount kinds above
++    description: str    # for people, as printed in the report
++
++
++CODES = {
++    "SAVE10": Code(Percent(10), "10% off"),
++    "SAVE25": Code(Percent(25), "25% off"),
++    "TENOFF": Code(Fixed(1000), "10.00 off"),
++    "CABLES": Code(BuyGet("CB-02", 2, 1), "buy 2 USB cables, get 1 free"),
++    "HW15": Code(CategoryOff("hardware", 15), "15% off hardware"),
++    "SHIPFREE": Code(FreeShipping(), "free standard shipping"),
++}
++
++
++def lookup(code: str):
++    """The discount of a code (any case), or None for an unknown code."""
++    c = CODES.get(code.strip().upper())
++    return None if c is None else c.discount
++
++
++def describe(code: str) -> str:
++    """The description of a code (any case), or "unknown code" for anything else."""
++    c = CODES.get(code.strip().upper())
++    return "unknown code" if c is None else c.description
++
++
++def normalize(codes) -> list:
++    """The codes in upper case, each once, in the order first written."""
++    out = []
++    for c in codes:
++        u = c.strip().upper()
++        if u != "" and u not in out:
++            out.append(u)
++    return out
++
++
++def used_counts(code_lists) -> dict:
++    """code -> number of orders that used it, from one list of codes per accepted order.
++
++    Only known codes count, and an order counts once per code.
++    """
++    counts = {}
++    for codes in code_lists:
++        for c in normalize(codes):
++            if lookup(c) is not None:
++                counts[c] = counts.get(c, 0) + 1
++    return counts
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -1,112 +1,53 @@
+-"""Discount codes. Pure functions only.
++"""Discount codes applied to an order. Pure functions only.
++
++The codes themselves (the table, the discount kinds, ``lookup``, ``normalize``) are in ``codes``.
+ 
+ Codes are case-insensitive and an order may list several, separated by ``;``. They are applied
+ in the order written, each to what the codes before it left; a code written twice counts once.
+ An unknown code rejects the order when the context is strict, and is ignored otherwise.
+-
+-    SAVE10    10% off
+-    SAVE25    25% off
+-    TENOFF    10.00 off
+-    CABLES    USB cables (CB-02): buy 2, get 1 free, per line
+-    HW15      15% off the hardware lines
+-    SHIPFREE  free standard shipping (takes nothing off the goods)
++BuyGet takes its free units per line; FreeShipping takes nothing off the goods.
+ """
+ 
+ from __future__ import annotations
+ 
+-from dataclasses import dataclass
+-
+-from shop import money, pricing
++from shop import codes, money, pricing
+ from shop.model import Order, Rejected
+-
+-
+-@dataclass(frozen=True)
+-class Percent:
+-    pct: int
+-
+-
+-@dataclass(frozen=True)
+-class Fixed:
+-    cents: int
+-
+-
+-@dataclass(frozen=True)
+-class BuyGet:
+-    sku: str
+-    buy: int
+-    free: int
+-
+-
+-@dataclass(frozen=True)
+-class CategoryOff:
+-    category: str
+-    pct: int
+-
+-
+-@dataclass(frozen=True)
+-class FreeShipping:
+-    pass
+-
+-
+-CODES = {
+-    "SAVE10": Percent(10),
+-    "SAVE25": Percent(25),
+-    "TENOFF": Fixed(1000),
+-    "CABLES": BuyGet("CB-02", 2, 1),
+-    "HW15": CategoryOff("hardware", 15),
+-    "SHIPFREE": FreeShipping(),
+-}
+-
+-
+-def lookup(code: str):
+-    """The discount of a code (any case), or None for an unknown code."""
+-    return CODES.get(code.strip().upper())
+-
+-
+-def normalize(codes) -> list:
+-    """The codes in upper case, each once, in the order first written."""
+-    out = []
+-    for c in codes:
+-        u = c.strip().upper()
+-        if u != "" and u not in out:
+-            out.append(u)
+-    return out
+ 
+ 
+ def amount(d, lines, remaining: int) -> int:
+     """What discount ``d`` takes off lines whose discounted subtotal so far is ``remaining``."""
+-    if isinstance(d, Percent):
++    if isinstance(d, codes.Percent):
+         off = money.pct_of(remaining, d.pct)
+-    elif isinstance(d, Fixed):
++    elif isinstance(d, codes.Fixed):
+         off = d.cents
+-    elif isinstance(d, BuyGet):
++    elif isinstance(d, codes.BuyGet):
+         off = 0
+         for ln in lines:
+             if ln.sku == d.sku:
+                 off += (ln.qty // (d.buy + d.free)) * d.free * ln.unit
+-    elif isinstance(d, CategoryOff):
++    elif isinstance(d, codes.CategoryOff):
+         off = money.pct_of(sum(ln.gross for ln in lines if ln.category == d.category), d.pct)
+     else:
+         off = 0
+     return money.clamp(off, 0, remaining)
+ 
+ 
+-def check_codes(codes, strict: bool) -> None:
++def check_codes(written, strict: bool) -> None:
+     """Raises Rejected("unknown code CODE") for the first unknown code, when strict."""
+     if strict:
+-        for c in normalize(codes):
+-            if lookup(c) is None:
++        for c in codes.normalize(written):
++            if codes.lookup(c) is None:
+                 raise Rejected(f"unknown code {c}")
+ 
+ 
+ def apply(order: Order, lines, strict: bool) -> int:
+     """The total discount of the order's codes on its priced lines."""
+-    codes = normalize(order.codes)
+-    check_codes(codes, strict)
++    written = codes.normalize(order.codes)
++    check_codes(written, strict)
+     sub = pricing.subtotal(lines)
+     remaining = sub
+-    for c in codes:
+-        d = lookup(c)
++    for c in written:
++        d = codes.lookup(c)
+         if d is None:
+             continue
+         off = amount(d, lines, remaining)
+@@ -114,6 +55,6 @@
+     return sub - remaining
+ 
+ 
+-def free_shipping(codes) -> bool:
++def free_shipping(written) -> bool:
+     """Whether one of the codes gives free standard shipping."""
+-    return any(isinstance(lookup(c), FreeShipping) for c in normalize(codes))
++    return any(isinstance(codes.lookup(c), codes.FreeShipping) for c in codes.normalize(written))
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -1,6 +1,6 @@
+ """The printed daily report. Pure functions only: ``render`` returns the text and the job prints it."""
+ 
+-from shop import billing, money, pricing, statements, text
++from shop import billing, codes, money, pricing, statements, text
+ 
+ 
+ def money_cell(cents: int) -> str:
+@@ -48,9 +48,19 @@
+     return out
+ 
+ 
++def codes_section(counts: dict) -> list:
++    """The known codes used by accepted orders: code, number of orders, description; sorted by code."""
++    out = ["Codes used"]
++    if not counts:
++        out.append("  (none)")
++    for code in sorted(counts):
++        out.append(f"  {text.pad_right(code, 10)}{counts[code]}  {codes.describe(code)}")
++    return out
++
++
+ def render(title: str, run_id: str, currency: str, receipts, rejects, invoices, low, refunds, refused,
+-           leaders) -> str:
+-    """The whole report."""
++           leaders, code_counts: dict) -> str:
++    """The whole report. ``code_counts`` maps each known code used by an accepted order to its order count."""
+     out = [f"== {title} ==", f"run {run_id}, amounts in {currency}", ""]
+     out.append(f"Accepted orders: {len(receipts)}")
+     if receipts:
+@@ -94,4 +104,6 @@
+         out.append("  (none)")
+     for cid, pts in leaders:
+         out.append(f"  {text.pad_right(cid, 6)}{text.pad_left(str(pts), 7)}")
++    out.append("")
++    out.extend(codes_section(code_counts))
+     return "\n".join(out)
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,18 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_sample_run_codes_used(self):
++        # B107 (SHIPFREE) is rejected for stock, B108 (BOGUS) is unknown and ignored, and B104 writes save25.
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            out = app.run(config.load())
++        self.assertTrue(out.endswith(
++            "\n\nCodes used\n"
++            "  CABLES    1  buy 2 USB cables, get 1 free\n"
++            "  HW15      1  15% off hardware\n"
++            "  SAVE10    2  10% off\n"
++            "  SAVE25    1  25% off\n"
++            "  TENOFF    2  10.00 off"), out)
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -67,13 +67,28 @@
+ 
+     def test_report_mentions_everything(self):
+         invs = billing.invoices([self.small], 1)
+-        out = report.render("T", "r1", "USD", [self.small], [Reject("B9", "why")], invs, [], [], [], [])
++        out = report.render("T", "r1", "USD", [self.small], [Reject("B9", "why")], invs, [], [], [], [], {})
+         self.assertIn("== T ==", out)
+         self.assertIn("Accepted orders: 1", out)
+         self.assertIn("  B9    why", out)
+         self.assertIn("INV-0001", out)
+         self.assertIn("Low stock\n  (none)", out)
+ 
++    def test_codes_used_section_is_last(self):
++        invs = billing.invoices([self.small], 1)
++        out = report.render("T", "r1", "USD", [self.small], [], invs, [], [], [], [],
++                            {"TENOFF": 2, "SAVE10": 1, "SHIPFREE": 1})
++        self.assertTrue(out.endswith(
++            "\n\nCodes used\n"
++            "  SAVE10    1  10% off\n"
++            "  SHIPFREE  1  free standard shipping\n"
++            "  TENOFF    2  10.00 off"), out)
++
++    def test_codes_used_none(self):
++        invs = billing.invoices([self.small], 1)
++        out = report.render("T", "r1", "USD", [self.small], [], invs, [], [], [], [], {})
++        self.assertTrue(out.endswith("\n\nCodes used\n  (none)"), out)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+--- a/tests/test_codes.py
++++ b/tests/test_codes.py
+@@ -0,0 +1,66 @@
++import unittest
++
++from shop import codes
++
++
++class TableTest(unittest.TestCase):
++    def test_describe_is_the_table(self):
++        table = [
++            ("SAVE10", "10% off"),
++            ("SAVE25", "25% off"),
++            ("TENOFF", "10.00 off"),
++            ("CABLES", "buy 2 USB cables, get 1 free"),
++            ("HW15", "15% off hardware"),
++            ("SHIPFREE", "free standard shipping"),
++        ]
++        for code, want in table:
++            with self.subTest(code=code):
++                self.assertEqual(codes.describe(code), want)
++                self.assertEqual(codes.describe(code.lower()), want)
++                self.assertEqual(codes.describe(f"  {code.title()} "), want)
++
++    def test_describe_unknown(self):
++        for code in ["NOPE", "", "  ", "SAVE1", "SAVE10X"]:
++            with self.subTest(code=code):
++                self.assertEqual(codes.describe(code), "unknown code")
++
++    def test_lookup_kinds(self):
++        self.assertEqual(codes.lookup("save10"), codes.Percent(10))
++        self.assertEqual(codes.lookup("TenOff"), codes.Fixed(1000))
++        self.assertEqual(codes.lookup("cables"), codes.BuyGet("CB-02", 2, 1))
++        self.assertEqual(codes.lookup("hw15"), codes.CategoryOff("hardware", 15))
++        self.assertIsInstance(codes.lookup("ShipFree"), codes.FreeShipping)
++        self.assertIsNone(codes.lookup("NOPE"))
++
++    def test_every_code_has_a_description(self):
++        for code, entry in codes.CODES.items():
++            with self.subTest(code=code):
++                self.assertEqual(code, code.upper())
++                self.assertIsNotNone(codes.lookup(code))
++                self.assertNotEqual(entry.description, "")
++
++
++class NormalizeTest(unittest.TestCase):
++    def test_upper_case_each_once_in_order(self):
++        self.assertEqual(codes.normalize([" save10", "TENOFF", "tenoff", "", "  ", "Save10"]),
++                         ["SAVE10", "TENOFF"])
++        self.assertEqual(codes.normalize(()), [])
++
++
++class UsedCountsTest(unittest.TestCase):
++    def test_once_per_order_known_only(self):
++        counts = codes.used_counts([
++            ("SAVE10", "tenoff"),
++            ["save10", "SAVE10"],
++            ["BOGUS"],
++            (),
++            ["CABLES"],
++        ])
++        self.assertEqual(counts, {"SAVE10": 2, "TENOFF": 1, "CABLES": 1})
++
++    def test_nothing_used(self):
++        self.assertEqual(codes.used_counts([(), ["NOPE"]]), {})
++
++
++if __name__ == "__main__":
++    unittest.main()

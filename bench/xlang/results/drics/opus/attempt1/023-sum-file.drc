@@ -1,0 +1,33 @@
+fn parse_line(line: Str, number: Int) -> Result<Int, Str> {
+    line.trim().parse_int().map_err(fn(e) { "line ${number}: not a number" })
+}
+
+fn sum_text(text: Str) -> Result<Int, Str> {
+    let mut total = 0
+    let mut number = 0
+    for line in text.split("\n") {
+        number += 1
+        if not line.trim().is_empty() {
+            let n = parse_line(line, number)?
+            total += n
+        }
+    }
+    Ok(total)
+}
+
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+    sum_text(text)
+}
+
+test "sums lines and skips blanks" {
+    expect sum_text("1\n -2 \n\n+5\n") == Ok(4)
+}
+
+test "empty text sums to zero" {
+    expect sum_text("") == Ok(0)
+}
+
+test "reports the first bad line, counting blanks" {
+    expect sum_text("1\n\nabc\nxyz") == Err("line 3: not a number")
+}

@@ -1,0 +1,92 @@
+fn is_name_char(c: Str) -> Bool {
+    let k = c.code()
+    (k >= 48 and k <= 57) or (k >= 65 and k <= 90) or (k >= 97 and k <= 122) or k == 95
+}
+
+fn is_name(name: Str) -> Bool {
+    let cs = name.chars()
+    if cs.is_empty() { return false }
+    let first = cs[0].code()
+    if first >= 48 and first <= 57 { return false }
+    for c in cs {
+        if not is_name_char(c) { return false }
+    }
+    true
+}
+
+fn find_close(cs: List<Str>, start: Int) -> Option<Int> {
+    let mut j = start
+    while j < cs.len() {
+        if cs[j] == "}" { return Some(j) }
+        j += 1
+    }
+    None
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let cs = text.chars()
+    let n = cs.len()
+    let mut out = ""
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        let nxt = if i + 1 < n { cs[i + 1] } else { "" }
+        if c == "$" and nxt == "$" {
+            out = out + "$"
+            i += 2
+        } else if c == "$" and nxt == "{" {
+            if let Some(close) = find_close(cs, i + 2) {
+                let name = text.slice(i + 2, close)
+                if not is_name(name) {
+                    return Err("bad variable name: \"${name}\"")
+                }
+                match lookup(name) {
+                    Some(v) => out = out + v,
+                    None => return Err("undefined variable: ${name}"),
+                }
+                i = close + 1
+            } else {
+                return Err("unclosed \${ at ${i}")
+            }
+        } else {
+            out = out + c
+            i += 1
+        }
+    }
+    Ok(out)
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read ${path}"),
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let mut num = 0
+    for raw in text.lines() {
+        num += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        if let Some(eq) = line.index_of("=") {
+            let key = line.slice(0, eq).trim()
+            let raw_value = line.slice(eq + 1, line.len()).trim()
+            if not is_name(key) {
+                return Err("line ${num}: bad key: \"${key}\"")
+            }
+            let value = expand_vars(raw_value, fn(n: Str) -> Option<Str> {
+                match settings.get(n) {
+                    Some(v) => Some(v),
+                    None => env_var(n),
+                }
+            })
+            let v = match value {
+                Ok(x) => x,
+                Err(e) => return Err("line ${num}: ${e}"),
+            }
+            settings[key] = v
+        } else {
+            return Err("line ${num}: missing =")
+        }
+    }
+    Ok(settings)
+}

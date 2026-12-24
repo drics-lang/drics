@@ -1,0 +1,37 @@
+fn lcs_length(a: List<Str>, b: List<Str>) -> Int {
+    // prev[j] is the LCS length of the items of `a` seen so far and the first j items of `b`.
+    let mut prev: List<Int> = range(0, b.len() + 1).map(fn(i) { 0 })
+    for x in a {
+        let mut row: List<Int> = [0]
+        let mut left = 0
+        for j in range(0, b.len()) {
+            let mut best = max(left, prev[j + 1])
+            if x == b[j] {
+                best = prev[j] + 1
+            }
+            row.push(best)
+            left = best
+        }
+        prev = row
+    }
+    prev[b.len()]
+}
+
+test "finds a common subsequence" {
+    expect lcs_length(["a", "b", "c", "d"], ["b", "d"]) == 2
+}
+
+test "empty lists" {
+    expect lcs_length([], ["x"]) == 0
+    expect lcs_length(["x"], []) == 0
+    expect lcs_length([], []) == 0
+}
+
+test "identical lists" {
+    expect lcs_length(["x", "y", "z"], ["x", "y", "z"]) == 3
+}
+
+test "order and repeats matter" {
+    expect lcs_length(["a", "b"], ["b", "a"]) == 1
+    expect lcs_length(["a", "a", "a"], ["a", "a"]) == 2
+}

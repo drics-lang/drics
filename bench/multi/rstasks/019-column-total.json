@@ -1,0 +1,132 @@
+{
+  "id": "019-column-total",
+  "title": "Sum a CSV column",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "csv is text with lines separated by \"\\n\". The first line is a header of column names separated by commas. Every later line that is not empty after removing spaces is a data row; rows are numbered 1, 2, 3, ... counting only data rows (blank lines are skipped and not counted). Cells are separated by commas, and spaces around names and cells are ignored. Return the sum of the integer values in the column named column. Errors: if csv is empty or only spaces, return Err(\"empty input\"); if no header name equals column, return Err(\"no column \" + column); if a row has too few cells to reach the column, return Err(\"row N: missing value\"); if the cell is not an integer (optional sign and digits), return Err(\"row N: not a number\"). Report the first error found, scanning rows in order. With no data rows the total is 0. Errors are returned as Err(message), with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn column_total(csv: &str, column: &str) -> Result<i64, String>"
+  ],
+  "functions": [
+    {
+      "name": "column_total",
+      "nparams": 2,
+      "params": [
+        "csv",
+        "column"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "column_total",
+      "args": [
+        "\"name,qty\\napple,3\\npear,4\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(7)"
+      },
+      "display": "column_total(\"name,qty\\napple,3\\npear,4\", \"qty\") == Ok(7)"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"name,qty\\n\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(0)"
+      },
+      "display": "column_total(\"name,qty\\n\", \"qty\") == Ok(0)"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"name, qty\\napple, 3\\n\\npear ,  10 \\n\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(13)"
+      },
+      "display": "column_total(\"name, qty\\napple, 3\\n\\npear ,  10 \\n\", \"qty\") == Ok(13)"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"name,qty\\napple,3\"",
+        "\"price\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"no column price\".to_string())"
+      },
+      "display": "column_total(\"name,qty\\napple,3\", \"price\") == Err(\"no column price\".to_string())"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"name,qty\\napple,3\\npear\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"row 2: missing value\".to_string())"
+      },
+      "display": "column_total(\"name,qty\\napple,3\\npear\", \"qty\") == Err(\"row 2: missing value\".to_string())"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"name,qty\\napple,three\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"row 1: not a number\".to_string())"
+      },
+      "display": "column_total(\"name,qty\\napple,three\", \"qty\") == Err(\"row 1: not a number\".to_string())"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"\"",
+        "\"qty\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"empty input\".to_string())"
+      },
+      "display": "column_total(\"\", \"qty\") == Err(\"empty input\".to_string())"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"a,b\\n1,2\\n\\nx,4\"",
+        "\"a\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"row 2: not a number\".to_string())"
+      },
+      "display": "column_total(\"a,b\\n1,2\\n\\nx,4\", \"a\") == Err(\"row 2: not a number\".to_string())"
+    },
+    {
+      "call": "column_total",
+      "args": [
+        "\"a,b\\n1,2\\n\\n3,4\"",
+        "\"a\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(4)"
+      },
+      "display": "column_total(\"a,b\\n1,2\\n\\n3,4\", \"a\") == Ok(4)"
+    }
+  ],
+  "spared": []
+}

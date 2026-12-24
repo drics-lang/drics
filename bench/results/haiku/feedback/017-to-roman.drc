@@ -1,0 +1,27 @@
+fn digit_numeral(d: Int, one: Str, five: Str, ten: Str) -> Str {
+    if d == 9 { return one + ten }
+    if d == 4 { return one + five }
+    if d >= 5 { return five + one.repeat(d - 5) }
+    one.repeat(d)
+}
+
+fn to_roman(n: Int) -> Result<Str, Str> {
+    if n < 1 or n > 3999 { return Err("out of range") }
+    let thousands = "M".repeat(n / 1000)
+    let hundreds = digit_numeral((n / 100) % 10, "C", "D", "M")
+    let tens = digit_numeral((n / 10) % 10, "X", "L", "C")
+    let ones = digit_numeral(n % 10, "I", "V", "X")
+    Ok(thousands + hundreds + tens + ones)
+}
+
+test "to_roman basic values" {
+    expect to_roman(1) == Ok("I")
+    expect to_roman(4) == Ok("IV")
+    expect to_roman(9) == Ok("IX")
+    expect to_roman(3999) == Ok("MMMCMXCIX")
+}
+
+test "to_roman rejects out of range" {
+    expect to_roman(0) == Err("out of range")
+    expect to_roman(4000) == Err("out of range")
+}

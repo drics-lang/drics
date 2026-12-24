@@ -1,0 +1,140 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,18 +7,31 @@
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, shipping, store)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+               "points.csv", "returns.csv")
+ 
+ 
++def load_zones(src: str) -> dict:
++    """The zones of the zones.csv text ``src``, from the cache if it matches; otherwise parses
++    ``src`` and rewrites the cache. Raises DataError."""
++    cached = store.read_cache("zones")
++    if cached is not None:
++        zones = shipping.decode_cache(cached, src)
++        if zones is not None:
++            return zones
++    zones = shipping.parse_zones(src)
++    store.write_cache("zones", shipping.encode_cache(src, zones))
++    return zones
++
++
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
++                                 src["zones.csv"], cfg.strict, read_zones=load_zones)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -10,13 +10,14 @@
+ 
+ 
+ def build_context(catalog_src: str, customers_src: str, rates_src: str, zones_src: str,
+-                  strict: bool) -> Context:
+-    """The parsed reference data. Raises DataError on any bad file."""
++                  strict: bool, read_zones=shipping.parse_zones) -> Context:
++    """The parsed reference data, with the zones given by ``read_zones(zones_src)``.
++    Raises DataError on any bad file."""
+     return Context(
+         catalog=catalog.parse_catalog(catalog_src),
+         customers=catalog.parse_customers(customers_src),
+         rates=tax.parse_rates(rates_src),
+-        zones=shipping.parse_zones(zones_src),
++        zones=read_zones(zones_src),
+         strict=strict,
+     )
+ 
+--- a/shop/shipping.py
++++ b/shop/shipping.py
+@@ -29,6 +29,19 @@
+         z = zones[region]
+         rows.append(f"{z.region},{z.zone},{z.base},{z.per_kg}")
+     return "\n".join(rows) + "\n"
++
++
++def encode_cache(src: str, zones: dict) -> str:
++    """The zones cache file for the zones.csv text ``src``: its checksum line, then the zones."""
++    return f"checksum={text.checksum(src)}\n" + encode_table(zones)
++
++
++def decode_cache(cached: str, src: str):
++    """The zones in a cache file, or None if it was not made from ``src``. Raises DataError."""
++    head, _, table = cached.partition("\n")
++    if head != f"checksum={text.checksum(src)}":
++        return None
++    return parse_zones(table)
+ 
+ 
+ def zone_for(zones: dict, region: str) -> Zone:
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -4,8 +4,8 @@
+ import unittest
+ from unittest import mock
+ 
+-from shop import app, audit, config, journal, settings, store
+-from shop.model import DataError
++from shop import app, audit, config, journal, settings, shipping, store
++from shop.model import DataError, Zone
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ DATA = os.path.join(os.path.dirname(HERE), "data")
+@@ -83,6 +83,31 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_zones_cache(self):
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t1"}, clear=True):
++            cfg = config.load()
++            first = app.run(cfg)
++            log = audit.read_log(cfg.audit_path)
++            src = store.read_data(cfg.data_dir, "zones.csv")
++            zones = shipping.parse_zones(src)
++            self.assertEqual(store.read_cache("zones"), shipping.encode_cache(src, zones))
++
++            os.remove(cfg.audit_path)
++            with mock.patch("shop.shipping.encode_cache", side_effect=AssertionError("cache rewritten")):
++                self.assertEqual(app.run(cfg), first)
++            self.assertEqual(audit.read_log(cfg.audit_path), log)
++
++    def test_zones_cache_is_used_only_while_it_matches(self):
++        src = "region,zone,base,per_kg\nNY,east,500,120\n"
++        other = {"NY": Zone("NY", "cached", 1, 2)}
++        store.write_cache("zones", shipping.encode_cache(src, other))
++        self.assertEqual(app.load_zones(src), other)
++
++        changed = src + "CA,west,650,150\n"
++        self.assertEqual(app.load_zones(changed), shipping.parse_zones(changed))
++        self.assertEqual(store.read_cache("zones"),
++                         shipping.encode_cache(changed, shipping.parse_zones(changed)))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -123,6 +123,14 @@
+         with self.assertRaises(DataError):
+             tax.parse_rates(helpers.RATES + "NY,std,1\n")
+ 
++    def test_zones_cache_round_trip(self):
++        zones = shipping.parse_zones(helpers.ZONES)
++        cached = shipping.encode_cache(helpers.ZONES, zones)
++        self.assertTrue(cached.startswith(f"checksum={text.checksum(helpers.ZONES)}\nregion,"))
++        self.assertEqual(shipping.decode_cache(cached, helpers.ZONES), zones)
++        self.assertIsNone(shipping.decode_cache(cached, helpers.ZONES + "TX,south,1,1\n"))
++        self.assertIsNone(shipping.decode_cache("", helpers.ZONES))
++
+     def test_zones_round_trip(self):
+         zones = shipping.parse_zones(helpers.ZONES)
+         self.assertEqual(shipping.parse_zones(shipping.encode_table(zones)), zones)

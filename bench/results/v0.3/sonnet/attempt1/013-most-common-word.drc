@@ -1,0 +1,32 @@
+fn most_common_word(text: Str) -> Option<Str> {
+    let words = text.lower().split(" ").filter(fn(w: Str) -> Bool { not w.is_empty() })
+
+    let mut counts: Map<Str, Int> = Map()
+    for w in words {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+
+    // Scan in text order and replace only on a strictly higher count,
+    // so ties go to the word that appears first.
+    let mut best: Option<Str> = None
+    let mut best_count = 0
+    for w in words {
+        let c = counts[w]
+        if c > best_count {
+            best = Some(w)
+            best_count = c
+        }
+    }
+    best
+}
+
+test "examples" {
+    expect most_common_word("the cat and the hat") == Some("the")
+    expect most_common_word("") == None
+    expect most_common_word("a b b a") == Some("a")
+}
+
+test "case and extra spaces" {
+    expect most_common_word("   ") == None
+    expect most_common_word("  Dog  cat DOG ") == Some("dog")
+}

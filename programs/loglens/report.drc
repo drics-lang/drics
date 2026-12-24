@@ -1,0 +1,116 @@
+// loglens/report.drc: the report as lines of text. drics.toml keeps this module pure.
+import model
+import parse
+import stats
+
+// ---------------------------------------------------------------- report text (pure)
+
+fn pad_right(s: Str, width: Int) -> Str {
+    s + " ".repeat(max(width - s.len(), 0))
+}
+
+fn pad_left(s: Str, width: Int) -> Str {
+    " ".repeat(max(width - s.len(), 0)) + s
+}
+
+// 125 -> "12.5%". There is no Float formatting with a fixed number of decimals, so percentages
+// are kept as Int tenths of a percent.
+fn show_permille(pm: Int) -> Str
+    requires pm >= 0
+{
+    "${pm / 10}.${pm % 10}%"
+}
+
+fn show_ms(ms: Option<Int>) -> Str {
+    match ms { Some(n) => "${n} ms", None => "n/a" }
+}
+
+fn row(label: Str, value: Str) -> Str {
+    "  " + pad_right(label, 22) + value
+}
+
+pub fn render(source: Str, r: model.Report) -> List<Str> {
+    let mut out = ["loglens report for " + source, ""]
+    out.push(row("lines read", r.lines.to_str()))
+    out.push(row("requests", r.requests.to_str()))
+    out.push(row("malformed lines", r.malformed.len().to_str()))
+    out.push(row("blank lines", r.blank.to_str()))
+    out.push(row("bytes sent", r.total_bytes.to_str()))
+    match r.first_time {
+        Some(t) => out.push(row("first request", t)),
+        None => {},
+    }
+    match r.last_time {
+        Some(t) => out.push(row("last request", t)),
+        None => {},
+    }
+    out.push("")
+    out.push("status classes")
+    for label in r.by_class.keys() {
+        let n = r.by_class[label]
+        if n > 0 or label != "1xx" {
+            let share = if r.requests == 0 { 0 } else { stats.permille(n, r.requests) }
+            out.push(row(label, pad_left(n.to_str(), 4) + pad_left(show_permille(share), 9)))
+        }
+    }
+    out.push(row("error rate (4xx+5xx)", show_permille(r.error_permille)))
+    out.push(row("duration p50", show_ms(r.p50)))
+    out.push(row("duration p95", show_ms(r.p95)))
+    out.push("")
+    out.push("top ${r.top_paths.len()} paths")
+    for pc in r.top_paths {
+        out.push(row(pc.path, pad_left(pc.count.to_str(), 4)))
+    }
+    out.push("")
+    out.push("slowest ${r.slowest.len()} requests")
+    for q in r.slowest {
+        let what = pad_right(model.method_name(q.method), 7) + q.path
+        out.push(
+            "  "
+                + pad_left(show_ms(Some(q.duration_ms)), 8)
+                + "  "
+                + pad_right(what, 28)
+                + "status ${q.status}, line ${q.line}",
+        )
+    }
+    if not r.malformed.is_empty() {
+        out.push("")
+        out.push("malformed lines (skipped)")
+        for b in r.malformed {
+            out.push("  line " + pad_right(b.line.to_str() + ":", 5) + model.describe(b.error))
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- tests
+
+test "permille rounds half up" {
+    expect stats.permille(1, 3) == 333
+    expect stats.permille(2, 3) == 667
+    expect stats.permille(1, 8) == 125
+    expect stats.permille(0, 5) == 0
+    expect stats.permille(5, 5) == 1000
+    expect show_permille(125) == "12.5%"
+    expect show_permille(1000) == "100.0%"
+    expect show_permille(3) == "0.3%"
+}
+
+test "an empty log has no percentiles and no error rate" {
+    let r = stats.analyse(parse.parse_log("\n\n"))
+    expect r.lines == 2
+    expect r.requests == 0
+    expect r.p50 == None
+    expect r.error_permille == 0
+    expect r.top_paths == []
+    expect r.first_time == None
+    let text = render("empty", r)
+    expect text.contains("  " + pad_right("duration p95", 22) + "n/a")
+    expect not text.contains("malformed lines (skipped)")
+}
+
+test "padding" {
+    expect pad_right("ab", 4) == "ab  "
+    expect pad_left("ab", 4) == "  ab"
+    expect pad_left("abcdef", 4) == "abcdef"
+}

@@ -1,0 +1,56 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -372,12 +372,17 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+-// Pure. Used by the support tool.
+-fn describe_order(r: Receipt) -> Str uses Env, File {
++// A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)". Pure.
++fn order_summary(r: Receipt) -> Str {
+     let n = r.lines.len()
+     let s = if n == 1 { "" } else { "s" }
+-    let text = "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++    "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++}
++
++// `order_summary`, also appended to the audit log as a SUMMARY line when the config loads.
++// Used by the support tool. Not used by the report, which must not write files.
++fn describe_order(r: Receipt) -> Str uses Env, File {
++    let text = order_summary(r)
+     if let Ok(cfg) = load_config() {
+         append_audit(cfg.audit_path, ["SUMMARY " + text]).unwrap_or(())
+     }
+@@ -440,6 +445,12 @@
+         let (sku, n) = entry
+         out = out + "  ${sku}: ${n}\n"
+     }
++    if not b.receipts.is_empty() {
++        out = out + "Accepted:\n"
++        for r in b.receipts {
++            out = out + "  ${order_summary(r)}\n"
++        }
++    }
+     if not b.rejected.is_empty() {
+         out = out + "Rejected:\n"
+         for entry in b.rejected {
+@@ -581,8 +592,18 @@
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
+     expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
++    expect text.contains("Accepted:\n  A1 test $66.06 (2 lines)\n")
++    expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\nAccepted:\n")
++    expect text.contains("Rejected:\n  A2: not enough BK-04: have 2, need 9\n")
+     expect text.contains("Low stock:\n  BK-04: 2\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"
++}
++
++test "report without accepted orders has no Accepted section" {
++    let os = [order("A2", "BK-04x9", "")]
++    let text = render_report(process_orders(test_catalog(), test_stock(), os, 800), 3)
++    expect not text.contains("Accepted:")
++    expect text.contains("Orders: 0 accepted, 1 rejected\n")
+ }
+ 
+ test "the audit log is appended to" uses File {

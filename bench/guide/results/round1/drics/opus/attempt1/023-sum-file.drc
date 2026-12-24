@@ -1,0 +1,51 @@
+fn is_integer(s: Str) -> Bool {
+    let mut digits = s
+    if s.starts_with("-") or s.starts_with("+") {
+        digits = s.slice(1, s.len())
+    }
+    if digits.is_empty() { return false }
+    for c in digits {
+        if c < "0" or c > "9" { return false }
+    }
+    true
+}
+
+fn parse_line(s: Str) -> Result<Int, Str> {
+    if not is_integer(s) { return Err("not a number") }
+    if s.starts_with("+") {
+        return s.slice(1, s.len()).parse_int().map_err(fn(e) { "not a number" })
+    }
+    s.parse_int().map_err(fn(e) { "not a number" })
+}
+
+fn sum_text(text: Str) -> Result<Int, Str> {
+    let mut total = 0
+    let mut number = 0
+    for line in text.split("\n") {
+        number += 1
+        let s = line.trim()
+        if not s.is_empty() {
+            match parse_line(s) {
+                Ok(n) => { total += n },
+                Err(e) => { return Err("line ${number}: ${e}") },
+            }
+        }
+    }
+    Ok(total)
+}
+
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+    sum_text(text)
+}
+
+test "sum_text adds lines and skips blanks" {
+    expect sum_text("1\n 2 \n\n-3\n+10\n") == Ok(10)
+    expect sum_text("") == Ok(0)
+}
+
+test "sum_text reports the first bad line" {
+    expect sum_text("1\n\nabc\nx") == Err("line 3: not a number")
+    expect sum_text("-") == Err("line 1: not a number")
+    expect sum_text("1 2") == Err("line 1: not a number")
+}

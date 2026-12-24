@@ -1,0 +1,124 @@
+// The part of a path after its last `/`.
+fn name_of(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+// The part of a path up to and including its last `/`, or "" if it has none.
+fn folder_of(path: Str) -> Str {
+    path.slice(0, path.len() - name_of(path).len())
+}
+
+fn is_blank(c: Str) -> Bool {
+    c == " " or c == "\t"
+}
+
+fn include_target(line: Str) -> Option<Str> {
+    let prefix = "#include "
+    if not line.starts_with(prefix) { return None }
+    let chars = line.slice(prefix.len(), line.len()).chars()
+    let mut start = 0
+    let mut end = chars.len()
+    while start < end and is_blank(chars[start]) {
+        start = start + 1
+    }
+    while end > start and is_blank(chars[end - 1]) {
+        end = end - 1
+    }
+    if start == end { return None }
+    let target = chars.slice(start, end)
+    if target.any(fn(c: Str) -> Bool { c.is_space() }) { return None }
+    Some(target.join(""))
+}
+
+fn cycle_message(chain: List<Str>, target_path: Str) -> Str {
+    let mut names: List<Str> = []
+    for p in chain {
+        names.push(name_of(p))
+    }
+    names.push(name_of(target_path))
+    "include cycle: " + names.join(" -> ")
+}
+
+fn join_lines(lines: List<Str>) -> Str {
+    if lines.is_empty() { return "" }
+    lines.join("\n") + "\n"
+}
+
+// Uses an explicit stack of the files being expanded, from the root down.
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    let mut paths: List<Str> = []
+    let mut files: List<List<Str>> = []
+    let mut positions: List<Int> = []
+    let mut out: List<Str> = []
+
+    match read_file(path) {
+        Ok(text) => {
+            paths.push(path)
+            files.push(text.lines())
+            positions.push(0)
+        },
+        Err(_) => return Err("cannot read " + name_of(path)),
+    }
+
+    while not paths.is_empty() {
+        let top = paths.len() - 1
+        let i = positions[top]
+        if i >= files[top].len() {
+            paths.pop();
+            files.pop();
+            positions.pop();
+            continue
+        }
+        positions[top] = i + 1
+        let line = files[top][i]
+        match include_target(line) {
+            None => {
+                out.push(line)
+            },
+            Some(target) => {
+                let current = paths[top]
+                let target_path = folder_of(current) + target
+                if paths.contains(target_path) {
+                    return Err(cycle_message(paths, target_path))
+                }
+                match read_file(target_path) {
+                    Ok(text) => {
+                        paths.push(target_path)
+                        files.push(text.lines())
+                        positions.push(0)
+                    },
+                    Err(_) => {
+                        let file_name = name_of(current)
+                        let number = i + 1
+                        return Err("${file_name} line ${number}: cannot include ${target}")
+                    },
+                }
+            },
+        }
+    }
+    Ok(join_lines(out))
+}
+
+test "include_target accepts directives" {
+    expect include_target("#include   b.txt ") == Some("b.txt")
+    expect include_target("#include \tb.txt\t") == Some("b.txt")
+}
+
+test "include_target rejects other lines" {
+    expect include_target("  #include b.txt") == None
+    expect include_target("#includeb.txt") == None
+    expect include_target("#include") == None
+    expect include_target("#include ") == None
+    expect include_target("#include a b") == None
+}
+
+test "path helpers" {
+    expect name_of("a/b/c.txt") == "c.txt"
+    expect folder_of("a/b/c.txt") == "a/b/"
+    expect name_of("c.txt") == "c.txt"
+    expect folder_of("c.txt") == ""
+}
+
+test "cycle message" {
+    expect cycle_message(["d/a.txt", "d/b.txt"], "d/a.txt") == "include cycle: a.txt -> b.txt -> a.txt"
+}

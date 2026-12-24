@@ -1,0 +1,128 @@
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -34,13 +34,18 @@
+     """Price one order and take its units out of the stock. Pure.
+ 
+     Returns the receipt and the new stock. An order is all or nothing: raises ValueError with the
+-    reason, and ``stock`` is never changed.
++    reason, and ``stock`` is never changed. Bad order data always comes out as ValueError, never
++    as an assertion, so one bad order cannot stop the batch.
+     """
++    if order.error:
++        raise ValueError(order.error)
+     if not order.lines:
+         raise ValueError("no items")
+     left = stock
+     lines: list[PricedLine] = []
+     for item in order.lines:
++        if item.qty <= 0:
++            raise ValueError(f"bad quantity {item.qty} for {item.sku}")
+         p = find_product(catalog, item.sku)
+         if p is None:
+             raise ValueError(f"unknown SKU {item.sku}")
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -19,6 +19,7 @@
+     customer: str
+     lines: list[Line]
+     codes: list[str] = field(default_factory=list)   # discount codes, in the order they apply
++    error: str = ""     # the row's data problem, if any; such an order is rejected with it
+ 
+ 
+ def parse_item(text: str) -> Line:
+@@ -38,15 +39,27 @@
+ 
+ 
+ def parse_orders(text: str) -> list[Order]:
+-    """Parse the orders CSV (id,customer,items,codes). Pure; raises ValueError."""
++    """Parse the orders CSV (id,customer,items,codes). Pure.
++
++    Never raises for a bad order row: the row becomes an Order whose ``error`` gives the reason,
++    so the batch rejects that order and goes on with the rest.
++    """
+     out: list[Order] = []
+     for n, line in data_lines(text):
+-        f = fields("orders", n, line, 4)
++        try:
++            f = fields("orders", n, line, 4)
++        except ValueError as e:
++            head = line.split(",")[0].strip() or f"line {n}"
++            out.append(Order(id=head, customer="", lines=[], error=str(e)))
++            continue
+         lines: list[Line] = []
++        error = ""
+         for item in split_list(f[2]):
+             try:
+                 lines.append(parse_item(item))
+             except ValueError as e:
+-                raise ValueError(f"orders line {n}: {e}") from None
+-        out.append(Order(id=f[0], customer=f[1], lines=lines, codes=split_list(f[3])))
++                error = f"orders line {n}: {e}"
++                break
++        out.append(Order(id=f[0], customer=f[1], lines=[] if error else lines,
++                         codes=split_list(f[3]), error=error))
+     return out
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -2,6 +2,7 @@
+ 
+ from shop.audit import batch_events
+ from shop.checkout import place_order, process_orders
++from shop.orders import parse_orders
+ from shop.report import money, render_report
+ from tests.helpers import order, test_catalog, test_stock
+ 
+@@ -25,6 +26,31 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_a_zero_or_negative_quantity_rejects_only_that_order(self):
++        # Regression: a quantity of 0 used to reach reserve()'s assert and stop the whole batch.
++        os_ = [order("J900", "KB-01x1;CB-02x2", "SAVE10"), order("J902", "CB-02x1;KB-01x0", ""),
++               order("J903", "BK-04x1", ""), order("J904", "KB-01x-1", "")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual([r.order_id for r in b.receipts], ["J900", "J903"])
++        self.assertEqual(b.rejected, [("J902", "bad quantity 0 for KB-01"),
++                                      ("J904", "bad quantity -1 for KB-01")])
++        self.assertEqual((b.stock["CB-02"], b.stock["KB-01"], b.stock["BK-04"]), (18, 4, 1))
++        self.assertEqual(batch_events(os_, b), ["ORDER J900 test 6024", "REJECT J902 bad quantity 0 for KB-01",
++                                                "ORDER J903 test 3780", "REJECT J904 bad quantity -1 for KB-01"])
++        with self.assertRaisesRegex(ValueError, "^bad quantity 0 for KB-01$"):
++            place_order(test_catalog(), test_stock(), order("J905", "KB-01x0", ""), 800)
++
++    def test_a_bad_order_row_is_rejected_and_the_rest_go_through(self):
++        os_ = parse_orders("id,customer,items,codes\nJ900,alice,KB-01x1;CB-02x2,SAVE10\n"
++                           "J901,bob,ST-05x4,STICKERS\nJ902,carl,CB-02x1;KB-01x0,\n"
++                           "J903,dora,BK-04x1,\nJ904,eve,KB-01xx,\nJ905,fay,CB-02x1,NOPE\n")
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual([r.order_id for r in b.receipts], ["J900", "J901", "J903"])
++        self.assertEqual(b.rejected, [("J902", "bad quantity 0 for KB-01"),
++                                      ("J904", "orders line 6: bad item 'KB-01xx'"),
++                                      ("J905", "unknown discount code NOPE")])
++        self.assertEqual(len(batch_events(os_, b)), 6)
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -40,8 +40,17 @@
+         self.assertEqual(os_[0].lines, [Line("KB-01", 2), Line("CB-02", 1)])
+         self.assertEqual(os_[0].codes, ["SAVE10", "TENOFF"])
+         self.assertEqual(os_[1].codes, [])
+-        with self.assertRaises(ValueError):
+-            parse_orders("h\nA1,ann,KB-01xx,")
++        self.assertEqual((os_[0].error, os_[1].error), ("", ""))
++
++    def test_a_bad_order_row_does_not_stop_the_parse(self):
++        os_ = parse_orders("h\nA1,ann,KB-01xx,\nA2,bo,KB-01x2,\nA3,cy,KB-01x2\nA4,di,CB-02x1;KB-01x2x3,")
++        self.assertEqual([o.id for o in os_], ["A1", "A2", "A3", "A4"])
++        self.assertEqual(os_[0].error, "orders line 2: bad item 'KB-01xx'")
++        self.assertEqual(os_[0].lines, [])
++        self.assertEqual(os_[1].lines, [Line("KB-01", 2)])
++        self.assertEqual(os_[2].error, "orders line 4: expected 4 fields, got 3")
++        self.assertEqual(os_[2].id, "A3")
++        self.assertEqual(os_[3].error, "orders line 5: bad item 'KB-01x2x3'")
+ 
+ 
+ if __name__ == "__main__":

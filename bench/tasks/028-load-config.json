@@ -1,0 +1,109 @@
+{
+  "id": "028-load-config",
+  "title": "Load a configuration file",
+  "difficulty": "hard",
+  "description": "Declare this record type exactly:\n\ntype Config {\n    name: Str\n    port: Int\n    debug: Bool\n}\n\nRead the text file at path and build a Config. Lines are separated by \"\\n\" and numbered from 1, counting every line. Ignore lines that are empty after removing spaces, and lines whose first non-space character is \"#\". Every other line must have the form key = value: split at the first \"=\" and remove surrounding spaces from key and value. Rules, checked line by line in order: a line with no \"=\" or an empty key gives Err(\"line N: expected key = value\"); the key must be name, port or debug, else Err(\"line N: unknown key K\"); port must be an integer from 1 to 65535, else Err(\"line N: invalid port\"); debug must be exactly true or false, else Err(\"line N: invalid bool\"). If a key appears twice, the later value wins. After all lines, if a key is missing return Err(\"missing key K\"), checking name, then port, then debug. If the file cannot be read, return Err(\"cannot read file\"). The function reads a file, so it must declare the file effect, and no other effect.",
+  "function": {
+    "name": "load_config",
+    "params": [
+      {
+        "name": "path",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Config, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "File"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"$DIR/good.cfg\""
+      ],
+      "expected": "Ok(Config { name: \"shop\", port: 8080, debug: false })"
+    },
+    {
+      "args": [
+        "\"$DIR/spaced.cfg\""
+      ],
+      "expected": "Ok(Config { name: \"api server\", port: 9000, debug: true })"
+    },
+    {
+      "args": [
+        "\"$DIR/missing.cfg\""
+      ],
+      "expected": "Err(\"missing key debug\")"
+    },
+    {
+      "args": [
+        "\"$DIR/badport.cfg\""
+      ],
+      "expected": "Err(\"line 2: invalid port\")"
+    },
+    {
+      "args": [
+        "\"$DIR/badbool.cfg\""
+      ],
+      "expected": "Err(\"line 3: invalid bool\")"
+    },
+    {
+      "args": [
+        "\"$DIR/unknown.cfg\""
+      ],
+      "expected": "Err(\"line 2: unknown key color\")"
+    },
+    {
+      "args": [
+        "\"$DIR/noeq.cfg\""
+      ],
+      "expected": "Err(\"line 1: expected key = value\")"
+    },
+    {
+      "args": [
+        "\"$DIR/nope.cfg\""
+      ],
+      "expected": "Err(\"cannot read file\")"
+    },
+    {
+      "args": [
+        "\"$DIR/dup.cfg\""
+      ],
+      "expected": "Ok(Config { name: \"b\", port: 1, debug: true })"
+    },
+    {
+      "args": [
+        "\"$DIR/onlyport.cfg\""
+      ],
+      "expected": "Err(\"missing key name\")"
+    },
+    {
+      "args": [
+        "\"$DIR/range.cfg\""
+      ],
+      "expected": "Err(\"line 2: invalid port\")"
+    }
+  ],
+  "tags": [
+    "effects",
+    "file",
+    "parsing",
+    "records",
+    "result"
+  ],
+  "files": {
+    "good.cfg": "# app\nname = shop\nport = 8080\ndebug = false\n",
+    "spaced.cfg": "\n  # comment\n debug=true \nport= 9000\nname =  api server \n",
+    "missing.cfg": "name = x\nport = 1\n",
+    "badport.cfg": "name = x\nport = eighty\ndebug = true\n",
+    "badbool.cfg": "name = x\nport = 80\ndebug = yes\n",
+    "unknown.cfg": "name = x\ncolor = red\n",
+    "noeq.cfg": "name x\n",
+    "dup.cfg": "name = a\nport = 1\ndebug = true\nname = b\n",
+    "onlyport.cfg": "port = 1\n",
+    "range.cfg": "name = x\nport = 70000\ndebug = true\n"
+  }
+}

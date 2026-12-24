@@ -1,0 +1,16 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    match line.index_of("=") {
+        None => Err("missing ="),
+        Some(i) => {
+            let key = line.slice(0, i).trim()
+            let value = line.slice(i + 1, line.len()).trim()
+            if key.is_empty() { return Err("empty key") }
+            Ok(Setting { key, value })
+        }
+    }
+}

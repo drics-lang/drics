@@ -1,0 +1,171 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -1,28 +1,23 @@
+ // shop.drc: the order and inventory service.
+ //
+ // A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-// folder, prices and checks every order, appends one audit line per order to the audit log, and
+-// prints a daily report.
++// folder, prices and checks every order, appends one audit line per order to the audit log (and one
++// per SKU the order took below the low-stock threshold), and prints a daily report.
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+ //
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+-//
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+ // ===== config =====
+@@ -31,7 +26,7 @@
+     data_dir: Str       // SHOP_DATA_DIR, default "data"
+     audit_path: Str     // SHOP_AUDIT_PATH, default "audit/audit.log"
+     tax_bps: Int        // SHOP_TAX_BPS, tax rate in basis points (800 = 8%), default 800
+-    low_stock: Int      // SHOP_LOW_STOCK, report SKUs with fewer units than this, default 3
++    low_stock: Int      // SHOP_LOW_STOCK, report and audit SKUs with fewer units than this, default 3
+ }
+ 
+ fn default_config() -> Config {
+@@ -159,6 +154,28 @@
+         if stock[sku] < threshold { out.push((sku, stock[sku])) }
+     }
+     out
++}
++
++// The units of one SKU before and after an order.
++type StockMove {
++    sku: Str
++    before: Int
++    after: Int
++}
++
++// The SKUs whose units differ between two stocks, sorted by SKU.
++fn stock_moves(before: Map<Str, Int>, after: Map<Str, Int>) -> List<StockMove> {
++    let mut out: List<StockMove> = []
++    for sku in after {
++        let had = before.get_or(sku, 0)
++        if after[sku] != had { out.push(StockMove { sku, before: had, after: after[sku] }) }
++    }
++    out
++}
++
++// Whether the move took the SKU from at or above `threshold` to below it.
++fn crossed_low(m: StockMove, threshold: Int) -> Bool {
++    m.before >= threshold and m.after < threshold
+ }
+ 
+ // ===== orders =====
+@@ -317,6 +334,7 @@
+     receipts: List<Receipt>         // accepted orders, in file order
+     rejected: List<(Str, Str)>      // (order id, reason), in file order
+     stock: Map<Str, Int>            // the stock after the accepted orders
++    moves: List<List<StockMove>>    // one entry per order, in file order; empty if rejected
+ }
+ 
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+@@ -347,15 +365,19 @@
+ }
+ 
+ fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+-    let mut b = Batch { receipts: [], rejected: [], stock }
++    let mut b = Batch { receipts: [], rejected: [], stock, moves: [] }
+     for o in orders {
+         match place_order(catalog, b.stock, o, tax_bps) {
+             Ok(placed) => {
+                 let (r, left) = placed
+                 b.receipts.push(r)
++                b.moves.push(stock_moves(b.stock, left))
+                 b.stock = left
+             },
+-            Err(why) => b.rejected.push((o.id, why)),
++            Err(why) => {
++                b.rejected.push((o.id, why))
++                b.moves.push([])
++            },
+         }
+     }
+     b
+@@ -372,14 +394,24 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
++fn low_stock_event(sku: Str, left: Int) -> Str {
++    "LOW_STOCK ${sku} ${left}"
++}
++
++// The batch's audit lines: accepted and rejected orders, in the order they were read. After an
++// accepted order comes a line for each SKU it took below `low_threshold`, sorted by SKU.
++// `b` is the batch `process_orders` made from `orders`.
++fn batch_events(orders: List<Order>, b: Batch, low_threshold: Int) -> List<Str> {
+     let mut out: List<Str> = []
+-    for o in orders {
++    for i in range(0, orders.len()) {
++        let o = orders[i]
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
++        }
++        for m in b.moves[i] {
++            if crossed_low(m, low_threshold) { out.push(low_stock_event(m.sku, m.after)) }
+         }
+     }
+     out
+@@ -459,7 +491,7 @@
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, batch_events(orders, b, cfg.low_stock))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -559,7 +591,29 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(os, b, 3) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++test "orders that cross the low-stock threshold are audited" {
++    let os = [
++        order("A1", "KB-01x2", ""),                 // 5 -> 3: at the threshold, not below
++        order("A2", "KB-01x1;BK-04x9", ""),         // rejected
++        order("A3", "ST-05x38;KB-01x1;BK-04x1", ""),  // two cross; BK-04 was already low
++        order("A4", "KB-01x1", ""),                 // already low
++        order("A5", "CB-02x10;CB-02x8", ""),        // one SKU on two lines
++    ]
++    let b = process_orders(test_catalog(), test_stock(), os, 0)
++    expect batch_events(os, b, 3) == [
++        "ORDER A1 test 9998",
++        "REJECT A2 not enough BK-04: have 2, need 9",
++        "ORDER A3 test 17999",
++        "LOW_STOCK KB-01 2",
++        "LOW_STOCK ST-05 2",
++        "ORDER A4 test 4999",
++        "ORDER A5 test 10782",
++        "LOW_STOCK CB-02 2",
++    ]
++    expect not batch_events(os, b, 0).any(fn(l) { l.starts_with("LOW_STOCK") })
+ }
+ 
+ test "report" {

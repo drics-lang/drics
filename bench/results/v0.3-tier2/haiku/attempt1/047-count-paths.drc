@@ -1,0 +1,28 @@
+fn solve(k: Int, memo: Map<Int, Int>, step: Fn(Int) -> List<Int> uses e) -> Result<Map<Int, Int>, Str> uses e {
+    if memo.contains(k) {
+        return Ok(memo)
+    }
+    if k == 0 {
+        let mut base = memo
+        base.insert(0, 1)
+        return Ok(base)
+    }
+    let moves = step(k)
+    let mut m = memo
+    let mut total = 0
+    for j in moves {
+        if j < 0 or j >= k {
+            return Err("bad step from ${k} to ${j}")
+        }
+        m = solve(j, m, step)?
+        total = (total + m[j]) % 1000000007
+    }
+    m.insert(k, total)
+    Ok(m)
+}
+
+fn count_paths(n: Int, step: Fn(Int) -> List<Int> uses e) -> Result<Int, Str> uses e {
+    let memo: Map<Int, Int> = Map()
+    let table = solve(n, memo, step)?
+    Ok(table[n])
+}

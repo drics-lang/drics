@@ -1,0 +1,129 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,8 +1,8 @@
+ """The order and inventory service.
+ 
+ A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-folder, prices and checks every order, appends one audit line per order to the audit log, and
+-prints a daily report.
++folder, prices and checks every order, appends one audit line per order to the audit log (plus one
++for each SKU the order took below the low-stock threshold), and prints a daily report.
+ 
+ Modules, in dependency order:
+ 
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -35,7 +35,7 @@
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-        append_audit(cfg.audit_path, batch_events(orders, b))
++        append_audit(cfg.audit_path, batch_events(orders, b, cfg.low_stock))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
+--- a/shop/audit.py
++++ b/shop/audit.py
+@@ -20,13 +20,28 @@
+     return f"REJECT {order_id} {why}"
+ 
+ 
+-def batch_events(orders: list[Order], b: Batch) -> list[str]:
+-    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure."""
++def low_stock_events(changes: dict[str, tuple[int, int]], low_threshold: int) -> list[str]:
++    """The audit lines of the SKUs that one order took below the threshold, sorted by SKU. Pure.
++
++    ``changes`` maps each SKU of the order to its units before and after the order.
++    """
++    return [f"LOW_STOCK {sku} {after}" for sku, (before, after) in sorted(changes.items())
++            if before >= low_threshold > after]
++
++
++def batch_events(orders: list[Order], b: Batch, low_threshold: int) -> list[str]:
++    """The batch's audit lines: accepted and rejected orders, in the order they were read. Pure.
++
++    An accepted order's line is followed by its low-stock lines. Requires ``b`` to be the batch
++    of exactly these ``orders``.
++    """
++    assert len(orders) == len(b.changes), "batch_events requires the batch of these orders"
+     out: list[str] = []
+-    for o in orders:
++    for o, changes in zip(orders, b.changes):
+         r = next((r for r in b.receipts if r.order_id == o.id), None)
+         if r is not None:
+             out.append(receipt_event(r))
++            out.extend(low_stock_events(changes, low_threshold))
+             continue
+         rej = next((x for x in b.rejected if x[0] == o.id), None)
+         if rej is not None:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -27,6 +27,8 @@
+     receipts: list[Receipt] = field(default_factory=list)          # accepted, in file order
+     rejected: list[tuple[str, str]] = field(default_factory=list)  # (order id, reason), in file order
+     stock: dict[str, int] = field(default_factory=dict)            # stock after the accepted orders
++    # one entry per order, in file order: SKU -> (units before, units after); empty if rejected
++    changes: list[dict[str, tuple[int, int]]] = field(default_factory=list)
+ 
+ 
+ def place_order(catalog: list[Product], stock: dict[str, int], order: Order,
+@@ -65,7 +67,9 @@
+             r, left = place_order(catalog, b.stock, o, tax_bps)
+         except ValueError as e:
+             b.rejected.append((o.id, str(e)))
++            b.changes.append({})
+             continue
+         b.receipts.append(r)
++        b.changes.append({l.sku: (b.stock[l.sku], left[l.sku]) for l in o.lines})
+         b.stock = left
+     return b
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -13,7 +13,7 @@
+     data_dir: str = "data"                  # SHOP_DATA_DIR
+     audit_path: str = "audit/audit.log"     # SHOP_AUDIT_PATH
+     tax_bps: int = 800                      # SHOP_TAX_BPS, tax rate in basis points (800 = 8%)
+-    low_stock: int = 3                      # SHOP_LOW_STOCK, report SKUs with fewer units than this
++    low_stock: int = 3                      # SHOP_LOW_STOCK, report and audit SKUs with fewer units
+ 
+ 
+ def default_config() -> Config:
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -22,8 +22,34 @@
+         self.assertEqual(len(b.receipts), 2)
+         self.assertEqual(b.rejected, [("A2", "not enough BK-04: have 1, need 5")])
+         self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (0, 5))
+-        self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+-                                                "ORDER A3 test 3780"])
++        # BK-04 starts below the threshold, so no order crosses it
++        self.assertEqual(batch_events(os_, b, 3), ["ORDER A1 test 3780",
++                                                   "REJECT A2 not enough BK-04: have 1, need 5",
++                                                   "ORDER A3 test 3780"])
++
++    def low_stock_log(self, orders, threshold):
++        """The batch's audit lines, with ORDER and REJECT lines cut to the order id."""
++        b = process_orders(test_catalog(), test_stock(), orders, 800)
++        return [l if l.startswith("LOW_STOCK") else " ".join(l.split()[:2])
++                for l in batch_events(orders, b, threshold)]
++
++    def test_low_stock_is_logged_by_the_order_that_crosses(self):
++        os_ = [order("A1", "KB-01x2", ""),              # 5 -> 3: at the threshold, not below
++               order("A2", "KB-01x1;BK-04x9", ""),      # rejected
++               order("A3", "KB-01x1", ""),              # 3 -> 2: crosses
++               order("A4", "KB-01x1", "")]              # already below
++        self.assertEqual(self.low_stock_log(os_, 3),
++                         ["ORDER A1", "REJECT A2", "ORDER A3", "LOW_STOCK KB-01 2", "ORDER A4"])
++        self.assertEqual(self.low_stock_log(os_, 0), ["ORDER A1", "REJECT A2", "ORDER A3", "ORDER A4"])
++
++    def test_low_stock_lines_are_one_per_sku_and_sorted(self):
++        os_ = [order("A1", "ST-05x38;KB-01x3;CB-02x1;KB-01x1", "")]
++        self.assertEqual(self.low_stock_log(os_, 3), ["ORDER A1", "LOW_STOCK KB-01 1", "LOW_STOCK ST-05 2"])
++
++    def test_low_stock_with_a_repeated_order_id(self):
++        os_ = [order("A1", "KB-01x1", ""), order("A1", "KB-01x2", ""), order("A1", "KB-01x1", "")]
++        self.assertEqual(self.low_stock_log(os_, 3),
++                         ["ORDER A1", "ORDER A1", "LOW_STOCK KB-01 2", "ORDER A1"])
+ 
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]

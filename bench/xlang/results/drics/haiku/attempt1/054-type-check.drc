@@ -1,0 +1,125 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+fn show(t: Ty) -> Str {
+    match t {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => show_left(a) + " -> " + show(b),
+    }
+}
+
+fn show_left(t: Ty) -> Str {
+    if is_fun(t) { "(" + show(t) + ")" } else { show(t) }
+}
+
+fn extend(env: List<(Str, Ty)>, x: Str, t: Ty) -> List<(Str, Ty)> {
+    let mut out = env
+    out.push((x, t))
+    out
+}
+
+// The last matching binding is the innermost one, because bindings are appended.
+fn lookup(env: List<(Str, Ty)>, x: Str) -> Result<Ty, Str> {
+    let mut found: Option<Ty> = None
+    for b in env {
+        if b.0 == x { found = Some(b.1) }
+    }
+    match found {
+        Some(t) => Ok(t),
+        None => Err("unbound variable: " + x),
+    }
+}
+
+fn check(env: List<(Str, Ty)>, t: Term) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => lookup(env, x),
+        Add(a, b) => {
+            let ta = check(env, a)?
+            let tb = check(env, b)?
+            if ta != TInt { return Err("Add expects Int, got " + show(ta)) }
+            if tb != TInt { return Err("Add expects Int, got " + show(tb)) }
+            Ok(TInt)
+        }
+        Eq(a, b) => {
+            let ta = check(env, a)?
+            let tb = check(env, b)?
+            if ta != tb { return Err("Eq operands differ: " + show(ta) + " vs " + show(tb)) }
+            if is_fun(ta) { return Err("Eq cannot compare functions: " + show(ta)) }
+            Ok(TBool)
+        }
+        If(c, x, y) => {
+            let tc = check(env, c)?
+            let tx = check(env, x)?
+            let tz = check(env, y)?
+            if tc != TBool { return Err("If condition must be Bool, got " + show(tc)) }
+            if tx != tz { return Err("If branches differ: " + show(tx) + " vs " + show(tz)) }
+            Ok(tx)
+        }
+        Lam(x, ty, body) => {
+            let tb = check(extend(env, x, ty), body)?
+            Ok(TFun(ty, tb))
+        }
+        App(f, a) => {
+            let tf = check(env, f)?
+            let ta = check(env, a)?
+            match tf {
+                TFun(p, r) => {
+                    if ta != p { return Err("argument mismatch: expected " + show(p) + ", got " + show(ta)) }
+                    Ok(r)
+                }
+                _ => Err("cannot apply a value of type " + show(tf)),
+            }
+        }
+        Let(x, v, body) => {
+            let tv = check(env, v)?
+            check(extend(env, x, tv), body)
+        }
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: List<(Str, Ty)> = []
+    let ty = check(env, t)?
+    Ok(show(ty))
+}
+
+test "lambda returns function type" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+}
+
+test "application of higher-order function" {
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+}
+
+test "if condition must be Bool" {
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}
+
+test "function types print with parentheses on the left" {
+    expect type_of(Lam("f", TFun(TFun(TInt, TInt), TInt), Var("f"))) == Ok("(Int -> Int) -> Int")
+}

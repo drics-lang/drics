@@ -1,0 +1,85 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn escape_char(c: Str) -> Str {
+    if c == "\"" { return "\\\"" }
+    if c == "\\" { return "\\\\" }
+    if c == "\n" { return "\\n" }
+    if c == "\t" { return "\\t" }
+    let n = c.code()
+    if n < 32 {
+        let digits = "0123456789abcdef"
+        return "\\u00" + digits[n / 16] + digits[n % 16]
+    }
+    c
+}
+
+fn quote(s: Str) -> Str {
+    let mut parts: List<Str> = []
+    parts.push("\"")
+    for c in s {
+        parts.push(escape_char(c))
+    }
+    parts.push("\"")
+    parts.join("")
+}
+
+fn wrap(left: Str, right: Str, parts: List<Str>, depth: Int) -> Str {
+    if parts.is_empty() { return left + right }
+    let unit = "  "
+    let pad = unit.repeat(depth)
+    let inner = pad + unit
+    let sep = ",\n" + inner
+    let body = parts.join(sep)
+    left + "\n" + inner + body + "\n" + pad + right
+}
+
+fn render(j: Json, depth: Int) -> Str {
+    match j {
+        Null => "null",
+        Bool(b) => {
+            if b { "true" } else { "false" }
+        },
+        Num(n) => n.to_str(),
+        Text(s) => quote(s),
+        Arr(items) => {
+            let mut parts: List<Str> = []
+            for item in items {
+                parts.push(render(item, depth + 1))
+            }
+            wrap("[", "]", parts, depth)
+        },
+        Obj(members) => {
+            let mut parts: List<Str> = []
+            for m in members {
+                parts.push(quote(m.key) + ": " + render(m.value, depth + 1))
+            }
+            wrap("{", "}", parts, depth)
+        },
+    }
+}
+
+fn pretty(j: Json) -> Str {
+    render(j, 0)
+}
+
+test "pretty nested" {
+    expect pretty(Arr([Num(1), Arr([]), Arr([Bool(true), Null])])) == "[\n  1,\n  [],\n  [\n    true,\n    null\n  ]\n]"
+    expect pretty(Obj([Member { key: "a", value: Arr([Num(1), Obj([])]) }])) == "{\n  \"a\": [\n    1,\n    {}\n  ]\n}"
+}
+
+test "pretty text" {
+    expect pretty(Text("say \"hi\"\n\tok\\")) == "\"say \\\"hi\\\"\\n\\tok\\\\\""
+    expect pretty(Text(from_code(13))) == "\"\\u000d\""
+}

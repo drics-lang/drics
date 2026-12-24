@@ -1,0 +1,102 @@
+// Soak program 3 (bench/timers), VM only: a log rotator driven by standard input. Each line
+// is an event; `quit` or the end of input stops it. It appends to log files in the directory
+// given as the first argument, rotates and deletes them (std.fs), parses lines back with
+// std.regex, round-trips std.json, and stamps with std.time. `drics build` refuses std.fs,
+// std.regex and std.time (E651), so this one runs only on the VM:
+//   drics run files.drc --allow Io,Env,Clock,File:DIR -- DIR
+import std.fs
+import std.json
+import std.regex
+import std.time
+
+type Rec {
+    n: Int,
+    level: Str,
+    msg: Str,
+}
+
+fn level_of(n: Int) -> Str {
+    match n % 4 {
+        0 => "INFO",
+        1 => "WARN",
+        2 => "DEBUG",
+        _ => "ERROR",
+    }
+}
+
+fn main() -> Result<Unit, Str> uses Io, Env, File, Clock {
+    let a = args()
+    if a.len() < 1 {
+        return Err("usage: files.drc DIR")
+    }
+    let dir = a[0]
+    fs.make_dir(dir)?
+    let re = regex.new("^(?P<n>[0-9]+) (?P<level>[A-Z]+) (?P<msg>.*)$")?
+    let digits = regex.new("[0-9]+")?
+    let mut n = 0
+    let mut rot = 0
+    let mut sum = 0
+    let mut errors = 0
+    let mut done = false
+    let t0 = time.monotonic()
+    while not done {
+        match read_line() {
+            None => {
+                done = true
+            },
+            Some(line) => {
+                if line.trim() == "quit" {
+                    done = true
+                } else {
+                    n += 1
+                    let r = Rec { n: n, level: level_of(n), msg: "event ${line} at ${time.format_rfc3339(time.now())}" }
+                    let path = "${dir}/current.log"
+                    fs.append(path, "${r.n} ${r.level} ${json.encode(r)}\n")?
+                    if n % 200 == 0 {
+                        let text = read_file(path)?
+                        for l in text.lines() {
+                            match regex.find(re, l) {
+                                Some(m) => {
+                                    let msg = m.named.get_or("msg", "")
+                                    let back: Result<Rec, Str> = json.decode(msg)
+                                    match back {
+                                        Ok(b) => {
+                                            sum = (sum + b.n % 1000) % 1000003
+                                        },
+                                        Err(_) => {
+                                            errors += 1
+                                        },
+                                    }
+                                    let masked = regex.replace_all(digits, msg, "#")
+                                    sum = (sum + masked.len() + regex.find_all(digits, l).len()) % 1000003
+                                },
+                                None => {
+                                    errors += 1
+                                },
+                            }
+                        }
+                        rot += 1
+                        fs.rename(path, "${dir}/old-${rot % 4}.log")?
+                        let names = fs.list(dir)?
+                        if names.len() > 5 {
+                            print("too many files: ${names.len()}")
+                        }
+                        if rot % 4 == 0 {
+                            for name in names {
+                                if name.starts_with("old-") {
+                                    fs.remove("${dir}/${name}")?
+                                }
+                            }
+                        }
+                    }
+                    if n % 2000 == 0 {
+                        let el = (time.monotonic().ns - t0.ns) / 1000000000
+                        print("files ${n} after ${el} s rotations ${rot} errors ${errors} sum ${sum}")
+                    }
+                }
+            },
+        }
+    }
+    print("done ${n} rotations ${rot} errors ${errors} sum ${sum}")
+    Ok(())
+}

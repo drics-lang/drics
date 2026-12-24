@@ -1,0 +1,126 @@
+// shop/orders.drc: the day's orders: parsing orders.csv.
+//
+// A line of orders.csv is `id,customer,items,codes,ship`: items are `SKUxQTY` separated by `;`,
+// codes are discount codes separated by `;` (may be empty), ship is standard, express or pickup.
+import shop.model
+import shop.text
+
+pub fn ship_methods() -> List<Str> {
+    ["standard", "express", "pickup"]
+}
+
+// The index of the last `x` in `s`, if any.
+fn last_x(s: Str) -> Option<Int> {
+    let mut at = None
+    for i in range(0, s.len()) {
+        if s[i] == "x" {
+            at = Some(i)
+        }
+    }
+    at
+}
+
+// `KB-01x2` as Line { sku: "KB-01", qty: 2 }. The quantity follows the last `x` and is at least 1.
+pub fn parse_item(order_id: Str, s: Str) -> Result<model.Line, Str> {
+    let bad = "order ${order_id}: bad item \"${s}\""
+    let i = last_x(s).unwrap_or(0)
+    if i <= 0 {
+        return Err(bad)
+    }
+    let qty = s.slice(i + 1, s.len())
+    if not text.all_digits(qty) {
+        return Err(bad)
+    }
+    let n = qty.parse_int().unwrap_or(0)
+    if n == 0 {
+        return Err(bad)
+    }
+    Ok(model.Line { sku: s.slice(0, i), qty: n })
+}
+
+// One line of orders.csv.
+pub fn parse_order(line: Str) -> Result<model.Order, Str> {
+    let f = text.fields(line, 5, "orders")?
+    let id = f[0]
+    if id == "" {
+        return Err("orders: empty id: ${line}")
+    }
+    let ship = f[4]
+    if not ship_methods().contains(ship) {
+        return Err("order ${id}: unknown shipping ${ship}")
+    }
+    let mut lines = []
+    for s in f[2].split(";") {
+        lines.push(parse_item(id, s)?)
+    }
+    Ok(model.Order { id, customer: f[1], lines, codes: text.split_list(f[3], ";"), ship })
+}
+
+// orders.csv as a list of Orders, in file order. Fails on any bad line.
+pub fn parse_orders(src: Str) -> Result<List<model.Order>, Str> {
+    let mut out = []
+    let mut seen = Map()
+    for line in text.data_lines(src) {
+        let o = parse_order(line)?
+        if seen.contains(o.id) {
+            return Err("orders: duplicate id ${o.id}")
+        }
+        seen[o.id] = true
+        out.push(o)
+    }
+    Ok(out)
+}
+
+// Lines with the same sku added up, in the order each sku first appears.
+pub fn merge_lines(lines: List<model.Line>) -> List<model.Line> {
+    let mut out: List<model.Line> = []
+    for ln in lines {
+        let mut found = false
+        for i in range(0, out.len()) {
+            if out[i].sku == ln.sku {
+                out[i].qty += ln.qty
+                found = true
+            }
+        }
+        if not found {
+            out.push(ln)
+        }
+    }
+    out
+}
+
+// Units in an order.
+pub fn order_units(order: model.Order) -> Int {
+    order.lines.fold(0, fn(acc, ln) { acc + ln.qty })
+}
+
+fn line(sku: Str, qty: Int) -> model.Line {
+    model.Line { sku, qty }
+}
+
+test "parse_orders" {
+    let os = parse_orders(
+        "h\nA1,ann,KB-01x2;CB-02x1,save10; TENOFF,standard\nA2,ben,BK-07x1,,pickup\n",
+    )?
+    expect os.map(fn(o) { o.id }) == ["A1", "A2"]
+    expect os[0].lines == [line("KB-01", 2), line("CB-02", 1)]
+    expect os[0].codes == ["save10", "TENOFF"]
+    expect os[1].codes == []
+}
+
+test "bad items" {
+    for bad in ["KB-01", "KB-01x0", "x2", "KB-01x-1"] {
+        let src = "h\nA1,ann,${bad},,standard\n"
+        let want = "order A1: bad item \"${bad}\""
+        expect parse_orders(src) == Err(want)
+    }
+}
+
+test "bad shipping and duplicates" {
+    expect parse_orders("h\nA1,ann,KB-01x1,,drone\n").is_err()
+    expect parse_orders("h\nA1,ann,KB-01x1,,pickup\nA1,ann,KB-01x1,,pickup\n").is_err()
+}
+
+test "merge_lines" {
+    expect merge_lines([line("B", 1), line("A", 2), line("B", 3)]) == [line("B", 4), line("A", 2)]
+}

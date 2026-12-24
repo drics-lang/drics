@@ -1,0 +1,83 @@
+// shop/checkout.drc: one order, from parsed data to a receipt.
+//
+// `build_context` parses the reference data once per run; `place` prices one order against it
+// and the current stock. The job (`app`) calls `place` for each order in turn and writes the
+// audit lines.
+import shop.catalog
+import shop.discounts
+import shop.inventory
+import shop.model
+import shop.orders
+import shop.pricing
+import shop.shipping
+import shop.tax
+
+// The parsed reference data. Fails on any bad file.
+pub fn build_context(
+    catalog_src: Str,
+    customers_src: Str,
+    rates_src: Str,
+    zones_src: Str,
+    strict: Bool,
+) -> Result<model.Context, Str> {
+    let products = catalog.parse_catalog(catalog_src)?
+    let customers = catalog.parse_customers(customers_src)?
+    let rates = tax.parse_rates(rates_src)?
+    let zones = shipping.parse_zones(zones_src)?
+    Ok(model.Context { catalog: products, customers, rates, zones, strict })
+}
+
+// Price one order and take its stock. Fails with the reason the order is rejected.
+pub fn place(
+    ctx: model.Context,
+    order: model.Order,
+    stock: Map<Str, model.StockItem>,
+) -> Result<model.Placed, Str> {
+    let cust = catalog.find_customer(ctx.customers, order.customer)
+        .ok_or("unknown customer ${order.customer}")?
+    let lines = orders.merge_lines(order.lines)
+    let priced = pricing.price_lines(ctx.catalog, lines, cust.tier)?
+    let left = inventory.reserve(stock, lines)?
+    let off = discounts.apply(order, priced, ctx.strict)?
+    let sub = pricing.subtotal(priced)
+    let zone = shipping.zone_for(ctx.zones, cust.region)?
+    let ship = shipping.cost(
+        zone,
+        max(0, pricing.total_weight(priced)),
+        order.ship,
+        sub - off,
+        discounts.free_shipping(order.codes),
+    )
+    let t = tax.order_tax(ctx.rates, cust, priced, max(0, off), max(0, ship))
+    let r = model.Receipt {
+        order_id: order.id,
+        customer_id: cust.id,
+        customer_name: cust.name,
+        tier: cust.tier,
+        region: cust.region,
+        lines: priced,
+        subtotal: sub,
+        discount: off,
+        shipping: ship,
+        tax: t,
+        total: sub - off + ship + t,
+    }
+    Ok(model.Placed { receipt: r, stock: left })
+}
+
+// The audit line of an accepted order.
+pub fn receipt_event(r: model.Receipt) -> Str {
+    "ORDER ${r.order_id} ${r.customer_id} ${r.total}"
+}
+
+// The audit line of a rejected order.
+pub fn reject_event(rj: model.Reject) -> Str {
+    "REJECT ${rj.order_id} ${rj.reason}"
+}
+
+// A one-line description of a receipt, for people.
+pub fn describe(r: model.Receipt) -> Str {
+    let n = pricing.units(r.lines)
+    let s = if n == 1 { "" } else { "s" }
+    "${r.order_id} for ${r.customer_name}: ${n} unit${s}, total ${r.total}"
+}

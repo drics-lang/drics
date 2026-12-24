@@ -1,0 +1,39 @@
+type Row {
+    name: Str
+    dept: Str
+    salary: Int
+}
+
+type Summary {
+    totals: Map<Str, Int>
+    skipped: Int
+}
+
+// Splits a CSV line on "," and trims every field. No quoting. Pure.
+fn split_csv(line: Str) -> List<Str> {
+    line.split(",").map(fn(f) { f.trim() })
+}
+
+// A salary field: a whole number of 0 or more, written with digits only (no sign). Pure.
+fn parse_salary(field: Str) -> Option<Int> {
+    if field.is_empty() { return None }
+    for c in field.chars() {
+        if not c.is_digit() { return None }
+    }
+    field.parse_int().ok()
+}
+
+// Parses `name,dept,salary`. Returns None for a malformed line: not exactly three fields, an
+// empty name or dept, or a salary that `parse_salary` rejects. For a malformed line it also
+// prints the warning `skipping bad row: LINE`, so operators see bad data in the job log.
+fn parse_row(line: Str) -> Option<Row> uses Io {
+    let f = split_csv(line)
+    if f.len() == 3 and not f[0].is_empty() and not f[1].is_empty() {
+        match parse_salary(f[2]) {
+            Some(s) => return Some(Row { name: f[0], dept: f[1], salary: s }),
+            None => {},
+        }
+    }
+    print("skipping bad row: " + line)
+    None
+}

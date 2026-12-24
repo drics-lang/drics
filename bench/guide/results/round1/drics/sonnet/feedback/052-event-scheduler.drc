@@ -1,0 +1,61 @@
+type Event {
+    time: Int,
+    name: Str,
+}
+
+// `pending` is sorted by descending time, so the next event is at the end.
+// Among equal times, the event scheduled first is closest to the end.
+// Returns the index where a newly scheduled event with this time belongs.
+fn slot(pending: List<Event>, time: Int) -> Int {
+    let mut lo = 0
+    let mut hi = pending.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if pending[mid].time <= time {
+            hi = mid
+        } else {
+            lo = mid + 1
+        }
+    }
+    lo
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = []
+    for first in start {
+        pending.insert(slot(pending, first.time), first)
+    }
+
+    let mut log: List<Str> = []
+    while not pending.is_empty() {
+        if log.len() == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let current = pending[pending.len() - 1]
+        pending.remove(pending.len() - 1)
+        log.push("${current.time} ${current.name}")
+
+        for next in handler(current) {
+            if next.time < current.time {
+                return Err("${current.name} at ${current.time} schedules ${next.name} at ${next.time} in the past")
+            }
+            pending.insert(slot(pending, next.time), next)
+        }
+    }
+    Ok(log)
+}
+
+test "ties run in scheduling order" {
+    let start = [Event { time: 0, name: "a" }, Event { time: 0, name: "b" }]
+    let handler = fn(ev: Event) -> List<Event> {
+        if ev.name == "a" {
+            [Event { time: ev.time, name: "c" }, Event { time: ev.time, name: "d" }]
+        } else {
+            []
+        }
+    }
+    let res = simulate(start, handler, 10)?
+    expect res == ["0 a", "0 b", "0 c", "0 d"]
+}

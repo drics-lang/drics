@@ -1,0 +1,27 @@
+type Txn {
+    kind: Str
+    amount: Int
+}
+
+fn apply_ledger(balance: Int, txns: List<Txn>) -> Result<Int, Str> {
+    let mut current = balance
+    let mut n = 0
+    for t in txns {
+        n = n + 1
+        if t.kind != "deposit" and t.kind != "withdraw" {
+            return Err("txn {n}: unknown kind {t.kind}")
+        }
+        if t.amount <= 0 {
+            return Err("txn {n}: bad amount")
+        }
+        if t.kind == "deposit" {
+            current = current + t.amount
+        } else {
+            if t.amount > current {
+                return Err("txn {n}: insufficient funds")
+            }
+            current = current - t.amount
+        }
+    }
+    Ok(current)
+}

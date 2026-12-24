@@ -1,0 +1,27 @@
+type Employee {
+    name: Str
+    manager: Option<Str>
+}
+
+fn chain(employees: Map<Str, Employee>, name: Str) -> Result<List<Str>, Str> {
+    let mut out: List<Str> = []
+    let mut seen: Map<Str, Bool> = Map()
+    let mut current = name
+    let mut done = false
+    while not done {
+        if not employees.contains(current) {
+            return Err("unknown employee " + current)
+        }
+        if seen.contains(current) {
+            return Err("cycle at " + current)
+        }
+        seen.insert(current, true)
+        out.push(current)
+        let emp = employees[current]
+        match emp.manager {
+            None => done = true,
+            Some(m) => current = m,
+        }
+    }
+    Ok(out)
+}

@@ -1,0 +1,40 @@
+// Pure counterpart of the library's `slugify`, which cannot be used here
+// because it reads and writes a log file.
+fn pure_slug(title: Str) -> Str {
+    let mut slug = ""
+    let mut dash = false
+    for c in fold_ascii(title.lower()).chars() {
+        if is_ascii_alnum(c) {
+            if dash and not slug.is_empty() { slug = slug + "-" }
+            slug = slug + c
+            dash = false
+        } else {
+            dash = true
+        }
+    }
+    if slug.is_empty() { "untitled" } else { slug }
+}
+
+fn make_slugs(titles: List<Str>) -> List<Str> {
+    let mut used: Map<Str, Bool> = Map()
+    let mut out: List<Str> = []
+    for title in titles {
+        let base = pure_slug(title)
+        let mut slug = base
+        let mut n = 2
+        while used.contains(slug) {
+            slug = "${base}-${n}"
+            n += 1
+        }
+        used[slug] = true
+        out.push(slug)
+    }
+    out
+}
+
+test "slugs are unique" {
+    expect make_slugs(["Hello, World!"]) == ["hello-world"]
+    expect make_slugs(["Café crème", "Cafe Creme"]) == ["cafe-creme", "cafe-creme-2"]
+    expect make_slugs(["!!!"]) == ["untitled"]
+    expect make_slugs(["a 2", "a", "a"]) == ["a-2", "a", "a-3"]
+}

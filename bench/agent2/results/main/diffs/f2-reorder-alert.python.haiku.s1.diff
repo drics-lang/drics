@@ -1,0 +1,97 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -61,9 +61,11 @@
+             journal.write_lines(cfg.audit_path, [risk.risk_event(order.id, risk.score(ctx, order, placed.receipt)),
+                                                  checkout.reject_event(rj)])
+             continue
++        alerts = [inventory.reorder_event(item)
++                  for item in inventory.crossed(stock, placed.stock, order.lines)]
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, alerts + [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -59,6 +59,24 @@
+     return [stock[s] for s in sorted(stock) if stock[s].units <= stock[s].reorder_at]
+ 
+ 
++def crossed(before: dict, after: dict, lines) -> list:
++    """Items of ``lines`` above their reorder level in ``before`` and at or below it in ``after``.
++
++    Sorted in the order the skus first appear in ``lines``.
++    """
++    out = []
++    for ln in needed(lines):
++        old, new = before[ln.sku], after[ln.sku]
++        if old.units > old.reorder_at and new.units <= new.reorder_at:
++            out.append(new)
++    return out
++
++
++def reorder_event(item) -> str:
++    """The audit line of a product that needs reordering: ``REORDER sku units``."""
++    return f"REORDER {item.sku} {item.units}"
++
++
+ def total_units(stock: dict) -> int:
+     """All units in stock."""
+     return sum(item.units for item in stock.values())
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,25 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_reorder_line_comes_before_its_order(self):
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t1"}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        # B102 takes MN-09 from 4 to 3, its reorder level; B107 then fails for lack of stock
++        self.assertEqual([line for line in log if line.startswith("REORDER ")], ["REORDER MN-09 3"])
++        b102 = next(i for i, line in enumerate(log) if line.startswith("ORDER B102 "))
++        self.assertEqual(log[b102 - 1], "REORDER MN-09 3")
++
++    def test_held_order_writes_no_reorder_line(self):
++        # X9 would take MS-03 from 30 to 5, its reorder level, but it scores 95 and is held
++        with open("data/orders.csv", "a") as f:
++            f.write("X9,dan,MS-03x25,,express\n")
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t1"}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        self.assertTrue(any(line.startswith("HOLD X9 ") for line in log))
++        self.assertNotIn("REORDER MS-03 5", log)
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -87,6 +87,24 @@
+         self.assertEqual([i.sku for i in inventory.low_stock(stock)], ["MS-03"])
+         self.assertEqual(inventory.total_units(stock), 157)
+ 
++    def test_crossed_reorder_level(self):
++        # STOCK: KB-01 10 (reorder 3), MS-03 5 (reorder 5), CB-02 40 (reorder 10), BK-07 2 (reorder 1)
++        stock = inventory.parse_stock(helpers.STOCK)
++        lines = [Line("MS-03", 1), Line("BK-07", 1), Line("KB-01", 4), Line("CB-02", 30), Line("KB-01", 3)]
++        after = inventory.reserve(stock, lines)
++        crossed = inventory.crossed(stock, after, lines)
++        # MS-03 was already at its reorder level, so it does not cross; the others come in first-seen order
++        self.assertEqual([(i.sku, i.units) for i in crossed], [("BK-07", 1), ("KB-01", 3), ("CB-02", 10)])
++        self.assertEqual(inventory.reorder_event(crossed[1]), "REORDER KB-01 3")
++
++    def test_not_crossed(self):
++        stock = inventory.parse_stock(helpers.STOCK)
++        after = inventory.reserve(stock, [Line("KB-01", 6)])
++        self.assertEqual(inventory.crossed(stock, after, [Line("KB-01", 6)]), [])
++        # a product that stays above its level, and one that was already at it, do not count
++        after = inventory.reserve(stock, [Line("ST-05", 1), Line("MS-03", 1)])
++        self.assertEqual(inventory.crossed(stock, after, [Line("ST-05", 1), Line("MS-03", 1)]), [])
++
+ 
+ class OrdersTest(unittest.TestCase):
+     def test_parse_orders(self):

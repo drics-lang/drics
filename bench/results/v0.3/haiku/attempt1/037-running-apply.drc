@@ -1,0 +1,25 @@
+fn running_apply(xs: List<Int>, f: Fn(Int, Int) -> Int uses e) -> List<Int> uses e {
+    let mut out = xs.slice(0, 0)
+    if not xs.is_empty() {
+        let mut acc = xs[0]
+        out.push(acc)
+        for i in range(1, xs.len()) {
+            acc = f(acc, xs[i])
+            out.push(acc)
+        }
+    }
+    out
+}
+
+test "running sums" {
+    expect running_apply([1, 2, 3], fn(a: Int, b: Int) -> Int { a + b }).last().unwrap_or(0) == 6
+    expect running_apply([1, 2, 3], fn(a: Int, b: Int) -> Int { a + b }).len() == 3
+}
+
+test "running differences" {
+    expect running_apply([10, 3, 2], fn(a: Int, b: Int) -> Int { a - b }).last().unwrap_or(0) == 5
+}
+
+test "empty input" {
+    expect running_apply([], fn(a: Int, b: Int) -> Int { a + b }).is_empty()
+}

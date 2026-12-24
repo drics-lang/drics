@@ -1,0 +1,109 @@
+// shop/inventory.drc: stock levels: parsing stock.csv, all-or-nothing reservation, low stock.
+// A stock is a map from sku to StockItem; `reserve` returns a new one.
+import shop.model
+import shop.text
+
+// stock.csv (`sku,units,reorder_at`) as a map from sku to StockItem.
+pub fn parse_stock(src: Str) -> Result<Map<Str, model.StockItem>, Str> {
+    let mut out = Map()
+    for line in text.data_lines(src) {
+        let f = text.fields(line, 3, "stock")?
+        let sku = f[0]
+        if out.contains(sku) {
+            return Err("stock: duplicate sku ${sku}")
+        }
+        let units = text.nat(f[1], "stock ${sku} units")?
+        let reorder_at = text.nat(f[2], "stock ${sku} reorder_at")?
+        out[sku] = model.StockItem { sku, units, reorder_at }
+    }
+    Ok(out)
+}
+
+// Units in stock of `sku` (0 for a sku the stock does not list).
+pub fn available(stock: Map<Str, model.StockItem>, sku: Str) -> Int {
+    match stock.get(sku) { Some(item) => item.units, None => 0 }
+}
+
+// Units needed per sku as Lines, adding up lines with the same sku, in the order first seen.
+pub fn needed(lines: List<model.Line>) -> List<model.Line> {
+    let mut out: List<model.Line> = []
+    for ln in lines {
+        let mut found = false
+        for i in range(0, out.len()) {
+            if out[i].sku == ln.sku {
+                out[i].qty += ln.qty
+                found = true
+            }
+        }
+        if not found {
+            out.push(ln)
+        }
+    }
+    out
+}
+
+// The stock after taking every line, all or nothing. Fails with
+// "out of stock: SKU (have H, need N)" for the first sku that is short.
+pub fn reserve(
+    stock: Map<Str, model.StockItem>,
+    lines: List<model.Line>,
+) -> Result<Map<Str, model.StockItem>, Str> {
+    let need = needed(lines)
+    for ln in need {
+        let have = available(stock, ln.sku)
+        if have < ln.qty {
+            return Err("out of stock: ${ln.sku} (have ${have}, need ${ln.qty})")
+        }
+    }
+    let mut out = stock
+    for ln in need {
+        let item = out[ln.sku]
+        out[ln.sku] = model.StockItem {
+            sku: ln.sku,
+            units: item.units - ln.qty,
+            reorder_at: item.reorder_at,
+        }
+    }
+    Ok(out)
+}
+
+// Items at or below their reorder level, sorted by sku.
+pub fn low_stock(stock: Map<Str, model.StockItem>) -> List<model.StockItem> {
+    stock.values().filter(fn(item) { item.units <= item.reorder_at })
+}
+
+// All units in stock.
+pub fn total_units(stock: Map<Str, model.StockItem>) -> Int {
+    stock.values().fold(0, fn(acc, item) { acc + item.units })
+}
+
+fn sample() -> Map<Str, model.StockItem> {
+    parse_stock(
+        "sku,units,reorder_at\nKB-01,10,3\nMS-03,5,5\nCB-02,40,10\nST-05,100,20\nBK-07,2,1\n",
+    ).unwrap_or(Map())
+}
+
+fn line(sku: Str, qty: Int) -> model.Line {
+    model.Line { sku, qty }
+}
+
+test "reserve is all or nothing" {
+    let stock = sample()
+    let left = reserve(stock, [line("KB-01", 2), line("KB-01", 1), line("BK-07", 2)])?
+    expect left["KB-01"].units == 7
+    expect left["BK-07"].units == 0
+    expect stock["KB-01"].units == 10
+}
+
+test "reserve when short" {
+    let stock = sample()
+    expect reserve(stock, [line("CB-02", 1), line("BK-07", 3)])
+        == Err("out of stock: BK-07 (have 2, need 3)")
+    expect reserve(stock, [line("ZZ-99", 1)]) == Err("out of stock: ZZ-99 (have 0, need 1)")
+}
+
+test "low stock" {
+    let stock = sample()
+    expect low_stock(stock).map(fn(i) { i.sku }) == ["MS-03"]
+    expect total_units(stock) == 157
+}

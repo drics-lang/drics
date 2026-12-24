@@ -1,0 +1,101 @@
+// Order fulfilment across several warehouses.
+
+type Warehouse {
+    name: Str
+    stock: Map<Str, Int>     // units on hand per SKU
+    shipped: Int             // units shipped from this warehouse so far
+    reorder: List<Str>       // SKUs whose stock a shipment brought to 0, without repeats
+}
+
+type Order {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+// The index of the first warehouse that holds enough of the order's SKU, or None.
+// An order with a quantity of 0 or less is invalid, so no warehouse is picked for it.
+fn pick(ws: List<Warehouse>, o: Order) -> Option<Int> {
+    if o.qty <= 0 { return None }
+    for i in range(0, ws.len()) {
+        if ws[i].stock.get_or(o.sku, 0) >= o.qty { return Some(i) }
+    }
+    None
+}
+
+// Ships the orders in order, each from the first warehouse that holds enough. Returns the
+// updated warehouses and the ids of the orders that could not be shipped, including invalid
+// ones. A SKU whose stock reaches 0 is added to its warehouse's `reorder` list.
+fn ship_all(ws: List<Warehouse>, orders: List<Order>) -> (List<Warehouse>, List<Str>) {
+    let mut out = ws
+    let mut failed: List<Str> = []
+    for o in orders {
+        match pick(out, o) {
+            Some(i) => {
+                let mut w = out[i]
+                let left = w.stock[o.sku] - o.qty
+                w.stock[o.sku] = left
+                w.shipped += o.qty
+                if left == 0 and not w.reorder.contains(o.sku) {
+                    w.reorder.push(o.sku)
+                }
+                out[i] = w
+            },
+            None => failed.push(o.id),
+        }
+    }
+    (out, failed)
+}
+
+fn total_stock(ws: List<Warehouse>, sku: Str) -> Int {
+    ws.map(fn(w) { w.stock.get_or(sku, 0) }).sum()
+}
+
+fn stock_of(pairs: List<(Str, Int)>) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    for p in pairs {
+        m[p.0] = p.1
+    }
+    m
+}
+
+fn two() -> List<Warehouse> {
+    [Warehouse { name: "north", stock: stock_of([("tea", 2)]), shipped: 0, reorder: [] },
+     Warehouse { name: "south", stock: stock_of([("tea", 5), ("cup", 1)]), shipped: 0, reorder: [] }]
+}
+
+test "ships from the first warehouse with enough stock" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "tea", qty: 3 }])
+    expect failed == []
+    expect ws[1].stock["tea"] == 2
+    expect ws[1].shipped == 3
+    expect total_stock(ws, "tea") == 4
+    expect ws[1].reorder == []
+}
+
+test "orders that cannot ship are reported" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "cup", qty: 2 }, Order { id: "o2", sku: "pan", qty: 1 }])
+    expect failed == ["o1", "o2"]
+    expect ws == two()
+}
+
+test "a SKU that reaches zero stock is added to reorder" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "tea", qty: 2 }, Order { id: "o2", sku: "cup", qty: 1 }, Order { id: "o3", sku: "tea", qty: 5 }])
+    expect failed == []
+    expect ws[0].reorder == ["tea"]
+    expect ws[1].reorder == ["cup", "tea"]
+}
+
+test "a SKU already in reorder is not added again" {
+    let ws = [Warehouse { name: "north", stock: stock_of([("tea", 2)]), shipped: 0, reorder: ["tea"] }]
+    let (after, failed) = ship_all(ws, [Order { id: "o1", sku: "tea", qty: 2 }])
+    expect failed == []
+    expect after[0].stock["tea"] == 0
+    expect after[0].reorder == ["tea"]
+}
+
+test "orders with a quantity of 0 or less are invalid" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "tea", qty: 0 }, Order { id: "o2", sku: "tea", qty: -1 }, Order { id: "o3", sku: "pan", qty: 0 }])
+    expect failed == ["o1", "o2", "o3"]
+    expect ws == two()
+}

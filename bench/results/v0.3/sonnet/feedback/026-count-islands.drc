@@ -1,0 +1,48 @@
+fn count_islands(grid: List<List<Int>>) -> Int {
+    if grid.is_empty() { return 0 }
+    let h = grid.len()
+    let w = grid[0].len()
+    let mut seen: Map<Int, Bool> = Map()
+    let mut count = 0
+
+    // Each cell is identified by the number r * w + c.
+    for start in range(0, h * w) {
+        if grid[start / w][start % w] == 0 or seen.contains(start) { continue }
+        count = count + 1
+        seen[start] = true
+        let mut queue = [start]
+
+        // Breadth-first search: an island has at most h * w cells.
+        for i in range(0, h * w) {
+            if i >= queue.len() { break }
+            let k = queue[i]
+            let r = k / w
+            let c = k % w
+            let mut near: List<Int> = []
+            if r > 0 { near.push(k - w) }
+            if r < h - 1 { near.push(k + w) }
+            if c > 0 { near.push(k - 1) }
+            if c < w - 1 { near.push(k + 1) }
+            for n in near {
+                if grid[n / w][n % w] == 1 and not seen.contains(n) {
+                    seen[n] = true
+                    queue.push(n)
+                }
+            }
+        }
+    }
+    count
+}
+
+test "examples" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "edge cases" {
+    expect count_islands([[]]) == 0
+    expect count_islands([[1]]) == 1
+    expect count_islands([[1, 0], [0, 1]]) == 2
+    expect count_islands([[1, 1, 1], [1, 0, 1], [1, 1, 1]]) == 1
+}

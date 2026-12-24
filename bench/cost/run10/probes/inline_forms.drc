@@ -1,0 +1,36 @@
+import std.regex
+
+fn last_popped(xs: List<Int>) -> Int {
+    let mut st = xs
+    let mut last = 0
+    while true {
+        let x = match st.pop() { Some(v) => v, None => break }
+        last = x
+    }
+    last
+}
+
+fn rd(p: Str) -> Result<Str, Str> uses File {
+    let t = read_file(p).or_err("cannot read ${p}")?
+    Ok(t)
+}
+
+fn ascii(s: Str) -> Result<List<Str>, Str> {
+    Ok(regex.find_all(regex.new("[A-Za-z]+")?, s).map(fn(m) { m.text }))
+}
+
+test "inline" {
+    expect last_popped([3, 4]) == 3
+    expect "a{b}".len() == 4 and "{" != "}"
+    let mut total = 0
+    for (i, x) in [5, 6].enumerate() { total += i * x }
+    expect total == 6
+    expect range(0, 3).map(fn(_) { 0 }) == [0, 0, 0]
+    expect [0, 2] < [0, 3]
+    expect ascii("Don't é")? == ["Don", "t"]
+    expect "é".is_alpha()
+}
+
+test "file" uses File {
+    expect rd("/nonexistent/x") == Err("cannot read /nonexistent/x")
+}

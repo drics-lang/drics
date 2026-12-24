@@ -1,0 +1,189 @@
+{
+  "id": "050-load-settings",
+  "title": "Settings file with ${...} references",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Write two functions. Errors are reported by raising ValueError with exactly the given message.\n\n`expand_vars(text, lookup)` replaces references in `text`, scanning it from left to right:\n- `$$` becomes one `$`;\n- `${NAME}` becomes lookup(NAME), where NAME is everything between `${` and the next `}`. If there is no `}` after the `${`, raise ValueError(\"unclosed ${ at P\"), where P is the index of the `$`, counting characters from 0. NAME must be one or more of the characters A-Z, a-z, 0-9 and `_`, not starting with a digit, else ValueError(\"bad variable name: \\\"NAME\\\"\") (NAME in double quotes, as written, possibly empty). If lookup returns None, ValueError(\"undefined variable: NAME\");\n- every other character, including a `$` not followed by `$` or `{`, is kept as it is.\nText produced by a replacement is not scanned again. Raise the first error met. `lookup` may have side effects: expand_vars itself must do no I/O of its own, and does exactly what lookup does. It is tested on its own.\n\n`load_settings(path)` reads a settings file and returns its settings as a dict from key to value. It reads the file and environment variables, and does no other I/O. If the file cannot be read, raise ValueError(\"cannot read PATH\") with the path as given. Split the text with `str.splitlines()` and number lines from 1. Trim each line (str.strip()); skip it if it is then empty or starts with `#`. Otherwise it must contain `=`; split it at the first `=`: the key is the trimmed text before it, which must follow the NAME rule above, and the value is the trimmed text after it (it may be empty, and may contain more `=`). Expand the value with expand_vars, where a NAME is looked up first among the settings defined on earlier lines (with their latest, already expanded value), and if it is not one of them, as an environment variable (os.environ). Then set the key to the expanded value; a later line with the same key replaces it. Errors, for the first bad line: ValueError(\"line N: missing =\"), ValueError(\"line N: bad key: \\\"KEY\\\"\") (the trimmed key in double quotes), or ValueError(\"line N: \" followed by the message of the error from expand_vars).\n\nKeep every helper other than these two pure, or doing no I/O beyond calling the lookup it is given. The hidden tests include a 600-line file.",
+  "signatures": [
+    "def load_settings(path: str) -> dict[str, str]:  # raises ValueError on error",
+    "def expand_vars(text: str, lookup: Callable[[str], str | None]) -> str:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "load_settings",
+      "nparams": 1,
+      "params": [
+        "path"
+      ]
+    },
+    {
+      "name": "expand_vars",
+      "nparams": 2,
+      "params": [
+        "text",
+        "lookup"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/app.conf'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'data': '/home/bench/data', 'empty': '', 'home': '/home/bench', 'name': 'demo-ada', 'price': '$5 or $5', 'query': 'a=b&c=$5 or $5'}"
+      },
+      "display": "load_settings('$DIR/app.conf') == {'data': '/home/bench/data', 'empty': '', 'home': '/home/bench', 'name': 'demo-ada', 'price': '$5 or $5', 'query': 'a=b&c=$5 or $5'}"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"cost: $$5, home: ${HOME}, $x\"",
+        "lambda n: \"/h\" if n == \"HOME\" else None"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'cost: $5, home: /h, $x'"
+      },
+      "display": "expand_vars(\"cost: $$5, home: ${HOME}, $x\", lambda n: \"/h\" if n == \"HOME\" else None) == 'cost: $5, home: /h, $x'"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/bad.conf'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: undefined variable: missing_key_42'"
+      },
+      "display": "load_settings('$DIR/bad.conf')  # raises ValueError('line 2: undefined variable: missing_key_42')"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"x ${ y\"",
+        "lambda n: \"/h\" if n == \"HOME\" else None"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'unclosed ${ at 2'"
+      },
+      "display": "expand_vars(\"x ${ y\", lambda n: \"/h\" if n == \"HOME\" else None)  # raises ValueError('unclosed ${ at 2')"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"${}\"",
+        "lambda n: \"/h\" if n == \"HOME\" else None"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad variable name: \"\"'"
+      },
+      "display": "expand_vars(\"${}\", lambda n: \"/h\" if n == \"HOME\" else None)  # raises ValueError('bad variable name: \"\"')"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"a${HOME}b${v}\"",
+        "lambda n: \"$${w}\" if n == \"v\" else n + \"!\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'aHOME!b$${w}'"
+      },
+      "display": "expand_vars(\"a${HOME}b${v}\", lambda n: \"$${w}\" if n == \"v\" else n + \"!\") == 'aHOME!b$${w}'"
+    },
+    {
+      "call": "expand_vars",
+      "args": [
+        "\"$$${DRICSBENCH_USER}$$$\"",
+        "lambda n: os.environ.get(n)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'$ada$$'"
+      },
+      "display": "expand_vars(\"$$${DRICSBENCH_USER}$$$\", lambda n: os.environ.get(n)) == '$ada$$'"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/noeq.conf'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 2: missing ='"
+      },
+      "display": "load_settings('$DIR/noeq.conf')  # raises ValueError('line 2: missing =')"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/badkey2.conf'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: bad key: \"my key\"'"
+      },
+      "display": "load_settings('$DIR/badkey2.conf')  # raises ValueError('line 1: bad key: \"my key\"')"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/eq.conf'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'line 1: undefined variable: c'"
+      },
+      "display": "load_settings('$DIR/eq.conf')  # raises ValueError('line 1: undefined variable: c')"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/missing.conf'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'cannot read $DIR/missing.conf'"
+      },
+      "display": "load_settings('$DIR/missing.conf')  # raises ValueError('cannot read $DIR/missing.conf')"
+    },
+    {
+      "call": "load_settings",
+      "args": [
+        "'$DIR/big.conf'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{'total': 'start/ada', 'v0': 'start', 'v1': 'start', 'v10': 'start', 'v100': 'start', 'v101': 'start', 'v102': 'start', 'v103': 'start', 'v104': 'start', 'v105': 'start', 'v106': 'start', 'v107': 'start', 'v108': 'start', 'v109': 'start', 'v11': 'start', 'v110': 'start', 'v111': 'start', 'v112': 'start', 'v113': 'start', 'v114': 'start', 'v115': 'start', 'v116': 'start', 'v117': 'start', 'v118': 'start', 'v119': 'start', 'v12': 'start', 'v120': 'start', 'v121': 'start', 'v122': 'start', 'v123': 'start', 'v124': 'start', 'v125': 'start', 'v126': 'start', 'v127': 'start', 'v128': 'start', 'v129': 'start', 'v13': 'start', 'v130': 'start', 'v131': 'start', 'v132': 'start', 'v133': 'start', 'v134': 'start', 'v135': 'start', 'v136': 'start', 'v137': 'start', 'v138': 'start', 'v139': 'start', 'v14': 'start', 'v140': 'start', 'v141': 'start', 'v142': 'start', 'v143': 'start', 'v144': 'start', 'v145': 'start', 'v146': 'start', 'v147': 'start', 'v148': 'start', 'v149': 'start', 'v15': 'start', 'v150': 'start', 'v151': 'start', 'v152': 'start', 'v153': 'start', 'v154': 'start', 'v155': 'start', 'v156': 'start', 'v157': 'start', 'v158': 'start', 'v159': 'start', 'v16': 'start', 'v160': 'start', 'v161': 'start', 'v162': 'start', 'v163': 'start', 'v164': 'start', 'v165': 'start', 'v166': 'start', 'v167': 'start', 'v168': 'start', 'v169': 'start', 'v17': 'start', 'v170': 'start', 'v171': 'start', 'v172': 'start', 'v173': 'start', 'v174': 'start', 'v175': 'start', 'v176': 'start', 'v177': 'start', 'v178': 'start', 'v179': 'start', 'v18': 'start', 'v180': 'start', 'v181': 'start', 'v182': 'start', 'v183': 'start', 'v184': 'start', 'v185': 'start', 'v186': 'start', 'v187': 'start', 'v188': 'start', 'v189': 'start', 'v19': 'start', 'v190': 'start', 'v191': 'start', 'v192': 'start', 'v193': 'start', 'v194': 'start', 'v195': 'start', 'v196': 'start', 'v197': 'start', 'v198': 'start', 'v199': 'start', 'v2': 'start', 'v20': 'start', 'v200': 'start', 'v201': 'start', 'v202': 'start', 'v203': 'start', 'v204': 'start', 'v205': 'start', 'v206': 'start', 'v207': 'start', 'v208': 'start', 'v209': 'start', 'v21': 'start', 'v210': 'start', 'v211': 'start', 'v212': 'start', 'v213': 'start', 'v214': 'start', 'v215': 'start', 'v216': 'start', 'v217': 'start', 'v218': 'start', 'v219': 'start', 'v22': 'start', 'v220': 'start', 'v221': 'start', 'v222': 'start', 'v223': 'start', 'v224': 'start', 'v225': 'start', 'v226': 'start', 'v227': 'start', 'v228': 'start', 'v229': 'start', 'v23': 'start', 'v230': 'start', 'v231': 'start', 'v232': 'start', 'v233': 'start', 'v234': 'start', 'v235': 'start', 'v236': 'start', 'v237': 'start', 'v238': 'start', 'v239': 'start', 'v24': 'start', 'v240': 'start', 'v241': 'start', 'v242': 'start', 'v243': 'start', 'v244': 'start', 'v245': 'start', 'v246': 'start', 'v247': 'start', 'v248': 'start', 'v249': 'start', 'v25': 'start', 'v250': 'start', 'v251': 'start', 'v252': 'start', 'v253': 'start', 'v254': 'start', 'v255': 'start', 'v256': 'start', 'v257': 'start', 'v258': 'start', 'v259': 'start', 'v26': 'start', 'v260': 'start', 'v261': 'start', 'v262': 'start', 'v263': 'start', 'v264': 'start', 'v265': 'start', 'v266': 'start', 'v267': 'start', 'v268': 'start', 'v269': 'start', 'v27': 'start', 'v270': 'start', 'v271': 'start', 'v272': 'start', 'v273': 'start', 'v274': 'start', 'v275': 'start', 'v276': 'start', 'v277': 'start', 'v278': 'start', 'v279': 'start', 'v28': 'start', 'v280': 'start', 'v281': 'start', 'v282': 'start', 'v283': 'start', 'v284': 'start', 'v285': 'start', 'v286': 'start', 'v287': 'start', 'v288': 'start', 'v289': 'start', 'v29': 'start', 'v290': 'start', 'v291': 'start', 'v292': 'start', 'v293': 'start', 'v294': 'start', 'v295': 'start', 'v296': 'start', 'v297': 'start', 'v298': 'start', 'v299': 'start', 'v3': 'start', 'v30': 'start', 'v300': 'start', 'v301': 'start', 'v302': 'start', 'v303': 'start', 'v304': 'start', 'v305': 'start', 'v306': 'start', 'v307': 'start', 'v308': 'start', 'v309': 'start', 'v31': 'start', 'v310': 'start', 'v311': 'start', 'v312': 'start', 'v313': 'start', 'v314': 'start', 'v315': 'start', 'v316': 'start', 'v317': 'start', 'v318': 'start', 'v319': 'start', 'v32': 'start', 'v320': 'start', 'v321': 'start', 'v322': 'start', 'v323': 'start', 'v324': 'start', 'v325': 'start', 'v326': 'start', 'v327': 'start', 'v328': 'start', 'v329': 'start', 'v33': 'start', 'v330': 'start', 'v331': 'start', 'v332': 'start', 'v333': 'start', 'v334': 'start', 'v335': 'start', 'v336': 'start', 'v337': 'start', 'v338': 'start', 'v339': 'start', 'v34': 'start', 'v340': 'start', 'v341': 'start', 'v342': 'start', 'v343': 'start', 'v344': 'start', 'v345': 'start', 'v346': 'start', 'v347': 'start', 'v348': 'start', 'v349': 'start', 'v35': 'start', 'v350': 'start', 'v351': 'start', 'v352': 'start', 'v353': 'start', 'v354': 'start', 'v355': 'start', 'v356': 'start', 'v357': 'start', 'v358': 'start', 'v359': 'start', 'v36': 'start', 'v360': 'start', 'v361': 'start', 'v362': 'start', 'v363': 'start', 'v364': 'start', 'v365': 'start', 'v366': 'start', 'v367': 'start', 'v368': 'start', 'v369': 'start', 'v37': 'start', 'v370': 'start', 'v371': 'start', 'v372': 'start', 'v373': 'start', 'v374': 'start', 'v375': 'start', 'v376': 'start', 'v377': 'start', 'v378': 'start', 'v379': 'start', 'v38': 'start', 'v380': 'start', 'v381': 'start', 'v382': 'start', 'v383': 'start', 'v384': 'start', 'v385': 'start', 'v386': 'start', 'v387': 'start', 'v388': 'start', 'v389': 'start', 'v39': 'start', 'v390': 'start', 'v391': 'start', 'v392': 'start', 'v393': 'start', 'v394': 'start', 'v395': 'start', 'v396': 'start', 'v397': 'start', 'v398': 'start', 'v399': 'start', 'v4': 'start', 'v40': 'start', 'v400': 'start', 'v401': 'start', 'v402': 'start', 'v403': 'start', 'v404': 'start', 'v405': 'start', 'v406': 'start', 'v407': 'start', 'v408': 'start', 'v409': 'start', 'v41': 'start', 'v410': 'start', 'v411': 'start', 'v412': 'start', 'v413': 'start', 'v414': 'start', 'v415': 'start', 'v416': 'start', 'v417': 'start', 'v418': 'start', 'v419': 'start', 'v42': 'start', 'v420': 'start', 'v421': 'start', 'v422': 'start', 'v423': 'start', 'v424': 'start', 'v425': 'start', 'v426': 'start', 'v427': 'start', 'v428': 'start', 'v429': 'start', 'v43': 'start', 'v430': 'start', 'v431': 'start', 'v432': 'start', 'v433': 'start', 'v434': 'start', 'v435': 'start', 'v436': 'start', 'v437': 'start', 'v438': 'start', 'v439': 'start', 'v44': 'start', 'v440': 'start', 'v441': 'start', 'v442': 'start', 'v443': 'start', 'v444': 'start', 'v445': 'start', 'v446': 'start', 'v447': 'start', 'v448': 'start', 'v449': 'start', 'v45': 'start', 'v450': 'start', 'v451': 'start', 'v452': 'start', 'v453': 'start', 'v454': 'start', 'v455': 'start', 'v456': 'start', 'v457': 'start', 'v458': 'start', 'v459': 'start', 'v46': 'start', 'v460': 'start', 'v461': 'start', 'v462': 'start', 'v463': 'start', 'v464': 'start', 'v465': 'start', 'v466': 'start', 'v467': 'start', 'v468': 'start', 'v469': 'start', 'v47': 'start', 'v470': 'start', 'v471': 'start', 'v472': 'start', 'v473': 'start', 'v474': 'start', 'v475': 'start', 'v476': 'start', 'v477': 'start', 'v478': 'start', 'v479': 'start', 'v48': 'start', 'v480': 'start', 'v481': 'start', 'v482': 'start', 'v483': 'start', 'v484': 'start', 'v485': 'start', 'v486': 'start', 'v487': 'start', 'v488': 'start', 'v489': 'start', 'v49': 'start', 'v490': 'start', 'v491': 'start', 'v492': 'start', 'v493': 'start', 'v494': 'start', 'v495': 'start', 'v496': 'start', 'v497': 'start', 'v498': 'start', 'v499': 'start', 'v5': 'start', 'v50': 'start', 'v500': 'start', 'v501': 'start', 'v502': 'start', 'v503': 'start', 'v504': 'start', 'v505': 'start', 'v506': 'start', 'v507': 'start', 'v508': 'start', 'v509': 'start', 'v51': 'start', 'v510': 'start', 'v511': 'start', 'v512': 'start', 'v513': 'start', 'v514': 'start', 'v515': 'start', 'v516': 'start', 'v517': 'start', 'v518': 'start', 'v519': 'start', 'v52': 'start', 'v520': 'start', 'v521': 'start', 'v522': 'start', 'v523': 'start', 'v524': 'start', 'v525': 'start', 'v526': 'start', 'v527': 'start', 'v528': 'start', 'v529': 'start', 'v53': 'start', 'v530': 'start', 'v531': 'start', 'v532': 'start', 'v533': 'start', 'v534': 'start', 'v535': 'start', 'v536': 'start', 'v537': 'start', 'v538': 'start', 'v539': 'start', 'v54': 'start', 'v540': 'start', 'v541': 'start', 'v542': 'start', 'v543': 'start', 'v544': 'start', 'v545': 'start', 'v546': 'start', 'v547': 'start', 'v548': 'start', 'v549': 'start', 'v55': 'start', 'v550': 'start', 'v551': 'start', 'v552': 'start', 'v553': 'start', 'v554': 'start', 'v555': 'start', 'v556': 'start', 'v557': 'start', 'v558': 'start', 'v559': 'start', 'v56': 'start', 'v560': 'start', 'v561': 'start', 'v562': 'start', 'v563': 'start', 'v564': 'start', 'v565': 'start', 'v566': 'start', 'v567': 'start', 'v568': 'start', 'v569': 'start', 'v57': 'start', 'v570': 'start', 'v571': 'start', 'v572': 'start', 'v573': 'start', 'v574': 'start', 'v575': 'start', 'v576': 'start', 'v577': 'start', 'v578': 'start', 'v579': 'start', 'v58': 'start', 'v580': 'start', 'v581': 'start', 'v582': 'start', 'v583': 'start', 'v584': 'start', 'v585': 'start', 'v586': 'start', 'v587': 'start', 'v588': 'start', 'v589': 'start', 'v59': 'start', 'v590': 'start', 'v591': 'start', 'v592': 'start', 'v593': 'start', 'v594': 'start', 'v595': 'start', 'v596': 'start', 'v597': 'start', 'v598': 'start', 'v599': 'start', 'v6': 'start', 'v60': 'start', 'v61': 'start', 'v62': 'start', 'v63': 'start', 'v64': 'start', 'v65': 'start', 'v66': 'start', 'v67': 'start', 'v68': 'start', 'v69': 'start', 'v7': 'start', 'v70': 'start', 'v71': 'start', 'v72': 'start', 'v73': 'start', 'v74': 'start', 'v75': 'start', 'v76': 'start', 'v77': 'start', 'v78': 'start', 'v79': 'start', 'v8': 'start', 'v80': 'start', 'v81': 'start', 'v82': 'start', 'v83': 'start', 'v84': 'start', 'v85': 'start', 'v86': 'start', 'v87': 'start', 'v88': 'start', 'v89': 'start', 'v9': 'start', 'v90': 'start', 'v91': 'start', 'v92': 'start', 'v93': 'start', 'v94': 'start', 'v95': 'start', 'v96': 'start', 'v97': 'start', 'v98': 'start', 'v99': 'start'}"
+      },
+      "display": "load_settings('$DIR/big.conf') == {'total': 'start/ada', 'v0': 'start', 'v1': 'start', 'v10': 'start', 'v100': 'start', 'v101': 'start', 'v102': 'start', 'v103': 'start', 'v104': 'start', 'v105': 'start', 'v106': 'start', 'v107': 'start', 'v108': 'start', 'v109': 'start', 'v11': 'start', 'v110': 'start', 'v111': 'start', 'v112': 'start', 'v113': 'start', 'v114': 'start', 'v115': 'start', 'v116': 'start', 'v117': 'start', 'v118': 'start', 'v119': 'start', 'v12': 'start', 'v120': 'start', 'v121': 'start', 'v122': 'start', 'v123': 'start', 'v124': 'start', 'v125': 'start', 'v126': 'start', 'v127': 'start', 'v128': 'start', 'v129': 'start', 'v13': 'start', 'v130': 'start', 'v131': 'start', 'v132': 'start', 'v133': 'start', 'v134': 'start', 'v135': 'start', 'v136': 'start', 'v137': 'start', 'v138': 'start', 'v139': 'start', 'v14': 'start', 'v140': 'start', 'v141': 'start', 'v142': 'start', 'v143': 'start', 'v144': 'start', 'v145': 'start', 'v146': 'start', 'v147': 'start', 'v148': 'start', 'v149': 'start', 'v15': 'start', 'v150': 'start', 'v151': 'start', 'v152': 'start', 'v153': 'start', 'v154': 'start', 'v155': 'start', 'v156': 'start', 'v157': 'start', 'v158': 'start', 'v159': 'start', 'v16': 'start', 'v160': 'start', 'v161': 'start', 'v162': 'start', 'v163': 'start', 'v164': 'start', 'v165': 'start', 'v166': 'start', 'v167': 'start', 'v168': 'start', 'v169': 'start', 'v17': 'start', 'v170': 'start', 'v171': 'start', 'v172': 'start', 'v173': 'start', 'v174': 'start', 'v175': 'start', 'v176': 'start', 'v177': 'start', 'v178': 'start', 'v179': 'start', 'v18': 'start', 'v180': 'start', 'v181': 'start', 'v182': 'start', 'v183': 'start', 'v184': 'start', 'v185': 'start', 'v186': 'start', 'v187': 'start', 'v188': 'start', 'v189': 'start', 'v19': 'start', 'v190': 'start', 'v191': 'start', 'v192': 'start', 'v193': 'start', 'v194': 'start', 'v195': 'start', 'v196': 'start', 'v197': 'start', 'v198': 'start', 'v199': 'start', 'v2': 'start', 'v20': 'start', 'v200': 'start', 'v201': 'start', 'v202': 'start', 'v203': 'start', 'v204': 'start', 'v205': 'start', 'v206': 'start', 'v207': 'start', 'v208': 'start', 'v209': 'start', 'v21': 'start', 'v210': 'start', 'v211': 'start', 'v212': 'start', 'v213': 'start', 'v214': 'start', 'v215': 'start', 'v216': 'start', 'v217': 'start', 'v218': 'start', 'v219': 'start', 'v22': 'start', 'v220': 'start', 'v221': 'start', 'v222': 'start', 'v223': 'start', 'v224': 'start', 'v225': 'start', 'v226': 'start', 'v227': 'start', 'v228': 'start', 'v229': 'start', 'v23': 'start', 'v230': 'start', 'v231': 'start', 'v232': 'start', 'v233': 'start', 'v234': 'start', 'v235': 'start', 'v236': 'start', 'v237': 'start', 'v238': 'start', 'v239': 'start', 'v24': 'start', 'v240': 'start', 'v241': 'start', 'v242': 'start', 'v243': 'start', 'v244': 'start', 'v245': 'start', 'v246': 'start', 'v247': 'start', 'v248': 'start', 'v249': 'start', 'v25': 'start', 'v250': 'start', 'v251': 'start', 'v252': 'start', 'v253': 'start', 'v254': 'start', 'v255': 'start', 'v256': 'start', 'v257': 'start', 'v258': 'start', 'v259': 'start', 'v26': 'start', 'v260': 'start', 'v261': 'start', 'v262': 'start', 'v263': 'start', 'v264': 'start', 'v265': 'start', 'v266': 'start', 'v267': 'start', 'v268': 'start', 'v269': 'start', 'v27': 'start', 'v270': 'start', 'v271': 'start', 'v272': 'start', 'v273': 'start', 'v274': 'start', 'v275': 'start', 'v276': 'start', 'v277': 'start', 'v278': 'start', 'v279': 'start', 'v28': 'start', 'v280': 'start', 'v281': 'start', 'v282': 'start', 'v283': 'start', 'v284': 'start', 'v285': 'start', 'v286': 'start', 'v287': 'start', 'v288': 'start', 'v289': 'start', 'v29': 'start', 'v290': 'start', 'v291': 'start', 'v292': 'start', 'v293': 'start', 'v294': 'start', 'v295': 'start', 'v296': 'start', 'v297': 'start', 'v298': 'start', 'v299': 'start', 'v3': 'start', 'v30': 'start', 'v300': 'start', 'v301': 'start', 'v302': 'start', 'v303': 'start', 'v304': 'start', 'v305': 'start', 'v306': 'start', 'v307': 'start', 'v308': 'start', 'v309': 'start', 'v31': 'start', 'v310': 'start', 'v311': 'start', 'v312': 'start', 'v313': 'start', 'v314': 'start', 'v315': 'start', 'v316': 'start', 'v317': 'start', 'v318': 'start', 'v319': 'start', 'v32': 'start', 'v320': 'start', 'v321': 'start', 'v322': 'start', 'v323': 'start', 'v324': 'start', 'v325': 'start', 'v326': 'start', 'v327': 'start', 'v328': 'start', 'v329': 'start', 'v33': 'start', 'v330': 'start', 'v331': 'start', 'v332': 'start', 'v333': 'start', 'v334': 'start', 'v335': 'start', 'v336': 'start', 'v337': 'start', 'v338': 'start', 'v339': 'start', 'v34': 'start', 'v340': 'start', 'v341': 'start', 'v342': 'start', 'v343': 'start', 'v344': 'start', 'v345': 'start', 'v346': 'start', 'v347': 'start', 'v348': 'start', 'v349': 'start', 'v35': 'start', 'v350': 'start', 'v351': 'start', 'v352': 'start', 'v353': 'start', 'v354': 'start', 'v355': 'start', 'v356': 'start', 'v357': 'start', 'v358': 'start', 'v359': 'start', 'v36': 'start', 'v360': 'start', 'v361': 'start', 'v362': 'start', 'v363': 'start', 'v364': 'start', 'v365': 'start', 'v366': 'start', 'v367': 'start', 'v368': 'start', 'v369': 'start', 'v37': 'start', 'v370': 'start', 'v371': 'start', 'v372': 'start', 'v373': 'start', 'v374': 'start', 'v375': 'start', 'v376': 'start', 'v377': 'start', 'v378': 'start', 'v379': 'start', 'v38': 'start', 'v380': 'start', 'v381': 'start', 'v382': 'start', 'v383': 'start', 'v384': 'start', 'v385': 'start', 'v386': 'start', 'v387': 'start', 'v388': 'start', 'v389': 'start', 'v39': 'start', 'v390': 'start', 'v391': 'start', 'v392': 'start', 'v393': 'start', 'v394': 'start', 'v395': 'start', 'v396': 'start', 'v397': 'start', 'v398': 'start', 'v399': 'start', 'v4': 'start', 'v40': 'start', 'v400': 'start', 'v401': 'start', 'v402': 'start', 'v403': 'start', 'v404': 'start', 'v405': 'start', 'v406': 'start', 'v407': 'start', 'v408': 'start', 'v409': 'start', 'v41': 'start', 'v410': 'start', 'v411': 'start', 'v412': 'start', 'v413': 'start', 'v414': 'start', 'v415': 'start', 'v416': 'start', 'v417': 'start', 'v418': 'start', 'v419': 'start', 'v42': 'start', 'v420': 'start', 'v421': 'start', 'v422': 'start', 'v423': 'start', 'v424': 'start', 'v425': 'start', 'v426': 'start', 'v427': 'start', 'v428': 'start', 'v429': 'start', 'v43': 'start', 'v430': 'start', 'v431': 'start', 'v432': 'start', 'v433': 'start', 'v434': 'start', 'v435': 'start', 'v436': 'start', 'v437': 'start', 'v438': 'start', 'v439': 'start', 'v44': 'start', 'v440': 'start', 'v441': 'start', 'v442': 'start', 'v443': 'start', 'v444': 'start', 'v445': 'start', 'v446': 'start', 'v447': 'start', 'v448': 'start', 'v449': 'start', 'v45': 'start', 'v450': 'start', 'v451': 'start', 'v452': 'start', 'v453': 'start', 'v454': 'start', 'v455': 'start', 'v456': 'start', 'v457': 'start', 'v458': 'start', 'v459': 'start', 'v46': 'start', 'v460': 'start', 'v461': 'start', 'v462': 'start', 'v463': 'start', 'v464': 'start', 'v465': 'start', 'v466': 'start', 'v467': 'start', 'v468': 'start', 'v469': 'start', 'v47': 'start', 'v470': 'start', 'v471': 'start', 'v472': 'start', 'v473': 'start', 'v474': 'start', 'v475': 'start', 'v476': 'start', 'v477': 'start', 'v478': 'start', 'v479': 'start', 'v48': 'start', 'v480': 'start', 'v481': 'start', 'v482': 'start', 'v483': 'start', 'v484': 'start', 'v485': 'start', 'v486': 'start', 'v487': 'start', 'v488': 'start', 'v489': 'start', 'v49': 'start', 'v490': 'start', 'v491': 'start', 'v492': 'start', 'v493': 'start', 'v494': 'start', 'v495': 'start', 'v496': 'start', 'v497': 'start', 'v498': 'start', 'v499': 'start', 'v5': 'start', 'v50': 'start', 'v500': 'start', 'v501': 'start', 'v502': 'start', 'v503': 'start', 'v504': 'start', 'v505': 'start', 'v506': 'start', 'v507': 'start', 'v508': 'start', 'v509': 'start', 'v51': 'start', 'v510': 'start', 'v511': 'start', 'v512': 'start', 'v513': 'start', 'v514': 'start', 'v515': 'start', 'v516': 'start', 'v517': 'start', 'v518': 'start', 'v519': 'start', 'v52': 'start', 'v520': 'start', 'v521': 'start', 'v522': 'start', 'v523': 'start', 'v524': 'start', 'v525': 'start', 'v526': 'start', 'v527': 'start', 'v528': 'start', 'v529': 'start', 'v53': 'start', 'v530': 'start', 'v531': 'start', 'v532': 'start', 'v533': 'start', 'v534': 'start', 'v535': 'start', 'v536': 'start', 'v537': 'start', 'v538': 'start', 'v539': 'start', 'v54': 'start', 'v540': 'start', 'v541': 'start', 'v542': 'start', 'v543': 'start', 'v544': 'start', 'v545': 'start', 'v546': 'start', 'v547': 'start', 'v548': 'start', 'v549': 'start', 'v55': 'start', 'v550': 'start', 'v551': 'start', 'v552': 'start', 'v553': 'start', 'v554': 'start', 'v555': 'start', 'v556': 'start', 'v557': 'start', 'v558': 'start', 'v559': 'start', 'v56': 'start', 'v560': 'start', 'v561': 'start', 'v562': 'start', 'v563': 'start', 'v564': 'start', 'v565': 'start', 'v566': 'start', 'v567': 'start', 'v568': 'start', 'v569': 'start', 'v57': 'start', 'v570': 'start', 'v571': 'start', 'v572': 'start', 'v573': 'start', 'v574': 'start', 'v575': 'start', 'v576': 'start', 'v577': 'start', 'v578': 'start', 'v579': 'start', 'v58': 'start', 'v580': 'start', 'v581': 'start', 'v582': 'start', 'v583': 'start', 'v584': 'start', 'v585': 'start', 'v586': 'start', 'v587': 'start', 'v588': 'start', 'v589': 'start', 'v59': 'start', 'v590': 'start', 'v591': 'start', 'v592': 'start', 'v593': 'start', 'v594': 'start', 'v595': 'start', 'v596': 'start', 'v597': 'start', 'v598': 'start', 'v599': 'start', 'v6': 'start', 'v60': 'start', 'v61': 'start', 'v62': 'start', 'v63': 'start', 'v64': 'start', 'v65': 'start', 'v66': 'start', 'v67': 'start', 'v68': 'start', 'v69': 'start', 'v7': 'start', 'v70': 'start', 'v71': 'start', 'v72': 'start', 'v73': 'start', 'v74': 'start', 'v75': 'start', 'v76': 'start', 'v77': 'start', 'v78': 'start', 'v79': 'start', 'v8': 'start', 'v80': 'start', 'v81': 'start', 'v82': 'start', 'v83': 'start', 'v84': 'start', 'v85': 'start', 'v86': 'start', 'v87': 'start', 'v88': 'start', 'v89': 'start', 'v9': 'start', 'v90': 'start', 'v91': 'start', 'v92': 'start', 'v93': 'start', 'v94': 'start', 'v95': 'start', 'v96': 'start', 'v97': 'start', 'v98': 'start', 'v99': 'start'}"
+    }
+  ],
+  "files": {
+    "app.conf": "# app settings\nname = demo\nhome = ${DRICSBENCH_HOME}\n\ndata = ${home}/data\n  price = $$5 or $5\nname = ${name}-${DRICSBENCH_USER}\nempty =\nquery=a=b&c=${price}\n",
+    "bad.conf": "a = 1\nb = ${a}${missing_key_42}\n",
+    "noeq.conf": "ok = 1\njust text\n",
+    "badkey.conf": "1st = x\n",
+    "badkey2.conf": "my key = x\n",
+    "empty.conf": "\n   \n# only comments\n",
+    "unclosed.conf": "x = ${DRICSBENCH_USER\n",
+    "eq.conf": "url = http://h/?a=b&c=${c}\nc= 9\n",
+    "eq2.conf": "c = 9\nurl=http://h/?a=b&c=${c}\nempty =\n",
+    "big.conf": "v0 = start\nv1 = ${v0}\nv2 = ${v1}\nv3 = ${v2}\nv4 = ${v3}\nv5 = ${v4}\nv6 = ${v5}\nv7 = ${v6}\nv8 = ${v7}\nv9 = ${v8}\nv10 = ${v9}\nv11 = ${v10}\nv12 = ${v11}\nv13 = ${v12}\nv14 = ${v13}\nv15 = ${v14}\nv16 = ${v15}\nv17 = ${v16}\nv18 = ${v17}\nv19 = ${v18}\nv20 = ${v19}\nv21 = ${v20}\nv22 = ${v21}\nv23 = ${v22}\nv24 = ${v23}\nv25 = ${v24}\nv26 = ${v25}\nv27 = ${v26}\nv28 = ${v27}\nv29 = ${v28}\nv30 = ${v29}\nv31 = ${v30}\nv32 = ${v31}\nv33 = ${v32}\nv34 = ${v33}\nv35 = ${v34}\nv36 = ${v35}\nv37 = ${v36}\nv38 = ${v37}\nv39 = ${v38}\nv40 = ${v39}\nv41 = ${v40}\nv42 = ${v41}\nv43 = ${v42}\nv44 = ${v43}\nv45 = ${v44}\nv46 = ${v45}\nv47 = ${v46}\nv48 = ${v47}\nv49 = ${v48}\nv50 = ${v49}\nv51 = ${v50}\nv52 = ${v51}\nv53 = ${v52}\nv54 = ${v53}\nv55 = ${v54}\nv56 = ${v55}\nv57 = ${v56}\nv58 = ${v57}\nv59 = ${v58}\nv60 = ${v59}\nv61 = ${v60}\nv62 = ${v61}\nv63 = ${v62}\nv64 = ${v63}\nv65 = ${v64}\nv66 = ${v65}\nv67 = ${v66}\nv68 = ${v67}\nv69 = ${v68}\nv70 = ${v69}\nv71 = ${v70}\nv72 = ${v71}\nv73 = ${v72}\nv74 = ${v73}\nv75 = ${v74}\nv76 = ${v75}\nv77 = ${v76}\nv78 = ${v77}\nv79 = ${v78}\nv80 = ${v79}\nv81 = ${v80}\nv82 = ${v81}\nv83 = ${v82}\nv84 = ${v83}\nv85 = ${v84}\nv86 = ${v85}\nv87 = ${v86}\nv88 = ${v87}\nv89 = ${v88}\nv90 = ${v89}\nv91 = ${v90}\nv92 = ${v91}\nv93 = ${v92}\nv94 = ${v93}\nv95 = ${v94}\nv96 = ${v95}\nv97 = ${v96}\nv98 = ${v97}\nv99 = ${v98}\nv100 = ${v99}\nv101 = ${v100}\nv102 = ${v101}\nv103 = ${v102}\nv104 = ${v103}\nv105 = ${v104}\nv106 = ${v105}\nv107 = ${v106}\nv108 = ${v107}\nv109 = ${v108}\nv110 = ${v109}\nv111 = ${v110}\nv112 = ${v111}\nv113 = ${v112}\nv114 = ${v113}\nv115 = ${v114}\nv116 = ${v115}\nv117 = ${v116}\nv118 = ${v117}\nv119 = ${v118}\nv120 = ${v119}\nv121 = ${v120}\nv122 = ${v121}\nv123 = ${v122}\nv124 = ${v123}\nv125 = ${v124}\nv126 = ${v125}\nv127 = ${v126}\nv128 = ${v127}\nv129 = ${v128}\nv130 = ${v129}\nv131 = ${v130}\nv132 = ${v131}\nv133 = ${v132}\nv134 = ${v133}\nv135 = ${v134}\nv136 = ${v135}\nv137 = ${v136}\nv138 = ${v137}\nv139 = ${v138}\nv140 = ${v139}\nv141 = ${v140}\nv142 = ${v141}\nv143 = ${v142}\nv144 = ${v143}\nv145 = ${v144}\nv146 = ${v145}\nv147 = ${v146}\nv148 = ${v147}\nv149 = ${v148}\nv150 = ${v149}\nv151 = ${v150}\nv152 = ${v151}\nv153 = ${v152}\nv154 = ${v153}\nv155 = ${v154}\nv156 = ${v155}\nv157 = ${v156}\nv158 = ${v157}\nv159 = ${v158}\nv160 = ${v159}\nv161 = ${v160}\nv162 = ${v161}\nv163 = ${v162}\nv164 = ${v163}\nv165 = ${v164}\nv166 = ${v165}\nv167 = ${v166}\nv168 = ${v167}\nv169 = ${v168}\nv170 = ${v169}\nv171 = ${v170}\nv172 = ${v171}\nv173 = ${v172}\nv174 = ${v173}\nv175 = ${v174}\nv176 = ${v175}\nv177 = ${v176}\nv178 = ${v177}\nv179 = ${v178}\nv180 = ${v179}\nv181 = ${v180}\nv182 = ${v181}\nv183 = ${v182}\nv184 = ${v183}\nv185 = ${v184}\nv186 = ${v185}\nv187 = ${v186}\nv188 = ${v187}\nv189 = ${v188}\nv190 = ${v189}\nv191 = ${v190}\nv192 = ${v191}\nv193 = ${v192}\nv194 = ${v193}\nv195 = ${v194}\nv196 = ${v195}\nv197 = ${v196}\nv198 = ${v197}\nv199 = ${v198}\nv200 = ${v199}\nv201 = ${v200}\nv202 = ${v201}\nv203 = ${v202}\nv204 = ${v203}\nv205 = ${v204}\nv206 = ${v205}\nv207 = ${v206}\nv208 = ${v207}\nv209 = ${v208}\nv210 = ${v209}\nv211 = ${v210}\nv212 = ${v211}\nv213 = ${v212}\nv214 = ${v213}\nv215 = ${v214}\nv216 = ${v215}\nv217 = ${v216}\nv218 = ${v217}\nv219 = ${v218}\nv220 = ${v219}\nv221 = ${v220}\nv222 = ${v221}\nv223 = ${v222}\nv224 = ${v223}\nv225 = ${v224}\nv226 = ${v225}\nv227 = ${v226}\nv228 = ${v227}\nv229 = ${v228}\nv230 = ${v229}\nv231 = ${v230}\nv232 = ${v231}\nv233 = ${v232}\nv234 = ${v233}\nv235 = ${v234}\nv236 = ${v235}\nv237 = ${v236}\nv238 = ${v237}\nv239 = ${v238}\nv240 = ${v239}\nv241 = ${v240}\nv242 = ${v241}\nv243 = ${v242}\nv244 = ${v243}\nv245 = ${v244}\nv246 = ${v245}\nv247 = ${v246}\nv248 = ${v247}\nv249 = ${v248}\nv250 = ${v249}\nv251 = ${v250}\nv252 = ${v251}\nv253 = ${v252}\nv254 = ${v253}\nv255 = ${v254}\nv256 = ${v255}\nv257 = ${v256}\nv258 = ${v257}\nv259 = ${v258}\nv260 = ${v259}\nv261 = ${v260}\nv262 = ${v261}\nv263 = ${v262}\nv264 = ${v263}\nv265 = ${v264}\nv266 = ${v265}\nv267 = ${v266}\nv268 = ${v267}\nv269 = ${v268}\nv270 = ${v269}\nv271 = ${v270}\nv272 = ${v271}\nv273 = ${v272}\nv274 = ${v273}\nv275 = ${v274}\nv276 = ${v275}\nv277 = ${v276}\nv278 = ${v277}\nv279 = ${v278}\nv280 = ${v279}\nv281 = ${v280}\nv282 = ${v281}\nv283 = ${v282}\nv284 = ${v283}\nv285 = ${v284}\nv286 = ${v285}\nv287 = ${v286}\nv288 = ${v287}\nv289 = ${v288}\nv290 = ${v289}\nv291 = ${v290}\nv292 = ${v291}\nv293 = ${v292}\nv294 = ${v293}\nv295 = ${v294}\nv296 = ${v295}\nv297 = ${v296}\nv298 = ${v297}\nv299 = ${v298}\nv300 = ${v299}\nv301 = ${v300}\nv302 = ${v301}\nv303 = ${v302}\nv304 = ${v303}\nv305 = ${v304}\nv306 = ${v305}\nv307 = ${v306}\nv308 = ${v307}\nv309 = ${v308}\nv310 = ${v309}\nv311 = ${v310}\nv312 = ${v311}\nv313 = ${v312}\nv314 = ${v313}\nv315 = ${v314}\nv316 = ${v315}\nv317 = ${v316}\nv318 = ${v317}\nv319 = ${v318}\nv320 = ${v319}\nv321 = ${v320}\nv322 = ${v321}\nv323 = ${v322}\nv324 = ${v323}\nv325 = ${v324}\nv326 = ${v325}\nv327 = ${v326}\nv328 = ${v327}\nv329 = ${v328}\nv330 = ${v329}\nv331 = ${v330}\nv332 = ${v331}\nv333 = ${v332}\nv334 = ${v333}\nv335 = ${v334}\nv336 = ${v335}\nv337 = ${v336}\nv338 = ${v337}\nv339 = ${v338}\nv340 = ${v339}\nv341 = ${v340}\nv342 = ${v341}\nv343 = ${v342}\nv344 = ${v343}\nv345 = ${v344}\nv346 = ${v345}\nv347 = ${v346}\nv348 = ${v347}\nv349 = ${v348}\nv350 = ${v349}\nv351 = ${v350}\nv352 = ${v351}\nv353 = ${v352}\nv354 = ${v353}\nv355 = ${v354}\nv356 = ${v355}\nv357 = ${v356}\nv358 = ${v357}\nv359 = ${v358}\nv360 = ${v359}\nv361 = ${v360}\nv362 = ${v361}\nv363 = ${v362}\nv364 = ${v363}\nv365 = ${v364}\nv366 = ${v365}\nv367 = ${v366}\nv368 = ${v367}\nv369 = ${v368}\nv370 = ${v369}\nv371 = ${v370}\nv372 = ${v371}\nv373 = ${v372}\nv374 = ${v373}\nv375 = ${v374}\nv376 = ${v375}\nv377 = ${v376}\nv378 = ${v377}\nv379 = ${v378}\nv380 = ${v379}\nv381 = ${v380}\nv382 = ${v381}\nv383 = ${v382}\nv384 = ${v383}\nv385 = ${v384}\nv386 = ${v385}\nv387 = ${v386}\nv388 = ${v387}\nv389 = ${v388}\nv390 = ${v389}\nv391 = ${v390}\nv392 = ${v391}\nv393 = ${v392}\nv394 = ${v393}\nv395 = ${v394}\nv396 = ${v395}\nv397 = ${v396}\nv398 = ${v397}\nv399 = ${v398}\nv400 = ${v399}\nv401 = ${v400}\nv402 = ${v401}\nv403 = ${v402}\nv404 = ${v403}\nv405 = ${v404}\nv406 = ${v405}\nv407 = ${v406}\nv408 = ${v407}\nv409 = ${v408}\nv410 = ${v409}\nv411 = ${v410}\nv412 = ${v411}\nv413 = ${v412}\nv414 = ${v413}\nv415 = ${v414}\nv416 = ${v415}\nv417 = ${v416}\nv418 = ${v417}\nv419 = ${v418}\nv420 = ${v419}\nv421 = ${v420}\nv422 = ${v421}\nv423 = ${v422}\nv424 = ${v423}\nv425 = ${v424}\nv426 = ${v425}\nv427 = ${v426}\nv428 = ${v427}\nv429 = ${v428}\nv430 = ${v429}\nv431 = ${v430}\nv432 = ${v431}\nv433 = ${v432}\nv434 = ${v433}\nv435 = ${v434}\nv436 = ${v435}\nv437 = ${v436}\nv438 = ${v437}\nv439 = ${v438}\nv440 = ${v439}\nv441 = ${v440}\nv442 = ${v441}\nv443 = ${v442}\nv444 = ${v443}\nv445 = ${v444}\nv446 = ${v445}\nv447 = ${v446}\nv448 = ${v447}\nv449 = ${v448}\nv450 = ${v449}\nv451 = ${v450}\nv452 = ${v451}\nv453 = ${v452}\nv454 = ${v453}\nv455 = ${v454}\nv456 = ${v455}\nv457 = ${v456}\nv458 = ${v457}\nv459 = ${v458}\nv460 = ${v459}\nv461 = ${v460}\nv462 = ${v461}\nv463 = ${v462}\nv464 = ${v463}\nv465 = ${v464}\nv466 = ${v465}\nv467 = ${v466}\nv468 = ${v467}\nv469 = ${v468}\nv470 = ${v469}\nv471 = ${v470}\nv472 = ${v471}\nv473 = ${v472}\nv474 = ${v473}\nv475 = ${v474}\nv476 = ${v475}\nv477 = ${v476}\nv478 = ${v477}\nv479 = ${v478}\nv480 = ${v479}\nv481 = ${v480}\nv482 = ${v481}\nv483 = ${v482}\nv484 = ${v483}\nv485 = ${v484}\nv486 = ${v485}\nv487 = ${v486}\nv488 = ${v487}\nv489 = ${v488}\nv490 = ${v489}\nv491 = ${v490}\nv492 = ${v491}\nv493 = ${v492}\nv494 = ${v493}\nv495 = ${v494}\nv496 = ${v495}\nv497 = ${v496}\nv498 = ${v497}\nv499 = ${v498}\nv500 = ${v499}\nv501 = ${v500}\nv502 = ${v501}\nv503 = ${v502}\nv504 = ${v503}\nv505 = ${v504}\nv506 = ${v505}\nv507 = ${v506}\nv508 = ${v507}\nv509 = ${v508}\nv510 = ${v509}\nv511 = ${v510}\nv512 = ${v511}\nv513 = ${v512}\nv514 = ${v513}\nv515 = ${v514}\nv516 = ${v515}\nv517 = ${v516}\nv518 = ${v517}\nv519 = ${v518}\nv520 = ${v519}\nv521 = ${v520}\nv522 = ${v521}\nv523 = ${v522}\nv524 = ${v523}\nv525 = ${v524}\nv526 = ${v525}\nv527 = ${v526}\nv528 = ${v527}\nv529 = ${v528}\nv530 = ${v529}\nv531 = ${v530}\nv532 = ${v531}\nv533 = ${v532}\nv534 = ${v533}\nv535 = ${v534}\nv536 = ${v535}\nv537 = ${v536}\nv538 = ${v537}\nv539 = ${v538}\nv540 = ${v539}\nv541 = ${v540}\nv542 = ${v541}\nv543 = ${v542}\nv544 = ${v543}\nv545 = ${v544}\nv546 = ${v545}\nv547 = ${v546}\nv548 = ${v547}\nv549 = ${v548}\nv550 = ${v549}\nv551 = ${v550}\nv552 = ${v551}\nv553 = ${v552}\nv554 = ${v553}\nv555 = ${v554}\nv556 = ${v555}\nv557 = ${v556}\nv558 = ${v557}\nv559 = ${v558}\nv560 = ${v559}\nv561 = ${v560}\nv562 = ${v561}\nv563 = ${v562}\nv564 = ${v563}\nv565 = ${v564}\nv566 = ${v565}\nv567 = ${v566}\nv568 = ${v567}\nv569 = ${v568}\nv570 = ${v569}\nv571 = ${v570}\nv572 = ${v571}\nv573 = ${v572}\nv574 = ${v573}\nv575 = ${v574}\nv576 = ${v575}\nv577 = ${v576}\nv578 = ${v577}\nv579 = ${v578}\nv580 = ${v579}\nv581 = ${v580}\nv582 = ${v581}\nv583 = ${v582}\nv584 = ${v583}\nv585 = ${v584}\nv586 = ${v585}\nv587 = ${v586}\nv588 = ${v587}\nv589 = ${v588}\nv590 = ${v589}\nv591 = ${v590}\nv592 = ${v591}\nv593 = ${v592}\nv594 = ${v593}\nv595 = ${v594}\nv596 = ${v595}\nv597 = ${v596}\nv598 = ${v597}\nv599 = ${v598}\ntotal = ${v599}/${DRICSBENCH_USER}\n"
+  },
+  "shown_files": [
+    "app.conf",
+    "bad.conf"
+  ],
+  "env": {
+    "DRICSBENCH_HOME": "/home/bench",
+    "DRICSBENCH_USER": "ada"
+  },
+  "spared": []
+}

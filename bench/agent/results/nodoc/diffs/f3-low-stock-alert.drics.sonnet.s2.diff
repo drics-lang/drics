@@ -1,0 +1,152 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -6,22 +6,17 @@
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -159,6 +154,12 @@
+         if stock[sku] < threshold { out.push((sku, stock[sku])) }
+     }
+     out
++}
++
++// SKUs that had at least `threshold` units in `before` and have fewer in `after`, with the units
++// left, sorted by SKU.
++fn crossed_low_stock(before: Map<Str, Int>, after: Map<Str, Int>, threshold: Int) -> List<(Str, Int)> {
++    low_stock(after, threshold).filter(fn(p) { before.get_or(p.0, 0) >= threshold })
+ }
+ 
+ // ===== orders =====
+@@ -317,6 +318,9 @@
+     receipts: List<Receipt>         // accepted orders, in file order
+     rejected: List<(Str, Str)>      // (order id, reason), in file order
+     stock: Map<Str, Int>            // the stock after the accepted orders
++    // SKUs an accepted order took below the low-stock threshold, keyed by the order's position
++    // in the orders list (ids are not checked for duplicates).
++    crossed: Map<Int, List<(Str, Int)>>
+ }
+ 
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+@@ -346,12 +350,18 @@
+     Ok((r, left))
+ }
+ 
+-fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
+-    let mut b = Batch { receipts: [], rejected: [], stock }
+-    for o in orders {
++fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int,
++                  low_threshold: Int) -> Batch
++{
++    let mut b = Batch { receipts: [], rejected: [], stock, crossed: Map() }
++    for i in range(0, orders.len()) {
++        let o = orders[i]
+         match place_order(catalog, b.stock, o, tax_bps) {
+             Ok(placed) => {
+                 let (r, left) = placed
++                let mut crossed = b.crossed
++                crossed[i] = crossed_low_stock(b.stock, left, low_threshold)
++                b.crossed = crossed
+                 b.receipts.push(r)
+                 b.stock = left
+             },
+@@ -372,14 +382,24 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
++fn low_stock_event(sku: Str, left: Int) -> Str {
++    "LOW_STOCK ${sku} ${left}"
++}
++
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's line is followed by one line per SKU it took below the low-stock threshold.
+ fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
+     let mut out: List<Str> = []
+-    for o in orders {
++    for i in range(0, orders.len()) {
++        let o = orders[i]
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
++        }
++        for entry in b.crossed.get_or(i, []) {
++            let (sku, left) = entry
++            out.push(low_stock_event(sku, left))
+         }
+     }
+     out
+@@ -458,7 +478,7 @@
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+-    let b = process_orders(catalog, stock, orders, cfg.tax_bps)
++    let b = process_orders(catalog, stock, orders, cfg.tax_bps, cfg.low_stock)
+     append_audit(cfg.audit_path, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+@@ -556,15 +576,41 @@
+ 
+ test "a batch is all or nothing per order" {
+     let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), os, 800, 0)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+ }
+ 
++test "low-stock lines follow the order that crossed the threshold" {
++    // Threshold 3. A1 leaves KB-01 at exactly 3 (not below). A2 is rejected. A3 takes KB-01 and
++    // CB-02 below, KB-01 over two items; BK-04 was below already. A4 finds them already below.
++    let os = [
++        order("A1", "KB-01x2", ""),
++        order("A2", "ST-05x39;BK-04x9", ""),
++        order("A3", "KB-01x1;CB-02x18;BK-04x1;KB-01x1", ""),
++        order("A4", "KB-01x1;CB-02x1", ""),
++    ]
++    let b = process_orders(test_catalog(), test_stock(), os, 0, 3)
++    expect batch_events(os, b) == [
++        "ORDER A1 test 9998",
++        "REJECT A2 not enough BK-04: have 2, need 9",
++        "ORDER A3 test 24280",
++        "LOW_STOCK CB-02 2",
++        "LOW_STOCK KB-01 1",
++        "ORDER A4 test 5598",
++    ]
++}
++
++test "a repeated order id does not repeat low-stock lines" {
++    let os = [order("A1", "KB-01x3", ""), order("A1", "KB-01x9", "")]
++    let b = process_orders(test_catalog(), test_stock(), os, 0, 3)
++    expect batch_events(os, b).filter(fn(l) { l.starts_with("LOW_STOCK") }) == ["LOW_STOCK KB-01 2"]
++}
++
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), os, 800, 3)
+     let text = render_report(b, 3)
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")

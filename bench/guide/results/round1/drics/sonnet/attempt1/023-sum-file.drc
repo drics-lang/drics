@@ -1,0 +1,45 @@
+fn all_digits(s: Str) -> Bool {
+    if s.is_empty() { return false }
+    for c in s {
+        if not c.is_digit() { return false }
+    }
+    true
+}
+
+// Parses an optional sign followed by digits; None for anything else.
+fn parse_line(s: Str) -> Option<Int> {
+    let mut digits = s
+    let mut number = s
+    if s.starts_with("+") {
+        digits = s.slice(1, s.len())
+        number = digits
+    } else {
+        if s.starts_with("-") {
+            digits = s.slice(1, s.len())
+        }
+    }
+    if not all_digits(digits) { return None }
+    number.parse_int().ok()
+}
+
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    match read_file(path) {
+        Err(_) => Err("cannot read file"),
+        Ok(text) => sum_text(text),
+    }
+}
+
+fn sum_text(text: Str) -> Result<Int, Str> {
+    let mut total = 0
+    let mut number = 0
+    for line in text.split("\n") {
+        number += 1
+        let t = line.trim()
+        if t.is_empty() { continue }
+        match parse_line(t) {
+            Some(n) => { total += n },
+            None => { return Err("line ${number}: not a number") },
+        }
+    }
+    Ok(total)
+}

@@ -1,0 +1,67 @@
+type Member {
+    key: Str
+    value: Json
+}
+
+enum Json {
+    Null,
+    Bool(Bool),
+    Num(Int),
+    Text(Str),
+    Arr(List<Json>),
+    Obj(List<Member>),
+}
+
+fn hex_digit(d: Int) -> Str {
+    "0123456789abcdef"[d]
+}
+
+fn quote(s: Str) -> Str {
+    let mut out = "\""
+    for c in s.chars() {
+        let k = c.code()
+        if c == "\"" {
+            out = out + "\\\""
+        } else if c == "\\" {
+            out = out + "\\\\"
+        } else if c == "\n" {
+            out = out + "\\n"
+        } else if c == "\t" {
+            out = out + "\\t"
+        } else if k < 32 {
+            out = out + "\\u00" + hex_digit(k / 16) + hex_digit(k % 16)
+        } else {
+            out = out + c
+        }
+    }
+    out + "\""
+}
+
+fn render(j: Json, level: Int) -> Str {
+    let pad = "  ".repeat(level + 1)
+    let close = "  ".repeat(level)
+    match j {
+        Null => "null",
+        Bool(b) => if b { "true" } else { "false" },
+        Num(n) => n.to_str(),
+        Text(s) => quote(s),
+        Arr(items) => {
+            if items.is_empty() {
+                return "[]"
+            }
+            let parts = items.map(fn(x: Json) -> Str { pad + render(x, level + 1) })
+            "[\n" + parts.join(",\n") + "\n" + close + "]"
+        },
+        Obj(members) => {
+            if members.is_empty() {
+                return "{}"
+            }
+            let parts = members.map(fn(m: Member) -> Str { pad + quote(m.key) + ": " + render(m.value, level + 1) })
+            "{\n" + parts.join(",\n") + "\n" + close + "}"
+        },
+    }
+}
+
+fn pretty(j: Json) -> Str {
+    render(j, 0)
+}

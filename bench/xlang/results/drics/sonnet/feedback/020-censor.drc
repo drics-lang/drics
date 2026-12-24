@@ -1,0 +1,12 @@
+fn censor(text: Str, banned: List<Str>) -> Str {
+    let lowered = banned.map(fn(b) { b.lower() })
+    text.split(" ").map(fn(w) {
+        if lowered.contains(w.lower()) { "*".repeat(w.len()) } else { w }
+    }).join(" ")
+}
+
+test "censor examples" {
+    expect censor("this is bad", ["bad"]) == "this is ***"
+    expect censor("Bad BAD bad", ["bad"]) == "*** *** ***"
+    expect censor("", ["x"]) == ""
+}

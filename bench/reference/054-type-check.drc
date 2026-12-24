@@ -1,0 +1,108 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn show(t: Ty) -> Str {
+    match t {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => match a {
+            TFun(_, _) => "(" + show(a) + ") -> " + show(b),
+            _ => show(a) + " -> " + show(b),
+        },
+    }
+}
+
+fn is_fun(t: Ty) -> Bool {
+    match t {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+fn check(t: Term, env: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => match env.get(x) {
+            Some(ty) => Ok(ty),
+            None => Err("unbound variable: ${x}"),
+        },
+        Add(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if ta != TInt {
+                return Err("Add expects Int, got " + show(ta))
+            }
+            if tb != TInt {
+                return Err("Add expects Int, got " + show(tb))
+            }
+            Ok(TInt)
+        },
+        Eq(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if ta != tb {
+                return Err("Eq operands differ: " + show(ta) + " vs " + show(tb))
+            }
+            if is_fun(ta) {
+                return Err("Eq cannot compare functions: " + show(ta))
+            }
+            Ok(TBool)
+        },
+        If(c, x, y) => {
+            let tc = check(c, env)?
+            let tx = check(x, env)?
+            let ty = check(y, env)?
+            if tc != TBool {
+                return Err("If condition must be Bool, got " + show(tc))
+            }
+            if tx != ty {
+                return Err("If branches differ: " + show(tx) + " vs " + show(ty))
+            }
+            Ok(tx)
+        },
+        Lam(x, ty, body) => {
+            let mut inner = env
+            inner[x] = ty
+            Ok(TFun(ty, check(body, inner)?))
+        },
+        App(f, a) => {
+            let tf = check(f, env)?
+            let ta = check(a, env)?
+            match tf {
+                TFun(p, r) => {
+                    if p != ta {
+                        return Err("argument mismatch: expected " + show(p) + ", got " + show(ta))
+                    }
+                    Ok(r)
+                },
+                _ => Err("cannot apply a value of type " + show(tf)),
+            }
+        },
+        Let(x, v, body) => {
+            let tv = check(v, env)?
+            let mut inner = env
+            inner[x] = tv
+            check(body, inner)
+        },
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    Ok(show(check(t, Map())?))
+}

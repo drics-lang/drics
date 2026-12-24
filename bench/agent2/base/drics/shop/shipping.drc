@@ -1,0 +1,100 @@
+// shop/shipping.drc: shipping zones and costs.
+//
+// zones.csv is `region,zone,base,per_kg`; a region without its own row uses the `*` row.
+// Standard shipping costs `base + per_kg * started kilograms`; express costs twice that; pickup
+// is free. Standard shipping is also free with the SHIPFREE code or when the goods after discount
+// come to at least `free_threshold()`.
+import shop.model
+import shop.text
+
+// zones.csv as a map from region to Zone.
+pub fn parse_zones(src: Str) -> Result<Map<Str, model.Zone>, Str> {
+    let mut out = Map()
+    for line in text.data_lines(src) {
+        let f = text.fields(line, 4, "zones")?
+        let region = f[0]
+        if out.contains(region) {
+            return Err("zones: duplicate region ${region}")
+        }
+        let base = text.nat(f[2], "zones ${region} base")?
+        let per_kg = text.nat(f[3], "zones ${region} per_kg")?
+        out[region] = model.Zone { region, zone: f[1], base, per_kg }
+    }
+    Ok(out)
+}
+
+// The zones in zones.csv form, sorted by region: `parse_zones` reads it back.
+pub fn encode_table(zones: Map<Str, model.Zone>) -> Str {
+    let mut rows = ["region,zone,base,per_kg"]
+    for region in zones {
+        let z = zones[region]
+        rows.push("${z.region},${z.zone},${z.base},${z.per_kg}")
+    }
+    let nl = "\n"
+    rows.join(nl) + nl
+}
+
+// The zone of a region. Fails with "no shipping zone for REGION".
+pub fn zone_for(zones: Map<Str, model.Zone>, region: Str) -> Result<model.Zone, Str> {
+    match zones.get(region) {
+        Some(z) => Ok(z),
+        None => zones.get("*").ok_or("no shipping zone for ${region}"),
+    }
+}
+
+// Goods (after discount) from this many cents ship free by standard shipping.
+pub fn free_threshold() -> Int {
+    10000
+}
+
+// Started kilograms: 1 g to 1000 g is 1.
+pub fn kilos(weight_g: Int) -> Int
+    requires weight_g >= 0
+{
+    (weight_g + 999) / 1000
+}
+
+// The standard cost of a parcel, before any free shipping.
+pub fn standard_cost(zone: model.Zone, weight_g: Int) -> Int
+    requires weight_g >= 0
+{
+    zone.base + zone.per_kg * kilos(weight_g)
+}
+
+// The shipping cost of an order.
+pub fn cost(zone: model.Zone, weight_g: Int, method: Str, goods: Int, free_code: Bool) -> Int
+    requires weight_g >= 0
+{
+    if method == "pickup" {
+        return 0
+    }
+    let std = standard_cost(zone, weight_g)
+    if method == "express" {
+        return std * 2
+    }
+    if free_code or goods >= free_threshold() { 0 } else { std }
+}
+
+fn zones() -> Map<Str, model.Zone> {
+    parse_zones(
+        "region,zone,base,per_kg\nNY,east,500,120\nCA,west,650,150\n*,intl,1500,400\n",
+    ).unwrap_or(Map())
+}
+
+test "zones round trip" {
+    let zs = zones()
+    expect parse_zones(encode_table(zs)) == Ok(zs)
+    let tx = zone_for(zs, "TX")?
+    expect tx.zone == "intl"
+}
+
+test "shipping costs" {
+    let ny = zone_for(zones(), "NY")?
+    expect cost(ny, 1000, "standard", 5000, false) == 620
+    expect cost(ny, 1001, "standard", 5000, false) == 740
+    expect cost(ny, 1001, "express", 5000, false) == 1480
+    expect cost(ny, 1001, "pickup", 5000, false) == 0
+    expect cost(ny, 1001, "standard", 10000, false) == 0
+    expect cost(ny, 1001, "standard", 50, true) == 0
+    expect cost(ny, 1001, "express", 50000, true) == 1480
+}

@@ -1,0 +1,50 @@
+fn symbol_value(c: Str) -> Int {
+    if c == "I" { return 1 }
+    if c == "V" { return 5 }
+    if c == "X" { return 10 }
+    if c == "L" { return 50 }
+    if c == "C" { return 100 }
+    if c == "D" { return 500 }
+    if c == "M" { return 1000 }
+    0
+}
+
+fn roman_to_int(s: Str) -> Result<Int, Str> {
+    if s.is_empty() { return Err("empty numeral") }
+
+    // Report the first invalid character, scanning from the left.
+    for c in s.chars() {
+        if symbol_value(c) == 0 {
+            return Err("invalid character: " + c)
+        }
+    }
+
+    // Scan from the right. A symbol smaller than the one after it is subtracted.
+    let n = s.len()
+    let mut total = 0
+    let mut prev = 0
+    for i in range(0, n) {
+        let v = symbol_value(s[n - 1 - i])
+        if v < prev {
+            total = total - v
+        } else {
+            total = total + v
+        }
+        prev = v
+    }
+    Ok(total)
+}
+
+test "roman examples" {
+    expect roman_to_int("III").unwrap_or(-1) == 3
+    expect roman_to_int("IV").unwrap_or(-1) == 4
+    expect roman_to_int("MCMXCIV").unwrap_or(-1) == 1994
+    expect roman_to_int("IIII").unwrap_or(-1) == 4
+    expect roman_to_int("IM").unwrap_or(-1) == 999
+}
+
+test "roman errors" {
+    expect roman_to_int("").is_err()
+    expect roman_to_int("MMxI").is_err()
+    expect roman_to_int("I V").is_err()
+}

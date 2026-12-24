@@ -1,0 +1,78 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Sub(Expr, Expr),
+    Mul(Expr, Expr),
+    Div(Expr, Expr),
+    Let(Str, Expr, Expr),
+}
+
+fn eval_in(e: Expr, scope: Map<Str, Int>) -> Result<Int, Str> {
+    match e {
+        Num(n) => Ok(n),
+        Var(name) => {
+            match scope.get(name) {
+                Some(v) => Ok(v),
+                None => Err("unbound variable: {name}"),
+            }
+        },
+        Add(a, b) => {
+            let x = eval_in(a, scope)?
+            let y = eval_in(b, scope)?
+            Ok(x + y)
+        },
+        Sub(a, b) => {
+            let x = eval_in(a, scope)?
+            let y = eval_in(b, scope)?
+            Ok(x - y)
+        },
+        Mul(a, b) => {
+            let x = eval_in(a, scope)?
+            let y = eval_in(b, scope)?
+            Ok(x * y)
+        },
+        Div(a, b) => {
+            let x = eval_in(a, scope)?
+            let y = eval_in(b, scope)?
+            if y == 0 { return Err("division by zero") }
+            Ok(x / y)
+        },
+        Let(name, value, body) => {
+            let v = eval_in(value, scope)?
+            // Maps are copied, so the binding is visible only inside the body.
+            let mut inner = scope
+            inner[name] = v
+            eval_in(body, inner)
+        },
+    }
+}
+
+fn eval_expr(e: Expr) -> Result<Int, Str> {
+    let scope: Map<Str, Int> = Map()
+    eval_in(e, scope)
+}
+
+test "arithmetic" {
+    expect eval_expr(Add(Num(2), Mul(Num(3), Num(4)))) == Ok(14)
+    expect eval_expr(Div(Num(-7), Num(2))) == Ok(-3)
+}
+
+test "division by zero" {
+    expect eval_expr(Div(Num(1), Num(0))) == Err("division by zero")
+}
+
+test "let binds and shadows" {
+    expect eval_expr(Let("x", Num(5), Add(Var("x"), Var("x")))) == Ok(10)
+    expect eval_expr(Let("x", Num(1), Add(Let("x", Num(2), Var("x")), Var("x")))) == Ok(3)
+}
+
+test "binding is not visible outside the body" {
+    expect eval_expr(Add(Let("x", Num(1), Var("x")), Var("x"))) == Err("unbound variable: x")
+    expect eval_expr(Let("x", Var("x"), Num(1))) == Err("unbound variable: x")
+}
+
+test "first error wins" {
+    expect eval_expr(Div(Var("a"), Num(0))) == Err("unbound variable: a")
+    expect eval_expr(Let("x", Div(Num(1), Num(0)), Var("y"))) == Err("division by zero")
+}

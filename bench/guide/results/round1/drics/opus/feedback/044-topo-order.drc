@@ -1,0 +1,110 @@
+type Job {
+    name: Str
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    // 1. Duplicate names
+    let mut known: Map<Str, Bool> = Map()
+    for job in jobs {
+        if known.contains(job.name) {
+            return Err("duplicate job: ${job.name}")
+        }
+        known[job.name] = true
+    }
+
+    // 2. Unknown dependencies
+    for job in jobs {
+        for d in job.deps {
+            if not known.contains(d) {
+                return Err("unknown dependency: ${d} of ${job.name}")
+            }
+        }
+    }
+
+    // Work with positions in name order, so the smallest position is the smallest name
+    let sorted = jobs.sort_by(fn(j) { j.name })
+    let n = sorted.len()
+    let mut pos: Map<Str, Int> = Map()
+    let mut remaining: List<Int> = []
+    let mut placed: List<Bool> = []
+    let mut dependents: List<List<Int>> = []
+    for i in range(0, n) {
+        pos[sorted[i].name] = i
+        remaining.push(0)
+        placed.push(false)
+        dependents.push([])
+    }
+
+    for i in range(0, n) {
+        let mut seen: Map<Str, Bool> = Map()
+        for d in sorted[i].deps {
+            if not seen.contains(d) {
+                seen[d] = true
+                let p = pos[d]
+                dependents[p] = dependents[p] + [i]
+                remaining[i] = remaining[i] + 1
+            }
+        }
+    }
+
+    // 3. Place jobs, always taking the smallest one that is ready
+    let mut order: List<Str> = []
+    let mut running = true
+    while running {
+        let mut pick = n
+        for i in range(0, n) {
+            if remaining[i] == 0 and not placed[i] {
+                pick = i
+                break
+            }
+        }
+        if pick == n {
+            running = false
+        } else {
+            placed[pick] = true
+            order.push(sorted[pick].name)
+            for k in dependents[pick] {
+                remaining[k] = remaining[k] - 1
+            }
+        }
+    }
+
+    if order.len() < n {
+        let mut left: List<Str> = []
+        for i in range(0, n) {
+            if not placed[i] {
+                left.push(sorted[i].name)
+            }
+        }
+        let names = left.join(", ")
+        return Err("cannot order: ${names}")
+    }
+    Ok(order)
+}
+
+test "orders by dependencies then name" {
+    let jobs = [Job { name: "a", deps: [] }, Job { name: "c", deps: ["a", "a"] }, Job { name: "b", deps: ["a"] }]
+    expect build_order(jobs) == Ok(["a", "b", "c"])
+}
+
+test "empty" {
+    let jobs: List<Job> = []
+    let order = build_order(jobs)?
+    expect order.is_empty()
+}
+
+test "duplicate job" {
+    let jobs = [Job { name: "a", deps: ["zzz"] }, Job { name: "a", deps: ["a"] }]
+    expect build_order(jobs) == Err("duplicate job: a")
+}
+
+test "unknown dependency" {
+    let jobs = [Job { name: "app", deps: ["lib", "net"] }, Job { name: "lib", deps: ["app"] }]
+    expect build_order(jobs) == Err("unknown dependency: net of app")
+}
+
+test "cycle" {
+    let jobs = [Job { name: "a", deps: ["b"] }, Job { name: "b", deps: ["a"] }, Job { name: "c", deps: ["a"] }, Job { name: "d", deps: [] }]
+    expect build_order(jobs) == Err("cannot order: a, b, c")
+}

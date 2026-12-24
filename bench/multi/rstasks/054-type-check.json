@@ -1,0 +1,155 @@
+{
+  "id": "054-type-check",
+  "title": "Type-check a small lambda calculus",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare these types exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Ty {\n    TInt,\n    TBool,\n    TFun(Box<Ty>, Box<Ty>),\n}\n\n#[derive(Debug, Clone, PartialEq)]\nenum Term {\n    Lit(i64),\n    BoolLit(bool),\n    Var(String),\n    Add(Box<Term>, Box<Term>),\n    Eq(Box<Term>, Box<Term>),\n    If(Box<Term>, Box<Term>, Box<Term>),\n    Lam(String, Ty, Box<Term>),\n    App(Box<Term>, Box<Term>),\n    Let(String, Box<Term>, Box<Term>),\n}\n\nType-check the term t of a small typed lambda calculus and return Ok with its type, printed, or the first type error (Errors are returned as Err(message), with exactly the given message.).\n\nPrinting types: TInt is \"Int\", TBool is \"Bool\", and TFun(a, b), the type of functions from a to b, is \"A -> B\". The arrow groups to the right, so TFun(TInt, TFun(TInt, TBool)) is \"Int -> Int -> Bool\"; a function type on the left of an arrow is put in parentheses, so TFun(TFun(TInt, TInt), TInt) is \"(Int -> Int) -> Int\". There are no other spaces or parentheses. Every type inside an error message is printed this way.\n\nRules. A variable is bound by Lam and Let; Var(x) has the type of the innermost enclosing binding of x, and an inner binding of the same name hides an outer one inside its body only. For every term other than Lit, BoolLit and Var, first check all of its sub-terms from left to right (for If: the condition, then the first branch, then the second), returning the first error found inside them, and only then apply the term's own rule:\n- Lit(n) is Int and BoolLit(b) is Bool.\n- Var(x): if no enclosing binding names x, Err(\"unbound variable: x\").\n- Add(a, b) is Int. If a is not Int: Err(\"Add expects Int, got T\") with a's type T; otherwise if b is not Int, the same message with b's type.\n- Eq(a, b) is Bool. If a and b have different types: Err(\"Eq operands differ: TA vs TB\"). Otherwise, if they are function types: Err(\"Eq cannot compare functions: T\").\n- If(c, x, y) has the type of x. If c is not Bool: Err(\"If condition must be Bool, got T\"). Otherwise, if x and y have different types: Err(\"If branches differ: TX vs TY\").\n- Lam(x, ty, body) is TFun(ty, the type of body), where body is checked with x bound to ty.\n- App(f, a): if f's type is not a function type: Err(\"cannot apply a value of type T\"). If it is TFun(p, r) and a's type is not p: Err(\"argument mismatch: expected P, got A\"). Otherwise it is r.\n- Let(x, v, body) is the type of body, checked with x bound to v's type. v is checked outside the binding (so x in v means an outer x, if there is one).\nTwo types are the same only if they are structurally equal.\n\nThe function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "fn type_of(t: &Term) -> Result<String, String>"
+  ],
+  "functions": [
+    {
+      "name": "type_of",
+      "nparams": 1,
+      "params": [
+        "t"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Lam(\"x\".to_string(), Ty::TInt, Box::new(Term::Add(Box::new(Term::Var(\"x\".to_string())), Box::new(Term::Lit(1)))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"Int -> Int\".to_string())"
+      },
+      "display": "type_of(&Term::Lam(\"x\".to_string(), Ty::TInt, Box::new(Term::Add(Box::new(Term::Var(\"x\".to_string())), Box::new(Term::Lit(1)))))) == Ok(\"Int -> Int\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::App(Box::new(Term::Lam(\"f\".to_string(), Ty::TFun(Box::new(Ty::TInt), Box::new(Ty::TInt)), Box::new(Term::App(Box::new(Term::Var(\"f\".to_string())), Box::new(Term::Lit(2)))))), Box::new(Term::Lam(\"y\".to_string(), Ty::TInt, Box::new(Term::Var(\"y\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"Int\".to_string())"
+      },
+      "display": "type_of(&Term::App(Box::new(Term::Lam(\"f\".to_string(), Ty::TFun(Box::new(Ty::TInt), Box::new(Ty::TInt)), Box::new(Term::App(Box::new(Term::Var(\"f\".to_string())), Box::new(Term::Lit(2)))))), Box::new(Term::Lam(\"y\".to_string(), Ty::TInt, Box::new(Term::Var(\"y\".to_string())))))) == Ok(\"Int\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::If(Box::new(Term::Lit(1)), Box::new(Term::Lit(2)), Box::new(Term::Lit(3)))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"If condition must be Bool, got Int\".to_string())"
+      },
+      "display": "type_of(&Term::If(Box::new(Term::Lit(1)), Box::new(Term::Lit(2)), Box::new(Term::Lit(3)))) == Err(\"If condition must be Bool, got Int\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Lam(\"f\".to_string(), Ty::TFun(Box::new(Ty::TFun(Box::new(Ty::TInt), Box::new(Ty::TInt))), Box::new(Ty::TBool)), Box::new(Term::Var(\"f\".to_string())))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\".to_string())"
+      },
+      "display": "type_of(&Term::Lam(\"f\".to_string(), Ty::TFun(Box::new(Ty::TFun(Box::new(Ty::TInt), Box::new(Ty::TInt))), Box::new(Ty::TBool)), Box::new(Term::Var(\"f\".to_string())))) == Ok(\"((Int -> Int) -> Bool) -> (Int -> Int) -> Bool\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Add(Box::new(Term::BoolLit(true)), Box::new(Term::Var(\"zz\".to_string())))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: zz\".to_string())"
+      },
+      "display": "type_of(&Term::Add(Box::new(Term::BoolLit(true)), Box::new(Term::Var(\"zz\".to_string())))) == Err(\"unbound variable: zz\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Eq(Box::new(Term::Lam(\"a\".to_string(), Ty::TInt, Box::new(Term::Var(\"a\".to_string())))), Box::new(Term::Lam(\"b\".to_string(), Ty::TInt, Box::new(Term::Var(\"b\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"Eq cannot compare functions: Int -> Int\".to_string())"
+      },
+      "display": "type_of(&Term::Eq(Box::new(Term::Lam(\"a\".to_string(), Ty::TInt, Box::new(Term::Var(\"a\".to_string())))), Box::new(Term::Lam(\"b\".to_string(), Ty::TInt, Box::new(Term::Var(\"b\".to_string())))))) == Err(\"Eq cannot compare functions: Int -> Int\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::If(Box::new(Term::BoolLit(true)), Box::new(Term::Lit(1)), Box::new(Term::Lam(\"x\".to_string(), Ty::TBool, Box::new(Term::Var(\"x\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"If branches differ: Int vs Bool -> Bool\".to_string())"
+      },
+      "display": "type_of(&Term::If(Box::new(Term::BoolLit(true)), Box::new(Term::Lit(1)), Box::new(Term::Lam(\"x\".to_string(), Ty::TBool, Box::new(Term::Var(\"x\".to_string())))))) == Err(\"If branches differ: Int vs Bool -> Bool\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Let(\"g\".to_string(), Box::new(Term::Lam(\"n\".to_string(), Ty::TInt, Box::new(Term::Eq(Box::new(Term::Var(\"n\".to_string())), Box::new(Term::Lit(0)))))), Box::new(Term::App(Box::new(Term::App(Box::new(Term::Var(\"g\".to_string())), Box::new(Term::Lit(1)))), Box::new(Term::Lit(2)))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"cannot apply a value of type Bool\".to_string())"
+      },
+      "display": "type_of(&Term::Let(\"g\".to_string(), Box::new(Term::Lam(\"n\".to_string(), Ty::TInt, Box::new(Term::Eq(Box::new(Term::Var(\"n\".to_string())), Box::new(Term::Lit(0)))))), Box::new(Term::App(Box::new(Term::App(Box::new(Term::Var(\"g\".to_string())), Box::new(Term::Lit(1)))), Box::new(Term::Lit(2)))))) == Err(\"cannot apply a value of type Bool\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::Let(\"x\".to_string(), Box::new(Term::BoolLit(true)), Box::new(Term::App(Box::new(Term::Lam(\"x\".to_string(), Ty::TInt, Box::new(Term::Add(Box::new(Term::Var(\"x\".to_string())), Box::new(Term::Lit(1)))))), Box::new(Term::Var(\"x\".to_string())))))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"argument mismatch: expected Int, got Bool\".to_string())"
+      },
+      "display": "type_of(&Term::Let(\"x\".to_string(), Box::new(Term::BoolLit(true)), Box::new(Term::App(Box::new(Term::Lam(\"x\".to_string(), Ty::TInt, Box::new(Term::Add(Box::new(Term::Var(\"x\".to_string())), Box::new(Term::Lit(1)))))), Box::new(Term::Var(\"x\".to_string())))))) == Err(\"argument mismatch: expected Int, got Bool\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&Term::App(Box::new(Term::Lam(\"y\".to_string(), Ty::TInt, Box::new(Term::Var(\"y\".to_string())))), Box::new(Term::Var(\"y\".to_string())))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Err(\"unbound variable: y\".to_string())"
+      },
+      "display": "type_of(&Term::App(Box::new(Term::Lam(\"y\".to_string(), Ty::TInt, Box::new(Term::Var(\"y\".to_string())))), Box::new(Term::Var(\"y\".to_string())))) == Err(\"unbound variable: y\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&{ let mut t = Term::Var(\"x299\".to_string()); for k in 0..300 { let i = 299 - k; t = Term::Let(format!(\"x{i}\"), Box::new(if i == 0 { Term::Lit(0) } else { Term::Add(Box::new(Term::Var(format!(\"x{}\", i - 1))), Box::new(Term::Lit(1))) }), Box::new(t)); } t }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(\"Int\".to_string())"
+      },
+      "display": "type_of(&{ let mut t = Term::Var(\"x299\".to_string()); for k in 0..300 { let i = 299 - k; t = Term::Let(format!(\"x{i}\"), Box::new(if i == 0 { Term::Lit(0) } else { Term::Add(Box::new(Term::Var(format!(\"x{}\", i - 1))), Box::new(Term::Lit(1))) }), Box::new(t)); } t }) == Ok(\"Int\".to_string())"
+    },
+    {
+      "call": "type_of",
+      "args": [
+        "&{ let mut t = Term::Var(\"x0\".to_string()); for k in 0..200 { t = Term::Lam(format!(\"x{}\", 199 - k), Ty::TInt, Box::new(t)); } t }"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Ok(format!(\"{}{}\", &\"Int -> \".repeat(200 as usize), \"Int\"))"
+      },
+      "display": "type_of(&{ let mut t = Term::Var(\"x0\".to_string()); for k in 0..200 { t = Term::Lam(format!(\"x{}\", 199 - k), Ty::TInt, Box::new(t)); } t }) == Ok(format!(\"{}{}\", &\"Int -> \".repeat(200 as usize), \"Int\"))"
+    }
+  ],
+  "spared": []
+}

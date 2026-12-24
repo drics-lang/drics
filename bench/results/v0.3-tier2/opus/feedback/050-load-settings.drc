@@ -1,0 +1,90 @@
+fn is_name(name: Str) -> Bool {
+    if name.is_empty() { return false }
+    let mut first = true
+    for c in name.chars() {
+        let k = c.code()
+        let digit = k >= 48 and k <= 57
+        let letter = (k >= 65 and k <= 90) or (k >= 97 and k <= 122) or k == 95
+        if not (digit or letter) { return false }
+        if first and digit { return false }
+        first = false
+    }
+    true
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let chars = text.chars()
+    let n = chars.len()
+    let mut out: List<Str> = []
+    let mut i = 0
+    while i < n {
+        let c = chars[i]
+        let mut next = ""
+        if c == "$" and i + 1 < n {
+            next = chars[i + 1]
+        }
+        if next == "$" {
+            out.push("$")
+            i = i + 2
+        } else if next == "{" {
+            let mut j = i + 2
+            while j < n and chars[j] != "}" {
+                j = j + 1
+            }
+            if j >= n { return Err("unclosed \${ at ${i}") }
+            let name = chars.slice(i + 2, j).join("")
+            if not is_name(name) { return Err("bad variable name: \"${name}\"") }
+            match lookup(name) {
+                Some(v) => out.push(v),
+                None => return Err("undefined variable: ${name}"),
+            }
+            i = j + 1
+        } else {
+            out.push(c)
+            i = i + 1
+        }
+    }
+    Ok(out.join(""))
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let text = match read_file(path) {
+        Ok(t) => t,
+        Err(_) => return Err("cannot read ${path}"),
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let mut number = 0
+    for raw in text.lines() {
+        number = number + 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let eq = match line.index_of("=") {
+            Some(p) => p,
+            None => return Err("line ${number}: missing ="),
+        }
+        let key = line.slice(0, eq).trim()
+        if not is_name(key) { return Err("line ${number}: bad key: \"${key}\"") }
+        let value = line.slice(eq + 1, line.len()).trim()
+        // The function literal captures the settings from earlier lines.
+        let lookup = fn(name: Str) -> Option<Str> uses Env {
+            match settings.get(name) {
+                Some(v) => Some(v),
+                None => env_var(name),
+            }
+        }
+        match expand_vars(value, lookup) {
+            Ok(v) => settings[key] = v,
+            Err(why) => return Err("line ${number}: ${why}"),
+        }
+    }
+    Ok(settings)
+}
+
+test "expand_vars replaces references" {
+    let look = fn(n: Str) -> Option<Str> { if n == "HOME" { Some("/h") } else { None } }
+    expect expand_vars("cost: $$5, home: \${HOME}, $x", look) == Ok("cost: $5, home: /h, $x")
+    expect expand_vars("ab\${HOME", look) == Err("unclosed \${ at 2")
+    expect expand_vars("\${}", look) == Err("bad variable name: \"\"")
+    expect expand_vars("\${NOPE}", look) == Err("undefined variable: NOPE")
+    expect expand_vars("$", look) == Ok("$")
+}

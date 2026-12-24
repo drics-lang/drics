@@ -1,0 +1,15 @@
+// Writes `out_dir/report.csv` and returns the number of data lines.
+// It uses `write_text`, not `save_csv`: `save_csv` also writes to `audit/journal.txt`,
+// which is outside `out_dir`, and the export job may write only inside `out_dir`.
+fn export_report(sales: List<Sale>, out_dir: Str) -> Result<Int, Str> uses File {
+    let mut totals: Map<Str, Int> = Map()
+    for s in sales {
+        totals[s.name] = totals.get_or(s.name, 0) + s.cents
+    }
+    let mut text = csv_line(["name", "total"])
+    for name in totals {
+        text = text + csv_line([name, totals[name].to_str()])
+    }
+    write_text(out_dir + "/report.csv", text)?
+    Ok(totals.len())
+}

@@ -1,0 +1,178 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -32,10 +32,16 @@
+     audit_path: Str     // SHOP_AUDIT_PATH, default "audit/audit.log"
+     tax_bps: Int        // SHOP_TAX_BPS, tax rate in basis points (800 = 8%), default 800
+     low_stock: Int      // SHOP_LOW_STOCK, report SKUs with fewer units than this, default 3
++    tax_exempt: List<Str>   // SHOP_TAX_EXEMPT, comma-separated category names, lower-cased; default none
+ }
+ 
+ fn default_config() -> Config {
+-    Config { data_dir: "data", audit_path: "audit/audit.log", tax_bps: 800, low_stock: 3 }
++    Config { data_dir: "data", audit_path: "audit/audit.log", tax_bps: 800, low_stock: 3, tax_exempt: [] }
++}
++
++// The category names in a comma-separated list: trimmed and lower-cased, empty items dropped.
++fn category_names(text: Str) -> List<Str> {
++    text.split(",").map(fn(s) { s.trim().lower() }).filter(fn(s) { not s.is_empty() })
+ }
+ 
+ // A whole number setting from 0 to `max`; `name` is the variable, for the error message.
+@@ -54,18 +60,19 @@
+ 
+ // The configuration from the raw values of the variables (None = not set).
+ fn config_from(data_dir: Option<Str>, audit_path: Option<Str>, tax_bps: Option<Str>,
+-               low_stock: Option<Str>) -> Result<Config, Str> {
++               low_stock: Option<Str>, tax_exempt: Option<Str>) -> Result<Config, Str> {
+     let mut cfg = default_config()
+     if let Some(d) = data_dir { cfg.data_dir = d }
+     if let Some(a) = audit_path { cfg.audit_path = a }
+     if let Some(t) = tax_bps { cfg.tax_bps = parse_setting("SHOP_TAX_BPS", t, 10000)? }
+     if let Some(l) = low_stock { cfg.low_stock = parse_setting("SHOP_LOW_STOCK", l, 1000000)? }
++    if let Some(x) = tax_exempt { cfg.tax_exempt = category_names(x) }
+     Ok(cfg)
+ }
+ 
+ fn load_config() -> Result<Config, Str> uses Env {
+     config_from(env_var("SHOP_DATA_DIR"), env_var("SHOP_AUDIT_PATH"), env_var("SHOP_TAX_BPS"),
+-                env_var("SHOP_LOW_STOCK"))
++                env_var("SHOP_LOW_STOCK"), env_var("SHOP_TAX_EXEMPT"))
+ }
+ 
+ // ===== catalog =====
+@@ -225,6 +232,13 @@
+ 
+ fn subtotal(lines: List<PricedLine>) -> Int {
+     lines.fold(0, fn(acc, l) { acc + l.total })
++}
++
++// The sum of the line totals whose category is not exempt. `exempt` holds lower-cased names.
++fn taxable_amount(lines: List<PricedLine>, exempt: List<Str>) -> Int {
++    lines.fold(0, fn(acc, l) {
++        if exempt.contains(l.category.trim().lower()) { acc } else { acc + l.total }
++    })
+ }
+ 
+ // Tax on `amount` at `bps` basis points, rounded half up to a whole cent.
+@@ -321,8 +335,8 @@
+ 
+ // Price one order and take its units out of the stock. An order is all or nothing: on an error
+ // the stock is unchanged.
+-fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int)
+-    -> Result<(Receipt, Map<Str, Int>), Str>
++fn place_order(catalog: List<Product>, stock: Map<Str, Int>, order: Order, tax_bps: Int,
++               tax_exempt: List<Str>) -> Result<(Receipt, Map<Str, Int>), Str>
+ {
+     if order.lines.is_empty() { return Err("no items") }
+     let mut left = stock
+@@ -338,7 +352,8 @@
+     }
+     let sub = subtotal(lines)
+     let off = total_discount(lines, order.codes)?
+-    let t = tax(sub - off, tax_bps)
++    let taxable = taxable_amount(lines, tax_exempt)
++    let t = tax(max(0, taxable - off), tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+         tax: t, total: sub - off + t,
+@@ -346,10 +361,11 @@
+     Ok((r, left))
+ }
+ 
+-fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int) -> Batch {
++fn process_orders(catalog: List<Product>, stock: Map<Str, Int>, orders: List<Order>, tax_bps: Int,
++                  tax_exempt: List<Str>) -> Batch {
+     let mut b = Batch { receipts: [], rejected: [], stock }
+     for o in orders {
+-        match place_order(catalog, b.stock, o, tax_bps) {
++        match place_order(catalog, b.stock, o, tax_bps, tax_exempt) {
+             Ok(placed) => {
+                 let (r, left) = placed
+                 b.receipts.push(r)
+@@ -458,7 +474,7 @@
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+-    let b = process_orders(catalog, stock, orders, cfg.tax_bps)
++    let b = process_orders(catalog, stock, orders, cfg.tax_bps, cfg.tax_exempt)
+     append_audit(cfg.audit_path, batch_events(orders, b))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+@@ -493,11 +509,19 @@
+ }
+ 
+ test "config defaults and overrides" {
+-    expect config_from(None, None, None, None) == Ok(default_config())
+-    let cfg = config_from(Some("d"), None, Some(" 650 "), Some("1"))?
++    expect config_from(None, None, None, None, None) == Ok(default_config())
++    let cfg = config_from(Some("d"), None, Some(" 650 "), Some("1"), None)?
+     expect cfg.data_dir == "d" and cfg.tax_bps == 650 and cfg.low_stock == 1
+-    expect config_from(None, None, Some("8%"), None) == Err("SHOP_TAX_BPS must be a whole number, got '8%'")
+-    expect config_from(None, None, Some("20000"), None).is_err()
++    expect config_from(None, None, Some("8%"), None, None) == Err("SHOP_TAX_BPS must be a whole number, got '8%'")
++    expect config_from(None, None, Some("20000"), None, None).is_err()
++}
++
++test "tax-exempt categories from the setting" {
++    expect config_from(None, None, None, None, None)?.tax_exempt.is_empty()
++    expect config_from(None, None, None, None, Some(""))?.tax_exempt.is_empty()
++    expect config_from(None, None, None, None, Some(" , ,"))?.tax_exempt.is_empty()
++    let cfg = config_from(None, None, None, None, Some(" Accessories , , BOOKS "))?
++    expect cfg.tax_exempt == ["accessories", "books"]
+ }
+ 
+ test "catalog parsing" {
+@@ -546,17 +570,40 @@
+ }
+ 
+ test "placing an order" {
+-    let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
++    let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800, [])?
+     expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
+     expect left["KB-01"] == 4 and left["CB-02"] == 17
+-    expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
++    expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800, [])
+         == Err("not enough BK-04: have 2, need 3")
+-    expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800) == Err("unknown SKU ZZ-01")
++    expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800, []) == Err("unknown SKU ZZ-01")
++}
++
++test "tax-exempt lines are not taxed, and discounts come off the taxable amount" {
++    // KB-01 is hardware (4999), CB-02 is accessories (1797 for 3). SAVE10 takes 679 off the whole order.
++    let (r, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800, ["accessories"])?
++    expect r.subtotal == 6796 and r.discount == 679
++    expect r.tax == 346 and r.total == 6463
++    // Exempt names come from the setting, so they are trimmed and lower-cased; the category is "hardware".
++    // Taxable: 1797 - 679 = 1118, tax 89 (1118 * 8% = 89.44).
++    let (r2, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800,
++                              category_names(" Hardware "))?
++    expect r2.tax == 89 and r2.total == 6206
++    // Every line exempt and the discount larger than zero: nothing left to tax, the tax is 0 and never negative.
++    let (r3, _) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1", "TENOFF"), 800,
++                              category_names("hardware,Accessories"))?
++    expect r3.discount == 1000 and r3.tax == 0 and r3.total == 3999
++}
++
++test "the batch passes the exemption to every order" {
++    let os = [order("A1", "KB-01x1", ""), order("A2", "CB-02x1", "")]
++    let b = process_orders(test_catalog(), test_stock(), os, 800, ["hardware"])
++    expect b.receipts.len() == 2
++    expect b.receipts[0].tax == 0 and b.receipts[1].tax == 48
+ }
+ 
+ test "a batch is all or nothing per order" {
+     let os = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), os, 800, [])
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+     expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
+@@ -564,7 +611,7 @@
+ 
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+-    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let b = process_orders(test_catalog(), test_stock(), os, 800, [])
+     let text = render_report(b, 3)
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")

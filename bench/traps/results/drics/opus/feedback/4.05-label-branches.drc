@@ -1,0 +1,75 @@
+type Person {
+    first: Str
+    last: Str
+}
+
+type Company {
+    legal_name: Str
+    department: Option<Str>
+}
+
+enum Recipient {
+    ToPerson(Person),
+    ToCompany(Company),
+}
+
+type Address {
+    street: Str
+    city: Str
+    postcode: Str
+    country: Str
+}
+
+type Parcel {
+    to: Recipient
+    address: Address
+}
+
+fn recipient_lines(to: Recipient) -> List<Str> {
+    match to {
+        ToPerson(p) => ["${p.first} ${p.last}"],
+        ToCompany(c) => match c.department {
+            Some(d) => [c.legal_name, "Attn: ${d}"],
+            None => [c.legal_name],
+        },
+    }
+}
+
+fn city_lines(a: Address) -> List<Str> {
+    match a.country {
+        "GB" => [a.city.upper(), a.postcode],
+        "US" => ["${a.city} ${a.postcode}"],
+        _ => ["${a.postcode} ${a.city}"],
+    }
+}
+
+fn label_lines(parcel: Parcel) -> List<Str> {
+    let address = parcel.address
+    let mut lines = recipient_lines(parcel.to)
+    lines.push(address.street)
+    for line in city_lines(address) {
+        lines.push(line)
+    }
+    if address.country != "DE" {
+        lines.push(address.country)
+    }
+    lines
+}
+
+test "person in Germany" {
+    let address = Address { street: "Main St 1", city: "Berlin", postcode: "10115", country: "DE" }
+    let to = ToPerson(Person { first: "Ada", last: "Lovelace" })
+    expect label_lines(Parcel { to: to, address: address }) == ["Ada Lovelace", "Main St 1", "10115 Berlin"]
+}
+
+test "company with department in the US" {
+    let address = Address { street: "5 Elm St", city: "Boston", postcode: "02101", country: "US" }
+    let to = ToCompany(Company { legal_name: "Acme Inc", department: Some("Returns") })
+    expect label_lines(Parcel { to: to, address: address }) == ["Acme Inc", "Attn: Returns", "5 Elm St", "Boston 02101", "US"]
+}
+
+test "company without department in Great Britain" {
+    let address = Address { street: "1 High St", city: "Leeds", postcode: "LS1 1AA", country: "GB" }
+    let to = ToCompany(Company { legal_name: "Widgets Ltd", department: None })
+    expect label_lines(Parcel { to: to, address: address }) == ["Widgets Ltd", "1 High St", "LEEDS", "LS1 1AA", "GB"]
+}

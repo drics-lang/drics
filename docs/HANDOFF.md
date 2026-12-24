@@ -1,0 +1,94 @@
+# Handoff: where Drics stands (December 23, 2026, about 23:00 IST)
+
+This file lets a new Claude Code session on the new laptop continue exactly where the old one
+stopped. Read it whole, then AGENTS.md, docs/APPROVALS.md, docs/gates/G3.md and docs/PLAN-0.9.md.
+
+## Prompt for the new session
+
+Paste this into Claude Code, opened in `~/Desktop/neodrics-repos/drics`:
+
+> Read docs/HANDOFF.md fully, then AGENTS.md, docs/APPROVALS.md, docs/gates/G3.md and
+> docs/MOVE.md. You are the coordinator for Drics: check that steps 1–6 of docs/MOVE.md pass on this
+> laptop, report what fails, then continue the plan in HANDOFF.md section "Next work" from the first
+> item not done. Validate every release hands-on as product owner before reporting. Follow every
+> standing rule in HANDOFF.md.
+
+## Who and what
+
+- **Hardik** is the sole developer and works only with AI agents; his company is Neodrics Technologies. Never plan by team size.
+- **Drics** is a programming language: `.drc` files, the `drics` command, Rust, Apache 2.0.
+  Earlier names were Clear, Dric and Neodra.
+- **The project is at `~/Desktop/neodrics-repos/drics`** (new laptop), in git since December 24,
+  2026: `github-neodrics:neodrics/drics.git`, branch `main`.
+
+## Standing rules (from Hardik; all still apply)
+
+1. **Git is in use** (Hardik asked for it on December 24, 2026). Commit or push only when he asks.
+2. **Blocking work first**, then independent work in parallel.
+3. **Act as product owner:** test every release hands-on before reporting, then continue.
+4. **Never put his company name or personal details in web searches or outside requests.**
+5. **Versions:** 0.9.x patches now. The G3 candidate becomes **1.0.0-beta.1**, then -beta.2, and so on.
+   **Plain 1.0.0 only when every item of PRODUCTION.md Section 14 is met and Hardik decides.**
+6. **No public release or preview** until 100% ready and tested.
+7. **AGENTS.md rules:**
+   - Never touch keys or release settings.
+   - Never delete, weaken or skip tests. `tests/.test-count` never goes down.
+   - Never reuse codes. No `#[allow]` or `#[ignore]`.
+   - The trusted base needs Hardik's approval. That includes no new prelude names: new things go in `std.` modules.
+8. **Approvals:** only Hardik's own words count, never an agent's report. Record every approval in
+   docs/APPROVALS.md, with the date and his words. A bare "continue" is not an approval.
+9. **Agents never install packages or crates.** Hardik installs; give him the exact commands.
+   `.cargo/config.toml` points at `vendor/`, so to add a crate, Hardik moves it aside, runs
+   `cargo add`, runs `cargo vendor vendor > .cargo/config.toml`, then builds with `--offline`.
+10. **Temporary files** go under `target/`, never `/tmp`, and are deleted after use. Watch the disk:
+    it filled up once, on December 23.
+11. **The language is frozen until 1.0,** except what std needs or Hardik approves.
+    Retiring L004 and adding the `\r` escape were approved exceptions.
+
+## State at handoff
+
+- **Version 0.9.18** was being finished; read bench/HISTORY.md for the last stage row.
+- **Tests:** 504 or more.
+- **Engines:**
+  - tree-walker;
+  - VM (default);
+  - native C (`drics build`): **0.99× Go, 1.74× Rust**; native refuses regex, time, random, hash and crypto with E651.
+- **std:** json (with a Rust fast path), csv, base64, hex, path, fs, regex, time (jiff, tz 2026f), random, hash, crypto (ring, argon2).
+- **Crates, vendored by Hardik:** regex, jiff, ring, rustls, webpki-roots, httparse, argon2.
+- **Lean proofs** (`proofs/`, `check.sh`):
+  - Theorems 1–4 and 6 are proved. Theorem 6 is under Amendment C1, which is approved.
+  - **Theorem 5 is not yet proved.** Amendment C2(a) is approved: Theorem 5 excludes `with`. The proof needs a target calculus, which is multi-day work.
+  - There is an executable verified checker, `lake exe drics-core-check`, with `infer_sound`.
+- **Benchmarks:** Run 10 gave Drics 165/165 first try and 1.21× Python's cost. **Run 11** is approved (about $12, with Go) and not yet run.
+- **Docs:**
+  - the Book (`docs/book/`, `check_book.py`: 155/155);
+  - the reference;
+  - COMPATIBILITY, SECURITY, ADVISORY-PROCESS and HANDOVER;
+  - the G3 report (`docs/gates/G3.md`).
+- **Quality clocks:** `bench/timers/`, with RUNNING.md and POLICY.md. On the old laptop they run on frozen 0.9.15:
+  - the 72-hour soak (ends Dec 26, 20:22);
+  - the week of native/VM and tree/VM fuzz (ends about Dec 30, 20:22).
+
+  Waiting to start after 0.9.18:
+  - the 24-hour crash fuzzer, which stopped when the disk filled and found a lexer panic that 0.9.18 fixes;
+  - **the 30-day checker differential** (`bench/timers/differential/difftest.py`), which must run on the new laptop.
+
+## Next work (in order; tick off in this file as it is done)
+
+1. Finish and review 0.9.18 (lexer crash, differential classifier). Then start the 30-day differential and the 24-hour crash fuzzer.
+2. Apply the 11 doc errata from `docs/book/ERRATA-FOUND.md`.
+3. **0.9.19:** the HTTP client and `std.url`: rustls, `Net:host:port` grants, the SSRF rules, redaction (RFC 0011).
+4. **0.9.20:** `std.proc` and the `Proc` label.
+5. **0.9.21:** the HTTP server and `std.tcp`; `programs/todo` as a real server.
+6. **0.9.22–0.9.23:** the PRODUCTION.md Section 8 tools: `drics doc`, test filters, coverage and parallel runs, LSP rename, DWARF, profiler output, and a playground (that needs `rustup target add wasm32-unknown-unknown`).
+7. Swift versions of `bench/perf/progs/` (`bench/perf/swift/README.md`), once Swift is installed.
+8. DricsBench Run 11 with Go (about $12, approved).
+9. The reference with zero untested paragraphs, API docs, migration guides, and RFC 0011's hardening stage.
+10. The Lean proof of Theorem 5 under C2(a).
+11. **The G3 candidate (1.0.0-beta.1)**, with the report in docs/gates/G3.md.
+
+## Waiting on Hardik
+
+- The move: which day to switch over (Dec 28 was proposed), and whether the move counts as a pause for the clocks.
+- Version control and CI: needed for signed releases and SLSA provenance.
+- An external audit firm, the trademark filing, the CRA legal review, and filling in docs/HANDOVER.md.

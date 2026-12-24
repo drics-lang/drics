@@ -1,0 +1,156 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -40,12 +40,12 @@
+     let catalog_src = store.read_data(dir, "catalog.csv")?
+     let customers_src = store.read_data(dir, "customers.csv")?
+     let rates_src = store.read_data(dir, "rates.csv")?
+-    let zones_src = store.read_data(dir, "zones.csv")?
++    let zones = store.read_zones(dir, "zones")?
+     let stock_src = store.read_data(dir, "stock.csv")?
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones, cfg.strict)?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -12,18 +12,19 @@
+ import shop.shipping
+ import shop.tax
+ 
+-// The parsed reference data. Fails on any bad file.
++// The parsed reference data. Fails on any bad catalog, customer or rate file. The zones come
++// already parsed (see `store.read_zones`, which may take them from the cache): this module does no
++// file access.
+ pub fn build_context(
+     catalog_src: Str,
+     customers_src: Str,
+     rates_src: Str,
+-    zones_src: Str,
++    zones: Map<Str, model.Zone>,
+     strict: Bool,
+ ) -> Result<model.Context, Str> {
+     let products = catalog.parse_catalog(catalog_src)?
+     let customers = catalog.parse_customers(customers_src)?
+     let rates = tax.parse_rates(rates_src)?
+-    let zones = shipping.parse_zones(zones_src)?
+     Ok(model.Context { catalog: products, customers, rates, zones, strict })
+ }
+ 
+--- a/shop/shipping.drc
++++ b/shop/shipping.drc
+@@ -32,6 +32,29 @@
+     }
+     let nl = "\n"
+     rows.join(nl) + nl
++}
++
++// The text of the zones cache file: `checksum=N` for zones.csv text `src`, then the zones.
++pub fn zones_cache_text(src: Str, zones: Map<Str, model.Zone>) -> Str {
++    let nl = "\n"
++    "checksum=${text.checksum(src)}${nl}" + encode_table(zones)
++}
++
++// The zones cached in `cache` if it was written from zones.csv text `src`; None otherwise (no
++// cache, another checksum, or a cache body that does not parse). Never parses `src`.
++pub fn zones_from_cache(cache: Str, src: Str) -> Option<Map<Str, model.Zone>> {
++    let lines = cache.lines()
++    if lines.len() == 0 {
++        return None
++    }
++    if lines[0] != "checksum=${text.checksum(src)}" {
++        return None
++    }
++    let nl = "\n"
++    match parse_zones(lines.slice(1, lines.len()).join(nl)) {
++        Ok(zs) => Some(zs),
++        Err(_) => None,
++    }
+ }
+ 
+ // The zone of a region. Fails with "no shipping zone for REGION".
+@@ -88,6 +111,16 @@
+     expect tx.zone == "intl"
+ }
+ 
++test "zones cache is used only for the same zones.csv text" {
++    let src = "region,zone,base,per_kg\nNY,east,500,120\n*,intl,1500,400\n"
++    let zs = parse_zones(src)?
++    let cache = zones_cache_text(src, zs)
++    expect zones_from_cache(cache, src) == Some(zs)
++    expect zones_from_cache(cache, src + "CA,west,650,150\n").is_none()
++    expect zones_from_cache("", src).is_none()
++    expect zones_from_cache("checksum=${text.checksum(src)}\nregion,zone,base,per_kg\nNY,east,x,1\n", src).is_none()
++}
++
+ test "shipping costs" {
+     let ny = zone_for(zones(), "NY")?
+     expect cost(ny, 1000, "standard", 5000, false) == 620
+--- a/shop/store.drc
++++ b/shop/store.drc
+@@ -1,5 +1,7 @@
+ // shop/store.drc: reading the data files and the cache files. Reads files; writes only cache
+ // files under audit/.
++import shop.model
++import shop.shipping
+ 
+ pub fn cache_dir() -> Str {
+     "audit"
+@@ -30,3 +32,20 @@
+ pub fn write_cache(name: Str, content: Str) -> Result<Unit, Str> uses File {
+     write_file(cache_path(name), content).map_err(fn(e) { "cannot write ${cache_path(name)}" })
+ }
++
++// The parsed zones.csv of `data_dir`. If the cache file `cache_name` was written from this same
++// zones.csv text, the zones come from the cache and zones.csv is not parsed. Otherwise zones.csv
++// is parsed and the cache file is replaced.
++pub fn read_zones(data_dir: Str, cache_name: Str) -> Result<Map<Str, model.Zone>, Str> uses File {
++    let src = read_data(data_dir, "zones.csv")?
++    let cached: Option<Map<Str, model.Zone>> = match read_cache(cache_name) {
++        Some(body) => shipping.zones_from_cache(body, src),
++        None => None,
++    }
++    if let Some(zs) = cached {
++        return Ok(zs)
++    }
++    let zs = shipping.parse_zones(src)?
++    write_cache(cache_name, shipping.zones_cache_text(src, zs))?
++    Ok(zs)
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -46,7 +46,8 @@
+ }
+ 
+ pub fn context(strict: Bool) -> model.Context {
+-    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones_csv(), strict) {
++    let zones = shipping.parse_zones(zones_csv()).unwrap_or(Map())
++    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones, strict) {
+         Ok(ctx) => ctx,
+         Err(_) => model.Context {
+             catalog: Map(),
+@@ -268,6 +269,21 @@
+     expect store.read_optional("data", "nope.csv").is_none()
+ }
+ 
++test "zones cache file" uses File {
++    let src = store.read_data("data", "zones.csv")?
++    let zs = shipping.parse_zones(src)?
++    // a cache written from other text is replaced by the parsed zones
++    store.write_cache("test-zones", "checksum=1\nstale\n")?
++    expect store.read_zones("data", "test-zones")? == zs
++    expect store.read_cache("test-zones") == Some(shipping.zones_cache_text(src, zs))
++    // a cache written from the same zones.csv text is used as it is
++    let body = "checksum=${text.checksum(src)}\nregion,zone,base,per_kg\nNY,fast,1,2\n"
++    store.write_cache("test-zones", body)?
++    let cached = store.read_zones("data", "test-zones")?
++    expect cached["NY"].zone == "fast"
++    expect cached.len() == 1
++}
++
+ test "the configured audit log" uses Env {
+     expect activity.log_path() == settings.get("AUDIT", "audit/audit.log")
+     expect config.parse_strict("0") == Ok(false)

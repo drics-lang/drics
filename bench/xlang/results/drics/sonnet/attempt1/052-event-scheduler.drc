@@ -1,0 +1,51 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// The queue is kept in descending time order, so the next event is at the end.
+// Among equal times, events scheduled earlier are nearer the end.
+fn schedule(queue: List<Event>, event: Event) -> List<Event> {
+    let mut lo = 0
+    let mut hi = queue.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if queue[mid].time > event.time {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    let mut updated = queue
+    updated.insert(lo, event)
+    updated
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = []
+    for event in start {
+        pending = schedule(pending, event)
+    }
+
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while not pending.is_empty() {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        if let Some(event) = pending.pop() {
+            taken += 1
+            log.push("${event.time} ${event.name}")
+            let follow_ups = handler(event)
+            for next in follow_ups {
+                if next.time < event.time {
+                    return Err("${event.name} at ${event.time} schedules ${next.name} at ${next.time} in the past")
+                }
+                pending = schedule(pending, next)
+            }
+        }
+    }
+    Ok(log)
+}

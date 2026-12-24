@@ -1,0 +1,257 @@
+--- a/shop/__init__.py
++++ b/shop/__init__.py
+@@ -1,8 +1,8 @@
+ """The order and inventory service.
+ 
+-A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-folder, prices and checks every order, appends one audit line per order to the audit log, and
+-prints a daily report.
++A nightly batch job. It reads the catalog, a stock snapshot, the day's deliveries (optional) and the
++day's orders from the data folder, adds the deliveries to the stock, prices and checks every
++order, appends one audit line per order to the audit log, and prints a daily report.
+ 
+ Modules, in dependency order:
+ 
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,13 +6,14 @@
+ 
+ from __future__ import annotations
+ 
++import os
+ import sys
+ 
+ from shop.audit import append_audit, batch_events
+ from shop.catalog import parse_catalog
+ from shop.checkout import process_orders
+ from shop.config import Config, load_config
+-from shop.inventory import parse_stock
++from shop.inventory import parse_delivery, parse_stock
+ from shop.orders import parse_orders
+ from shop.report import render_report
+ 
+@@ -27,14 +28,23 @@
+         raise ValueError(f"cannot read {path}: {e.strerror}") from None
+ 
+ 
++def read_data_if_present(cfg: Config, name: str) -> str:
++    """The text of a data file, or "" if there is no such file. Raises ValueError if it exists
++    but cannot be read."""
++    if not os.path.exists(cfg.data_dir + "/" + name):
++        return ""
++    return read_data(cfg, name)
++
++
+ def main() -> int:
+     """Run the job. Returns the exit status: 0, or 1 after printing the error to stderr."""
+     try:
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
++        deliveries = parse_delivery(read_data_if_present(cfg, "delivery.csv"))
+         orders = parse_orders(read_data(cfg, "orders.csv"))
+-        b = process_orders(catalog, stock, orders, cfg.tax_bps)
++        b = process_orders(catalog, stock, orders, cfg.tax_bps, deliveries)
+         append_audit(cfg.audit_path, batch_events(orders, b))
+     except (ValueError, OSError) as e:
+         print(f"error: {e}", file=sys.stderr)
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -6,7 +6,7 @@
+ 
+ from shop.catalog import Product, find_product
+ from shop.discounts import total_discount
+-from shop.inventory import reserve
++from shop.inventory import receive, reserve
+ from shop.orders import Order
+ from shop.pricing import PricedLine, price_line, subtotal, tax
+ 
+@@ -27,6 +27,24 @@
+     receipts: list[Receipt] = field(default_factory=list)          # accepted, in file order
+     rejected: list[tuple[str, str]] = field(default_factory=list)  # (order id, reason), in file order
+     stock: dict[str, int] = field(default_factory=dict)            # stock after the accepted orders
++    unknown_deliveries: list[tuple[str, int]] = field(default_factory=list)  # (sku, qty) not in the catalog, in file order
++
++
++def receive_deliveries(catalog: list[Product], stock: dict[str, int],
++                       deliveries: list[tuple[str, int]]) -> tuple[dict[str, int], list[tuple[str, int]]]:
++    """Add the delivered units of the catalog's SKUs to the stock. Pure.
++
++    Returns the new stock and the deliveries whose SKU is not in the catalog, in file order.
++    Those are not added to the stock. ``stock`` is never changed.
++    """
++    known = {p.sku for p in catalog}
++    unknown: list[tuple[str, int]] = []
++    for sku, qty in deliveries:
++        if sku in known:
++            stock = receive(stock, sku, qty)
++        else:
++            unknown.append((sku, qty))
++    return stock, unknown
+ 
+ 
+ def place_order(catalog: list[Product], stock: dict[str, int], order: Order,
+@@ -57,9 +75,11 @@
+ 
+ 
+ def process_orders(catalog: list[Product], stock: dict[str, int], orders: list[Order],
+-                   tax_bps: int) -> Batch:
+-    """Place every order in turn; rejected orders leave the stock unchanged. Pure."""
+-    b = Batch(stock=dict(stock))
++                   tax_bps: int, deliveries: list[tuple[str, int]] | None = None) -> Batch:
++    """Receive the deliveries, then place every order in turn; rejected orders leave the stock
++    unchanged. Pure."""
++    stock, unknown = receive_deliveries(catalog, stock, deliveries or [])
++    b = Batch(stock=dict(stock), unknown_deliveries=unknown)
+     for o in orders:
+         try:
+             r, left = place_order(catalog, b.stock, o, tax_bps)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -1,4 +1,4 @@
+-"""The stock snapshot from data/stock.csv, and reservations. Pure.
++"""The stock snapshot from data/stock.csv, deliveries from data/delivery.csv, and reservations. Pure.
+ 
+ Stock is a dict from SKU to units on hand. Functions never change the dict they are given.
+ """
+@@ -22,6 +22,34 @@
+     return stock
+ 
+ 
++def parse_delivery(text: str) -> list[tuple[str, int]]:
++    """Parse the delivery CSV (sku,qty), in file order. Pure; raises ValueError.
++
++    The same format as the stock file. A SKU may appear on more than one line.
++    """
++    out: list[tuple[str, int]] = []
++    for n, line in data_lines(text):
++        f = fields("delivery", n, line, 2)
++        qty = parse_int(f[1])
++        if qty is None:
++            raise ValueError(f"delivery line {n}: bad quantity '{f[1]}'")
++        if qty < 0:
++            raise ValueError(f"delivery line {n}: negative quantity")
++        out.append((f[0], qty))
++    return out
++
++
++def receive(stock: dict[str, int], sku: str, qty: int) -> dict[str, int]:
++    """A new stock with ``qty`` units of ``sku`` added. Pure.
++
++    A SKU missing from the stock has 0 units. Requires qty >= 0; ``stock`` itself is never changed.
++    """
++    assert qty >= 0, "receive requires qty >= 0"
++    out = dict(stock)
++    out[sku] = stock.get(sku, 0) + qty
++    return out
++
++
+ def reserve(stock: dict[str, int], sku: str, qty: int) -> dict[str, int]:
+     """A new stock with ``qty`` units of ``sku`` taken out. Pure.
+ 
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -41,4 +41,8 @@
+         out += "Low stock:\n"
+         for sku, n in low:
+             out += f"  {sku}: {n}\n"
++    if b.unknown_deliveries:
++        out += "Unknown deliveries:\n"
++        for sku, n in b.unknown_deliveries:
++            out += f"  {sku}: {n}\n"
+     return out
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,12 +1,36 @@
+ import unittest
+ 
+ from shop.audit import batch_events
+-from shop.checkout import place_order, process_orders
++from shop.checkout import place_order, process_orders, receive_deliveries
+ from shop.report import money, render_report
+ from tests.helpers import order, test_catalog, test_stock
+ 
+ 
+ class CheckoutTest(unittest.TestCase):
++    def test_deliveries_arrive_before_the_orders(self):
++        os_ = [order("A1", "BK-04x3", "")]
++        without = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual(without.rejected, [("A1", "not enough BK-04: have 2, need 3")])
++        b = process_orders(test_catalog(), test_stock(), os_, 800, [("BK-04", 2), ("KB-01", 1)])
++        self.assertEqual(b.rejected, [])
++        self.assertEqual(len(b.receipts), 1)
++        self.assertEqual((b.stock["BK-04"], b.stock["KB-01"]), (1, 6))
++        self.assertEqual(b.unknown_deliveries, [])
++
++    def test_deliveries_for_unknown_skus_are_not_stocked(self):
++        stock = test_stock()
++        new, unknown = receive_deliveries(test_catalog(), stock, [("ZZ-01", 4), ("CB-02", 1), ("ZZ-02", 0)])
++        self.assertEqual(new["CB-02"], 21)
++        self.assertNotIn("ZZ-01", new)
++        self.assertNotIn("ZZ-02", new)
++        self.assertEqual(unknown, [("ZZ-01", 4), ("ZZ-02", 0)])
++        self.assertEqual(stock, test_stock())
++
++    def test_no_deliveries_changes_nothing(self):
++        b = process_orders(test_catalog(), test_stock(), [order("A1", "BK-04x1", "")], 800, None)
++        self.assertEqual(b.stock, process_orders(test_catalog(), test_stock(), [order("A1", "BK-04x1", "")], 800).stock)
++        self.assertEqual(b.unknown_deliveries, [])
++
+     def test_placing_an_order(self):
+         r, left = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)
+         self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (6796, 679, 489, 6606))
+@@ -33,7 +57,15 @@
+         self.assertIn("Revenue: $66.06 (tax $4.89, discounts $6.79)\n", text)
+         self.assertIn("Units sold:\n  CB-02: 3\n  KB-01: 1\n", text)
+         self.assertIn("Low stock:\n  BK-04: 2\n", text)
++        self.assertNotIn("Unknown deliveries", text)
+         self.assertEqual(money(5), "$0.05")
++
++    def test_report_lists_unknown_deliveries_last(self):
++        os_ = [order("A1", "KB-01x1", "")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800, [("ZZ-01", 4), ("KB-01", 2), ("ZZ-00", 1)])
++        text = render_report(b, 3)
++        self.assertTrue(text.endswith("Unknown deliveries:\n  ZZ-01: 4\n  ZZ-00: 1\n"), text)
++        self.assertIn("Units sold:\n  KB-01: 1\n", text)
+         self.assertEqual(money(123456), "$1234.56")
+ 
+ 
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop.catalog import parse_catalog
+-from shop.inventory import low_stock, parse_stock, reserve
++from shop.inventory import low_stock, parse_delivery, parse_stock, receive, reserve
+ from shop.orders import Line, parse_orders
+ 
+ 
+@@ -32,6 +32,27 @@
+             reserve(s, "ZZ-99", 1)
+         self.assertEqual(low_stock(s, 3), [("CB-02", 0)])
+ 
++    def test_deliveries_are_parsed_in_file_order(self):
++        self.assertEqual(parse_delivery("sku,qty\nKB-01,5\n\nCB-02, 2\nKB-01,1\n"),
++                         [("KB-01", 5), ("CB-02", 2), ("KB-01", 1)])
++        self.assertEqual(parse_delivery(""), [])
++        self.assertEqual(parse_delivery("sku,qty\n"), [])
++        with self.assertRaisesRegex(ValueError, "^delivery line 2: bad quantity 'x'$"):
++            parse_delivery("sku,qty\nKB-01,x\n")
++        with self.assertRaisesRegex(ValueError, "^delivery line 2: negative quantity$"):
++            parse_delivery("sku,qty\nKB-01,-1\n")
++        with self.assertRaisesRegex(ValueError, "^delivery line 2: expected 2 fields, got 1$"):
++            parse_delivery("sku,qty\nKB-01\n")
++
++    def test_receiving_adds_units_without_changing_the_old_stock(self):
++        s = {"KB-01": 5}
++        after = receive(s, "KB-01", 3)
++        self.assertEqual(after, {"KB-01": 8})
++        self.assertEqual(receive(s, "CB-02", 4), {"KB-01": 5, "CB-02": 4})
++        self.assertEqual(s, {"KB-01": 5})
++        with self.assertRaises(AssertionError):
++            receive(s, "KB-01", -1)
++
+ 
+ class OrdersTest(unittest.TestCase):
+     def test_order_parsing(self):

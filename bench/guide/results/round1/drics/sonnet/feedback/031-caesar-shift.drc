@@ -1,0 +1,30 @@
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    let lower = "abcdefghijklmnopqrstuvwxyz"
+    let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    // reduce first so that very large or negative shifts cannot overflow
+    let k = (shift % 26 + 26) % 26
+    let mut out = ""
+    for c in text {
+        out += shift_char(c, k, lower, upper)
+    }
+    out
+}
+
+fn shift_char(c: Str, k: Int, lower: Str, upper: Str) -> Str {
+    match lower.index_of(c) {
+        Some(i) => lower[(i + k) % 26],
+        None => match upper.index_of(c) {
+            Some(j) => upper[(j + k) % 26],
+            None => c,
+        },
+    }
+}
+
+test "caesar_shift" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("é 123", 5) == "é 123"
+}

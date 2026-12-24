@@ -1,0 +1,53 @@
+// Counts groups of land cells connected horizontally or vertically.
+fn count_islands(grid: List<List<Int>>) -> Int {
+    if grid.is_empty() { return 0 }
+    let height = grid.len()
+    let width = grid[0].len()
+
+    // Flat copy of the grid: true means land that has not been visited yet.
+    let mut land: List<Bool> = []
+    for row in grid {
+        for cell in row {
+            land.push(cell == 1)
+        }
+    }
+
+    let mut islands = 0
+    for start in range(0, land.len()) {
+        if land[start] {
+            islands += 1
+            let mut stack: List<Int> = [start]
+            while stack.len() > 0 {
+                if let Some(pos) = stack.pop() {
+                    if land[pos] {
+                        land[pos] = false
+                        let r = pos / width
+                        let c = pos % width
+                        if r > 0 { stack.push(pos - width) }
+                        if r + 1 < height { stack.push(pos + width) }
+                        if c > 0 { stack.push(pos - 1) }
+                        if c + 1 < width { stack.push(pos + 1) }
+                    }
+                }
+            }
+        }
+    }
+    islands
+}
+
+test "counts separate islands" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+}
+
+test "empty grid and all water" {
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "diagonals do not connect" {
+    expect count_islands([[1, 0], [0, 1]]) == 2
+}
+
+test "ring is one island" {
+    expect count_islands([[1, 1, 1], [1, 0, 1], [1, 1, 1]]) == 1
+}

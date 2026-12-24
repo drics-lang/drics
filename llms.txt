@@ -1,0 +1,43 @@
+# Drics
+
+> Drics is a programming language by Neodrics Technologies, designed to be easy for people and AI models to write. It has Rust-like syntax, static types with local inference, value semantics (no shared mutation), no null and no exceptions (`Option`, `Result` and `?`), contracts (`requires`/`ensures`), built-in `test` blocks, and effects in signatures: a function without `uses Io, File, Clock, Env, Net, Random` is pure. Programs can be split into modules (`import shop.cart`, `pub`), and `drics.toml` can give each module an effect budget that the checker enforces (E610). This repository holds prototype 0.9.3: a checker and a register bytecode VM, with a tree-walking interpreter as the reference semantics, written in Rust (source files `.drc`). Its tools are built for agents: `drics check --json` gives every diagnostic a fix and, where certain, an edit that `drics fix` applies (`--likely` for edits to another module's public signature); `drics fmt` has one layout; a typed hole (`?name` or `_`) asks the checker what fits; `drics run --allow` turns the declared effects into a sandbox; `drics run --record` and `drics replay` record and replay every effect; `drics test --fakes` answers tests' effects from a recording; `drics test --props` tests contracts on generated inputs (`--props=extreme` adds the largest Ints); and `drics check --prove` proves contracts with z3, functions with effects included, or gives a counterexample it has run. Licensed under Apache 2.0.
+
+If you are a model writing Drics code, read the compact guide first; it is enough for typical programs, lists the traps models fall into, and says which tools to run.
+
+## Guide
+
+- [Drics for models](docs/guide/drics-for-models.md): compact cheat sheet (about 3,000 tokens) with the differences from Rust, Python and Go, effects, built-ins, the tools an agent should run, and traps
+- [README](README.md): the full language overview, built-ins (BigInt, `Heap`), modules and effect budgets, `--allow`, `--record` and `drics replay`, `--props`, `--prove`, `drics fix`, `drics fmt`, typed holes and every diagnostic code
+
+## Reference
+
+- [Reference index](docs/reference/index.md): the numbered, testable specification (0.9.3), what changed in each version (0.9.0 to 0.9.3 included), the errata, and where the code differs from RFC 0009
+- [Lexical structure](docs/reference/lexical.md): tokens, including the hole token `?name`
+- [Types](docs/reference/types.md): static types, inference, generics and bounds, BigInt, `Heap<T>` and the order of lists
+- [Expressions](docs/reference/expressions.md): including `a == not b` (P011), the Option/Result mix-up in `match`, and typed holes (3.15)
+- [Statements](docs/reference/statements.md): including `for (a, b) in xs` (P010), E032 (a thrown-away result; W007 until 0.9.1) and W008
+- [Functions and contracts](docs/reference/functions.md): including functions that shadow built-in functions, what `--props` and `--prove` check, and why a proof is sound (5.9)
+- [Effects](docs/reference/effects.md): including the sandbox (6.8) and the effect journal (6.9)
+- [Built-in functions and methods](docs/reference/builtins.md): including the 0.9.1 additions (`big`, `Heap()`, `split_once`, `slice_from`, `List.min`/`max`, `or_err`, `or_else`)
+- [Tests](docs/reference/tests.md): including the compact output of `drics test` and tests in modules
+- [Diagnostics](docs/reference/diagnostics.md): every code (E600 to E616 and W600, W601 for modules), every `fix_id`, and the JSON form, with the edit keys `file` and `applicability`
+- [Conformance](docs/reference/conformance.md)
+- [Enums](docs/reference/enums.md)
+- [Tooling](docs/reference/tooling.md): every `drics` command, its options, exit statuses and JSON formats (diagnostics, `hole`, the trace format, `counterexample`, `prove`), and the engines (`DRICS_ENGINE`, `DRICS_VM_REPORT`)
+- [Modules](docs/reference/modules.md): files and roots, `import` and `as`, qualified names, `pub`, cycles, `drics.toml` and effect budgets, and every tool across modules
+
+## Examples
+
+- [hello.drc](examples/hello.drc): the smallest program
+- [shop.drc](examples/shop.drc): types, contracts, `Result` with `?`, effects and tests
+- [features.drc](examples/features.drc): enums, function values, effect variables, maps, string and list methods
+- [mistakes.drc](examples/mistakes.drc): wrong on purpose, to show the diagnostics and fixes
+- [modules/](examples/modules/shop.drc): a program of three modules with effect budgets in `drics.toml`
+
+## Optional
+
+- [Design plan](docs/PLAN.md): the full design, research and roadmap
+- [Plan to rank first](docs/research/PLAN-TO-RANK-1.md): what is done and the order of the next work
+- [Language landscape 2026](docs/research/language-landscape-2026.md): published, cited evidence on other languages: LLM code-generation benchmarks, token efficiency, ecosystems, performance and verification
+- [Core calculus](docs/CORE_CALCULUS.md): the formal model of effects and bounds (with a proposed, not yet approved, amendment for BigInt, `Heap` and the order of lists)
+- [Benchmark results](bench/RESULTS.md): how well AI models write Drics

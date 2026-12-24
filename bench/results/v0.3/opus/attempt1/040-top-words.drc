@@ -1,0 +1,45 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 { return [] }
+    let mut counts: Map<Str, Int> = Map()
+    let mut word = ""
+    for c in text.chars() {
+        if is_ascii_letter(c) {
+            word = word + c.lower()
+        } else {
+            if not word.is_empty() {
+                counts[word] = counts.get(word).unwrap_or(0) + 1
+                word = ""
+            }
+        }
+    }
+    if not word.is_empty() {
+        counts[word] = counts.get(word).unwrap_or(0) + 1
+    }
+    // Keys are in alphabetical order and sort_by is stable, so ties stay alphabetical.
+    let sorted = counts.keys().sort_by(fn(w: Str) -> Int { 0 - counts.get(w).unwrap_or(0) })
+    sorted.slice(0, min(k, sorted.len()))
+}
+
+test "most frequent first" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+}
+
+test "ties are alphabetical" {
+    expect top_words("b a b a c", 2) == ["a", "b"]
+}
+
+test "empty text and non-positive k" {
+    expect top_words("", 3) == []
+    expect top_words("a b", 0) == []
+    expect top_words("a b", -1) == []
+}
+
+test "separators and case" {
+    expect top_words("Don't don", 5) == ["don", "t"]
+    expect top_words("café", 5) == ["caf"]
+}

@@ -1,0 +1,56 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+// Brent's algorithm: find the cycle length first, then the tail.
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    let mut power = 1
+    let mut length = 1
+    let mut slow = start
+    let mut fast = f(start)
+    while slow != fast {
+        if power == length {
+            slow = fast
+            power = power * 2
+            length = 0
+        }
+        fast = f(fast)
+        length = length + 1
+    }
+
+    // Keep `fast` exactly `length` steps ahead; they meet at the cycle's start.
+    slow = start
+    fast = start
+    let mut i = 0
+    while i < length {
+        fast = f(fast)
+        i = i + 1
+    }
+    let mut tail = 0
+    while slow != fast {
+        slow = f(slow)
+        fast = f(fast)
+        tail = tail + 1
+    }
+
+    Cycle { tail: tail, length: length }
+}
+
+test "whole sequence is a cycle" {
+    let c = find_cycle(0, fn(x: Int) -> Int { (x * x + 1) % 10 })
+    expect c.tail == 0
+    expect c.length == 6
+}
+
+test "fixed point" {
+    let c = find_cycle(5, fn(x: Int) -> Int { x })
+    expect c.tail == 0
+    expect c.length == 1
+}
+
+test "tail before the cycle" {
+    let c = find_cycle(1, fn(x: Int) -> Int { if x >= 4 { 2 } else { x + 1 } })
+    expect c.tail == 1
+    expect c.length == 3
+}

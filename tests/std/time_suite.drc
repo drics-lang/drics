@@ -1,0 +1,268 @@
+// std.time through the Drics API (RFC 0011, 6; 0.9.14): every function, the calendar, RFC 3339,
+// `format`, and zone conversions against the IANA tz data: daylight-saving gaps and folds in
+// both hemispheres and on half-hour rules, historical changes (local mean time, double summer
+// time, permanent summer time, a skipped day), and far-future dates past the last rule. The
+// expected instants were checked against the tz database through Python's `zoneinfo`.
+// `main` prints results for tests/time.rs to compare the engines.
+import std.time
+
+// The instant of an RFC 3339 text that must parse; one that does not stops the test.
+fn at(s: Str) -> time.Instant {
+    match time.parse_rfc3339(s) {
+        Ok(t) => t,
+        Err(_) => {
+            let none: List<time.Instant> = []
+            none[0]
+        },
+    }
+}
+
+fn wall(y: Int, mo: Int, d: Int, h: Int, mi: Int) -> time.DateTime {
+    time.DateTime {
+        date: time.Date { year: y, month: mo, day: d },
+        hour: h,
+        minute: mi,
+        second: 0,
+        ns: 0,
+    }
+}
+
+// The wall time of `t` in `zone`, as text.
+fn local(t: Str, zone: Str) -> Str {
+    match time.in_zone(at(t), zone) {
+        Ok(dt) => time.format(dt, "%Y-%m-%d %H:%M:%S").unwrap_or("bad"),
+        Err(e) => e,
+    }
+}
+
+// The instant of a wall time in `zone`, as RFC 3339 in UTC.
+fn instant(dt: time.DateTime, zone: Str) -> Str {
+    match time.from_zone(dt, zone) {
+        Ok(t) => time.format_rfc3339(t),
+        Err(e) => e,
+    }
+}
+
+fn day(y: Int, m: Int, d: Int) -> time.Date {
+    time.Date { year: y, month: m, day: d }
+}
+
+fn main() uses Io {
+    print(local("2026-03-29T00:30:00Z", "Europe/Berlin"))
+    print(instant(wall(2026, 3, 29, 2, 30), "Europe/Berlin"))
+    print(instant(wall(2026, 10, 25, 2, 30), "Europe/Berlin"))
+    print(local("1800-01-01T12:00:00Z", "America/New_York"))
+    print(local("2200-07-01T12:00:00Z", "Europe/Berlin"))
+    print(time.format(time.utc(at("2026-12-23T09:30:00Z")), "%a %d %b %Y, %H:%M (day %j) 100%%"))
+    print(time.parse_rfc3339("2026-12-23T09:30:00"))
+    print(time.in_zone(at("2026-01-01T00:00:00Z"), "Europe/Berln"))
+    print(time.date(2025, 2, 29))
+    print(time.format_rfc3339(at("1677-09-21T00:12:43.145224192Z")))
+    print(time.format_rfc3339(time.add(at("2026-12-23T09:30:00Z"), time.ms(250))))
+}
+
+test "durations and instants" {
+    expect time.ms(3).ns == 3000000
+    expect time.seconds(2).ns == 2000000000
+    expect time.minutes(1) == time.seconds(60)
+    expect time.hours(1) == time.minutes(60)
+    expect time.days(1) == time.hours(24)
+    expect time.add(time.Instant { ns: 5 }, time.Duration { ns: -7 }) == time.Instant { ns: -2 }
+    expect time.since(at("2026-12-23T09:00:00Z"), at("2026-12-23T09:30:00Z")) == time.minutes(30)
+    expect time.since(at("2026-12-23T09:30:00Z"), at("2026-12-23T09:00:00Z")) == time.minutes(-30)
+}
+
+test "dates are checked" {
+    expect time.date(2026, 12, 23) == Ok(day(2026, 12, 23))
+    expect time.date(2024, 2, 29) == Ok(day(2024, 2, 29))
+    expect time.date(2000, 2, 29).is_ok()
+    expect time.date(1900, 2, 29) == Err("1900-02-29 is not a date: February 1900 has 28 days")
+    expect time.date(2026, 13, 1) == Err("2026-13-01 is not a date: the month must be 1 to 12")
+    expect time.date(2026, 4, 31) == Err("2026-04-31 is not a date: April 2026 has 30 days")
+    expect time.date(2026, 1, 0).is_err()
+    expect time.date(10000, 1, 1) == Err("the year 10000 is outside the years -9999 to 9999")
+    expect time.date(-9999, 1, 1).is_ok()
+}
+
+test "calendar arithmetic" {
+    expect time.add_days(day(2026, 12, 23), 9) == day(2027, 1, 1)
+    expect time.add_days(day(2024, 2, 28), 1) == day(2024, 2, 29)
+    expect time.add_days(day(2023, 2, 28), 1) == day(2023, 3, 1)
+    expect time.add_days(day(1970, 1, 1), -1) == day(1969, 12, 31)
+    expect time.add_days(day(2000, 1, 1), 146097) == day(2400, 1, 1)
+    expect time.days_between(day(1970, 1, 1), day(2026, 12, 23)) == 20810
+    expect time.days_between(day(2026, 12, 23), day(1970, 1, 1)) == -20810
+    expect time.days_between(day(0, 3, 1), day(0, 2, 29)) == -1
+    expect time.weekday(day(2026, 12, 23)) == 3
+    expect time.weekday(day(1970, 1, 1)) == 4
+    expect time.weekday(day(1969, 12, 28)) == 7
+    expect time.weekday(day(2000, 1, 3)) == 1
+    expect time.weekday(day(-1, 12, 31)) == 5
+}
+
+test "utc and RFC 3339" {
+    expect time.utc(time.Instant { ns: 0 }) == wall(1970, 1, 1, 0, 0)
+    expect time.utc(time.Instant { ns: -1 }) == time.DateTime {
+        date: day(1969, 12, 31),
+        hour: 23,
+        minute: 59,
+        second: 59,
+        ns: 999999999,
+    }
+    expect time.format_rfc3339(time.Instant { ns: 0 }) == "1970-01-01T00:00:00Z"
+    expect time.format_rfc3339(at("2026-12-23T09:30:00.500Z")) == "2026-12-23T09:30:00.5Z"
+    expect time.format_rfc3339(time.Instant { ns: 1 }) == "1970-01-01T00:00:00.000000001Z"
+    expect time.format_rfc3339(time.Instant { ns: 9223372036854775807 })
+        == "2262-04-11T23:47:16.854775807Z"
+    expect time.parse_rfc3339("2026-12-23T10:30:00+01:00") == Ok(at("2026-12-23T09:30:00Z"))
+    expect time.parse_rfc3339("2026-12-23t09:30:00z") == Ok(at("2026-12-23T09:30:00Z"))
+    expect time.parse_rfc3339("2026-12-23T04:00:00-05:30") == Ok(at("2026-12-23T09:30:00Z"))
+    expect time.parse_rfc3339("1970-01-01T00:00:00-00:00") == Ok(time.Instant { ns: 0 })
+    expect time.parse_rfc3339("1970-01-01T00:00:00.123456789Z") == Ok(time.Instant {
+        ns: 123456789,
+    })
+}
+
+test "RFC 3339 errors" {
+    let shape = "expected YYYY-MM-DDTHH:MM:SS, an optional fraction, then `Z` or an offset such as `+01:00`"
+    expect time.parse_rfc3339("2026-12-23 09:30:00Z")
+        == Err("`2026-12-23 09:30:00Z` is not an RFC 3339 timestamp: ${shape}")
+    expect time.parse_rfc3339("2026-12-23T09:30Z").is_err()
+    expect time.parse_rfc3339("2026-12-23T09:30:00").is_err()
+    expect time.parse_rfc3339("2026-12-23T09:30:00Zjunk").is_err()
+    expect time.parse_rfc3339("2026-12-23T23:59:60Z")
+        == Err(
+            "`2026-12-23T23:59:60Z` is not an RFC 3339 timestamp: 23:59:60 is not a time of day: the second must be 0 to 59 (there are no leap seconds)",
+        )
+    expect time.parse_rfc3339("2026-02-30T00:00:00Z")
+        == Err(
+            "`2026-02-30T00:00:00Z` is not an RFC 3339 timestamp: 2026-02-30 is not a date: February 2026 has 28 days",
+        )
+    expect time.parse_rfc3339("2026-12-23T09:30:00.1234567890Z")
+        == Err(
+            "`2026-12-23T09:30:00.1234567890Z` is not an RFC 3339 timestamp: a fraction of a second has 1 to 9 digits",
+        )
+    expect time.parse_rfc3339("2026-12-23T09:30:00+24:00")
+        == Err(
+            "`2026-12-23T09:30:00+24:00` is not an RFC 3339 timestamp: an offset is at most +23:59",
+        )
+    expect time.parse_rfc3339("2300-01-01T00:00:00Z").is_err()
+    expect time.parse_rfc3339("1600-01-01T00:00:00Z").is_err()
+}
+
+test "format" {
+    let dt = time.DateTime { date: day(2026, 1, 5), hour: 7, minute: 8, second: 9, ns: 0 }
+    expect time.format(dt, "%Y-%m-%dT%H:%M:%S") == Ok("2026-01-05T07:08:09")
+    expect time.format(dt, "%a %b %j") == Ok("Mon Jan 005")
+    expect time.format(
+        time.DateTime { date: day(2024, 12, 31), hour: 0, minute: 0, second: 0, ns: 0 },
+        "%j",
+    )
+        == Ok("366")
+    expect time.format(
+        time.DateTime { date: day(33, 6, 1), hour: 0, minute: 0, second: 0, ns: 0 },
+        "%Y",
+    )
+        == Ok("0033")
+    expect time.format(
+        time.DateTime { date: day(-44, 3, 15), hour: 0, minute: 0, second: 0, ns: 0 },
+        "%Y",
+    )
+        == Ok("-0044")
+    expect time.format(dt, "%q")
+        == Err("time.format: `%q` in the pattern `%q` is not one of %Y %m %d %H %M %S %a %b %j %%")
+    expect time.format(dt, "50%")
+        == Err("time.format: the pattern `50%` ends with a `%`; write `%%` for a `%`")
+    expect time.format(
+        time.DateTime { date: day(2026, 1, 5), hour: 24, minute: 0, second: 0, ns: 0 },
+        "%H",
+    )
+        == Err("24:00:00 is not a time of day: the hour must be 0 to 23")
+    expect time.format(time.DateTime { date: day(2026, 2, 29), hour: 0, minute: 0, second: 0, ns: 0 }, "%H")
+        .is_err()
+}
+
+test "zones: unknown names and fixed offsets" {
+    expect time.in_zone(at("2026-01-01T00:00:00Z"), "Mars/Olympus").is_err()
+    expect time.in_zone(at("2026-01-01T00:00:00Z"), "europe/berlin").is_ok()
+    expect local("2026-01-15T12:00:00Z", "UTC") == "2026-01-15 12:00:00"
+    expect local("2026-01-15T12:00:00Z", "Etc/GMT+5") == "2026-01-15 07:00:00"
+    expect local("2026-01-15T12:00:00Z", "Asia/Kolkata") == "2026-01-15 17:30:00"
+    expect local("2026-01-15T12:00:00Z", "Asia/Kathmandu") == "2026-01-15 17:45:00"
+    expect local("2026-01-15T12:00:00Z", "Pacific/Chatham") == "2026-01-16 01:45:00"
+    expect instant(wall(2026, 1, 1, 0, 0), "Nowhere/Land").starts_with(
+        "the time zone `Nowhere/Land` is not in the tz database (2026f)",
+    )
+    expect instant(
+        time.DateTime { date: day(2026, 1, 1), hour: 0, minute: 60, second: 0, ns: 0 },
+        "UTC",
+    )
+        == "00:60:00 is not a time of day: the minute must be 0 to 59"
+}
+
+test "DST gaps take the earlier instant" {
+    // Europe/Berlin, 2026-03-29: 02:00 CET becomes 03:00 CEST.
+    expect instant(wall(2026, 3, 29, 2, 30), "Europe/Berlin") == "2026-03-29T00:30:00Z"
+    expect instant(wall(2026, 3, 29, 1, 59), "Europe/Berlin") == "2026-03-29T00:59:00Z"
+    expect instant(wall(2026, 3, 29, 3, 0), "Europe/Berlin") == "2026-03-29T01:00:00Z"
+    expect local("2026-03-29T00:59:59Z", "Europe/Berlin") == "2026-03-29 01:59:59"
+    expect local("2026-03-29T01:00:00Z", "Europe/Berlin") == "2026-03-29 03:00:00"
+    // America/New_York, 2024-03-10: 02:00 EST becomes 03:00 EDT.
+    expect instant(wall(2024, 3, 10, 2, 30), "America/New_York") == "2024-03-10T06:30:00Z"
+    // Australia/Lord_Howe, 2026-10-04: a half-hour gap, 02:00 to 02:30.
+    expect instant(wall(2026, 10, 4, 2, 15), "Australia/Lord_Howe") == "2026-10-03T15:15:00Z"
+    // Pacific/Apia skipped 2011-12-30 when it crossed the date line.
+    expect local("2011-12-30T09:59:59Z", "Pacific/Apia") == "2011-12-29 23:59:59"
+    expect local("2011-12-30T10:00:00Z", "Pacific/Apia") == "2011-12-31 00:00:00"
+    expect instant(wall(2011, 12, 30, 12, 0), "Pacific/Apia") == "2011-12-29T22:00:00Z"
+}
+
+test "DST folds take the earlier instant" {
+    // Europe/Berlin, 2026-10-25: 03:00 CEST becomes 02:00 CET, so 02:30 happens twice.
+    expect instant(wall(2026, 10, 25, 2, 30), "Europe/Berlin") == "2026-10-25T00:30:00Z"
+    expect local("2026-10-25T00:30:00Z", "Europe/Berlin") == "2026-10-25 02:30:00"
+    expect local("2026-10-25T01:30:00Z", "Europe/Berlin") == "2026-10-25 02:30:00"
+    // America/New_York, 2024-11-03: 01:30 happens twice.
+    expect instant(wall(2024, 11, 3, 1, 30), "America/New_York") == "2024-11-03T05:30:00Z"
+    // The southern hemisphere: Australia/Sydney, 2026-04-05, and Lord Howe's half hour.
+    expect instant(wall(2026, 4, 5, 2, 30), "Australia/Sydney") == "2026-04-04T15:30:00Z"
+    expect instant(wall(2026, 4, 5, 1, 45), "Australia/Lord_Howe") == "2026-04-04T14:45:00Z"
+}
+
+test "historical changes" {
+    // Local mean time in New York before 1883: -4:56:02.
+    expect local("1800-01-01T12:00:00Z", "America/New_York") == "1800-01-01 07:03:58"
+    // British Standard Time, UTC+1 the whole year from 1968 to 1971.
+    expect local("1970-01-01T00:00:00Z", "Europe/London") == "1970-01-01 01:00:00"
+    // Double summer time in Berlin in 1945 (UTC+3).
+    expect local("1945-06-01T12:00:00Z", "Europe/Berlin") == "1945-06-01 15:00:00"
+    // Moscow kept summer time all year from 2011 to 2014 (UTC+4).
+    expect local("2012-06-01T00:00:00Z", "Europe/Moscow") == "2012-06-01 04:00:00"
+    // Brazil stopped daylight saving time in 2019.
+    expect local("2026-01-15T12:00:00Z", "America/Sao_Paulo") == "2026-01-15 09:00:00"
+    // Ireland's winter time is its "standard" time with a negative save; the clocks agree.
+    expect local("2026-01-15T12:00:00Z", "Europe/Dublin") == "2026-01-15 12:00:00"
+    expect local("2026-07-15T12:00:00Z", "Europe/Dublin") == "2026-07-15 13:00:00"
+}
+
+test "far-future dates follow the last rule" {
+    expect local("2200-07-01T12:00:00Z", "Europe/Berlin") == "2200-07-01 14:00:00"
+    expect local("2262-01-01T00:00:00Z", "America/New_York") == "2261-12-31 19:00:00"
+    expect instant(wall(2100, 3, 14, 2, 30), "America/New_York") == "2100-03-14T06:30:00Z"
+    expect instant(wall(2262, 4, 12, 0, 0), "UTC").starts_with(
+        "2262-04-12T00:00:00 in UTC is outside the range of an Instant",
+    )
+    expect instant(wall(1677, 9, 21, 0, 0), "UTC").ends_with(
+        "is outside the range of an Instant (1677-09-21T00:12:43.145224192Z to 2262-04-11T23:47:16.854775807Z)",
+    )
+    expect instant(wall(1677, 9, 21, 0, 13), "UTC") == "1677-09-21T00:13:00Z"
+    expect time.add_days(day(9999, 12, 30), 1) == day(9999, 12, 31)
+}
+
+test "the clock" uses Clock {
+    let a = time.monotonic()
+    time.sleep(time.ms(1))
+    let b = time.monotonic()
+    expect b.ns >= a.ns
+    expect time.now().ns > 0
+}

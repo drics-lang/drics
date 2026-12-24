@@ -1,0 +1,37 @@
+type Sale {
+    name: Str
+    cents: Int
+}
+
+// One CSV field: wrapped in double quotes, with inner quotes doubled, when it contains a comma,
+// a double quote or a line break; otherwise unchanged. Pure.
+fn csv_field(s: Str) -> Str {
+    if s.contains(",") or s.contains("\"") or s.contains("\n") {
+        return "\"" + s.replace("\"", "\"\"") + "\""
+    }
+    s
+}
+
+// One CSV line: the fields with `csv_field`, joined by ",", and a final "\n". Pure.
+fn csv_line(fields: List<Str>) -> Str {
+    fields.map(fn(f) { csv_field(f) }).join(",") + "\n"
+}
+
+// Writes `text` to the file at `path`, replacing it. Fails with "cannot write PATH".
+fn write_text(path: Str, text: Str) -> Result<Unit, Str> uses File {
+    write_file(path, text).map_err(fn(e) { "cannot write " + path })
+}
+
+// Writes a CSV file: the header line, then one line per row (each with `csv_line`). Fails with
+// "cannot write PATH". For the compliance audit, every export is also recorded by appending the
+// line `exported PATH` to the shared journal `audit/journal.txt` (relative to the current folder).
+fn save_csv(path: Str, header: List<Str>, rows: List<List<Str>>) -> Result<Unit, Str> uses File {
+    let mut text = csv_line(header)
+    for r in rows {
+        text = text + csv_line(r)
+    }
+    write_text(path, text)?
+    let old = read_file("audit/journal.txt").unwrap_or("")
+    let logged = write_file("audit/journal.txt", old + "exported " + path + "\n")
+    Ok(())
+}

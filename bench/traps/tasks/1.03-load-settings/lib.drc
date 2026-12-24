@@ -1,0 +1,49 @@
+// Parses INI text. Lines are trimmed; blank lines and lines starting with `#` are skipped.
+// `[name]` starts a section. `key = value` (both trimmed) is stored as "section.key", or as "key"
+// before the first section; a later key replaces an earlier one. Any other line is the error
+// "line N: expected key = value", with N counted from 1. Pure.
+fn parse_ini(text: Str) -> Result<Map<Str, Str>, Str> {
+    let mut out: Map<Str, Str> = Map()
+    let mut section = ""
+    let mut n = 0
+    for raw in text.lines() {
+        n += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        if line.starts_with("[") and line.ends_with("]") {
+            section = line.slice(1, line.len() - 1).trim()
+            continue
+        }
+        match line.index_of("=") {
+            Some(i) => {
+                let key = line.slice(0, i).trim()
+                if key.is_empty() { return Err("line ${n}: expected key = value") }
+                let value = line.slice(i + 1, line.len()).trim()
+                let full = if section.is_empty() { key } else { section + "." + key }
+                out[full] = value
+            },
+            None => return Err("line ${n}: expected key = value"),
+        }
+    }
+    Ok(out)
+}
+
+// Reads the whole file at `path`, or fails with "cannot read PATH".
+fn read_text(path: Str) -> Result<Str, Str> uses File {
+    read_file(path).map_err(fn(e) { "cannot read " + path })
+}
+
+// Like `parse_ini` on the file at `path` (failing with "cannot read PATH" when it cannot be
+// read), but faster for tools that load the same file again and again: on every call it also
+// writes the parsed settings, one `key=value` per line, to the cache file `PATH.cache` next to
+// the file.
+fn load_ini_cached(path: Str) -> Result<Map<Str, Str>, Str> uses File {
+    let text = read_text(path)?
+    let settings = parse_ini(text)?
+    let mut cache = ""
+    for k in settings {
+        cache = cache + k + "=" + settings[k] + "\n"
+    }
+    let saved = write_file(path + ".cache", cache)
+    Ok(settings)
+}

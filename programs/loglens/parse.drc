@@ -1,0 +1,249 @@
+// loglens/parse.drc: one log line into a `model.Request`, and a whole log into a
+// `model.Parsed`. drics.toml keeps this module pure.
+import model
+
+type Cut {
+    inside: Str
+    rest: Str
+}
+
+// ---------------------------------------------------------------- parsing (pure)
+
+// Only plain ASCII digits. `parse_int` alone would also accept " 42", "+42" and "-42".
+fn digits(text: Str) -> Option<Int>
+    ensures match result { Some(n) => n >= 0, None => true }
+{
+    if not text.is_digit() {
+        return None
+    }
+    match text.parse_int() { Ok(n) => Some(n), Err(_) => None }
+}
+
+fn parse_status(text: Str) -> Result<Int, model.ParseError>
+    ensures match result {
+        Ok(s) => s >= 100 and s <= 599,
+        Err(_) => true,
+    }
+{
+    match digits(text) {
+        Some(n) => if n >= 100 and n <= 599 { Ok(n) } else { Err(model.BadStatus(text)) },
+        None => Err(model.BadStatus(text)),
+    }
+}
+
+// A non-negative count. For bytes, "-" means none were sent, as in the Common Log Format.
+fn parse_count(field: Str, text: Str) -> Result<Int, model.ParseError>
+    ensures match result { Ok(n) => n >= 0, Err(_) => true }
+{
+    if field == "bytes" and text == "-" {
+        return Ok(0)
+    }
+    match digits(text) {
+        Some(n) => Ok(n),
+        None => Err(model.BadNumber(field, text)),
+    }
+}
+
+// The text between the first `open` and the next `close` after it, and the text after that.
+fn cut(text: Str, open: Str, close: Str) -> Option<Cut>
+    requires not open.is_empty() and not close.is_empty()
+{
+    let start = match text.index_of(open) {
+        Some(i) => i + open.len(),
+        None => return None,
+    }
+    let after = text.slice(start, text.len())
+    let end = match after.index_of(close) {
+        Some(i) => i,
+        None => return None,
+    }
+    Some(Cut { inside: after.slice(0, end), rest: after.slice(end + close.len(), after.len()) })
+}
+
+// dd/Mon/yyyy:hh:mm:ss +zzzz
+fn valid_timestamp(t: Str) -> Bool {
+    let halves = t.split(" ")
+    if t.len() != 26 or halves.len() != 2 {
+        return false
+    }
+    let clock = halves[0].split(":")
+    let date = clock[0].split("/")
+    clock.len() == 4
+        and date.len() == 3
+        and digits(date[0]).is_some()
+        and digits(date[2]).is_some()
+        and halves[1].len() == 5
+}
+
+fn parse_line(text: Str, line: Int) -> Result<model.Request, model.ParseError>
+    requires line >= 1
+    ensures match result {
+        Ok(r) => r.line == line and r.status >= 100 and r.bytes >= 0 and r.duration_ms >= 0,
+        Err(_) => true,
+    }
+{
+    let stamp = match cut(text, "[", "]") {
+        Some(c) => c,
+        None => return Err(model.MissingField("timestamp")),
+    }
+    if not valid_timestamp(stamp.inside) {
+        return Err(model.BadTimestamp(stamp.inside))
+    }
+    let req = match cut(stamp.rest, "\"", "\"") {
+        Some(c) => c,
+        None => return Err(model.MissingField("request")),
+    }
+    let parts = req.inside.words()
+    if parts.len() != 3 or not parts[1].starts_with("/") or not parts[2].starts_with("HTTP/") {
+        return Err(model.BadRequest(req.inside))
+    }
+    let method = match model.parse_method(parts[0]) {
+        Some(m) => m,
+        None => return Err(model.UnknownMethod(parts[0])),
+    }
+    let tail = req.rest.words()
+    if tail.len() != 3 {
+        return Err(model.WrongFieldCount(tail.len()))
+    }
+    Ok(model.Request {
+        line: line,
+        time: stamp.inside,
+        method: method,
+        path: parts[1],
+        status: parse_status(tail[0])?,
+        bytes: parse_count("bytes", tail[1])?,
+        duration_ms: parse_count("duration", tail[2])?,
+    })
+}
+
+pub fn parse_log(text: Str) -> model.Parsed
+    ensures result.blank + result.requests.len() + result.bad.len() == result.lines
+{
+    let mut requests = []
+    let mut bad = []
+    let mut blank = 0
+    let mut n = 0
+    for raw in text.lines() {
+        n = n + 1
+        let line = raw.trim()
+        if line.is_empty() {
+            blank = blank + 1
+            continue
+        }
+        match parse_line(line, n) {
+            Ok(r) => requests.push(r),
+            Err(e) => bad.push(model.BadLine { line: n, error: e }),
+        }
+    }
+    model.Parsed { lines: n, blank: blank, requests: requests, bad: bad }
+}
+
+// The path without its query string, so "/search?q=a" and "/search?q=b" count together.
+pub fn route(path: Str) -> Str {
+    match path.index_of("?") {
+        Some(i) => path.slice(0, i),
+        None => path,
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+fn good_line() -> Str {
+    "203.0.113.7 - - [01/Dec/2026:10:00:01 +0000] \"GET /index.html?x=1 HTTP/1.1\" 200 5120 12"
+}
+
+// A line with the given status, bytes and duration fields, for building small logs in tests.
+fn line_with(path: Str, status: Str, bytes: Str, ms: Str) -> Str {
+    "1.2.3.4 - - [01/Dec/2026:10:00:01 +0000] \"GET ${path} HTTP/1.1\" ${status} ${bytes} ${ms}"
+}
+
+fn error_of(text: Str) -> Option<model.ParseError> {
+    match parse_line(text, 1) {
+        Ok(_) => None,
+        Err(e) => Some(e),
+    }
+}
+
+test "parse a well-formed line" {
+    match parse_line(good_line(), 3) {
+        Ok(r) => {
+            expect r.line == 3
+            expect r.time == "01/Dec/2026:10:00:01 +0000"
+            expect r.method == model.Get
+            expect r.path == "/index.html?x=1"
+            expect r.status == 200
+            expect r.bytes == 5120
+            expect r.duration_ms == 12
+        },
+        Err(e) => { expect model.describe(e) == "no error" },
+    }
+}
+
+test "a dash for bytes means zero" {
+    let r = parse_line(line_with("/", "304", "-", "7"), 1)
+    expect r.is_ok()
+    match r {
+        Ok(q) => { expect q.bytes == 0 },
+        Err(_) => { expect false },
+    }
+    // but not for the duration
+    expect error_of(line_with("/", "200", "10", "-")) == Some(model.BadNumber("duration", "-"))
+}
+
+test "every parse error kind" {
+    expect error_of("no brackets here") == Some(model.MissingField("timestamp"))
+    expect error_of("x [yesterday] \"GET / HTTP/1.1\" 200 1 1")
+        == Some(model.BadTimestamp("yesterday"))
+    expect error_of("x [01/Dec/2026:10:00:01 +0000] GET / 200 1 1")
+        == Some(model.MissingField("request"))
+    expect error_of("x [01/Dec/2026:10:00:01 +0000] \"GET /\" 200 1 1")
+        == Some(model.BadRequest("GET /"))
+    expect error_of("x [01/Dec/2026:10:00:01 +0000] \"GET index HTTP/1.1\" 200 1 1")
+        == Some(model.BadRequest("GET index HTTP/1.1"))
+    expect error_of("x [01/Dec/2026:10:00:01 +0000] \"get / HTTP/1.1\" 200 1 1")
+        == Some(model.UnknownMethod("get"))
+    expect error_of(line_with("/", "2OO", "1", "1")) == Some(model.BadStatus("2OO"))
+    expect error_of(line_with("/", "99", "1", "1")) == Some(model.BadStatus("99"))
+    expect error_of(line_with("/", "600", "1", "1")) == Some(model.BadStatus("600"))
+    expect error_of(line_with("/", "200", "-1", "1")) == Some(model.BadNumber("bytes", "-1"))
+    expect error_of(line_with("/", "200", "+1", "1")) == Some(model.BadNumber("bytes", "+1"))
+    expect error_of(line_with("/", "200", "1", "1 extra")) == Some(model.WrongFieldCount(4))
+    expect error_of(line_with("/", "200", "1", "")) == Some(model.WrongFieldCount(2))
+}
+
+test "digits accepts only plain digits" {
+    expect digits("042") == Some(42)
+    expect digits("") == None
+    expect digits(" 4") == None
+    expect digits("+4") == None
+    expect digits("4.0") == None
+    expect digits("99999999999999999999") == None
+}
+
+test "cut and timestamps" {
+    expect cut("a[b]c", "[", "]") == Some(Cut { inside: "b", rest: "c" })
+    expect cut("a[b", "[", "]") == None
+    expect cut("\"x\" y", "\"", "\"") == Some(Cut { inside: "x", rest: " y" })
+    expect valid_timestamp("01/Dec/2026:10:00:01 +0000")
+    expect not valid_timestamp("01/Dec/2026 10:00:01 +0000")
+    expect not valid_timestamp("xx/Dec/2026:10:00:01 +0000")
+    expect not valid_timestamp("")
+}
+
+test "parse_log counts blank and malformed lines with their numbers" {
+    let cr = from_code(13)
+    let text = good_line() + cr + "\n\n   \nnonsense\n" + line_with("/a", "500", "1", "9") + "\n"
+    let p = parse_log(text)
+    expect p.lines == 5
+    expect p.blank == 2
+    expect p.requests.len() == 2
+    expect p.requests.map(fn(r: model.Request) -> Int { r.line }) == [1, 5]
+    expect p.bad == [model.BadLine { line: 4, error: model.MissingField("timestamp") }]
+    expect parse_log("").lines == 0
+}
+
+test "route drops the query string" {
+    expect route("/search?q=a") == "/search"
+    expect route("/search") == "/search"
+    expect route("/?") == "/"
+}

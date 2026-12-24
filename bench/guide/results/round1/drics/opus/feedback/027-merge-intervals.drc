@@ -1,0 +1,39 @@
+type Interval {
+    lo: Int
+    hi: Int
+}
+
+fn merge_intervals(xs: List<Interval>) -> List<Interval> {
+    let sorted = xs.sort_by(fn(p) { (p.lo, p.hi) })
+    let mut merged: List<Interval> = []
+    for cur in sorted {
+        let n = merged.len()
+        if n > 0 and cur.lo <= merged[n - 1].hi {
+            let prev = merged[n - 1]
+            merged[n - 1] = Interval { lo: prev.lo, hi: max(prev.hi, cur.hi) }
+        } else {
+            merged.push(cur)
+        }
+    }
+    merged
+}
+
+test "merges overlapping" {
+    let xs = [Interval { lo: 1, hi: 3 }, Interval { lo: 2, hi: 6 }, Interval { lo: 8, hi: 10 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 6 }, Interval { lo: 8, hi: 10 }]
+}
+
+test "sorts disjoint" {
+    let xs = [Interval { lo: 5, hi: 7 }, Interval { lo: 1, hi: 2 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 2 }, Interval { lo: 5, hi: 7 }]
+}
+
+test "touching and contained" {
+    let xs = [Interval { lo: 3, hi: 4 }, Interval { lo: 1, hi: 3 }, Interval { lo: 2, hi: 2 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 4 }]
+}
+
+test "empty" {
+    let xs: List<Interval> = []
+    expect merge_intervals(xs).is_empty()
+}

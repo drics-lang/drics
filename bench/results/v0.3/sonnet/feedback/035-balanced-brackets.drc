@@ -1,0 +1,34 @@
+fn is_balanced(s: Str) -> Bool {
+    // Braces are built from code points, so no brace escapes are needed.
+    let open_brace = from_code(123)
+    let close_brace = from_code(125)
+    let mut stack: List<Str> = []
+    for c in s.chars() {
+        if c == "(" {
+            stack.push(")")
+        } else if c == "[" {
+            stack.push("]")
+        } else if c == open_brace {
+            stack.push(close_brace)
+        } else if c == ")" or c == "]" or c == close_brace {
+            // The stack holds the closers we expect; "" means nothing is open.
+            if stack.pop().unwrap_or("") != c {
+                return false
+            }
+        }
+    }
+    stack.is_empty()
+}
+
+test "examples" {
+    expect is_balanced("([]{})")
+    expect not is_balanced("(]")
+    expect is_balanced("")
+}
+
+test "edge cases" {
+    expect not is_balanced(")")
+    expect not is_balanced("(")
+    expect not is_balanced("([)]")
+    expect is_balanced("a(b)c[d]{e}")
+}

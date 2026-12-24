@@ -1,0 +1,24 @@
+fn binary_search(xs: List<Int>, target: Int) -> Option<Int> {
+    let mut lo = 0
+    let mut hi = xs.len()    // search the half-open range from lo up to hi
+    // Each step at least halves the range, so 64 steps are always enough.
+    for step in range(0, 64) {
+        if lo >= hi { break }
+        let mid = lo + (hi - lo) / 2
+        let value = xs[mid]
+        if value == target { return Some(mid) }
+        if value < target { lo = mid + 1 }
+        if value > target { hi = mid }
+    }
+    None
+}
+
+test "finds present and missing values" {
+    expect binary_search([1, 3, 5, 7, 9], 7) == Some(3)
+    expect binary_search([1, 3, 5, 7, 9], 1) == Some(0)
+    expect binary_search([1, 3, 5, 7, 9], 9) == Some(4)
+    expect binary_search([], 1) == None
+    expect binary_search([1, 3, 5], 4) == None
+    expect binary_search([1, 3, 5], 0) == None
+    expect binary_search([1, 3, 5], 6) == None
+}

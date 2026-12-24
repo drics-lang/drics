@@ -1,0 +1,79 @@
+// Order fulfilment across several warehouses.
+
+type Warehouse {
+    name: Str
+    stock: Map<Str, Int>     // units on hand per SKU
+    shipped: Int             // units shipped from this warehouse so far
+    reorder: List<Str>       // SKUs that ran out, in the order they ran out
+}
+
+type Order {
+    id: Str
+    sku: Str
+    qty: Int
+}
+
+// The index of the first warehouse that holds enough of the order's SKU, or None.
+fn pick(ws: List<Warehouse>, o: Order) -> Option<Int> {
+    for i in range(0, ws.len()) {
+        if ws[i].stock.get_or(o.sku, 0) >= o.qty { return Some(i) }
+    }
+    None
+}
+
+// Ships the orders in order, each from the first warehouse that holds enough. Returns the
+// updated warehouses and the ids of the orders that could not be shipped.
+fn ship_all(ws: List<Warehouse>, orders: List<Order>) -> (List<Warehouse>, List<Str>) {
+    let mut out = ws
+    let mut failed: List<Str> = []
+    for o in orders {
+        if o.qty <= 0 {
+            failed.push(o.id)
+            continue
+        }
+        match pick(out, o) {
+            Some(i) => {
+                let mut w = out[i]
+                w.stock[o.sku] = w.stock[o.sku] - o.qty
+                w.shipped += o.qty
+                out[i] = w
+                if w.stock[o.sku] == 0 and not w.reorder.contains(o.sku) {
+                    w.reorder.push(o.sku)
+                }
+            },
+            None => failed.push(o.id),
+        }
+    }
+    (out, failed)
+}
+
+fn total_stock(ws: List<Warehouse>, sku: Str) -> Int {
+    ws.map(fn(w) { w.stock.get_or(sku, 0) }).sum()
+}
+
+fn stock_of(pairs: List<(Str, Int)>) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    for p in pairs {
+        m[p.0] = p.1
+    }
+    m
+}
+
+fn two() -> List<Warehouse> {
+    [Warehouse { name: "north", stock: stock_of([("tea", 2)]), shipped: 0, reorder: [] },
+     Warehouse { name: "south", stock: stock_of([("tea", 5), ("cup", 1)]), shipped: 0, reorder: [] }]
+}
+
+test "ships from the first warehouse with enough stock" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "tea", qty: 3 }])
+    expect failed == []
+    expect ws[1].stock["tea"] == 2
+    expect ws[1].shipped == 3
+    expect total_stock(ws, "tea") == 4
+}
+
+test "orders that cannot ship are reported" {
+    let (ws, failed) = ship_all(two(), [Order { id: "o1", sku: "cup", qty: 2 }, Order { id: "o2", sku: "pan", qty: 1 }])
+    expect failed == ["o1", "o2"]
+    expect ws == two()
+}

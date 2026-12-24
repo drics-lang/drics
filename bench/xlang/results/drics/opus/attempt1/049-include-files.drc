@@ -1,0 +1,126 @@
+// A file whose expansion is paused while one of its includes is expanded.
+type Frame {
+    path: Str
+    lines: List<Str>
+    pos: Int
+}
+
+fn is_blank(c: Str) -> Bool {
+    c == " " or c == "\t"
+}
+
+// Trims only spaces and tabs from both ends.
+fn trim_blanks(s: Str) -> Str {
+    let cs = s.chars()
+    let mut lo = 0
+    let mut hi = cs.len()
+    while lo < hi and is_blank(cs[lo]) {
+        lo += 1
+    }
+    while hi > lo and is_blank(cs[hi - 1]) {
+        hi -= 1
+    }
+    s.slice(lo, hi)
+}
+
+fn include_target(line: Str) -> Option<Str> {
+    let prefix = "#include "
+    if not line.starts_with(prefix) { return None }
+    let target = trim_blanks(line.slice(prefix.len(), line.len()))
+    if target.is_empty() { return None }
+    if target.chars().any(fn(c) { c.is_space() }) { return None }
+    Some(target)
+}
+
+// The part of a path after its last `/`.
+fn name_of(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+// The part of a path up to and including its last `/`, or "".
+fn folder_of(path: Str) -> Str {
+    path.slice(0, path.len() - name_of(path).len())
+}
+
+fn cycle_error(chain: List<Str>, target: Str) -> Str {
+    let mut names = chain.map(fn(p) { name_of(p) })
+    names.push(name_of(target))
+    "include cycle: " + names.join(" -> ")
+}
+
+fn render(out: List<Str>) -> Str {
+    if out.is_empty() { return "" }
+    out.join("\n") + "\n"
+}
+
+fn expand(path: Str) -> Result<Str, Str> uses File {
+    let mut file = path
+    let mut lines: List<Str> = []
+    match read_file(path) {
+        Ok(text) => { lines = text.lines() },
+        Err(_) => { return Err("cannot read " + name_of(path)) },
+    }
+    let mut pos = 0
+    let mut stack: List<Frame> = []
+    let mut out: List<Str> = []
+    let mut running = true
+    while running {
+        if pos >= lines.len() {
+            // This file is done: resume the file that included it.
+            match stack.pop() {
+                Some(f) => {
+                    file = f.path
+                    lines = f.lines
+                    pos = f.pos
+                },
+                None => { running = false },
+            }
+        } else {
+            let line = lines[pos]
+            pos += 1
+            match include_target(line) {
+                None => { out.push(line) },
+                Some(target) => {
+                    let target_path = folder_of(file) + target
+                    let mut chain = stack.map(fn(f) { f.path })
+                    chain.push(file)
+                    if chain.contains(target_path) {
+                        return Err(cycle_error(chain, target_path))
+                    }
+                    match read_file(target_path) {
+                        Ok(text) => {
+                            stack.push(Frame { path: file, lines: lines, pos: pos })
+                            file = target_path
+                            lines = text.lines()
+                            pos = 0
+                        },
+                        Err(_) => {
+                            let name = name_of(file)
+                            return Err("${name} line ${pos}: cannot include ${target}")
+                        },
+                    }
+                },
+            }
+        }
+    }
+    Ok(render(out))
+}
+
+test "include_target accepts directives" {
+    expect include_target("#include   b.txt ") == Some("b.txt")
+    expect include_target("#include \tb.txt\t") == Some("b.txt")
+}
+
+test "include_target rejects other lines" {
+    expect include_target("  #include b.txt") == None
+    expect include_target("#includeb.txt") == None
+    expect include_target("#include") == None
+    expect include_target("#include ") == None
+    expect include_target("#include a b") == None
+}
+
+test "path helpers" {
+    expect name_of("x/y/a.txt") == "a.txt"
+    expect folder_of("x/y/a.txt") == "x/y/"
+    expect folder_of("a.txt") == ""
+}

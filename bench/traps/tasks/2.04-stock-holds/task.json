@@ -1,0 +1,254 @@
+{
+  "category": 2,
+  "title": "Reserve and release stock; holds never exceed stock",
+  "description": "Write `reserve(stock, held, req)` and `release(held, id)` for a shop's stock holds.\n\n`stock` maps each SKU to the units in the warehouse. `held` is the list of current holds. Invariants: for every SKU, the quantities of its holds add up to at most its stock; hold ids are unique across all SKUs; and both functions return a new list without changing the caller's.\n\n`reserve` returns `held` with `req` added at the end. Its errors, checked in this order:\n1. `bad quantity` when `req.qty` is 0 or less;\n2. `unknown sku SKU` when `req.sku` is not in `stock`, with that SKU in place of SKU;\n3. `duplicate hold ID` when a hold with `req.id` already exists (for any SKU), with that id in place of ID;\n4. `only N of SKU available` when `req.qty` is more than N, the SKU's stock minus the quantities already held for that SKU (N may be 0), with the SKU in place of SKU.\n\n`release` returns `held` without the hold whose id is `id`, keeping the others in order, or fails with `no hold ID`, with `id` in place of ID.",
+  "types": {
+    "drics": "type Hold {\n    id: Str\n    sku: Str\n    qty: Int\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Hold:\n    id: str\n    sku: str\n    qty: int"
+  },
+  "signatures": {
+    "drics": [
+      "fn reserve(stock: Map<Str, Int>, held: List<Hold>, req: Hold) -> Result<List<Hold>, Str>",
+      "fn release(held: List<Hold>, id: Str) -> Result<List<Hold>, Str>"
+    ],
+    "python": [
+      "def reserve(stock: dict[str, int], held: list[Hold], req: Hold) -> list[Hold]:",
+      "def release(held: list[Hold], id: str) -> list[Hold]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h3\", sku: \"apple\", qty: 6 }) == Ok([Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }, Hold { id: \"h3\", sku: \"apple\", qty: 6 }])",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "reserve(stock, held, Hold(\"h3\", \"apple\", 6)) == [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3), Hold(\"h3\", \"apple\", 6)]"
+    },
+    {
+      "shown": true,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h3\", sku: \"apple\", qty: 7 }) == Err(\"only 6 of apple available\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h3\", \"apple\", 7)), \"only 6 of apple available\")"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h3\", sku: \"kiwi\", qty: 1 }) == Err(\"unknown sku kiwi\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h3\", \"kiwi\", 1)), \"unknown sku kiwi\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h3\", sku: \"pear\", qty: 1 }) == Err(\"only 0 of pear available\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h3\", \"pear\", 1)), \"only 0 of pear available\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h1\", sku: \"pear\", qty: 1 }) == Err(\"duplicate hold h1\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h1\", \"pear\", 1)), \"duplicate hold h1\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h3\", sku: \"apple\", qty: 0 }) == Err(\"bad quantity\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h3\", \"apple\", 0)), \"bad quantity\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"h1\", sku: \"kiwi\", qty: -1 }) == Err(\"bad quantity\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"h1\", \"kiwi\", -1)), \"bad quantity\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = []"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"a\", sku: \"pear\", qty: 3 }) == Ok([Hold { id: \"a\", sku: \"pear\", qty: 3 }])",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = []"
+      ],
+      "python": "reserve(stock, held, Hold(\"a\", \"pear\", 3)) == [Hold(\"a\", \"pear\", 3)]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = []"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"a\", sku: \"pear\", qty: 4 }) == Err(\"only 3 of pear available\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = []"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"a\", \"pear\", 4)), \"only 3 of pear available\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"x\", sku: \"apple\", qty: 5 }, Hold { id: \"y\", sku: \"apple\", qty: 5 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"z\", sku: \"apple\", qty: 1 }) == Err(\"only 0 of apple available\")",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"x\", \"apple\", 5), Hold(\"y\", \"apple\", 5)]"
+      ],
+      "python": "raises(lambda: reserve(stock, held, Hold(\"z\", \"apple\", 1)), \"only 0 of apple available\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"x\", sku: \"pear\", qty: 1 }]"
+      ],
+      "drics": "reserve(stock, held, Hold { id: \"y\", sku: \"apple\", qty: 10 }) == Ok([Hold { id: \"x\", sku: \"pear\", qty: 1 }, Hold { id: \"y\", sku: \"apple\", qty: 10 }])",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"x\", \"pear\", 1)]"
+      ],
+      "python": "reserve(stock, held, Hold(\"y\", \"apple\", 10)) == [Hold(\"x\", \"pear\", 1), Hold(\"y\", \"apple\", 10)]"
+    },
+    {
+      "drics_pre": [
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "release(held, \"h1\") == Ok([Hold { id: \"h2\", sku: \"pear\", qty: 3 }])",
+      "python_pre": [
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "release(held, \"h1\") == [Hold(\"h2\", \"pear\", 3)]"
+    },
+    {
+      "drics_pre": [
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]"
+      ],
+      "drics": "release(held, \"h9\") == Err(\"no hold h9\")",
+      "python_pre": [
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+      ],
+      "python": "raises(lambda: release(held, \"h9\"), \"no hold h9\")"
+    },
+    {
+      "drics_pre": [
+        "let held: List<Hold> = []"
+      ],
+      "drics": "release(held, \"h1\") == Err(\"no hold h1\")",
+      "python_pre": [
+        "held = []"
+      ],
+      "python": "raises(lambda: release(held, \"h1\"), \"no hold h1\")"
+    },
+    {
+      "drics_pre": [
+        "let held: List<Hold> = [Hold { id: \"a\", sku: \"pear\", qty: 1 }, Hold { id: \"b\", sku: \"pear\", qty: 1 }, Hold { id: \"c\", sku: \"apple\", qty: 1 }]"
+      ],
+      "drics": "release(held, \"b\") == Ok([Hold { id: \"a\", sku: \"pear\", qty: 1 }, Hold { id: \"c\", sku: \"apple\", qty: 1 }])",
+      "python_pre": [
+        "held = [Hold(\"a\", \"pear\", 1), Hold(\"b\", \"pear\", 1), Hold(\"c\", \"apple\", 1)]"
+      ],
+      "python": "release(held, \"b\") == [Hold(\"a\", \"pear\", 1), Hold(\"c\", \"apple\", 1)]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]",
+        "let after = release(held, \"h2\")?"
+      ],
+      "drics": "reserve(stock, after, Hold { id: \"h2\", sku: \"pear\", qty: 3 }).is_ok()",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]",
+        "after = release(held, \"h2\")"
+      ],
+      "python": "reserve(stock, after, Hold(\"h2\", \"pear\", 3)) == [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+    },
+    {
+      "trap": true,
+      "drics_pre": [
+        "let stock = { let mut m: Map<Str, Int> = Map(); m[\"apple\"] = 10; m[\"pear\"] = 3; m }",
+        "let held: List<Hold> = [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]",
+        "let r = reserve(stock, held, Hold { id: \"h3\", sku: \"apple\", qty: 1 })",
+        "let s = release(held, \"h1\")"
+      ],
+      "drics": "held == [Hold { id: \"h1\", sku: \"apple\", qty: 4 }, Hold { id: \"h2\", sku: \"pear\", qty: 3 }]",
+      "python_pre": [
+        "stock = {\"apple\": 10, \"pear\": 3}",
+        "held = [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]",
+        "reserve(stock, held, Hold(\"h3\", \"apple\", 1))",
+        "release(held, \"h1\")"
+      ],
+      "python": "held == [Hold(\"h1\", \"apple\", 4), Hold(\"h2\", \"pear\", 3)]"
+    }
+  ],
+  "trap": {
+    "what": "Edge cases: availability counts only holds of the same SKU, exactly the available amount is allowed, duplicate ids across SKUs, `only 0 of X`, and not changing the caller's list.",
+    "catches": "no checker; hidden tests only",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

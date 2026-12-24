@@ -1,0 +1,89 @@
+{
+  "id": "037-running-apply",
+  "title": "Running results with an effect variable",
+  "difficulty": "medium",
+  "description": "Return the running results of combining the items of xs with f. The result has one item for each item of xs: the first is xs[0], and each later one is f(the previous result item, the next item of xs). So with f = addition, [1, 2, 3] gives [1, 3, 6], and with f(a, b) = a - b, [10, 3, 2] gives [10, 7, 5]. An empty list gives []. Call f exactly once for each item after the first, from left to right. f may have effects: the `uses e` in the signature is an effect variable, so running_apply has exactly the effects of the f it is given, and is pure when f is pure. The function must declare `uses e` and no other effect. A hidden test passes an f that reads an environment variable.",
+  "function": {
+    "name": "running_apply",
+    "params": [
+      {
+        "name": "xs",
+        "type": "List<Int>"
+      },
+      {
+        "name": "f",
+        "type": "Fn(Int, Int) -> Int uses e"
+      }
+    ],
+    "returns": "List<Int>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "e"
+  ],
+  "contracts": [],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "[1, 2, 3, 4]",
+        "fn(a: Int, b: Int) -> Int { a + b }"
+      ],
+      "expected": "[1, 3, 6, 10]"
+    },
+    {
+      "args": [
+        "[]",
+        "fn(a: Int, b: Int) -> Int { a + b }"
+      ],
+      "expected": "[]"
+    },
+    {
+      "args": [
+        "[3, 1, 4, 1, 5]",
+        "fn(a: Int, b: Int) -> Int { max(a, b) }"
+      ],
+      "expected": "[3, 3, 4, 4, 5]"
+    },
+    {
+      "args": [
+        "[5]",
+        "fn(a: Int, b: Int) -> Int { a * b }"
+      ],
+      "expected": "[5]"
+    },
+    {
+      "args": [
+        "[10, 3, 2]",
+        "fn(a: Int, b: Int) -> Int { a - b }"
+      ],
+      "expected": "[10, 7, 5]"
+    },
+    {
+      "args": [
+        "[1, 2, 3]",
+        "fn(acc: Int, x: Int) -> Int { acc * 10 + x }"
+      ],
+      "expected": "[1, 12, 123]"
+    },
+    {
+      "args": [
+        "[1, 2, 3]",
+        "fn(a: Int, b: Int) -> Int uses Env { a + b + env_var(\"DRICSBENCH_BONUS\").unwrap_or(\"0\").parse_int().unwrap_or(0) }"
+      ],
+      "expected": "[1, 103, 206]",
+      "uses": [
+        "Env"
+      ]
+    }
+  ],
+  "tags": [
+    "function-values",
+    "effects",
+    "effect-variable",
+    "list"
+  ],
+  "env": {
+    "DRICSBENCH_BONUS": "100"
+  }
+}

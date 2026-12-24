@@ -1,0 +1,137 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -11,7 +11,6 @@
+ import shop.journal
+ import shop.loyalty
+ import shop.model
+-import shop.money
+ import shop.orders
+ import shop.report
+ import shop.returns
+@@ -56,14 +55,6 @@
+     })
+ }
+ 
+-// The NOTE audit line of an accepted order: id, customer and total with the currency, and the
+-// region when SHOP_NOTE_REGION=1.
+-fn order_note(r: model.Receipt) -> Str uses Env {
+-    let cur = settings.get("CURRENCY", "USD")
+-    let region = if settings.flag("NOTE_REGION") { " (${r.region})" } else { "" }
+-    "${r.order_id} ${r.customer_name}: ${money.fmt_cur(r.total, cur)}${region}"
+-}
+-
+ // Accept or refuse each return, writing its audit line.
+ fn take_returns(
+     cfg: config.Config,
+@@ -96,6 +87,8 @@
+     let data = load(cfg)?
+     let ctx = data.ctx
+     let first_invoice = settings.get_int("INVOICE_START", 1)?
++    // SHOP_NOTE_REGION=1 adds the region to the order notes.
++    let note_region = settings.flag("NOTE_REGION")
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+@@ -120,7 +113,8 @@
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+                     journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
+-                    journal.write(cfg.audit_path, "NOTE", order_note(placed.receipt))?
++                    let note = report.order_note(placed.receipt, cfg.currency, note_region)
++                    journal.write(cfg.audit_path, "NOTE", note)?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+@@ -151,6 +145,7 @@
+             taken.refunds,
+             taken.refused,
+             loyalty.leaders(points, 3),
++            note_region,
+         ),
+     )
+ }
+--- a/shop/report.drc
++++ b/shop/report.drc
+@@ -83,6 +83,25 @@
+     out
+ }
+ 
++// The note of an accepted order, for its NOTE audit line and the report: id, customer and total
++// with the currency, and the region when `with_region`.
++pub fn order_note(r: model.Receipt, currency: Str, with_region: Bool) -> Str {
++    let region = if with_region { " (${r.region})" } else { "" }
++    "${r.order_id} ${r.customer_name}: ${money.fmt_cur(r.total, currency)}${region}"
++}
++
++// The accepted orders' notes, in order.
++pub fn notes_section(receipts: List<model.Receipt>, currency: Str, with_region: Bool) -> List<Str> {
++    let mut out = ["Notes"]
++    if receipts.is_empty() {
++        out.push("  (none)")
++    }
++    for r in receipts {
++        out.push("  " + order_note(r, currency, with_region))
++    }
++    out
++}
++
+ // The whole report.
+ pub fn render(
+     title: Str,
+@@ -95,6 +114,7 @@
+     refunds: List<returns.Refund>,
+     refused: List<(Str, Str)>,
+     leaders: List<(Str, Int)>,
++    note_region: Bool,
+ ) -> Str {
+     let mut out = ["== ${title} ==", "run ${run_id}, amounts in ${currency}", ""]
+     out.push("Accepted orders: ${receipts.len()}")
+@@ -163,6 +183,8 @@
+     for (id, pts) in leaders {
+         out.push("  " + text.pad_right(id, 6) + text.pad_left(pts.to_str(), 7))
+     }
++    out.push("")
++    out = out + notes_section(receipts, currency, note_region)
+     let nl = "\n"
+     out.join(nl)
+ }
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -200,12 +200,37 @@
+         [],
+         [],
+         [],
++        false,
+     )
+     expect out.contains("== T ==")
+     expect out.contains("Accepted orders: 1")
+     expect out.contains("  B9    why")
+     expect out.contains("INV-0001")
+     expect out.contains("Low stock\n  (none)")
++}
++
++test "order notes" {
++    let r = small()
++    let amount = money.fmt_cur(r.total, "EUR")
++    expect report.order_note(r, "EUR", false) == "A1 Cat Cole: ${amount}"
++    expect report.order_note(r, "EUR", true) == "A1 Cat Cole: ${amount} (TX)"
++}
++
++test "the report ends with the notes of accepted orders, in order" {
++    let rs = [big(), small()]
++    let out = report.render("T", "r1", "USD", rs, [], [], [], [], [], [], true)
++    let first = report.order_note(rs[0], "USD", true)
++    let second = report.order_note(rs[1], "USD", true)
++    let nl = "\n"
++    let tail = ["", "Notes", "  " + first, "  " + second].join(nl)
++    expect out.slice(out.len() - tail.len(), out.len()) == tail
++}
++
++test "the notes section without accepted orders" {
++    let out = report.render("T", "r1", "USD", [], [], [], [], [], [], [], false)
++    let nl = "\n"
++    let tail = ["", "Notes", "  (none)"].join(nl)
++    expect out.slice(out.len() - tail.len(), out.len()) == tail
+ }
+ 
+ // ---------------------------------------------------------------- tests of loyalty and returns

@@ -1,0 +1,48 @@
+// Iterative flood fill with an explicit stack of cells to visit.
+fn count_islands(grid: List<List<Int>>) -> Int
+    ensures result >= 0
+{
+    let rows = grid.len()
+    if rows == 0 {
+        return 0
+    }
+    let cols = grid[0].len()
+    let mut seen = grid
+    let mut count = 0
+    for r in range(0, rows) {
+        for c in range(0, cols) {
+            if seen[r][c] == 1 {
+                count = count + 1
+                seen[r][c] = 0
+                let mut todo_r = [r]
+                let mut todo_c = [c]
+                while not todo_r.is_empty() {
+                    let cr = todo_r[todo_r.len() - 1]
+                    let cc = todo_c[todo_c.len() - 1]
+                    let mut keep_r = []
+                    let mut keep_c = []
+                    for i in range(0, todo_r.len() - 1) {
+                        keep_r.push(todo_r[i])
+                        keep_c.push(todo_c[i])
+                    }
+                    todo_r = keep_r
+                    todo_c = keep_c
+                    let dr = [-1, 1, 0, 0]
+                    let dc = [0, 0, -1, 1]
+                    for k in range(0, 4) {
+                        let nr = cr + dr[k]
+                        let nc = cc + dc[k]
+                        if nr >= 0 and nr < rows and nc >= 0 and nc < cols {
+                            if seen[nr][nc] == 1 {
+                                seen[nr][nc] = 0
+                                todo_r.push(nr)
+                                todo_c.push(nc)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    count
+}

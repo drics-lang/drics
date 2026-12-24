@@ -1,0 +1,104 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -110,7 +110,11 @@
+                 None => {
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(
++                        cfg.audit_path,
++                        checkout.discount_events(order, placed.receipt)
++                            + [checkout.receipt_event(placed.receipt)],
++                    )?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -65,6 +65,13 @@
+     Ok(model.Placed { receipt: r, stock: left })
+ }
+ 
++// The audit lines of an accepted order's discounts, one per code that took something off.
++pub fn discount_events(order: model.Order, r: model.Receipt) -> List<Str> {
++    discounts.breakdown(order.codes, r.lines).map(fn(part) {
++        "DISCOUNT ${r.order_id} ${part.0} ${part.1}"
++    })
++}
++
+ // The audit line of an accepted order.
+ pub fn receipt_event(r: model.Receipt) -> Str {
+     "ORDER ${r.order_id} ${r.customer_id} ${r.total}"
+--- a/shop/discounts.drc
++++ b/shop/discounts.drc
+@@ -95,20 +95,28 @@
+ 
+ // The total discount of the order's codes on its priced lines.
+ pub fn apply(order: model.Order, lines: List<model.PricedLine>, strict: Bool) -> Result<Int, Str> {
+-    let codes = normalize(order.codes)
+-    check_codes(codes, strict)?
+-    let sub = pricing.subtotal(lines)
+-    let mut remaining = sub
+-    for c in codes {
++    check_codes(order.codes, strict)?
++    Ok(breakdown(order.codes, lines).fold(0, fn(acc, part) { acc + part.1 }))
++}
++
++// (code, cents) for each code that takes something off the lines, in the order applied. Codes are
++// in upper case; unknown codes are skipped.
++pub fn breakdown(codes: List<Str>, lines: List<model.PricedLine>) -> List<(Str, Int)> {
++    let mut out = []
++    let mut remaining = pricing.subtotal(lines)
++    for c in normalize(codes) {
+         match lookup(c) {
+             Some(d) => {
+                 let off = amount(d, lines, remaining)
+                 remaining -= off
++                if off > 0 {
++                    out.push((c, off))
++                }
+             },
+             None => continue,
+         }
+     }
+-    Ok(sub - remaining)
++    out
+ }
+ 
+ // Whether one of the codes gives free standard shipping.
+@@ -156,6 +164,15 @@
+     expect apply(with_codes(["TENOFF"]), [priced("ST-05", "accessory", 299, 1)], false) == Ok(299)
+ }
+ 
++test "breakdown per code, in order, leaving out codes that take nothing" {
++    let lines = [priced("KB-01", "hardware", 4999, 2)]
++    expect breakdown(["tenoff", "SHIPFREE", "NOPE", "CABLES", "save10", "TENOFF"], lines)
++        == [("TENOFF", 1000), ("SAVE10", 900)]
++    let cheap = [priced("ST-05", "accessory", 299, 1)]
++    expect breakdown(["TENOFF", "SAVE10"], cheap) == [("TENOFF", 299)]
++    expect breakdown([], lines) == []
++}
++
+ test "free shipping" {
+     expect free_shipping(["shipfree"])
+     expect not free_shipping(["SAVE10"])
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -91,6 +91,17 @@
+     expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+ }
+ 
++test "discount audit lines" {
++    let o = order("A1", "cat", [("KB-01", 2)], ["save10", "shipfree", "tenoff"], "standard")
++    let r = checkout.place(context(false), o, stock())?.receipt
++    expect checkout.discount_events(o, r)
++        == ["DISCOUNT A1 SAVE10 1000", "DISCOUNT A1 TENOFF 1000"]
++    expect r.discount == 2000
++    let plain = order("A2", "cat", one("KB-01", 1), [], "standard")
++    expect checkout.discount_events(plain, checkout.place(context(false), plain, stock())?.receipt)
++        == []
++}
++
+ test "rejections" {
+     let ctx = context(false)
+     expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()

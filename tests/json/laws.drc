@@ -1,0 +1,72 @@
+// The laws of std.json for `drics test --props`, which tests/json_diff.rs runs with the Rust fast
+// path and with `DRICS_JSON=reference` (the Drics code): both must pass, with the same report.
+import std.json
+
+// A value that `decode` can give: finite Floats, no key twice in one object, and a `Big` only
+// outside the Int range.
+fn decodable(v: json.Value) -> Bool {
+    match v {
+        json.Float(x) => x - x == 0.0,
+        json.Big(n) => n.to_int().is_none(),
+        json.Arr(xs) => xs.all(decodable),
+        json.Obj(m) => {
+            let mut keys: Set<Str> = Set()
+            for (k, x) in m {
+                if keys.contains(k) or not decodable(x) {
+                    return false
+                }
+                keys.insert(k)
+            }
+            true
+        },
+        _ => true,
+    }
+}
+
+// Any text: a value whose texts read back as it, or an error with a place, a line and a column.
+fn text_law(text: Str) -> Bool
+    ensures result
+{
+    let r: Result<json.Value, Str> = json.decode(text)
+    match r {
+        Ok(v) => json.decode(json.encode(v)) == Ok(v) and json.decode(json.pretty(v)) == Ok(v),
+        Err(e) => e.starts_with("at ") and e.contains(" (line ") and e.contains(", column "),
+    }
+}
+
+// A value: both texts read back as it, white space around them changes nothing, and the
+// compact text is the pretty one without its line ends and indentation.
+fn value_law(v: json.Value) -> Bool
+    requires decodable(v)
+    ensures result
+{
+    let compact = json.encode(v)
+    let pretty = json.pretty(v)
+    json.decode(compact) == Ok(v)
+        and json.decode(" \n" + pretty + "\t") == Ok(v)
+        and not compact.contains("\n")
+        and json.encode(json.decode(pretty).unwrap_or(json.Null)) == compact
+}
+
+// A typed value through its text.
+type Item {
+    name: Str
+    n: Int
+    f: Option<Float>
+    tags: List<Str>
+    sizes: Map<Int, Bool>
+}
+
+fn item_law(x: Item) -> Bool
+    requires x.f.unwrap_or(0.0) - x.f.unwrap_or(0.0) == 0.0
+    ensures result
+{
+    let back: Result<Item, Str> = json.decode(json.pretty(x))
+    back == Ok(x)
+}
+
+test "the laws hold for some fixed values" {
+    expect text_law("{\"a\": [1, 2.5, \"x\"], \"b\": null}")
+    expect text_law("[1, 2,]")
+    expect value_law(json.Obj([("z", json.Int(1)), ("a", json.Arr([]))]))
+}

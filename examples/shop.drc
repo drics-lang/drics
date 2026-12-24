@@ -1,0 +1,105 @@
+// A small shop: types, contracts, Result with `?`, effects and tests.
+
+type Item {
+    name: Str
+    price: Int // in cents
+    qty: Int
+}
+
+type Order {
+    items: List<Item>
+    coupon: Option<Str>
+}
+
+// Pure: no `uses`, so it cannot print, read files or touch the network.
+fn line_total(item: Item) -> Int
+    requires item.price >= 0 and item.qty > 0
+    ensures result >= 0
+{
+    item.price * item.qty
+}
+
+fn subtotal(order: Order) -> Int
+    requires order.items.len() > 0
+    ensures result >= 0
+{
+    let mut total = 0
+    for item in order.items {
+        total = total + line_total(item)
+    }
+    total
+}
+
+fn discount_percent(code: Str) -> Result<Int, Str> {
+    match code.upper() {
+        "SAVE10" => Ok(10),
+        "HALF" => Ok(50),
+        other => Err("unknown coupon ${other}"),
+    }
+}
+
+fn total(order: Order) -> Result<Int, Str>
+    ensures match result { Ok(n) => n >= 0, Err(_) => true }
+{
+    if order.items.is_empty() {
+        return Err("the order is empty")
+    }
+    let sub = subtotal(order)
+    let percent = match order.coupon {
+        Some(code) => discount_percent(code)?,
+        None => 0,
+    }
+    Ok(sub - sub * percent / 100)
+}
+
+fn money(cents: Int) -> Str
+    requires cents >= 0
+{
+    let rest = cents % 100
+    let pad = if rest < 10 { "0" } else { "" }
+    "$${cents / 100}.${pad}${rest}"
+}
+
+fn main() uses Io {
+    let order = Order {
+        items: [
+            Item { name: "Keyboard", price: 4999, qty: 1 },
+            Item { name: "Cable", price: 599, qty: 3 },
+        ],
+        coupon: Some("save10"),
+    }
+    for item in order.items {
+        print("${item.qty} x ${item.name} = ${money(line_total(item))}")
+    }
+    match total(order) {
+        Ok(cents) => print("Total after coupon: ${money(cents)}"),
+        Err(why) => print("Cannot price the order: ${why}"),
+    }
+
+    let bad = Order { items: order.items, coupon: Some("FREE") }
+    match total(bad) {
+        Ok(cents) => print("Total: ${money(cents)}"),
+        Err(why) => print("Cannot price the order: ${why}"),
+    }
+}
+
+test "line total multiplies price by quantity" {
+    expect line_total(Item { name: "Pen", price: 150, qty: 4 }) == 600
+}
+
+test "coupons are case-insensitive" {
+    expect discount_percent("half") == Ok(50)
+}
+
+test "unknown coupons are errors" {
+    expect discount_percent("FREE") == Err("unknown coupon FREE")
+}
+
+test "an empty order is an error, not a crash" {
+    expect total(Order { items: [], coupon: None }) == Err("the order is empty")
+}
+
+test "money pads cents" {
+    expect money(1205) == "$12.05"
+    expect money(99) == "$0.99"
+}

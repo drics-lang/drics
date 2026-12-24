@@ -1,0 +1,134 @@
+// Returns the code of the (possibly escaped) character starting at index i.
+fn member_code(p: List<Str>, i: Int) -> Result<Int, Str> {
+    if p[i] == "\\" {
+        if i + 1 >= p.len() {
+            return Err("bad pattern: trailing \\ at ${i}")
+        }
+        return Ok(p[i + 1].code())
+    }
+    Ok(p[i].code())
+}
+
+// Number of pattern characters used by the member starting at index i.
+fn member_width(p: List<Str>, i: Int) -> Int {
+    if p[i] == "\\" {
+        return 2
+    }
+    1
+}
+
+fn is_quantifier(c: Str) -> Bool {
+    c == "*" or c == "+" or c == "?"
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let p = pattern.chars()
+    let m = p.len()
+    let codes = text.chars().map(fn(c: Str) -> Int { c.code() })
+    let n = codes.len()
+
+    // cur[j] is true when the atoms read so far can match the first j characters.
+    let mut cur = [true]
+    for j in range(0, n) {
+        cur.push(false)
+    }
+
+    let mut i = 0
+    while i < m {
+        let c = p[i]
+        if is_quantifier(c) {
+            return Err("bad pattern: nothing to repeat at ${i}")
+        }
+
+        let mut any_char = false
+        let mut negated = false
+        let mut lows = []
+        let mut highs = []
+
+        if c == "." {
+            any_char = true
+            i = i + 1
+        } else if c == "[" {
+            let open = i
+            i = i + 1
+            if i < m and p[i] == "^" {
+                negated = true
+                i = i + 1
+            }
+            while true {
+                if i >= m {
+                    return Err("bad pattern: unclosed [ at ${open}")
+                }
+                if p[i] == "]" {
+                    break
+                }
+                let start = i
+                let low = member_code(p, i)?
+                i = i + member_width(p, i)
+                let mut high = low
+                if i + 1 < m and p[i] == "-" and p[i + 1] != "]" {
+                    i = i + 1
+                    high = member_code(p, i)?
+                    i = i + member_width(p, i)
+                    if high < low {
+                        return Err("bad pattern: bad range at ${start}")
+                    }
+                }
+                lows.push(low)
+                highs.push(high)
+            }
+            if lows.is_empty() {
+                return Err("bad pattern: empty class at ${open}")
+            }
+            i = i + 1
+        } else {
+            let code = member_code(p, i)?
+            lows.push(code)
+            highs.push(code)
+            i = i + member_width(p, i)
+        }
+
+        let mut quant = ""
+        if i < m and is_quantifier(p[i]) {
+            quant = p[i]
+            i = i + 1
+        }
+
+        let mut after = [cur[0] and (quant == "*" or quant == "?")]
+        for j in range(1, n + 1) {
+            let code = codes[j - 1]
+            let mut hit = any_char
+            for k in range(0, lows.len()) {
+                if code >= lows[k] and code <= highs[k] {
+                    hit = true
+                    break
+                }
+            }
+            if negated {
+                hit = not hit
+            }
+
+            if quant == "*" {
+                after.push(cur[j] or (after[j - 1] and hit))
+            } else if quant == "+" {
+                after.push((cur[j - 1] or after[j - 1]) and hit)
+            } else if quant == "?" {
+                after.push(cur[j] or (cur[j - 1] and hit))
+            } else {
+                after.push(cur[j - 1] and hit)
+            }
+        }
+        cur = after
+    }
+
+    Ok(cur[n])
+}
+
+test "examples" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2") == Ok(true)
+    expect matches("colou?r\\.", "color.") == Ok(true)
+    expect matches("a**", "aa") == Err("bad pattern: nothing to repeat at 2")
+    expect matches("", "") == Ok(true)
+    expect matches("[^]", "a") == Err("bad pattern: empty class at 0")
+    expect matches("[a-]+", "-a") == Ok(true)
+}

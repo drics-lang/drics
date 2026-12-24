@@ -1,0 +1,32 @@
+type Setting {
+    key: Str
+    value: Str
+}
+
+fn parse_setting(line: Str) -> Result<Setting, Str> {
+    match line.index_of("=") {
+        None => Err("missing ="),
+        Some(i) => {
+            let key = line.slice(0, i).trim()
+            let value = line.slice(i + 1, line.len()).trim()
+            if key.is_empty() {
+                return Err("empty key")
+            }
+            Ok(Setting { key: key, value: value })
+        },
+    }
+}
+
+test "parse_setting basic" {
+    expect parse_setting("name=drics") == Ok(Setting { key: "name", value: "drics" })
+    expect parse_setting(" port = 8080 ") == Ok(Setting { key: "port", value: "8080" })
+    expect parse_setting("url=a=b") == Ok(Setting { key: "url", value: "a=b" })
+}
+
+test "parse_setting edge cases" {
+    expect parse_setting("empty=") == Ok(Setting { key: "empty", value: "" })
+    expect parse_setting("novalue") == Err("missing =")
+    expect parse_setting("") == Err("missing =")
+    expect parse_setting("  = x") == Err("empty key")
+    expect parse_setting("=") == Err("empty key")
+}

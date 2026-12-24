@@ -1,0 +1,34 @@
+fn sum_file(path: Str) -> Result<Int, Str> uses File {
+    match read_file(path) {
+        Ok(text) => sum_lines(text),
+        Err(_) => Err("cannot read file"),
+    }
+}
+
+// Pure helper: sums the integers in `text`, one per line, skipping blank lines.
+fn sum_lines(text: Str) -> Result<Int, Str> {
+    let mut sum = 0
+    let mut number = 0
+    for raw in text.split("\n") {
+        number = number + 1
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        match line.parse_int() {
+            Ok(value) => sum = sum + value,
+            Err(_) => return Err("line {number}: not a number"),
+        }
+    }
+    Ok(sum)
+}
+
+test "sums lines and skips blanks" {
+    expect sum_lines("1\n\n  +2 \n-5\n") == Ok(-2)
+}
+
+test "empty text sums to zero" {
+    expect sum_lines("") == Ok(0)
+}
+
+test "reports the first bad line, counting blanks" {
+    expect sum_lines("1\n\nabc\nxyz") == Err("line 3: not a number")
+}

@@ -1,0 +1,22 @@
+fn sort_ints(xs: List<Int>) -> List<Int> {
+    let mut out: List<Int> = xs.slice(0, 0)
+    for x in xs {
+        // out is always sorted, so the count of elements <= x is the
+        // position just after any equal elements (keeps duplicates, stable).
+        let pos = out.count(fn(y: Int) -> Bool { y <= x })
+        out.insert(pos, x)
+    }
+    out
+}
+
+test "sorts a small list" {
+    expect sort_ints([3, 1, 2]) == [1, 2, 3]
+}
+
+test "empty list stays empty" {
+    expect sort_ints([]) == []
+}
+
+test "keeps duplicates and negatives" {
+    expect sort_ints([5, -1, 5, 0]) == [-1, 0, 5, 5]
+}

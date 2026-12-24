@@ -1,0 +1,9 @@
+{"log": "shop nightly job, production run", "program": "shop.app.main()", "python": "3.14", "exit_status": 1}
+{"call": "env", "key": "SHOP_DATA_DIR", "result": null}
+{"call": "env", "key": "SHOP_AUDIT_PATH", "result": null}
+{"call": "env", "key": "SHOP_TAX_BPS", "result": null}
+{"call": "env", "key": "SHOP_LOW_STOCK", "result": null}
+{"call": "read_file", "path": "data/catalog.csv", "result": "sku,name,category,price_cents\nKB-01,Keyboard,hardware,4999\nMS-03,Mouse,hardware,2599\nCB-02,USB cable,accessories,599\nST-05,Sticker pack,accessories,250\nBK-04,Drics handbook,books,3500\nFS-00,Free sample,promo,0\n"}
+{"call": "read_file", "path": "data/stock.csv", "result": "sku,qty\nKB-01,5\nMS-03,8\nCB-02,20\nST-05,40\nBK-04,2\nFS-00,100\n"}
+{"call": "read_file", "path": "data/orders.csv", "result": "id,customer,items,codes\nJ900,alice,KB-01x1;CB-02x2,SAVE10\nJ901,bob,ST-05x4,STICKERS\nJ902,carl,CB-02x1;KB-01x0,\nJ903,dora,BK-04x1,\n"}
+{"call": "uncaught_exception", "traceback": "Traceback (most recent call last):\n  File \"nightly.py\", line 5, in <module>\n    code = app.main()\n  File \"shop/app.py\", line 37, in main\n    b = process_orders(catalog, stock, orders, cfg.tax_bps)\n  File \"shop/checkout.py\", line 63, in process_orders\n    r, left = place_order(catalog, b.stock, o, tax_bps)\n              ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"shop/checkout.py\", line 47, in place_order\n    left = reserve(left, item.sku, item.qty)\n  File \"shop/inventory.py\", line 31, in reserve\n    assert qty > 0, \"reserve requires qty > 0\"\n           ^^^^^^^\nAssertionError: reserve requires qty > 0\n"}

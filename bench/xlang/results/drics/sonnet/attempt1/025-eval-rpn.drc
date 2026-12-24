@@ -1,0 +1,67 @@
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let tokens = expr.split(" ").filter(fn(t) { not t.is_empty() })
+    if tokens.is_empty() {
+        return Err("empty expression")
+    }
+
+    let operators = ["+", "-", "*", "/"]
+    let mut stack: List<Int> = []
+    for token in tokens {
+        if operators.contains(token) {
+            let b = stack.pop().ok_or("stack underflow")?
+            let a = stack.pop().ok_or("stack underflow")?
+            let value = apply_op(token, a, b)?
+            stack.push(value)
+        } else {
+            let value = parse_token(token)?
+            stack.push(value)
+        }
+    }
+
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    Ok(stack[0])
+}
+
+fn apply_op(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    if op == "/" and b == 0 {
+        return Err("division by zero")
+    }
+    match op {
+        "+" => Ok(a + b),
+        "-" => Ok(a - b),
+        "*" => Ok(a * b),
+        _ => Ok(a / b),
+    }
+}
+
+fn parse_token(token: Str) -> Result<Int, Str> {
+    let invalid = "invalid token: ${token}"
+    let mut digits = token
+    if token.starts_with("+") or token.starts_with("-") {
+        digits = token.slice(1, token.len())
+    }
+    if digits.is_empty() or not digits.chars().all(fn(c) { c.is_digit() }) {
+        return Err(invalid)
+    }
+    match token.parse_int() {
+        Ok(n) => Ok(n),
+        Err(_) => Err(invalid),
+    }
+}
+
+test "evaluates expressions" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("  7   2 /  ") == Ok(3)
+    expect eval_rpn("-7 2 /") == Ok(-3)
+}
+
+test "reports errors" {
+    expect eval_rpn("   ") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 2x +") == Err("invalid token: 2x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

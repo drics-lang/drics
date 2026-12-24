@@ -1,0 +1,203 @@
+
+running 1 test
+test the_native_backend_and_the_vm_agree_on_random_programs ... NATIVE MISMATCH for seed 1000006993 at -O0
+--- program
+type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut m: Map<Str, Int> = Map()
+    m[k] = v
+    m["z"] = v % 1000
+    m
+}
+
+fn mk_heap(x: Int) -> Heap<Int> {
+    let mut h: Heap<Int> = Heap()
+    h.push(x)
+    h.push(3)
+    h
+}
+
+fn rec(n: Int) -> Int {
+    if n <= 0 {
+        return 1
+    }
+    n % 10 + rec(n - 1)
+}
+
+fn f0(a1: Int, a2: Result<Int, Str>) -> Str {
+    let out = "x,y".pad_end(3, "*")
+    out
+}
+
+fn main() uses Io {
+    let mut v3: Option<Int> = pick(false, (match "12" {
+        "12" => [2, (-9223372036854775807 - 1)],
+        m4 => [3],
+    }).min(), "12".parse_int().map(fn(x5) { x5 }).ok())
+    let v6 = ()
+    print(({
+ let b7 = mk_map("b a", 6).keys().join("+")
+ let w8 = 5
+ w8
+ }))
+    print([7, 4, 7, 10, 7].sort_by(fn(x9) { x9 % 3 }))
+    for i10 in range(0, 2) {
+        let v11 = "ab,".parse_int().ok()
+        let v12: Str = "héllo"
+    }
+    for x13 in pick((true and false), "a".chars(), firsts(["Z".split(",")], ["", ""])) {
+        for i14 in range(0, 6) {
+            let v15 = [7, 4, i14].reverse()
+        }
+    }
+    v3 = [1].first()
+    for x16 in "ab".repeat(0) {
+        print(true)
+        let v17 = Big { a: mk_map("x,y", 11).get_or("héllo", 10), b: 2, c: Some((-3)).unwrap_or((-3)), d: 4, e: (0.0 / 0.1), name: P { x: 7, s: "ab," }.s }
+        for x18 in "héllo".upper().chars() {
+            if let Some(x19) = Some(5) {
+                print(0.1)
+            }
+        }
+    }
+}
+
+--- vm
+(0, "5\n[7, 4, 7, 10, 7]\n", "")
+--- native
+Err("Diag { severity: Error, code: \"E652\", msg: \"the C compiler `cc` failed on the C that `drics build` made: this is a bug in Drics\", at: 0, fix: Some(\"please report it with the program; `drics run` runs the program meanwhile, and `drics build --emit-c` writes the C for the report\"), notes: [\"the compiler said: /usr/bin/x86_64-linux-gnu-ld.bfd: final link failed: No space left on device\\ncollect2: error: ld returned 1 exit status\"], edit: None, aux: None }")
+NATIVE MISMATCH for seed 1000006944 at -O0
+--- program
+type P { x: Int, s: Str }
+
+type Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }
+
+enum Sh { A(Int), B(Str, List<Int>), C }
+
+fn pick<T>(c: Bool, a: T, b: T) -> T {
+    if c {
+        a
+    } else {
+        b
+    }
+}
+
+fn firsts<T>(xs: List<T>, d: T) -> T {
+    match xs.first() {
+        Some(v) => v,
+        None => d,
+    }
+}
+
+fn swap<A, B>(t: (A, B)) -> (B, A) {
+    (t.1, t.0)
+}
+
+fn half(n: Int) -> Int
+    requires n % 2 == 0
+    ensures result * 2 == n
+{
+    n / 2
+}
+
+fn third(n: Int) -> Int
+    ensures result * 3 == n
+{
+    n / 3
+}
+
+fn twice(f: Fn(Int) -> Int, x: Int) -> Int {
+    f(f(x))
+}
+
+fn inc(n: Int) -> Int {
+    n % 1000 + 1
+}
+
+fn mix(a: Int, b: Int) -> Int {
+    (a % 1000) * 3 + b % 1000
+}
+
+fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {
+    f(a, b)
+}
+
+fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {
+    let mut t = 0
+    for x in xs {
+        t = (t + f(x)) % 1000003
+    }
+    t
+}
+
+fn mk_map(k: Str, v: Int) -> Map<Str, Int> {
+    let mut mFAILED
+
+failures:
+
+failures:
+    the_native_backend_and_the_vm_agree_on_random_programs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 47.83s
+

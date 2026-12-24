@@ -1,0 +1,18 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    let mut seen: Map<Int, Int> = Map()
+    let mut x = start
+    for step in range(0, 20000) {
+        if seen.contains(x) {
+            let j = seen[x]
+            return Cycle { tail: j, length: step - j }
+        }
+        seen.insert(x, step)
+        x = f(x)
+    }
+    Cycle { tail: 0, length: 1 }
+}

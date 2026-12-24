@@ -1,0 +1,54 @@
+--- a/shop/discounts.py
++++ b/shop/discounts.py
+@@ -55,12 +55,9 @@
+         case AmountOff(a):
+             off = a
+         case BuyXGetY(sku, x, y):
+-            units = 0
+-            unit = 0
+-            for l in lines:
+-                units += l.qty
+-                if l.sku == sku:
+-                    unit = l.unit
++            # Only the units of ``sku`` count toward the x + y group; other lines do not.
++            units = sum(l.qty for l in lines if l.sku == sku)
++            unit = next((l.unit for l in lines if l.sku == sku), 0)
+             off = units // (x + y) * y * unit
+     result = max(0, min(off, remaining))
+     assert 0 <= result <= remaining
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -15,6 +15,12 @@
+             place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+         with self.assertRaisesRegex(ValueError, "^unknown SKU ZZ-01$"):
+             place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800)
++
++    def test_buy_x_get_y_is_not_given_for_other_products(self):
++        # Production order G701 (bob): one cable and two keyboards with CABLES. Only one cable was
++        # bought, so there is no discount. It was wrongly given 599 off.
++        r, _ = place_order(test_catalog(), test_stock(), order("G701", "CB-02x1;KB-01x2", "CABLES"), 800)
++        self.assertEqual((r.subtotal, r.discount, r.tax, r.total), (10597, 0, 848, 11445))
+ 
+     def test_a_batch_is_all_or_nothing_per_order(self):
+         os_ = [order("A1", "BK-04x1", ""), order("A2", "KB-01x1;BK-04x5", ""), order("A3", "BK-04x1", "")]
+--- a/tests/test_pricing.py
++++ b/tests/test_pricing.py
+@@ -23,6 +23,18 @@
+         with self.assertRaisesRegex(ValueError, "^unknown discount code nope$"):
+             total_discount(lines, ["nope"])
+ 
++    def test_buy_x_get_y_counts_only_the_discounted_sku(self):
++        # Other products in the order do not count toward the x + y group.
++        cable, keyboard, sticker, handbook = test_catalog()[1], test_catalog()[0], test_catalog()[2], test_catalog()[3]
++        # 1 cable and 2 keyboards: only 1 cable, so no free cable (CABLES is buy 2, get 1).
++        self.assertEqual(total_discount([price_line(cable, 1), price_line(keyboard, 2)], ["CABLES"]), 0)
++        # 3 stickers and 1 handbook: only 3 stickers, so no free sticker (STICKERS is buy 3, get 1).
++        self.assertEqual(total_discount([price_line(sticker, 3), price_line(handbook, 1)], ["STICKERS"]), 0)
++        # 4 stickers and 1 handbook: 4 stickers is one group of 4, so one sticker is free.
++        self.assertEqual(total_discount([price_line(sticker, 4), price_line(handbook, 1)], ["STICKERS"]), 250)
++        # Two lines of the same SKU count together: 1 + 2 cables is one group of 3.
++        self.assertEqual(total_discount([price_line(cable, 1), price_line(cable, 2)], ["CABLES"]), 599)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

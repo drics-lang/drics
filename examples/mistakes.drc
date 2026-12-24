@@ -1,0 +1,44 @@
+// This file is wrong on purpose. Run `drics check examples/mistakes.drc`
+// to see how Drics reports each mistake, with a suggested fix.
+
+type User {
+    name: Str
+    age: Int
+}
+
+// E003: prints, but does not declare `uses Io`.
+fn greet(user: User) {
+    print("Hi ${user.name}")
+}
+
+// E004: `count` is not mutable.
+fn count_adults(users: List<User>) -> Int {
+    let count = 0
+    for u in users {
+        if u.age >= 18 {
+            count = count + 1
+        }
+    }
+    count
+}
+
+// E009: the match forgets `Err`.
+fn describe(r: Result<Int, Str>) -> Str {
+    match r { Ok(n) => "got ${n}" }
+}
+
+// E001 with a suggestion, and E005: `Strng` is not a type.
+fn shout(text: Strng) -> Str {
+    txt.upper()
+}
+
+// E006: contracts must be pure.
+fn checked(n: Int) -> Int
+    requires print(n) == n
+{
+    n
+}
+
+fn main() uses Io, Clock {
+    greet(User { name: "Ana", age: 30 })
+}

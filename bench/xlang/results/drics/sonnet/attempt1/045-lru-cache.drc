@@ -1,0 +1,75 @@
+fn parse_num(n: Int, word: Str) -> Result<Int, Str> {
+    match word.parse_int() {
+        Ok(v) => Ok(v),
+        Err(_) => Err("op ${n}: bad number: ${word}"),
+    }
+}
+
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut vals: Map<Int, Int> = Map()
+    // `history` records every use of a key; `latest` maps a key to its newest position.
+    // Entries in `history` that are no longer the newest for their key are skipped.
+    let mut latest: Map<Int, Int> = Map()
+    let mut history: List<Int> = []
+    let mut head = 0
+    let mut results: List<Int> = []
+    let mut n = 0
+
+    for op in ops {
+        n += 1
+        let words = op.words()
+        if words.is_empty() {
+            return Err("op ${n}: empty op")
+        }
+        let cmd = words[0]
+        if cmd != "put" and cmd != "get" {
+            return Err("op ${n}: unknown command: ${cmd}")
+        }
+        let is_put = cmd == "put"
+        let mut wanted = 2
+        if is_put { wanted = 3 }
+        if words.len() != wanted {
+            return Err("op ${n}: wrong number of arguments")
+        }
+        let key = parse_num(n, words[1])?
+
+        if is_put {
+            let value = parse_num(n, words[2])?
+            vals[key] = value
+            latest[key] = history.len()
+            history.push(key)
+            if vals.len() > capacity {
+                while latest.get(history[head]) != Some(head) {
+                    head += 1
+                }
+                let old = history[head]
+                vals.remove(old)
+                latest.remove(old)
+                head += 1
+            }
+        } else {
+            if vals.contains(key) {
+                results.push(vals[key])
+                latest[key] = history.len()
+                history.push(key)
+            } else {
+                results.push(-1)
+            }
+        }
+    }
+    Ok(results)
+}
+
+test "basic eviction" {
+    expect lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"]) == Ok([10, -1, 30, 10])
+}
+
+test "replace value" {
+    expect lru(1, ["put 5 50", "get 5", "put 5 55", "get 5", "get 6"]) == Ok([50, 55, -1])
+}
+
+test "unknown command" {
+    expect lru(2, ["put 1 1", "del 1", "get x"]) == Err("op 2: unknown command: del")
+}

@@ -1,0 +1,61 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+// Returns the pending events with `ev` inserted after every event whose time
+// is not later than ev.time, so ties keep their scheduling order.
+fn insert_event(pending: List<Event>, ev: Event) -> List<Event> {
+    let mut out = pending
+    let mut i = 0
+    while i < out.len() {
+        if out[i].time > ev.time {
+            break
+        }
+        i = i + 1
+    }
+    out.insert(i, ev)
+    out
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    let mut pending: List<Event> = []
+    for ev in start {
+        pending = insert_event(pending, ev)
+    }
+    let mut lines_out: List<Str> = []
+    let mut taken = 0
+    while not pending.is_empty() {
+        if taken == limit {
+            return Err("stopped after ${limit} events")
+        }
+        let ev = pending[0]
+        pending.remove(0);
+        taken = taken + 1
+        lines_out.push("${ev.time} ${ev.name}")
+        let follow = handler(ev)
+        for f in follow {
+            if f.time < ev.time {
+                return Err("${ev.name} at ${ev.time} schedules ${f.name} at ${f.time} in the past")
+            }
+        }
+        for f in follow {
+            pending = insert_event(pending, f)
+        }
+    }
+    Ok(lines_out)
+}
+
+test "ping pong schedule" {
+    expect simulate([Event { time: 3, name: "ping" }, Event { time: 1, name: "boot" }, Event { time: 8, name: "ping" }], fn(e: Event) -> List<Event> { if e.name == "ping" { [Event { time: e.time + 5, name: "pong" }] } else { [] } }, 10) == Ok(["1 boot", "3 ping", "8 ping", "8 pong", "13 pong"])
+}
+
+test "ties keep scheduling order" {
+    expect simulate([Event { time: 0, name: "a" }, Event { time: 0, name: "b" }], fn(e: Event) -> List<Event> { if e.name == "a" { [Event { time: e.time, name: "c" }, Event { time: e.time, name: "d" }] } else { [] } }, 10) == Ok(["0 a", "0 b", "0 c", "0 d"])
+}
+
+test "past event is an error" {
+    expect simulate([Event { time: 2, name: "ok" }, Event { time: 4, name: "late" }], fn(e: Event) -> List<Event> { if e.name == "late" { [Event { time: e.time - 1, name: "oops" }] } else { [] } }, 10) == Err("late at 4 schedules oops at 3 in the past")
+}

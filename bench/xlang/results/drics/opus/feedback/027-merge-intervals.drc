@@ -1,0 +1,44 @@
+type Interval {
+    lo: Int
+    hi: Int
+}
+
+fn merge_intervals(xs: List<Interval>) -> List<Interval> {
+    let sorted = xs.sort_by(fn(i: Interval) { i.lo })
+    let mut out: List<Interval> = []
+    for x in sorted {
+        match out.last() {
+            Some(cur) => {
+                if x.lo <= cur.hi {
+                    out[out.len() - 1] = Interval { lo: cur.lo, hi: max(cur.hi, x.hi) }
+                } else {
+                    out.push(x)
+                }
+            },
+            None => {
+                out.push(x)
+            },
+        }
+    }
+    out
+}
+
+test "empty input" {
+    let empty: List<Interval> = []
+    expect merge_intervals(empty).is_empty()
+}
+
+test "overlapping intervals merge" {
+    let xs = [Interval { lo: 1, hi: 3 }, Interval { lo: 2, hi: 6 }, Interval { lo: 8, hi: 10 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 6 }, Interval { lo: 8, hi: 10 }]
+}
+
+test "unsorted input is sorted" {
+    let xs = [Interval { lo: 5, hi: 7 }, Interval { lo: 1, hi: 2 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 2 }, Interval { lo: 5, hi: 7 }]
+}
+
+test "touching and nested intervals merge" {
+    let xs = [Interval { lo: 3, hi: 4 }, Interval { lo: 1, hi: 3 }, Interval { lo: 1, hi: 9 }]
+    expect merge_intervals(xs) == [Interval { lo: 1, hi: 9 }]
+}

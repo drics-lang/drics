@@ -1,0 +1,49 @@
+fn is_opener(c: Str) -> Bool {
+    c == "(" or c == "[" or c == "\{"
+}
+
+fn is_closer(c: Str) -> Bool {
+    c == ")" or c == "]" or c == "\}"
+}
+
+// The opening bracket that a closing bracket must match, or "" if `c` is not a closer.
+fn opener_of(c: Str) -> Str {
+    if c == ")" { return "(" }
+    if c == "]" { return "[" }
+    if c == "\}" { return "\{" }
+    ""
+}
+
+fn is_balanced(s: Str) -> Bool {
+    let mut stack: List<Str> = "".chars()
+    for c in s.chars() {
+        if is_opener(c) {
+            stack.push(c)
+        }
+        if is_closer(c) {
+            match stack.pop() {
+                Some(top) => {
+                    if top != opener_of(c) {
+                        return false
+                    }
+                },
+                None => return false,
+            }
+        }
+    }
+    stack.is_empty()
+}
+
+test "balanced examples" {
+    expect is_balanced("([]\{\})") == true
+    expect is_balanced("(]") == false
+    expect is_balanced("") == true
+}
+
+test "unbalanced cases" {
+    expect is_balanced("(") == false
+    expect is_balanced(")(") == false
+    expect is_balanced("\{[}]") == false
+    expect is_balanced("abc") == true
+    expect is_balanced("a(b)c[d]\{e}") == true
+}

@@ -1,0 +1,73 @@
+// The indexes of the cells next to `cell` in a grid stored row by row.
+fn neighbors(cell: Int, cols: Int, total: Int) -> List<Int> {
+    let col = cell % cols
+    let mut out: List<Int> = []
+    if cell >= cols { out.push(cell - cols) }
+    if cell + cols < total { out.push(cell + cols) }
+    if col > 0 { out.push(cell - 1) }
+    if col + 1 < cols { out.push(cell + 1) }
+    out
+}
+
+fn count_islands(grid: List<List<Int>>) -> Int {
+    if grid.is_empty() { return 0 }
+    let cols = grid[0].len()
+
+    // Flatten the grid; land is set to 0 once it has been visited.
+    let mut cells: List<Int> = []
+    for row in grid {
+        for value in row {
+            cells.push(value)
+        }
+    }
+    let total = cells.len()
+
+    let mut stack: List<Int> = []
+    let mut next = 0
+    let mut count = 0
+
+    // Each step either scans one cell or visits one land cell,
+    // so 2 * total steps are always enough.
+    for step in range(0, 2 * total) {
+        if stack.is_empty() {
+            if next >= total { break }
+            if cells[next] == 1 {
+                cells[next] = 0
+                count = count + 1
+                stack.push(next)
+            }
+            next = next + 1
+            continue
+        }
+        let current = stack.pop().unwrap_or(0)
+        for n in neighbors(current, cols, total) {
+            if cells[n] == 1 {
+                cells[n] = 0
+                stack.push(n)
+            }
+        }
+    }
+    count
+}
+
+test "counts separate islands" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+}
+
+test "empty grids have no islands" {
+    expect count_islands([]) == 0
+    expect count_islands([[]]) == 0
+}
+
+test "all water" {
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "diagonals and row ends do not connect" {
+    expect count_islands([[1, 0], [0, 1]]) == 2
+    expect count_islands([[0, 0, 1], [1, 0, 0]]) == 2
+}
+
+test "ring is one island" {
+    expect count_islands([[1, 1, 1], [1, 0, 1], [1, 1, 1]]) == 1
+}

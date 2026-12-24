@@ -1,0 +1,158 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -1,14 +1,15 @@
+ // shop.drc: the order and inventory service.
+ //
+-// A nightly batch job. It reads the catalog, a stock snapshot and the day's orders from the data
+-// folder, prices and checks every order, appends one audit line per order to the audit log, and
+-// prints a daily report.
++// A nightly batch job. It reads the catalog, a stock snapshot, the day's delivery (if any) and
++// orders from the data folder, adds the delivered units to the stock, prices and checks every
++// order, appends one audit line per order to the audit log, and prints a daily report.
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+ //   config     settings from environment variables (the only place that reads the environment)
+ //   catalog    products, parsed from data/catalog.csv
+-//   inventory  the stock snapshot from data/stock.csv, and reservations
++//   inventory  the stock snapshot from data/stock.csv, deliveries from data/delivery.csv, and
++//              reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+@@ -139,6 +140,40 @@
+         stock[f[0]] = qty
+     }
+     Ok(stock)
++}
++
++// The lines of a delivery file (the format of the stock file), in file order.
++fn parse_delivery(text: Str) -> Result<List<Line>, Str> {
++    let mut out: List<Line> = []
++    for entry in data_lines(text) {
++        let (n, line) = entry
++        let f = fields("delivery", n, line, 2)?
++        let qty = match f[1].parse_int() {
++            Ok(q) => q,
++            Err(_) => return Err("delivery line ${n}: bad quantity '${f[1]}'"),
++        }
++        if qty < 0 { return Err("delivery line ${n}: negative quantity") }
++        out.push(Line { sku: f[0], qty })
++    }
++    Ok(out)
++}
++
++type Received {
++    stock: Map<Str, Int>    // the stock with the delivered units added
++    unknown: List<Line>     // lines whose SKU is not in the catalog, in file order
++}
++
++// Add a delivery to the stock. A catalog SKU missing from the stock starts at 0 units.
++fn receive(catalog: List<Product>, stock: Map<Str, Int>, delivery: List<Line>) -> Received {
++    let mut r = Received { stock, unknown: [] }
++    for l in delivery {
++        if catalog.any(fn(p) { p.sku == l.sku }) {
++            r.stock[l.sku] = r.stock.get_or(l.sku, 0) + l.qty
++        } else {
++            r.unknown.push(l)
++        }
++    }
++    r
+ }
+ 
+ // Take `qty` units of `sku` out of the stock. A SKU missing from the stock has 0 units.
+@@ -416,7 +451,7 @@
+     out.sort_by(fn(p) { (0 - p.1, p.0) })
+ }
+ 
+-fn render_report(b: Batch, low_threshold: Int) -> Str {
++fn render_report(b: Batch, low_threshold: Int, unknown: List<Line>) -> Str {
+     let revenue = b.receipts.fold(0, fn(acc, r) { acc + r.total })
+     let taxes = b.receipts.fold(0, fn(acc, r) { acc + r.tax })
+     let discounts = b.receipts.fold(0, fn(acc, r) { acc + r.discount })
+@@ -443,6 +478,10 @@
+             out = out + "  ${sku}: ${n}\n"
+         }
+     }
++    if not unknown.is_empty() {
++        out = out + "Unknown deliveries:\n"
++        for l in unknown { out = out + "  ${l.sku}: ${l.qty}\n" }
++    }
+     out
+ }
+ 
+@@ -451,6 +490,14 @@
+ fn read_data(cfg: Config, name: Str) -> Result<Str, Str> uses File {
+     let path = cfg.data_dir + "/" + name
+     read_file(path).map_err(fn(e) { "cannot read ${path}: ${e}" })
++}
++
++// The day's delivery. A file that cannot be read means there was no delivery.
++fn read_delivery(cfg: Config) -> Result<List<Line>, Str> uses File {
++    match read_data(cfg, "delivery.csv") {
++        Ok(text) => parse_delivery(text),
++        Err(_) => Ok([]),
++    }
+ }
+ 
+ fn main() -> Result<Unit, Str> uses Env, File, Io {
+@@ -458,9 +505,10 @@
+     let catalog = parse_catalog(read_data(cfg, "catalog.csv")?)?
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+-    let b = process_orders(catalog, stock, orders, cfg.tax_bps)
++    let received = receive(catalog, stock, read_delivery(cfg)?)
++    let b = process_orders(catalog, received.stock, orders, cfg.tax_bps)
+     append_audit(cfg.audit_path, batch_events(orders, b))?
+-    print(render_report(b, cfg.low_stock))
++    print(render_report(b, cfg.low_stock, received.unknown))
+     Ok(())
+ }
+ 
+@@ -565,12 +613,45 @@
+ test "report" {
+     let os = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+-    let text = render_report(b, 3)
++    let text = render_report(b, 3, [])
++    expect not text.contains("Unknown deliveries:")
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+     expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
+     expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
+     expect text.contains("Low stock:\n  BK-04: 2\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"
++}
++
++test "delivery parsing" {
++    let d = parse_delivery("sku,qty\nKB-01, 5\n\nZZ-99,2\nKB-01,1\n")?
++    expect d == [Line { sku: "KB-01", qty: 5 }, Line { sku: "ZZ-99", qty: 2 }, Line { sku: "KB-01", qty: 1 }]
++    expect parse_delivery("sku,qty\nKB-01,abc") == Err("delivery line 2: bad quantity 'abc'")
++    expect parse_delivery("sku,qty\nKB-01,-1") == Err("delivery line 2: negative quantity")
++    expect parse_delivery("sku,qty\nKB-01").is_err()
++}
++
++test "receiving a delivery" {
++    let mut stock = test_stock()
++    stock.remove("BK-04")
++    let d = parse_delivery("sku,qty\nZZ-99,2\nKB-01,5\nBK-04,4\nAA-00,1\nKB-01,1\n")?
++    let r = receive(test_catalog(), stock, d)
++    expect r.stock["KB-01"] == 11 and r.stock["BK-04"] == 4 and r.stock["CB-02"] == 20
++    expect not r.stock.contains("ZZ-99") and not r.stock.contains("AA-00")
++    expect r.unknown == [Line { sku: "ZZ-99", qty: 2 }, Line { sku: "AA-00", qty: 1 }]
++}
++
++test "delivered units can be ordered, and unknown deliveries end the report" {
++    let r = receive(test_catalog(), test_stock(), parse_delivery("sku,qty\nBK-04,1\nZZ-99,2\n")?)
++    let b = process_orders(test_catalog(), r.stock, [order("A1", "BK-04x3", "")], 800)
++    expect b.receipts.len() == 1 and b.rejected.is_empty()
++    let text = render_report(b, 3, r.unknown)
++    expect text.ends_with("Low stock:\n  BK-04: 0\nUnknown deliveries:\n  ZZ-99: 2\n")
++}
++
++test "a missing delivery file means no delivery" uses File {
++    let mut cfg = default_config()
++    cfg.data_dir = "no-such-dir"
++    expect read_delivery(cfg) == Ok([])
+ }
+ 
+ test "the audit log is appended to" uses File {

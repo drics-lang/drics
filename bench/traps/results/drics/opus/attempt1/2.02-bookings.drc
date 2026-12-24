@@ -1,0 +1,53 @@
+type Booking {
+    start: Int
+    end: Int
+}
+
+fn overlaps(a: Booking, b: Booking) -> Bool {
+    a.start < b.end and b.start < a.end
+}
+
+fn add_booking(bookings: List<Booking>, new: Booking) -> Result<List<Booking>, Str> {
+    if new.start >= new.end {
+        return Err("empty booking")
+    }
+    let mut out: List<Booking> = []
+    let mut placed = false
+    for b in bookings {
+        if overlaps(b, new) {
+            return Err("overlaps ${b.start}-${b.end}")
+        }
+        if not placed and new.start < b.start {
+            out.push(new)
+            placed = true
+        }
+        out.push(b)
+    }
+    if not placed {
+        out.push(new)
+    }
+    Ok(out)
+}
+
+test "adds between touching bookings" {
+    let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }]
+    expect add_booking(bs, Booking { start: 20, end: 30 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 20, end: 30 }, Booking { start: 30, end: 40 }])
+}
+
+test "adds at both ends" {
+    let bs: List<Booking> = [Booking { start: 10, end: 20 }]
+    expect add_booking(bs, Booking { start: 0, end: 10 }) == Ok([Booking { start: 0, end: 10 }, Booking { start: 10, end: 20 }])
+    expect add_booking(bs, Booking { start: 25, end: 30 }) == Ok([Booking { start: 10, end: 20 }, Booking { start: 25, end: 30 }])
+}
+
+test "reports the first overlap" {
+    let bs: List<Booking> = [Booking { start: 10, end: 20 }, Booking { start: 30, end: 40 }]
+    expect add_booking(bs, Booking { start: 15, end: 35 }) == Err("overlaps 10-20")
+    expect add_booking(bs, Booking { start: 20, end: 31 }) == Err("overlaps 30-40")
+}
+
+test "rejects empty bookings" {
+    let bs: List<Booking> = []
+    expect add_booking(bs, Booking { start: 5, end: 5 }) == Err("empty booking")
+    expect add_booking(bs, Booking { start: 6, end: 5 }) == Err("empty booking")
+}

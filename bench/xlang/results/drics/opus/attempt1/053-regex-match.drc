@@ -1,0 +1,174 @@
+enum Matcher {
+    AnyChar,
+    Literal(Int),
+    Class(Bool, List<(Int, Int)>),
+}
+
+type Atom {
+    matcher: Matcher
+    quant: Str
+}
+
+fn is_quantifier(c: Str) -> Bool {
+    c == "*" or c == "+" or c == "?"
+}
+
+// Reads one character, escaped or not, at `i`: its code and the next position.
+fn read_char(cs: List<Str>, i: Int) -> Result<(Int, Int), Str> {
+    if cs[i] == "\\" {
+        if i + 1 >= cs.len() {
+            return Err("bad pattern: trailing \\ at ${i}")
+        }
+        return Ok((cs[i + 1].code(), i + 2))
+    }
+    Ok((cs[i].code(), i + 1))
+}
+
+// Reads the class whose `[` is at `open`: its matcher and the position after `]`.
+fn read_class(cs: List<Str>, open: Int) -> Result<(Matcher, Int), Str> {
+    let n = cs.len()
+    let mut i = open + 1
+    let mut negated = false
+    if i < n and cs[i] == "^" {
+        negated = true
+        i = i + 1
+    }
+    let mut ranges: List<(Int, Int)> = []
+    while i < n {
+        if cs[i] == "]" {
+            if ranges.is_empty() {
+                return Err("bad pattern: empty class at ${open}")
+            }
+            return Ok((Class(negated, ranges), i + 1))
+        }
+        let start = i
+        let (low, after_low) = read_char(cs, i)?
+        i = after_low
+        let mut high = low
+        if i + 1 < n and cs[i] == "-" and cs[i + 1] != "]" {
+            let (second, after_second) = read_char(cs, i + 1)?
+            if second < low {
+                return Err("bad pattern: bad range at ${start}")
+            }
+            high = second
+            i = after_second
+        }
+        ranges.push((low, high))
+    }
+    Err("bad pattern: unclosed [ at ${open}")
+}
+
+fn parse_pattern(pattern: Str) -> Result<List<Atom>, Str> {
+    let cs = pattern.chars()
+    let n = cs.len()
+    let mut atoms: List<Atom> = []
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        if is_quantifier(c) {
+            return Err("bad pattern: nothing to repeat at ${i}")
+        }
+        let mut matcher = AnyChar
+        if c == "." {
+            i = i + 1
+        } else if c == "[" {
+            let (class_matcher, after_class) = read_class(cs, i)?
+            matcher = class_matcher
+            i = after_class
+        } else {
+            let (code, after_char) = read_char(cs, i)?
+            matcher = Literal(code)
+            i = after_char
+        }
+        let mut quant = ""
+        if i < n and is_quantifier(cs[i]) {
+            quant = cs[i]
+            i = i + 1
+        }
+        atoms.push(Atom { matcher: matcher, quant: quant })
+    }
+    Ok(atoms)
+}
+
+fn accepts(m: Matcher, c: Int) -> Bool {
+    match m {
+        AnyChar => true,
+        Literal(code) => code == c,
+        Class(negated, ranges) => ranges.any(fn(r) { r.0 <= c and c <= r.1 }) != negated,
+    }
+}
+
+// From the sorted text positions reachable before `atom`, the sorted positions after it.
+fn advance(atom: Atom, codes: List<Int>, current: List<Int>) -> List<Int> {
+    let n = codes.len()
+    let m = atom.matcher
+    let mut next: List<Int> = []
+    let mut last = -1
+    if atom.quant == "" {
+        for p in current {
+            if p < n and accepts(m, codes[p]) { next.push(p + 1) }
+        }
+    } else if atom.quant == "?" {
+        for p in current {
+            if p > last {
+                next.push(p)
+                last = p
+            }
+            if p < n and accepts(m, codes[p]) {
+                next.push(p + 1)
+                last = p + 1
+            }
+        }
+    } else {
+        // `last` is the end of the latest run; positions up to it are already covered.
+        let keep_start = atom.quant == "*"
+        for p in current {
+            if p > last {
+                if keep_start { next.push(p) }
+                let mut q = p
+                while q < n and accepts(m, codes[q]) {
+                    q = q + 1
+                    next.push(q)
+                }
+                last = q
+            }
+        }
+    }
+    next
+}
+
+fn matches(pattern: Str, text: Str) -> Result<Bool, Str> {
+    let atoms = parse_pattern(pattern)?
+    let codes = text.chars().map(fn(c) { c.code() })
+    let mut positions: List<Int> = [0]
+    for atom in atoms {
+        positions = advance(atom, codes, positions)
+        if positions.is_empty() { return Ok(false) }
+    }
+    Ok(positions.last() == Some(codes.len()))
+}
+
+test "matching" {
+    expect matches("[a-z_][a-z0-9_]*", "max_value2") == Ok(true)
+    expect matches("colou?r\\.", "color.") == Ok(true)
+    expect matches("a", "ab") == Ok(false)
+    expect matches("", "") == Ok(true)
+    expect matches("", "a") == Ok(false)
+    expect matches("a+a", "aaa") == Ok(true)
+    expect matches("a+a", "a") == Ok(false)
+    expect matches("[a-]+", "a-a") == Ok(true)
+    expect matches("[^-a]", "-") == Ok(false)
+    expect matches("[\\[-\\]]+", "[\\]") == Ok(true)
+    expect matches("a*".repeat(15) + "c", "a".repeat(40)) == Ok(false)
+}
+
+test "errors" {
+    expect matches("a**", "aa") == Err("bad pattern: nothing to repeat at 2")
+    expect matches("*a", "a") == Err("bad pattern: nothing to repeat at 0")
+    expect matches("ab\\", "ab") == Err("bad pattern: trailing \\ at 2")
+    expect matches("[a\\", "a") == Err("bad pattern: trailing \\ at 2")
+    expect matches("[xz-a", "a") == Err("bad pattern: bad range at 2")
+    expect matches("x[ab", "a") == Err("bad pattern: unclosed [ at 1")
+    expect matches("x[]", "a") == Err("bad pattern: empty class at 1")
+    expect matches("[^]", "a") == Err("bad pattern: empty class at 0")
+}

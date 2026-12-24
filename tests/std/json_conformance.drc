@@ -1,0 +1,201 @@
+// RFC 8259 conformance for std.json, in the style of JSONTestSuite (Seriot): texts that must be
+// accepted (y), that must be rejected (n), and implementation-defined ones (i), with what this
+// implementation does. `main` prints every verdict, so tests/std.rs compares the tree-walker,
+// the VM and native code on it; the tests check the values and the messages.
+import std.json
+
+fn read(text: Str) -> Result<json.Value, Str> {
+    json.decode(text)
+}
+
+// Texts every JSON parser must accept.
+fn accepted() -> List<Str> {
+    [
+        "[]",
+        "{}",
+        "[1]",
+        "[-0]",
+        "[0.5e+2]",
+        "[1E-2]",
+        "[123e65]",
+        "[1.7976931348623157e308]",
+        "[-9223372036854775808]",
+        "[9223372036854775807]",
+        "[12345678901234567890]",
+        "[\"\\u0060\\u012a\\u12AB\"]",
+        "[\"\\ud83d\\ude00\"]",
+        "[\"\\u0000\"]",
+        "[\"\\/\\\\\\\"\\b\\f\\n\\r\\t\"]",
+        "[\"é😀\"]",
+        "{\"\":0}",
+        "{\"a\":\"b\",\"a \":\"c\"}",
+        " \t\r\n[1] \t\r\n",
+        "\"a string at the top\"",
+        "123",
+        "null",
+        "true",
+        "false",
+        "[[[[[[]]]]]]",
+        "{\"a\":{\"b\":{\"c\":[null,true,false,0,\"\"]}}}",
+        "[1, 2.5, -3e-2, \"x\", null]",
+    ]
+}
+
+// Texts every JSON parser must reject.
+fn rejected() -> List<Str> {
+    [
+        "",
+        " ",
+        "[1,]",
+        "[,1]",
+        "[1,,2]",
+        "{\"a\":1,}",
+        "{a:1}",
+        "{'a':1}",
+        "[01]",
+        "[1.]",
+        "[.5]",
+        "[+1]",
+        "[1e]",
+        "[1e+]",
+        "[0x10]",
+        "[NaN]",
+        "[Infinity]",
+        "[-]",
+        "[\"\\x\"]",
+        "[\"\\u00\"]",
+        "[\"\\ud800\"]",
+        "[\"\\udc00\"]",
+        "[\"\\ud800\\u0041\"]",
+        "[\"a\tb\"]",
+        "[\"a\nb\"]",
+        "[1 2]",
+        "[true false]",
+        "[tru]",
+        "[nul]",
+        "[\"unclosed",
+        "{\"a\" 1}",
+        "{\"a\":}",
+        "{\"a\":1}}",
+        "]",
+        "[1]x",
+        "[1][2]",
+        "{\"a\":1,\"a\":2}",
+        "[1e999]",
+        "[-1e999]",
+        "[\"\\",
+    ]
+}
+
+fn verdict(text: Str) -> Str {
+    match read(text) {
+        Ok(v) => "ok " + json.encode(v),
+        Err(e) => "error " + e,
+    }
+}
+
+fn main() uses Io {
+    for t in accepted() {
+        print(verdict(t))
+    }
+    for t in rejected() {
+        print(verdict(t))
+    }
+    print(verdict("[".repeat(128) + "]".repeat(128)).slice(0, 10))
+    print(verdict("[".repeat(129) + "]".repeat(129)))
+}
+
+test "every accepted text is accepted" {
+    for t in accepted() {
+        expect read(t).is_ok()
+    }
+}
+
+test "every rejected text is rejected" {
+    for t in rejected() {
+        expect read(t).is_err()
+    }
+}
+
+test "values" {
+    expect read("[1, 2.5, -3e-2, \"x\", null, true]")?
+        == json.Arr(
+            [
+                json.Int(1),
+                json.Float(2.5),
+                json.Float(-0.03),
+                json.Str("x"),
+                json.Null,
+                json.Bool(true),
+            ],
+        )
+    // An object keeps its keys in the order of the text (0.9.13; 0.9.11 sorted them).
+    let m = match read("{\"b\": 1, \"a\": {}}")? {
+        json.Obj(m) => m,
+        _ => [],
+    }
+    expect m == [("b", json.Int(1)), ("a", json.Obj([]))]
+    expect read("\"\\ud83d\\ude00\\u00e9\\n\"")? == json.Str(from_code(128512) + "é\n")
+    expect read("\"\\u0000\"")? == json.Str(from_code(0))
+}
+
+test "numbers: an integer that fits is an Int, another integer a Big, any other a Float" {
+    expect read("-9223372036854775808")? == json.Int(-9223372036854775807 - 1)
+    expect read("9223372036854775807")? == json.Int(9223372036854775807)
+    // 0.9.13: exact (0.9.11 read these as the nearest Float).
+    expect read("9223372036854775808")? == json.Big("9223372036854775808".parse_big()?)
+    expect read("-12345678901234567890")? == json.Big("-12345678901234567890".parse_big()?)
+    expect json.encode(read("[123456789012345678901234567890]")?)
+        == "[123456789012345678901234567890]"
+    expect read("1e20")? == json.Float(100000000000000000000.0)
+    expect read("1.0")? == json.Float(1.0)
+    expect read("1e2")? == json.Float(100.0)
+    expect read("-0")? == json.Int(0)
+    expect read("[1e999]") == Err("at /0: `1e999` is too large for a Float (line 1, column 2)")
+}
+
+test "nesting deeper than 128 is an error, not a crash" {
+    expect read("[".repeat(128) + "]".repeat(128)).is_ok()
+    let deep = "[".repeat(129) + "]".repeat(129)
+    expect read(deep).is_err()
+    expect read("[".repeat(100000)).is_err()
+    expect read("{\"a\":".repeat(129) + "1" + "}".repeat(129)).is_err()
+}
+
+test "syntax errors have a pointer, a line and a column" {
+    expect read("[1, 2,]") == Err("at /2: expected a value, found `]` (line 1, column 7)")
+    expect read("{\n  \"a\": 1\n  \"b\": 2\n}")
+        == Err(
+            "at : expected `,` or `}` after a member of the object, found `\"` (line 3, column 3)",
+        )
+    expect read("[01]")
+        == Err("at /0: a number cannot start with `0` followed by more digits (line 1, column 2)")
+    expect read("\"open") == Err("at : this string is never closed (line 1, column 1)")
+    expect read("") == Err("at : expected a value, found the end of the text (line 1, column 1)")
+    expect read("1 2") == Err("at : text after the value: `2` (line 1, column 3)")
+    expect read("{\"a\" 1}")
+        == Err("at /a: expected `:` after the key \"a\", found `1` (line 1, column 6)")
+    expect read("{\"items\": [{\"x\": [1, nul]}]}")
+        == Err("at /items/0/x/1: expected a value, found `n` (line 1, column 22)")
+    expect read("{\"a/b~\": [tru]}")
+        == Err("at /a~1b~0/0: expected a value, found `t` (line 1, column 11)")
+}
+
+test "strict: duplicate keys, lone surrogates, control characters" {
+    expect read("{\"a\": 1, \"a\": 2}")
+        == Err("at /a: the key \"a\" appears twice in this object (line 1, column 10)")
+    expect read("[{\"k\": {\"x\": 1, \"x\": 1}}]").is_err()
+    expect read("[\"\\ud800\"]")
+        == Err(
+            "at /0: a lone surrogate `\\ud800`: a high surrogate needs a low one after it (line 1, column 3)",
+        )
+    expect read("[\"\\udfff\"]")
+        == Err(
+            "at /0: a lone surrogate `\\udfff`: a low surrogate needs a high one before it (line 1, column 3)",
+        )
+    expect read("[\"a\tb\"]")
+        == Err(
+            "at /0: a control character (code 9) in a string: write it as an escape, such as `\\n` (line 1, column 4)",
+        )
+    expect read("[\"\\q\"]").is_err()
+}

@@ -1,0 +1,152 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -47,6 +47,10 @@
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+     for order in todo:
++        if isinstance(order, Reject):       # a line of orders.csv that could not be parsed
++            rejects.append(order)
++            journal.write_lines(cfg.audit_path, [checkout.reject_event(order)])
++            continue
+         try:
+             placed = checkout.place(ctx, order, stock)
+         except Rejected as e:
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -6,9 +6,10 @@
+ """
+ 
+ from shop import text
+-from shop.model import DataError, Line, Order
++from shop.model import DataError, Line, Order, Reject
+ 
+ SHIP_METHODS = ("standard", "express", "pickup")
++MAX_QTY_DIGITS = 9
+ 
+ 
+ def parse_item(order_id: str, s: str) -> Line:
+@@ -17,7 +18,8 @@
+     if i <= 0:
+         raise DataError(f'order {order_id}: bad item "{s}"')
+     sku, qty = s[:i], s[i + 1:]
+-    if qty == "" or any(c not in text.DIGITS for c in qty) or int(qty) == 0:
++    # The length limit comes first: int() raises ValueError on thousands of digits.
++    if qty == "" or len(qty) > MAX_QTY_DIGITS or any(c not in text.DIGITS for c in qty) or int(qty) == 0:
+         raise DataError(f'order {order_id}: bad item "{s}"')
+     return Line(sku, int(qty))
+ 
+@@ -34,15 +36,20 @@
+ 
+ 
+ def parse_orders(src: str) -> list:
+-    """orders.csv as a list of Orders, in file order. Raises DataError on any bad line."""
++    """orders.csv in file order: an Order per good line, a Reject (with the parse error) per bad one.
++    Raises DataError on a duplicate id."""
+     out = []
+     seen = set()
+     for line in text.data_lines(src):
+-        o = parse_order(line)
+-        if o.id in seen:
+-            raise DataError(f"orders: duplicate id {o.id}")
+-        seen.add(o.id)
+-        out.append(o)
++        oid = line.split(",")[0].strip()
++        if oid in seen:
++            raise DataError(f"orders: duplicate id {oid}")
++        if oid:     # lines without an id are rejected one by one, they are not duplicates
++            seen.add(oid)
++        try:
++            out.append(parse_order(line))
++        except DataError as e:
++            out.append(Reject(oid, str(e)))
+     return out
+ 
+ 
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,12 +83,36 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_bad_order_lines_are_rejected_alone(self):
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\n"
++                    "B200,ann,KB-01x1;MS-03x1,SAVE10,standard\n"
++                    "B205,cat,ST-05x2;,,standard\n"
++                    " X2 ,ann,KB-01x1,,drone\n"
++                    "X3,ann,KB-01x1\n"
++                    "B206,dan,BK-07x1,,pickup\n")
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            out = app.run(config.load())
++        reasons = [("B205", 'order B205: bad item ""'),
++                   ("X2", "order X2: unknown shipping drone"),
++                   ("X3", "orders: expected 5 fields, got 3: X3,ann,KB-01x1")]
++        log = audit.read_log("audit/audit.log").splitlines()
++        placed = [l for l in log if l.startswith(("ORDER ", "REJECT "))]
++        self.assertEqual([l.split()[1] for l in placed], ["B200", "B205", "X2", "X3", "B206"])
++        self.assertEqual(placed[1:4], [f"REJECT {oid} {why}" for oid, why in reasons])
++        self.assertIn("Rejected orders: 3\n" + "".join(f"  {oid:<6}{why}\n" for oid, why in reasons), out)
++        self.assertEqual(log[-1], "RUN end t2 accepted=2 rejected=3")
++
+     def test_bad_data_stops_the_job(self):
+-        with open("data/orders.csv", "a") as f:
+-            f.write("X1,ann,KB-01x,,standard\n")
+-        with mock.patch.dict(os.environ, {}, clear=True):
+-            with self.assertRaises(DataError):
+-                app.run(config.load())
++        duplicate = "X1,ann,KB-01x1,,pickup\nX1,ann,KB-01x,,standard\n"
++        for name, lines in [("orders.csv", duplicate), ("stock.csv", "ZZ-01,x,1\n")]:
++            with self.subTest(name=name):
++                shutil.copytree(DATA, "data", dirs_exist_ok=True)      # start from good files again
++                with open(os.path.join("data", name), "a") as f:
++                    f.write(lines)
++                with mock.patch.dict(os.environ, {}, clear=True):
++                    with self.assertRaises(DataError):
++                        app.run(config.load())
+ 
+ 
+ if __name__ == "__main__":
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -1,7 +1,7 @@
+ import unittest
+ 
+ from shop import catalog, inventory, orders, shipping, tax, text
+-from shop.model import DataError, Line
++from shop.model import DataError, Line, Reject
+ from tests import helpers
+ 
+ 
+@@ -98,16 +98,23 @@
+         self.assertEqual(os_[1].codes, ())
+ 
+     def test_bad_item(self):
+-        for bad in ("KB-01", "KB-01x0", "x2", "KB-01x-1"):
+-            with self.assertRaises(DataError) as e:
+-                orders.parse_orders(f"h\nA1,ann,{bad},,standard\n")
+-            self.assertEqual(str(e.exception), f'order A1: bad item "{bad}"')
++        for bad in ("KB-01", "KB-01x0", "x2", "KB-01x-1", "KB-01x" + "9" * 5000):
++            got = orders.parse_orders(f"h\nA1,ann,{bad},,standard\n")
++            self.assertEqual(got, [Reject("A1", f'order A1: bad item "{bad}"')])
+ 
+-    def test_bad_ship_and_duplicates(self):
+-        with self.assertRaises(DataError):
+-            orders.parse_orders("h\nA1,ann,KB-01x1,,drone\n")
+-        with self.assertRaises(DataError):
+-            orders.parse_orders("h\nA1,ann,KB-01x1,,pickup\nA1,ann,KB-01x1,,pickup\n")
++    def test_bad_ship_and_empty_ids(self):
++        got = orders.parse_orders("h\nA1,ann,KB-01x1,,drone\n,ann,KB-01x1,,pickup\n,ben,KB-01x1,,pickup\n")
++        self.assertEqual(got, [Reject("A1", "order A1: unknown shipping drone"),
++                               Reject("", "orders: empty id: ,ann,KB-01x1,,pickup"),
++                               Reject("", "orders: empty id: ,ben,KB-01x1,,pickup")])
++
++    def test_duplicates(self):
++        good, bad = "A1,ann,KB-01x1,,pickup\n", "A1,ann\n"
++        for first, second in [(good, good), (good, bad), (bad, good), (bad, bad)]:
++            with self.subTest(first=first, second=second):
++                with self.assertRaises(DataError) as e:
++                    orders.parse_orders("h\n" + first + second)
++                self.assertEqual(str(e.exception), "orders: duplicate id A1")
+ 
+     def test_merge_lines(self):
+         merged = orders.merge_lines([Line("B", 1), Line("A", 2), Line("B", 3)])

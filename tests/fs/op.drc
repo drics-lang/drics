@@ -1,0 +1,28 @@
+// One function of std.fs, or `read_file` or `write_file`, on the paths given as arguments:
+// `op.drc OP PATH [PATH2]` (tests/fs.rs runs it under many `--allow` grants).
+import std.fs
+
+fn main() uses Io, File, Env {
+    let a = args()
+    let op = a[0]
+    let p = a.get(1).unwrap_or("")
+    let q = a.get(2).unwrap_or("")
+    match op {
+        "read_file" => print(read_file(p).is_ok()),
+        "write_file" => print(write_file(p, "w")),
+        "list" => print(fs.list(p).is_ok()),
+        "walk" => print(fs.walk(p).is_ok()),
+        "stat" => print(fs.stat(p).is_ok()),
+        "exists" => print(fs.exists(p)),
+        "read_bytes" => print(fs.read_bytes(p).is_ok()),
+        "write_bytes" => print(fs.write_bytes(p, "w".bytes())),
+        "append" => print(fs.append(p, "w")),
+        "make_dir" => print(fs.make_dir(p)),
+        "remove" => print(fs.remove(p)),
+        "remove_tree" => print(fs.remove_tree(p)),
+        "rename" => print(fs.rename(p, q)),
+        "copy" => print(fs.copy(p, q)),
+        "temp_dir" => print(fs.temp_dir().is_ok()),
+        _ => print("unknown op ${op}"),
+    }
+}

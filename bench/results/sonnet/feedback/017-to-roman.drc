@@ -1,0 +1,24 @@
+fn to_roman(n: Int) -> Result<Str, Str> {
+    if n < 1 or n > 3999 {
+        return Err("out of range")
+    }
+    let thousands = ["", "M", "MM", "MMM"]
+    let hundreds = ["", "C", "CC", "CCC", "CD", "D", "DC", "DCC", "DCCC", "CM"]
+    let tens = ["", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"]
+    let ones = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
+    Ok(thousands[n / 1000] + hundreds[n / 100 % 10] + tens[n / 10 % 10] + ones[n % 10])
+}
+
+test "to_roman converts numbers" {
+    expect to_roman(1) == Ok("I")
+    expect to_roman(4) == Ok("IV")
+    expect to_roman(9) == Ok("IX")
+    expect to_roman(1994) == Ok("MCMXCIV")
+    expect to_roman(3999) == Ok("MMMCMXCIX")
+}
+
+test "to_roman rejects out of range" {
+    expect to_roman(0) == Err("out of range")
+    expect to_roman(4000) == Err("out of range")
+    expect to_roman(-5) == Err("out of range")
+}

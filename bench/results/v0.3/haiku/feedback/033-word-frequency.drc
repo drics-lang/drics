@@ -1,0 +1,27 @@
+fn word_frequency(text: Str) -> Map<Str, Int> {
+    let mut counts: Map<Str, Int> = Map()
+    for w in text.lower().words() {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+    counts
+}
+
+test "counts repeated words" {
+    expect word_frequency("the cat the hat").get("the").unwrap_or(0) == 2
+    expect word_frequency("the cat the hat").len() == 3
+}
+
+test "is case insensitive" {
+    expect word_frequency("Go go GO").get("go").unwrap_or(0) == 3
+    expect word_frequency("Go go GO").len() == 1
+}
+
+test "empty and whitespace-only text give an empty map" {
+    expect word_frequency("").is_empty()
+    expect word_frequency("  \t\n ").is_empty()
+}
+
+test "punctuation is part of the word" {
+    expect word_frequency("hi, hi").get("hi,").unwrap_or(0) == 1
+    expect word_frequency("hi, hi").get("hi").unwrap_or(0) == 1
+}

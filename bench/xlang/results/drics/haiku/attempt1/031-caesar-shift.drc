@@ -1,0 +1,38 @@
+fn shift_letter(c: Str, k: Int) -> Str {
+    let n = c.code()
+    if n >= 65 and n <= 90 {
+        from_code(65 + (n - 65 + k) % 26)
+    } else if n >= 97 and n <= 122 {
+        from_code(97 + (n - 97 + k) % 26)
+    } else {
+        c
+    }
+}
+
+fn caesar_shift(text: Str, shift: Int) -> Str {
+    let k = ((shift % 26) + 26) % 26
+    let mut out = ""
+    for c in text.chars() {
+        out = out + shift_letter(c, k)
+    }
+    out
+}
+
+test "basic shifts" {
+    expect caesar_shift("abc", 1) == "bcd"
+    expect caesar_shift("Hello, World!", 3) == "Khoor, Zruog!"
+    expect caesar_shift("xyz", 3) == "abc"
+}
+
+test "wrap and negative and large shifts" {
+    expect caesar_shift("abc", 27) == "bcd"
+    expect caesar_shift("abc", -1) == "zab"
+    expect caesar_shift("ABC", -27) == "ZAB"
+    expect caesar_shift("abc", 0) == "abc"
+}
+
+test "non-letters are unchanged" {
+    expect caesar_shift("123 !?", 5) == "123 !?"
+    expect caesar_shift("café", 1) == "dafé"
+    expect caesar_shift("", 4) == ""
+}

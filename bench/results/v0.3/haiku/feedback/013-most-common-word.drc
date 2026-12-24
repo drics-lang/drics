@@ -1,0 +1,41 @@
+fn most_common_word(text: Str) -> Option<Str> {
+    let mut counts: Map<Str, Int> = Map()
+    let mut firsts: Map<Str, Int> = Map()
+    let mut pos = 0
+    for w in text.lower().words() {
+        if not counts.contains(w) {
+            firsts[w] = pos
+        }
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+        pos = pos + 1
+    }
+    let mut best_word = ""
+    let mut best_count = 0
+    let mut best_pos = 0
+    for w in counts {
+        let c = counts[w]
+        let p = firsts[w]
+        if c > best_count or (c == best_count and p < best_pos) {
+            best_word = w
+            best_count = c
+            best_pos = p
+        }
+    }
+    if best_count == 0 { None } else { Some(best_word) }
+}
+
+test "most common word basic" {
+    expect most_common_word("the cat and the hat") == Some("the")
+}
+
+test "most common word empty" {
+    expect most_common_word("") == None
+}
+
+test "most common word tie goes to earliest first occurrence" {
+    expect most_common_word("a b b a") == Some("a")
+}
+
+test "most common word ignores case" {
+    expect most_common_word("Go go GO stop") == Some("go")
+}

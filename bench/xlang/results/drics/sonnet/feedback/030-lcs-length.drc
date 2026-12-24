@@ -1,0 +1,33 @@
+// Length of the longest common subsequence, using one DP row.
+// After processing a prefix of `a`, row[j] is the LCS length of that prefix
+// and the first j items of `b`.
+fn lcs_length(a: List<Str>, b: List<Str>) -> Int {
+    let mut row: List<Int> = [0]
+    for item in b {
+        row.push(0)
+    }
+
+    for x in a {
+        let mut diag = 0              // value of row[j] from the previous row
+        for j in range(0, b.len()) {
+            let above = row[j + 1]
+            if x == b[j] {
+                row[j + 1] = diag + 1
+            } else {
+                row[j + 1] = max(above, row[j])
+            }
+            diag = above
+        }
+    }
+
+    row[b.len()]
+}
+
+test "lcs_length examples" {
+    expect lcs_length(["a", "b", "c", "d"], ["b", "d"]) == 2
+    expect lcs_length([], ["x"]) == 0
+    expect lcs_length(["x"], []) == 0
+    expect lcs_length(["x", "y", "z"], ["x", "y", "z"]) == 3
+    expect lcs_length(["a", "a"], ["a"]) == 1
+    expect lcs_length(["a", "b"], ["b", "a"]) == 1
+}

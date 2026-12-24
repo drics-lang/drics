@@ -1,0 +1,133 @@
+enum Instr {
+    Push(Int),
+    Pop,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Dup,
+    Swap,
+    Over,
+    Jump(Int),
+    JumpIfZero(Int),
+    Call(Int),
+    Ret,
+    Halt,
+}
+
+fn needed(ins: Instr) -> Int {
+    match ins {
+        Pop | Dup | JumpIfZero(_) => 1,
+        Add | Sub | Mul | Div | Mod | Swap | Over => 2,
+        Push(_) | Jump(_) | Call(_) | Ret | Halt => 0,
+    }
+}
+
+fn target(ins: Instr) -> Option<Int> {
+    match ins {
+        Jump(t) => Some(t),
+        JumpIfZero(t) => Some(t),
+        Call(t) => Some(t),
+        Push(_) | Pop | Add | Sub | Mul | Div | Mod | Dup | Swap | Over | Ret | Halt => None,
+    }
+}
+
+fn binary(ins: Instr, a: Int, b: Int) -> Int {
+    match ins {
+        Add => a + b,
+        Sub => a - b,
+        Mul => a * b,
+        Div => a / b,
+        Mod => a % b,
+        Push(_) | Pop | Dup | Swap | Over | Jump(_) | JumpIfZero(_) | Call(_) | Ret | Halt => 0,
+    }
+}
+
+fn run(program: List<Instr>) -> Result<List<Int>, Str> {
+    let mut stack: List<Int> = []
+    let mut calls: List<Int> = []
+    let mut pc = 0
+    let mut steps = 0
+    let size = program.len()
+
+    while pc != size {
+        if steps == 100000 { return Err("step limit exceeded") }
+        steps += 1
+        let ins = program[pc]
+        if stack.len() < needed(ins) { return Err("stack underflow at ${pc}") }
+        if let Some(t) = target(ins) {
+            if t < 0 or t > size { return Err("bad jump target ${t} at ${pc}") }
+        }
+        let mut next = pc + 1
+
+        match ins {
+            Push(n) => {
+                stack.push(n)
+            }
+            Pop => {
+                let dropped = stack.pop()
+            }
+            Add | Sub | Mul | Div | Mod => {
+                let b = stack[stack.len() - 1]
+                let a = stack[stack.len() - 2]
+                if b == 0 {
+                    if ins_divides(ins) { return Err("division by zero at ${pc}") }
+                }
+                let dropped = stack.pop()
+                stack[stack.len() - 1] = binary(ins, a, b)
+            }
+            Dup => {
+                let top = stack[stack.len() - 1]
+                stack.push(top)
+            }
+            Over => {
+                let second = stack[stack.len() - 2]
+                stack.push(second)
+            }
+            Swap => {
+                let top = stack[stack.len() - 1]
+                let second = stack[stack.len() - 2]
+                stack[stack.len() - 1] = second
+                stack[stack.len() - 2] = top
+            }
+            Jump(t) => {
+                next = t
+            }
+            JumpIfZero(t) => {
+                let top = stack[stack.len() - 1]
+                let dropped = stack.pop()
+                if top == 0 { next = t }
+            }
+            Call(t) => {
+                calls.push(pc + 1)
+                next = t
+            }
+            Ret => {
+                if calls.is_empty() { return Err("return without call at ${pc}") }
+                next = calls[calls.len() - 1]
+                let dropped = calls.pop()
+            }
+            Halt => {
+                break
+            }
+        }
+        pc = next
+    }
+    Ok(stack)
+}
+
+fn ins_divides(ins: Instr) -> Bool {
+    match ins {
+        Div | Mod => true,
+        Push(_) | Pop | Add | Sub | Mul | Dup | Swap | Over | Jump(_) | JumpIfZero(_) | Call(_) | Ret | Halt => false,
+    }
+}
+
+test "examples" {
+    let a = run([Push(6), Push(7), Mul, Push(2), Sub])?
+    expect a == [40]
+    expect run([Push(1), Push(0), Div]).is_err()
+    let b = run([Push(0), Push(10), Dup, JumpIfZero(11), Swap, Over, Add, Swap, Push(1), Sub, Jump(2), Pop])?
+    expect b == [55]
+}

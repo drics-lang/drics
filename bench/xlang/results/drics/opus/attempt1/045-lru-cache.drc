@@ -1,0 +1,68 @@
+fn parse_num(word: Str, n: Int) -> Result<Int, Str> {
+    word.parse_int().map_err(fn(e) { "op ${n}: bad number: ${word}" })
+}
+
+// `history` records every use of a key, oldest first. `stamps[k]` is the position
+// of the latest use of `k`, so older entries for `k` are stale and are skipped
+// when evicting. Each entry is passed at most once.
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut values: Map<Int, Int> = Map()
+    let mut stamps: Map<Int, Int> = Map()
+    let mut history: List<Int> = []
+    let mut head = 0
+    let mut results: List<Int> = []
+    let mut n = 0
+    for op in ops {
+        n += 1
+        let parts = op.words()
+        if parts.is_empty() {
+            return Err("op ${n}: empty op")
+        }
+        let cmd = parts[0]
+        if cmd != "put" and cmd != "get" {
+            return Err("op ${n}: unknown command: ${cmd}")
+        }
+        let expected = if cmd == "put" { 3 } else { 2 }
+        if parts.len() != expected {
+            return Err("op ${n}: wrong number of arguments")
+        }
+        let k = parse_num(parts[1], n)?
+        if cmd == "put" {
+            let v = parse_num(parts[2], n)?
+            values[k] = v
+            stamps[k] = history.len()
+            history.push(k)
+            while values.len() > capacity {
+                let old = history[head]
+                if stamps.get_or(old, -1) == head {
+                    stamps.remove(old);
+                    values.remove(old);
+                }
+                head += 1
+            }
+        } else {
+            if values.contains(k) {
+                results.push(values[k])
+                stamps[k] = history.len()
+                history.push(k)
+            } else {
+                results.push(-1)
+            }
+        }
+    }
+    Ok(results)
+}
+
+test "evicts the least recently used key" {
+    expect lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"]) == Ok([10, -1, 30, 10])
+    expect lru(1, ["put 5 50", "get 5", "put 5 55", "get 5", "get 6"]) == Ok([50, 55, -1])
+}
+
+test "reports malformed operations" {
+    expect lru(2, ["put 1 1", "del 1", "get x"]) == Err("op 2: unknown command: del")
+    expect lru(2, ["  "]) == Err("op 1: empty op")
+    expect lru(2, ["put 1"]) == Err("op 1: wrong number of arguments")
+    expect lru(2, ["put x y"]) == Err("op 1: bad number: x")
+}

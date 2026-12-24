@@ -1,0 +1,138 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -6,7 +6,6 @@
+ 
+ import sys
+ 
+-from shop import money
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+                   risk, settings, store)
+ from shop.model import DataError, Reject, Rejected
+@@ -22,14 +21,6 @@
+                                  src["zones.csv"], cfg.strict)
+     return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+-
+-
+-def order_note(r) -> str:
+-    """The NOTE audit line of an accepted order: id, customer and total with the currency, and the
+-    region when SHOP_NOTE_REGION=1."""
+-    cur = settings.get("CURRENCY", "USD")
+-    region = f" ({r.region})" if settings.flag("NOTE_REGION") else ""
+-    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, cur)}{region}"
+ 
+ 
+ def take_returns(cfg, ctx, stock, todo):
+@@ -52,6 +43,7 @@
+     """Place every order, write the audit log, return the report."""
+     ctx, stock, todo, points, back = load(cfg)
+     first_invoice = settings.get_int("INVOICE_START", 1)
++    note_region = settings.flag("NOTE_REGION")
+     activity.record("RUN", f"start {cfg.run_id}")
+     stock, refunds, refused = take_returns(cfg, ctx, stock, back)
+     receipts, rejects = [], []
+@@ -73,7 +65,7 @@
+         stock = placed.stock
+         receipts.append(placed.receipt)
+         journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
+-        journal.write(cfg.audit_path, "NOTE", order_note(placed.receipt))
++        journal.write(cfg.audit_path, "NOTE", report.order_note(placed.receipt, cfg.currency, note_region))
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+@@ -82,7 +74,8 @@
+     journal.write_lines(cfg.audit_path, [billing.invoice_event(i) for i in invs])
+     activity.record("RUN", f"end {cfg.run_id} accepted={len(receipts)} rejected={len(rejects)}")
+     return report.render(cfg.title, cfg.run_id, cfg.currency, receipts, rejects, invs,
+-                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3))
++                         inventory.low_stock(stock), refunds, refused, loyalty.leaders(points, 3),
++                         note_region)
+ 
+ 
+ def main() -> int:
+--- a/shop/report.py
++++ b/shop/report.py
+@@ -48,9 +48,22 @@
+     return out
+ 
+ 
++def order_note(r, currency: str, show_region: bool = False) -> str:
++    """The note of an accepted order: id, customer and total with the currency, and the region
++    when ``show_region``."""
++    region = f" ({r.region})" if show_region else ""
++    return f"{r.order_id} {r.customer_name}: {money.fmt_cur(r.total, currency)}{region}"
++
++
++def notes_section(receipts, currency: str, show_region: bool) -> list:
++    """The note of each accepted order."""
++    notes = [f"  {order_note(r, currency, show_region)}" for r in receipts]
++    return ["Notes"] + (notes or ["  (none)"])
++
++
+ def render(title: str, run_id: str, currency: str, receipts, rejects, invoices, low, refunds, refused,
+-           leaders) -> str:
+-    """The whole report."""
++           leaders, note_region: bool = False) -> str:
++    """The whole report. ``note_region`` adds the region to the order notes."""
+     out = [f"== {title} ==", f"run {run_id}, amounts in {currency}", ""]
+     out.append(f"Accepted orders: {len(receipts)}")
+     if receipts:
+@@ -94,4 +107,6 @@
+         out.append("  (none)")
+     for cid, pts in leaders:
+         out.append(f"  {text.pad_right(cid, 6)}{text.pad_left(str(pts), 7)}")
++    out.append("")
++    out.extend(notes_section(receipts, currency, note_region))
+     return "\n".join(out)
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,19 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_report_notes_match_the_audit_log(self):
++        for env, end in [({}, ""), ({"SHOP_CURRENCY": "EUR", "SHOP_NOTE_REGION": "1"}, ")")]:
++            with self.subTest(env=env):
++                path = f"audit/notes{len(env)}.log"
++                with mock.patch.dict(os.environ, {**env, "SHOP_AUDIT": path}, clear=True):
++                    out = app.run(config.load())
++                notes = [l.removeprefix("NOTE ") for l in audit.read_log(path).splitlines()
++                         if l.startswith("NOTE ")]
++                self.assertEqual(len(notes), 9)
++                self.assertTrue(all(f": {env.get('SHOP_CURRENCY', 'USD')} " in n for n in notes))
++                self.assertEqual(all(n.endswith(")") for n in notes), end == ")")
++                self.assertEqual(out.split("\n\nNotes\n")[1].splitlines(), [f"  {n}" for n in notes])
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from shop import billing, checkout, inventory, report
++from shop import billing, checkout, inventory, money, report
+ from shop.model import Reject, Rejected
+ from tests import helpers
+ 
+@@ -74,6 +74,19 @@
+         self.assertIn("INV-0001", out)
+         self.assertIn("Low stock\n  (none)", out)
+ 
++    def test_order_note(self):
++        total = money.fmt(self.small.total)
++        self.assertEqual(report.order_note(self.small, "EUR"), f"A1 Cat Cole: EUR {total}")
++        self.assertEqual(report.order_note(self.small, "EUR", True),
++                         f"A1 Cat Cole: EUR {total} ({self.small.region})")
++
++    def test_report_ends_with_the_notes(self):
++        out = report.render("T", "r1", "USD", [self.big, self.small], [], [], [], [], [], [], True)
++        big, small = (report.order_note(r, "USD", True) for r in (self.big, self.small))
++        self.assertTrue(out.endswith(f"\n\nNotes\n  {big}\n  {small}"))
++        empty = report.render("T", "r1", "USD", [], [], [], [], [], [], [])
++        self.assertTrue(empty.endswith("\n\nNotes\n  (none)"))
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

@@ -1,0 +1,85 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -7,7 +7,7 @@
+ import sys
+ 
+ from shop import (activity, billing, checkout, config, inventory, journal, loyalty, orders, report, returns,
+-                  risk, settings, store)
++                  risk, settings, shipping, store, text)
+ from shop.model import DataError, Reject, Rejected
+ 
+ DATA_FILES = ("catalog.csv", "customers.csv", "rates.csv", "zones.csv", "stock.csv", "orders.csv",
+@@ -17,9 +17,14 @@
+ def load(cfg):
+     """The parsed data files: context, stock, orders, point balances, returns. Raises DataError."""
+     src = {name: store.read_data(cfg.data_dir, name) for name in DATA_FILES}
++    head = f"checksum={text.checksum(src['zones.csv'])}"
++    first, _, cached = (store.read_cache("zones") or "").partition("\n")
++    hit = first == head
+     ctx = checkout.build_context(src["catalog.csv"], src["customers.csv"], src["rates.csv"],
+-                                 src["zones.csv"], cfg.strict)
+-    return (ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
++                                 cached if hit else src["zones.csv"], cfg.strict)
++    if not hit:
++        store.write_cache("zones", f"{head}\n{shipping.encode_table(ctx.zones)}")
++    return(ctx, inventory.parse_stock(src["stock.csv"]), orders.parse_orders(src["orders.csv"]),
+             loyalty.parse_points(src["points.csv"]), returns.parse_returns(src["returns.csv"]))
+ 
+ 
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -4,7 +4,7 @@
+ import unittest
+ from unittest import mock
+ 
+-from shop import app, audit, config, journal, settings, store
++from shop import app, audit, config, journal, settings, shipping, store, text
+ from shop.model import DataError
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+@@ -83,6 +83,45 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def run_job(self):
++        """The report and the audit log of one run that starts with an empty log."""
++        if os.path.exists("audit/audit.log"):
++            os.remove("audit/audit.log")
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t1"}, clear=True):
++            out = app.run(config.load())
++        return out, audit.read_log("audit/audit.log")
++
++    def expected_cache(self):
++        src = store.read_data("data", "zones.csv")
++        return f"checksum={text.checksum(src)}\n{shipping.encode_table(shipping.parse_zones(src))}"
++
++    def test_zone_cache_is_written_then_used(self):
++        first = self.run_job()
++        self.assertEqual(store.read_cache("zones"), self.expected_cache())
++        src = store.read_data("data", "zones.csv")
++        with mock.patch("shop.shipping.parse_zones", wraps=shipping.parse_zones) as parse:
++            with mock.patch("shop.store.write_cache") as write:
++                second = self.run_job()
++        parse.assert_called_once_with(store.read_cache("zones").partition("\n")[2])
++        self.assertNotEqual(parse.call_args.args[0], src)
++        write.assert_not_called()
++        self.assertEqual(second, first)
++
++    def test_stale_zone_cache_is_replaced(self):
++        store.write_cache("zones", "checksum=0\nregion,zone,base,per_kg\n*,z,999999,0\n")
++        stale = self.run_job()
++        self.assertEqual(store.read_cache("zones"), self.expected_cache())
++        os.remove(store.cache_path("zones"))
++        self.assertEqual(stale, self.run_job())
++
++    def test_changed_zones_file_is_read_again(self):
++        before = self.run_job()[0]
++        with open("data/zones.csv", "w", encoding="utf-8") as f:
++            f.write("region,zone,base,per_kg\n*,z,999999,0\n")
++        after = self.run_job()[0]
++        self.assertNotEqual(after, before)
++        self.assertEqual(store.read_cache("zones"), self.expected_cache())
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")

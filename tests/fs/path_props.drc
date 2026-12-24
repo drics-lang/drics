@@ -1,0 +1,64 @@
+// The laws of std.path, for `drics test --props` (RFC 0011, 3.6: path normalization).
+import std.path
+
+// A path built from generated parts, so that `/`, `.`, `..` and empty parts all occur often.
+fn mk(parts: List<Str>) -> Str {
+    let pieces = parts.map(fn(s: Str) -> Str {
+        match s.len() % 5 { 0 => "..", 1 => ".", 2 => "", _ => s }
+    })
+    let body = pieces.join("/")
+    if parts.len() % 2 == 0 { "/" + body } else { body }
+}
+
+fn built_paths_follow_the_laws(parts: List<Str>) -> Bool
+    ensures result
+{
+    let p = mk(parts)
+    normalize_is_idempotent(p)
+        and normal_form_is_clean(p)
+        and stem_and_ext_make_the_name(p)
+        and path.glob_match("**", p)
+}
+
+fn normalize_is_idempotent(p: Str) -> Bool
+    ensures result
+{
+    path.normalize(path.normalize(p)) == path.normalize(p)
+}
+
+fn normal_form_is_clean(p: Str) -> Bool
+    ensures result
+{
+    let n = path.normalize(p)
+    not n.contains("//")
+        and not n.contains("/./")
+        and (n == "/" or not n.ends_with("/"))
+        and not n.is_empty()
+}
+
+fn stem_and_ext_make_the_name(p: Str) -> Bool
+    ensures result
+{
+    path.stem(p) + path.ext(p) == path.name(p) and not path.name(p).contains("/")
+}
+
+fn parent_and_name_make_the_path(p: Str) -> Bool
+    requires not p.contains(".") and path.name(p) != ""
+    ensures result
+{
+    path.normalize(path.join(path.parent(p), path.name(p))) == path.normalize(p)
+}
+
+fn a_plain_path_matches_itself(p: Str) -> Bool
+    requires not p.contains("*") and not p.contains("?") and not p.contains("[")
+    ensures result
+{
+    path.glob_match(p, p) and path.glob_match("**", p)
+}
+
+test "the laws hold for some fixed paths" {
+    expect normalize_is_idempotent("a/../../b/./c//")
+    expect stem_and_ext_make_the_name("x/.y.tar.gz")
+    expect parent_and_name_make_the_path("//a//b/")
+    expect a_plain_path_matches_itself("docs/a b/c")
+}

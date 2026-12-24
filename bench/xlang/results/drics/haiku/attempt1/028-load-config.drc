@@ -1,0 +1,49 @@
+type Config {
+    name: Str
+    port: Int
+    debug: Bool
+}
+
+fn load_config(path: Str) -> Result<Config, Str> uses File {
+    let text = read_file(path).map_err(fn(e) { "cannot read file" })?
+    let mut name: Option<Str> = None
+    let mut port: Option<Int> = None
+    let mut debug: Option<Bool> = None
+    let mut line_no = 0
+    for line in text.split("\n") {
+        line_no += 1
+        let trimmed = line.trim()
+        if trimmed.is_empty() or trimmed.starts_with("#") {
+            continue
+        }
+        let idx = line.index_of("=").ok_or("line ${line_no}: expected key = value")?
+        let key = line.slice(0, idx).trim()
+        let value = line.slice(idx + 1, line.len()).trim()
+        if key.is_empty() {
+            return Err("line ${line_no}: expected key = value")
+        }
+        if key == "name" {
+            name = Some(value)
+        } else if key == "port" {
+            let p = value.parse_int().unwrap_or(0)
+            if p < 1 or p > 65535 {
+                return Err("line ${line_no}: invalid port")
+            }
+            port = Some(p)
+        } else if key == "debug" {
+            if value == "true" {
+                debug = Some(true)
+            } else if value == "false" {
+                debug = Some(false)
+            } else {
+                return Err("line ${line_no}: invalid bool")
+            }
+        } else {
+            return Err("line ${line_no}: unknown key ${key}")
+        }
+    }
+    let final_name = name.ok_or("missing key name")?
+    let final_port = port.ok_or("missing key port")?
+    let final_debug = debug.ok_or("missing key debug")?
+    Ok(Config { name: final_name, port: final_port, debug: final_debug })
+}

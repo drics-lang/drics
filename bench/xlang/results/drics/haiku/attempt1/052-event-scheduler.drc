@@ -1,0 +1,46 @@
+type Event {
+    time: Int
+    name: Str
+}
+
+fn simulate(start: List<Event>, handler: Fn(Event) -> List<Event> uses e, limit: Int) -> Result<List<Str>, Str> uses e
+    requires limit > 0
+{
+    // sort_by is stable, so events with equal times keep their scheduling order.
+    let mut pending = start.sort_by(fn(ev) { ev.time })
+    let mut log: List<Str> = []
+    let mut taken = 0
+    while not pending.is_empty() {
+        if taken >= limit {
+            return Err("stopped after ${limit} events")
+        }
+        let ev = pending.remove(0)
+        taken += 1
+        log.push("${ev.time} ${ev.name}")
+        let follow = handler(ev)
+        for f in follow {
+            if f.time < ev.time {
+                return Err("${ev.name} at ${ev.time} schedules ${f.name} at ${f.time} in the past")
+            }
+            pending.push(f)
+        }
+        pending = pending.sort_by(fn(x) { x.time })
+    }
+    Ok(log)
+}
+
+test "simulate ping and pong" {
+    let start: List<Event> = [Event { time: 3, name: "ping" }, Event { time: 1, name: "boot" }, Event { time: 8, name: "ping" }]
+    let result = simulate(start, fn(ev: Event) -> List<Event> {
+        if ev.name == "ping" { [Event { time: ev.time + 5, name: "pong" }] } else { [] }
+    }, 10)
+    expect result == Ok(["1 boot", "3 ping", "8 ping", "8 pong", "13 pong"])
+}
+
+test "simulate past event is an error" {
+    let start: List<Event> = [Event { time: 2, name: "ok" }, Event { time: 4, name: "late" }]
+    let result = simulate(start, fn(ev: Event) -> List<Event> {
+        if ev.name == "late" { [Event { time: ev.time - 1, name: "oops" }] } else { [] }
+    }, 10)
+    expect result == Err("late at 4 schedules oops at 3 in the past")
+}

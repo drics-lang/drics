@@ -1,0 +1,98 @@
+// csvq/num.drc: decimal numbers in text. The prototype has no `parse_float` and no way to
+// format a Float with a fixed number of digits (both are in RFC 0011, 9.3), so both are here.
+// drics.toml keeps this module pure.
+
+fn pow10(k: Int) -> Int
+    requires k >= 0 and k <= 18
+    ensures result >= 1
+{
+    let mut p = 1
+    for _ in range(0, k) {
+        p *= 10
+    }
+    p
+}
+
+// "12", "-3.5", "+0.25", ".5" and "7." are numbers; "1e3", "1,000", "" and "." are not.
+pub fn parse_num(text: Str) -> Option<Float> {
+    let t = text.trim()
+    let mut sign = 1.0
+    let mut body = t
+    if t.starts_with("-") {
+        sign = -1.0
+        body = t.slice_from(1)
+    } else if t.starts_with("+") {
+        body = t.slice_from(1)
+    }
+    let (whole, frac) = match body.split_once(".") {
+        Some((a, b)) => (a, b),
+        None => (body, ""),
+    }
+    if whole.is_empty() and frac.is_empty() {
+        return None
+    }
+    if (not whole.is_empty() and not whole.is_digit())
+        or (not frac.is_empty() and not frac.is_digit()) {
+        return None
+    }
+    if whole.len() > 15 or frac.len() > 15 {
+        return None
+    }
+    let w = if whole.is_empty() { 0 } else { whole.parse_int().unwrap_or(0) }
+    let f = if frac.is_empty() { 0 } else { frac.parse_int().unwrap_or(0) }
+    Some(sign * (w.to_float() + f.to_float() / pow10(frac.len()).to_float()))
+}
+
+// `x` rounded half away from zero to `digits` places: fixed(2.5, 0) is "3". Binary floats mean
+// 1.005 may round down; good enough for reports, not for money.
+pub fn fixed(x: Float, digits: Int) -> Str
+    requires digits >= 0 and digits <= 9
+{
+    let scale = pow10(digits)
+    let neg = x < 0.0
+    let ax = if neg { 0.0 - x } else { x }
+    if ax >= 9000000000.0 {
+        return "${x}"
+    }
+    let scaled = (ax * scale.to_float() + 0.5).to_int()
+    let whole = scaled / scale
+    let mut out = "${whole}"
+    if digits > 0 {
+        let frac = "${scaled % scale}"
+        out += "." + "0".repeat(digits - frac.len()) + frac
+    }
+    if neg and scaled != 0 {
+        out = "-" + out
+    }
+    out
+}
+
+// A whole number prints without decimals, anything else with two.
+pub fn show(x: Float) -> Str {
+    let r = fixed(x, 2)
+    if r.ends_with(".00") { r.slice(0, r.len() - 3) } else { r }
+}
+
+test "parse_num" {
+    expect parse_num("12") == Some(12.0)
+    expect parse_num(" -3.5 ") == Some(-3.5)
+    expect parse_num(".5") == Some(0.5)
+    expect parse_num("7.") == Some(7.0)
+    expect parse_num("+0.25") == Some(0.25)
+    expect parse_num("") == None
+    expect parse_num(".") == None
+    expect parse_num("1e3") == None
+    expect parse_num("1,000") == None
+    expect parse_num("--1") == None
+}
+
+test "fixed and show" {
+    expect fixed(2.5, 0) == "3"
+    expect fixed(3.14159, 2) == "3.14"
+    expect fixed(0.05, 1) == "0.1"
+    expect fixed(-0.001, 2) == "0.00"
+    expect fixed(-12.345, 1) == "-12.3"
+    expect fixed(1.0, 3) == "1.000"
+    expect show(10.0) == "10"
+    expect show(10.5) == "10.50"
+}

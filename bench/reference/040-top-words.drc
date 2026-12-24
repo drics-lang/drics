@@ -1,0 +1,24 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    let mut counts: Map<Str, Int> = Map()
+    let mut word = ""
+    // A trailing space flushes the last word.
+    for c in (text + " ").chars() {
+        if is_ascii_letter(c) {
+            word = word + c.lower()
+        } else if not word.is_empty() {
+            counts[word] = counts.get(word).unwrap_or(0) + 1
+            word = ""
+        }
+    }
+    // Keys come in alphabetical order and sort_by is stable, so ties stay alphabetical.
+    let ranked = counts.keys().sort_by(fn(w) { 0 - counts[w] })
+    if k <= 0 {
+        return []
+    }
+    ranked.slice(0, min(k, ranked.len()))
+}

@@ -1,0 +1,76 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -6,22 +6,17 @@
+ //
+ // Drics has no modules yet, so the service is one file in sections, in this order:
+ //
+-//   config     settings from environment variables (the only place that reads the environment)
++//   config     settings from environment variables
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+ //   pricing    line totals and tax
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+-//   audit      audit-log lines, and appending them to the log (the only place that writes files)
++//   audit      audit-log lines, and appending them to the log
+ //   report     the daily report, as text
+ //   main       the job itself: read, process, write the audit log, print the report
+ //   tests
+-//
+-// Rules of the codebase: config, catalog, inventory, orders, pricing, discounts, checkout,
+-// the audit-line formatting and report are pure (no `uses`). Only `append_audit` writes a file,
+-// and it writes only under audit/. Only the config section reads the environment. The stock
+-// snapshot is read-only: the warehouse system owns data/.
+ //
+ // Money is in cents (Int) everywhere. Quantities are whole units.
+ 
+@@ -372,12 +367,17 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// A one-line summary of a receipt for display, such as "A100 alice $66.06 (2 lines)".
+-// Pure. Used by the support tool.
+-fn describe_order(r: Receipt) -> Str uses Env, File {
++// A one-line summary of a receipt, such as "A100 alice $66.06 (2 lines)".
++fn order_summary(r: Receipt) -> Str {
+     let n = r.lines.len()
+     let s = if n == 1 { "" } else { "s" }
+-    let text = "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++    "${r.order_id} ${r.customer} ${money(r.total)} (${n} line${s})"
++}
++
++// The summary of a receipt for display; also notes it in the audit log.
++// Used by the support tool.
++fn describe_order(r: Receipt) -> Str uses Env, File {
++    let text = order_summary(r)
+     if let Ok(cfg) = load_config() {
+         append_audit(cfg.audit_path, ["SUMMARY " + text]).unwrap_or(())
+     }
+@@ -440,6 +440,10 @@
+         let (sku, n) = entry
+         out = out + "  ${sku}: ${n}\n"
+     }
++    if not b.receipts.is_empty() {
++        out = out + "Accepted:\n"
++        for r in b.receipts { out = out + "  ${order_summary(r)}\n" }
++    }
+     if not b.rejected.is_empty() {
+         out = out + "Rejected:\n"
+         for entry in b.rejected {
+@@ -585,6 +589,15 @@
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"
+ }
+ 
++test "report lists the accepted orders in file order" {
++    let os = [order("A2", "KB-01x1;CB-02x3", "SAVE10"), order("A3", "BK-04x9", ""), order("A1", "BK-04x1", "")]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let text = render_report(b, 0)
++    expect text.contains("  KB-01: 1\nAccepted:\n  A2 test $66.06 (2 lines)\n  A1 test $37.80 (1 line)\nRejected:\n")
++    let none = process_orders(test_catalog(), test_stock(), [order("A3", "BK-04x9", "")], 800)
++    expect not render_report(none, 0).contains("Accepted:")
++}
++
+ test "the audit log is appended to" uses File {
+     let path = "audit/test-audit.log"
+     write_file(path, "")?

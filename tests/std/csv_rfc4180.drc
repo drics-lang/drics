@@ -1,0 +1,114 @@
+// std.csv against RFC 4180: quoted fields, doubled quotes, line ends inside quotes, CRLF and LF,
+// an optional last line end; typed rows; and errors with their line and column. `main` prints
+// the results for tests/std.rs to compare the engines.
+import std.csv
+
+type Sale {
+    item: Str
+    qty: Int
+    price: Option<Float>
+    paid: Bool
+    type_: Str
+}
+
+fn sales_text() -> Str {
+    "item,qty,price,paid,type,extra\npen,2,1.5,true,a,x\n\n\"cap, red\",1,,false,b,y\r\n"
+}
+
+fn errors() -> List<Str> {
+    let bad = ["a,\"b", "a,b\n\"x\"y,z", "a,b\nx\"y\",z", "a\rb", "a,b\n\"open,\nstill\nopen"]
+    let mut out = []
+    for t in bad {
+        match csv.parse(t) {
+            Ok(_) => out.push("ok"),
+            Err(e) => out.push(e),
+        }
+    }
+    let typed = [
+        "item,qty,price,paid,type\npen,x,1.5,true,a\n",
+        "item,qty,price,paid,type\npen,1,cheap,true,a\n",
+        "item,qty,price,paid,type\npen,1,1.0,yes,a\n",
+        "item,qty,price,paid\npen,1,1.0,true\n",
+        "item,qty,price,paid,type\npen,1\n",
+        "item,item,qty\n",
+    ]
+    for t in typed {
+        let r: Result<List<Sale>, Str> = csv.decode(t)
+        match r { Ok(_) => out.push("ok"), Err(e) => out.push(e) }
+    }
+    out
+}
+
+fn main() -> Result<Unit, Str> uses Io {
+    print(csv.parse("a,b\r\n1,2")?)
+    print(csv.parse("\"a,b\",\"say \"\"hi\"\"\",\"two\nlines\"\nnext,,")?)
+    let sales: List<Sale> = csv.decode(sales_text())?
+    print(sales)
+    print(csv.encode(sales))
+    print(csv.format([["a,b", "c\"d", "e\nf", "g\rh", ""], ["plain"]]))
+    for e in errors() {
+        print(e)
+    }
+    Ok(())
+}
+
+test "records, fields and line ends" {
+    expect csv.parse("")? == []
+    expect csv.parse("a,b\n1,2\n")? == [["a", "b"], ["1", "2"]]
+    expect csv.parse("a,b\r\n1,2")? == [["a", "b"], ["1", "2"]]
+    expect csv.parse("a,b\r\n1,2\r\n")? == [["a", "b"], ["1", "2"]]
+    expect csv.parse("a,,c")? == [["a", "", "c"]]
+    expect csv.parse("a,")? == [["a", ""]]
+    expect csv.parse("a\n\nb")? == [["a"], [""], ["b"]]
+    expect csv.parse(" a , b ")? == [[" a ", " b "]]
+}
+
+test "quoted fields hold commas, doubled quotes and line ends" {
+    expect csv.parse("\"a,b\",c")? == [["a,b", "c"]]
+    expect csv.parse("\"say \"\"hi\"\"\",x")? == [["say \"hi\"", "x"]]
+    expect csv.parse("\"two\nlines\",z\nnext,row")? == [["two\nlines", "z"], ["next", "row"]]
+    expect csv.parse("\"two\r\nlines\",z\r\n")? == [["two\r\nlines", "z"]]
+    expect csv.parse("\"\"")? == [[""]]
+    expect csv.parse("\"\",\"\"")? == [["", ""]]
+}
+
+test "errors say where" {
+    let es = errors()
+    expect es[0] == "line 1, column 3: this quote is never closed"
+    expect es[1] == "line 2, column 4: `y` after a closing quote: expected `,` or a line end"
+    expect es[2]
+        == "line 2, column 2: a quote inside a field that does not start with one: quote the whole field"
+    expect es[3] == "line 1, column 2: a carriage return that does not end the line"
+    expect es[4] == "line 2, column 1: this quote is never closed"
+}
+
+test "rows into records" {
+    let sales: List<Sale> = csv.decode(sales_text())?
+    expect sales == [
+        Sale { item: "pen", qty: 2, price: Some(1.5), paid: true, type_: "a" },
+        Sale { item: "cap, red", qty: 1, price: None, paid: false, type_: "b" },
+    ]
+    expect csv.encode(sales)
+        == "item,qty,price,paid,type\npen,2,1.5,true,a\n\"cap, red\",1,,false,b\n"
+    let back: List<Sale> = csv.decode(csv.encode(sales))?
+    expect back == sales
+    let none: List<Sale> = csv.decode("")?
+    expect none == []
+    expect csv.encode(none) == "item,qty,price,paid,type\n"
+}
+
+test "typed errors name the line and the column" {
+    let es = errors()
+    expect es[5] == "line 2, column qty: expected Int, found \"x\""
+    expect es[6] == "line 2, column price: expected Float, found \"cheap\""
+    expect es[7] == "line 2, column paid: expected Bool (true or false), found \"yes\""
+    expect es[8] == "line 2, column type: the header has no such column"
+    expect es[9] == "line 2: 2 field(s), but the header has 5"
+    expect es[10] == "line 1: the column `item` is in the header twice"
+}
+
+test "format quotes only what it must, and parse reads it back" {
+    let rows = [["a,b", "say \"x\""], ["multi\nline", ""], ["plain", "1"], ["cr\rhere", " "]]
+    expect csv.parse(csv.format(rows))? == rows
+    expect csv.format([["a", "b"]]) == "a,b\n"
+}

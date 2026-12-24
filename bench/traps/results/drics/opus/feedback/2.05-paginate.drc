@@ -1,0 +1,46 @@
+type Page {
+    items: List<Str>
+    page: Int
+    total_pages: Int
+    has_next: Bool
+}
+
+fn page_of(items: List<Str>, page: Int, size: Int) -> Result<Page, Str> {
+    if size < 1 or size > 100 { return Err("bad page size") }
+    if page < 1 { return Err("bad page") }
+    let total_pages = max(1, (items.len() + size - 1) / size)
+    if page > total_pages {
+        return Err("page ${page} of ${total_pages} does not exist")
+    }
+    let start = (page - 1) * size
+    let end = min(start + size, items.len())
+    Ok(Page {
+        items: items.slice(start, end),
+        page: page,
+        total_pages: total_pages,
+        has_next: page < total_pages,
+    })
+}
+
+test "first page" {
+    let items: List<Str> = ["a0", "b1", "c2", "d3", "e4"]
+    expect page_of(items, 1, 2) == Ok(Page { items: ["a0", "b1"], page: 1, total_pages: 3, has_next: true })
+}
+
+test "last page may be short" {
+    let items: List<Str> = ["a0", "b1", "c2", "d3", "e4"]
+    expect page_of(items, 3, 2) == Ok(Page { items: ["e4"], page: 3, total_pages: 3, has_next: false })
+}
+
+test "empty list has one empty page" {
+    let items: List<Str> = []
+    expect page_of(items, 1, 10) == Ok(Page { items: [], page: 1, total_pages: 1, has_next: false })
+}
+
+test "errors in order" {
+    let items: List<Str> = ["a0", "b1"]
+    expect page_of(items, 0, 0) == Err("bad page size")
+    expect page_of(items, 1, 101) == Err("bad page size")
+    expect page_of(items, 0, 1) == Err("bad page")
+    expect page_of(items, 3, 1) == Err("page 3 of 2 does not exist")
+}

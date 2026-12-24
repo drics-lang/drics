@@ -1,0 +1,98 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -108,9 +108,12 @@
+                     journal.write_lines(cfg.audit_path, [held, checkout.reject_event(rj)])?
+                 },
+                 None => {
++                    let low = inventory.newly_low(stock, placed.stock, order.lines)
++                    let mut events = low.map(fn(item) { checkout.reorder_event(item) })
++                    events.push(checkout.receipt_event(placed.receipt))
+                     stock = placed.stock
+                     receipts.push(placed.receipt)
+-                    journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])?
++                    journal.write_lines(cfg.audit_path, events)?
+                     let got = loyalty.earned(placed.receipt)
+                     if got > 0 {
+                         points = loyalty.add(points, order.customer, got)
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -70,6 +70,11 @@
+     "ORDER ${r.order_id} ${r.customer_id} ${r.total}"
+ }
+ 
++// The audit line of a product an accepted order has left at or below its reorder level.
++pub fn reorder_event(item: model.StockItem) -> Str {
++    "REORDER ${item.sku} ${item.units}"
++}
++
+ // The audit line of a rejected order.
+ pub fn reject_event(rj: model.Reject) -> Str {
+     "REJECT ${rj.order_id} ${rj.reason}"
+--- a/shop/inventory.drc
++++ b/shop/inventory.drc
+@@ -72,6 +72,26 @@
+     stock.values().filter(fn(item) { item.units <= item.reorder_at })
+ }
+ 
++// The items of `lines` that are above their reorder level in `before` and at or below it in
++// `after`, as they are in `after`, in the order first seen in `lines`.
++pub fn newly_low(
++    before: Map<Str, model.StockItem>,
++    after: Map<Str, model.StockItem>,
++    lines: List<model.Line>,
++) -> List<model.StockItem> {
++    let mut out = []
++    for ln in needed(lines) {
++        if let Some(old) = before.get(ln.sku) {
++            if let Some(new) = after.get(ln.sku) {
++                if old.units > old.reorder_at and new.units <= new.reorder_at {
++                    out.push(new)
++                }
++            }
++        }
++    }
++    out
++}
++
+ // All units in stock.
+ pub fn total_units(stock: Map<Str, model.StockItem>) -> Int {
+     stock.values().fold(0, fn(acc, item) { acc + item.units })
+@@ -102,6 +122,22 @@
+     expect reserve(stock, [line("ZZ-99", 1)]) == Err("out of stock: ZZ-99 (have 0, need 1)")
+ }
+ 
++test "newly low: only items that cross their reorder level, in item order" {
++    let stock = sample()
++    // KB-01 lands exactly on its level, BK-07 goes below, CB-02 stays above.
++    let lines = [line("BK-07", 1), line("CB-02", 1), line("KB-01", 4), line("BK-07", 1), line("KB-01", 3)]
++    let left = reserve(stock, lines)?
++    expect newly_low(stock, left, lines).map(fn(i) { (i.sku, i.units) })
++        == [("BK-07", 0), ("KB-01", 3)]
++}
++
++test "newly low: an item already at its level is not reported again" {
++    let stock = sample()
++    let lines = [line("MS-03", 1)]
++    let left = reserve(stock, lines)?
++    expect newly_low(stock, left, lines).is_empty()
++}
++
+ test "low stock" {
+     let stock = sample()
+     expect low_stock(stock).map(fn(i) { i.sku }) == ["MS-03"]
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -91,6 +91,13 @@
+     expect checkout.receipt_event(r) == "ORDER A1 ann ${r.total}"
+ }
+ 
++test "reorder line of a placed order" {
++    let o = order("A1", "ann", one("KB-01", 8), [], "standard")
++    let p = checkout.place(context(false), o, stock())?
++    let low = inventory.newly_low(stock(), p.stock, o.lines)
++    expect low.map(fn(i) { checkout.reorder_event(i) }) == ["REORDER KB-01 2"]
++}
++
+ test "rejections" {
+     let ctx = context(false)
+     expect checkout.place(ctx, order("A", "zed", one("KB-01", 1), [], "standard"), stock()).is_err()

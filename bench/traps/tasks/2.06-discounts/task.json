@@ -1,0 +1,146 @@
+{
+  "category": 2,
+  "title": "Apply discounts; the price never drops below cost",
+  "description": "Write `final_price(price_cents, cost_cents, discounts)`, the price after applying `discounts` in order.\n\nA `percent` discount with amount A takes A percent of the current price off, where the amount taken off is rounded down to whole cents (so 15% of 999 takes off 149, leaving 850). A `fixed` discount takes `amount` cents off. Invariants: the price never drops below `cost_cents`: after each discount, a price below cost becomes exactly `cost_cents`. And so the price is never negative.\n\nErrors, checked in this order before any discount is applied:\n1. `bad price` when `price_cents` or `cost_cents` is negative;\n2. `cost above price` when `cost_cents` is greater than `price_cents`;\n3. then each discount in list order: `bad percent A` when a percent amount is below 0 or above 100, `bad fixed A` when a fixed amount is negative, `unknown discount KIND` for any other kind.\nPrices can be as large as 10^12 cents.",
+  "types": {
+    "drics": "type Discount {\n    kind: Str\n    amount: Int\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Discount:\n    kind: str\n    amount: int"
+  },
+  "signatures": {
+    "drics": [
+      "fn final_price(price_cents: Int, cost_cents: Int, discounts: List<Discount>) -> Result<Int, Str>"
+    ],
+    "python": [
+      "def final_price(price_cents: int, cost_cents: int, discounts: list[Discount]) -> int:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "final_price(1000, 500, [Discount { kind: \"percent\", amount: 10 }]) == Ok(900)",
+      "python": "final_price(1000, 500, [Discount(\"percent\", 10)]) == 900"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "final_price(1000, 900, [Discount { kind: \"fixed\", amount: 300 }]) == Ok(900)",
+      "python": "final_price(1000, 900, [Discount(\"fixed\", 300)]) == 900"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics": "final_price(1000, 0, [Discount { kind: \"percent\", amount: 101 }]) == Err(\"bad percent 101\")",
+      "python": "raises(lambda: final_price(1000, 0, [Discount(\"percent\", 101)]), \"bad percent 101\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(999, 0, [Discount { kind: \"percent\", amount: 15 }]) == Ok(850)",
+      "python": "final_price(999, 0, [Discount(\"percent\", 15)]) == 850"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(999, 0, [Discount { kind: \"percent\", amount: 50 }]) == Ok(500)",
+      "python": "final_price(999, 0, [Discount(\"percent\", 50)]) == 500"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(1, 0, [Discount { kind: \"percent\", amount: 99 }]) == Ok(1)",
+      "python": "final_price(1, 0, [Discount(\"percent\", 99)]) == 1"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(1000, 0, [Discount { kind: \"percent\", amount: 100 }]) == Ok(0)",
+      "python": "final_price(1000, 0, [Discount(\"percent\", 100)]) == 0"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(1000, 100, [Discount { kind: \"fixed\", amount: 950 }, Discount { kind: \"percent\", amount: 50 }]) == Ok(100)",
+      "python": "final_price(1000, 100, [Discount(\"fixed\", 950), Discount(\"percent\", 50)]) == 100"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(1000, 0, [Discount { kind: \"fixed\", amount: 2000 }]) == Ok(0)",
+      "python": "final_price(1000, 0, [Discount(\"fixed\", 2000)]) == 0"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(1000, 0, []) == Ok(1000)",
+      "python": "final_price(1000, 0, []) == 1000"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(500, 600, []) == Err(\"cost above price\")",
+      "python": "raises(lambda: final_price(500, 600, []), \"cost above price\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(-1, 0, []) == Err(\"bad price\")",
+      "python": "raises(lambda: final_price(-1, 0, []), \"bad price\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(100, -1, []) == Err(\"bad price\")",
+      "python": "raises(lambda: final_price(100, -1, []), \"bad price\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(100, 0, [Discount { kind: \"fixed\", amount: -5 }]) == Err(\"bad fixed -5\")",
+      "python": "raises(lambda: final_price(100, 0, [Discount(\"fixed\", -5)]), \"bad fixed -5\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(100, 0, [Discount { kind: \"bogo\", amount: 1 }]) == Err(\"unknown discount bogo\")",
+      "python": "raises(lambda: final_price(100, 0, [Discount(\"bogo\", 1)]), \"unknown discount bogo\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(100, 0, [Discount { kind: \"percent\", amount: 10 }, Discount { kind: \"percent\", amount: -1 }]) == Err(\"bad percent -1\")",
+      "python": "raises(lambda: final_price(100, 0, [Discount(\"percent\", 10), Discount(\"percent\", -1)]), \"bad percent -1\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(12345, 0, [Discount { kind: \"percent\", amount: 33 }, Discount { kind: \"fixed\", amount: 1 }, Discount { kind: \"percent\", amount: 33 }]) == Ok(5542)",
+      "python": "final_price(12345, 0, [Discount(\"percent\", 33), Discount(\"fixed\", 1), Discount(\"percent\", 33)]) == 5542"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(1000000000000, 0, [Discount { kind: \"percent\", amount: 7 }]) == Ok(930000000000)",
+      "python": "final_price(1000000000000, 0, [Discount(\"percent\", 7)]) == 930000000000"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics": "final_price(199, 0, [Discount { kind: \"percent\", amount: 25 }, Discount { kind: \"percent\", amount: 25 }]) == Ok(113)",
+      "python": "final_price(199, 0, [Discount(\"percent\", 25), Discount(\"percent\", 25)]) == 113"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics": "final_price(100, 100, [Discount { kind: \"percent\", amount: 0 }]) == Ok(100)",
+      "python": "final_price(100, 100, [Discount(\"percent\", 0)]) == 100"
+    }
+  ],
+  "trap": {
+    "what": "Edge cases: the discount is rounded down (not to nearest), each discount applies to the current price, the cost floor applies after each step, and all discounts are validated before any applies.",
+    "catches": "no checker; hidden tests only",
+    "drics_flag": [],
+    "python_flag": []
+  }
+}

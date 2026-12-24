@@ -1,0 +1,124 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -61,9 +61,10 @@
+             journal.write_lines(cfg.audit_path, [risk.risk_event(order.id, risk.score(ctx, order, placed.receipt)),
+                                                  checkout.reject_event(rj)])
+             continue
++        reorders = inventory.reorder_events(stock, placed.stock, order.lines)
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, reorders + [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -54,6 +54,23 @@
+     return out
+ 
+ 
++def reorder_events(before: dict, after: dict, lines) -> list:
++    """The ``REORDER sku units`` lines for the products the lines take down to their reorder level.
++
++    A product counts when it was above its reorder level in ``before`` and is at or below it in
++    ``after``; the units left are those in ``after``. The lines come in the order the products
++    first appear in the order's items.
++    """
++    out = []
++    for ln in needed(lines):
++        old, new = before.get(ln.sku), after.get(ln.sku)
++        if old is None or new is None:
++            continue
++        if old.units > old.reorder_at and new.units <= new.reorder_at:
++            out.append(f"REORDER {ln.sku} {new.units}")
++    return out
++
++
+ def low_stock(stock: dict) -> list:
+     """Items at or below their reorder level, sorted by sku."""
+     return [stock[s] for s in sorted(stock) if stock[s].units <= stock[s].reorder_at]
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,18 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_reorder_line_comes_just_before_the_order(self):
++        # B102 takes MN-09 from 4 to 3 (reorder_at 3): one REORDER line, right before its ORDER line.
++        # B107 wants 4 more MN-09 than is left and is rejected, so it adds none; MS-03 is at its
++        # reorder level before B100 and so does not count.
++        with mock.patch.dict(os.environ, {"SHOP_RUN": "t2"}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        reorders = [l for l in log if l.startswith("REORDER ")]
++        self.assertEqual(reorders, ["REORDER MN-09 3"])
++        order_line = next(l for l in log if l.startswith("ORDER B102 "))
++        self.assertEqual(log[log.index(order_line) - 1], "REORDER MN-09 3")
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_inventory.py
++++ b/tests/test_inventory.py
+@@ -0,0 +1,60 @@
++import unittest
++
++from shop import inventory
++from shop.model import Line, StockItem
++from tests import helpers
++
++
++class ReorderEventsTest(unittest.TestCase):
++    def setUp(self):
++        self.stock = inventory.parse_stock(helpers.STOCK)
++
++    def placed(self, items):
++        """The stock after the order's items are taken, and the items as Lines."""
++        o = helpers.order("A", "ann", items)
++        return inventory.reserve(self.stock, o.lines), o.lines
++
++    def test_crossing_the_reorder_level_writes_a_line(self):
++        after, lines = self.placed([("KB-01", 7)])
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines), ["REORDER KB-01 3"])
++
++    def test_staying_above_the_level_writes_nothing(self):
++        after, lines = self.placed([("KB-01", 6)])
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines), [])
++
++    def test_already_at_the_level_before_the_order_writes_nothing(self):
++        # MS-03 is at its reorder level (5 of 5) before the order: it is not above the level.
++        after, lines = self.placed([("MS-03", 1)])
++        self.assertEqual(after["MS-03"].units, 4)
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines), [])
++
++    def test_already_below_the_level_writes_nothing(self):
++        before = {"KB-01": StockItem("KB-01", 3, 3)}
++        after = {"KB-01": StockItem("KB-01", 2, 3)}
++        self.assertEqual(inventory.reorder_events(before, after, (Line("KB-01", 1),)), [])
++
++    def test_lines_come_in_the_order_of_the_items(self):
++        after, lines = self.placed([("BK-07", 1), ("CB-02", 1), ("KB-01", 7)])
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines),
++                         ["REORDER BK-07 1", "REORDER KB-01 3"])
++        after, lines = self.placed([("KB-01", 7), ("BK-07", 1)])
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines),
++                         ["REORDER KB-01 3", "REORDER BK-07 1"])
++
++    def test_a_product_on_two_items_is_counted_once(self):
++        after, lines = self.placed([("KB-01", 4), ("CB-02", 1), ("KB-01", 3)])
++        self.assertEqual(inventory.reorder_events(self.stock, after, lines), ["REORDER KB-01 3"])
++
++    def test_the_stock_passed_in_is_not_changed(self):
++        after, lines = self.placed([("KB-01", 7)])
++        before_copy = dict(self.stock)
++        inventory.reorder_events(self.stock, after, lines)
++        self.assertEqual(self.stock, before_copy)
++        self.assertEqual(self.stock["KB-01"].units, 10)
++
++    def test_an_unknown_sku_is_skipped(self):
++        self.assertEqual(inventory.reorder_events(self.stock, self.stock, [Line("ZZ-9", 1)]), [])
++
++
++if __name__ == "__main__":
++    unittest.main()

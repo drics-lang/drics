@@ -1,0 +1,79 @@
+fn lru(capacity: Int, ops: List<Str>) -> Result<List<Int>, Str>
+    requires capacity > 0
+{
+    let mut values: Map<Int, Int> = Map()
+    let mut last_used: Map<Int, Int> = Map()   // key -> index of its latest use in history
+    let mut history: List<Int> = []            // keys in order of use, with stale entries
+    let mut head = 0                           // entries before this are all stale
+    let mut out: List<Int> = []
+    let mut number = 0
+
+    for op in ops {
+        number = number + 1
+        let w = op.words()
+        if w.is_empty() {
+            return Err("op ${number}: empty op")
+        }
+        let cmd = w[0]
+        let is_put = cmd == "put"
+        if not is_put and cmd != "get" {
+            return Err("op ${number}: unknown command: ${cmd}")
+        }
+        let mut expected = 2
+        if is_put {
+            expected = 3
+        }
+        if w.len() != expected {
+            return Err("op ${number}: wrong number of arguments")
+        }
+        let key = match w[1].parse_int() {
+            Ok(n) => n,
+            Err(_) => return Err("op ${number}: bad number: ${w[1]}"),
+        }
+
+        if is_put {
+            let value = match w[2].parse_int() {
+                Ok(n) => n,
+                Err(_) => return Err("op ${number}: bad number: ${w[2]}"),
+            }
+            values[key] = value
+            last_used[key] = history.len()
+            history.push(key)
+
+            if values.len() > capacity {
+                // skip entries that were used again later or already evicted
+                while last_used.get(history[head]).unwrap_or(-1) != head {
+                    head = head + 1
+                }
+                let victim = history[head]
+                values.remove(victim)
+                last_used.remove(victim)
+                head = head + 1
+            }
+        } else {
+            match values.get(key) {
+                Some(v) => {
+                    out.push(v)
+                    last_used[key] = history.len()
+                    history.push(key)
+                },
+                None => {
+                    out.push(-1)
+                },
+            }
+        }
+    }
+    Ok(out)
+}
+
+test "basic eviction" {
+    expect lru(2, ["put 1 10", "put 2 20", "get 1", "put 3 30", "get 2", "get 3", "get 1"]) == Ok([10, -1, 30, 10])
+}
+
+test "replace value" {
+    expect lru(1, ["put 5 50", "get 5", "put 5 55", "get 5", "get 6"]) == Ok([50, 55, -1])
+}
+
+test "unknown command" {
+    expect lru(2, ["put 1 1", "del 1", "get x"]) == Err("op 2: unknown command: del")
+}

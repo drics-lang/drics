@@ -1,0 +1,91 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -4,6 +4,7 @@
+ // `drics run shop/app.drc`. Exit status 0, or 1 with a message on stderr when a setting or a data
+ // file is bad.
+ import shop.activity
++import shop.audit
+ import shop.billing
+ import shop.checkout
+ import shop.config
+@@ -82,11 +83,18 @@
+     Ok(Taken { stock: left, refunds, refused })
+ }
+ 
++// The number of this run's first invoice: it continues from the audit log, and is
++// SHOP_INVOICE_START (default 1) while the log has no invoices.
++fn first_invoice_number(audit_path: Str) -> Result<Int, Str> uses File, Env {
++    let start = settings.get_int("INVOICE_START", 1)?
++    Ok(billing.first_number(audit.read_log(audit_path), start))
++}
++
+ // Place every order, write the audit log, return the report.
+ fn run(cfg: config.Config) -> Result<Str, Str> uses File, Env {
+     let data = load(cfg)?
+     let ctx = data.ctx
+-    let first_invoice = settings.get_int("INVOICE_START", 1)?
++    let first_invoice = first_invoice_number(cfg.audit_path)?
+     activity.record("RUN", "start ${cfg.run_id}")?
+     let taken = take_returns(cfg, ctx, data.stock, data.returns)?
+     let mut stock = taken.stock
+@@ -151,3 +159,9 @@
+     print(out)
+     Ok(())
+ }
++
++test "invoice numbers continue from the audit log" uses File, Env {
++    let path = "audit/test-invoice-numbers.log"
++    write_file(path, "RUN start d1\nINVOICE 41 A1 100\nINVOICE 42 A2 200\nRUN end d1\n")?
++    expect first_invoice_number(path)? == 43
++}
+--- a/shop/billing.drc
++++ b/shop/billing.drc
+@@ -1,7 +1,7 @@
+ // shop/billing.drc: invoices, due dates and installments.
+ //
+ // Every accepted order gets one invoice. Invoices are numbered in order, from the first number the
+-// job passes in. Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
++// job passes in, which continues from the audit log (`first_number`). Gold customers pay in 30 days, silver in 14, basic in 7. A gold invoice of at least
+ // 500.00 is paid in three installments that differ by at most a cent.
+ import shop.model
+ import shop.money
+@@ -54,6 +54,21 @@
+     out
+ }
+ 
++// The number of a run's first invoice: one more than the highest number on the INVOICE lines of
++// the audit log's text, or `start` when there is none.
++pub fn first_number(log: Str, start: Int) -> Int {
++    let mut highest = None
++    for line in log.lines() {
++        let words = line.words()
++        if words.len() > 1 and words[0] == "INVOICE" {
++            if let Ok(n) = words[1].parse_int() {
++                highest = Some(max(n, highest.unwrap_or(n)))
++            }
++        }
++    }
++    highest.map(fn(n) { n + 1 }).unwrap_or(start)
++}
++
+ // The audit line of an invoice.
+ pub fn invoice_event(inv: model.Invoice) -> Str {
+     "INVOICE ${inv.number} ${inv.order_id} ${inv.total}"
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -180,6 +180,15 @@
+     expect billing.invoice_label(42) == "INV-0042"
+ }
+ 
++test "the first invoice number follows the highest in the log" {
++    expect billing.first_number("", 1) == 1
++    expect billing.first_number("RUN start d1\nORDER A1 ann 100\n", 500) == 500
++    // the highest number, not the last line's
++    expect billing.first_number("INVOICE 9 A1 100\nINVOICE 10 A2 100\nINVOICE 3 A3 100\n", 1) == 11
++    // the log wins over the start setting
++    expect billing.first_number("INVOICE 7 A1 100\n", 500) == 8
++}
++
+ test "installments" {
+     let inv = billing.make_invoice(1, big())
+     expect inv.installments.len() == 3

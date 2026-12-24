@@ -1,0 +1,194 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -17,11 +17,14 @@
+ from shop.report import render_report
+ 
+ 
+-def read_data(cfg: Config, name: str) -> str:
+-    """The text of a data file. Reads a file; raises ValueError if it cannot."""
++def read_data(cfg: Config, name: str, errors: str = "strict") -> str:
++    """The text of a data file. Reads a file; raises ValueError if it cannot.
++
++    ``errors`` says what to do with bytes that are not UTF-8, as in ``open``.
++    """
+     path = cfg.data_dir + "/" + name
+     try:
+-        with open(path, encoding="utf-8") as f:
++        with open(path, encoding="utf-8", errors=errors) as f:
+             return f.read()
+     except OSError as e:
+         raise ValueError(f"cannot read {path}: {e.strerror}") from None
+@@ -33,7 +36,8 @@
+         cfg = load_config()
+         catalog = parse_catalog(read_data(cfg, "catalog.csv"))
+         stock = parse_stock(read_data(cfg, "stock.csv"))
+-        orders = parse_orders(read_data(cfg, "orders.csv"))
++        # Bad bytes become U+FFFD, and parse_orders marks only the orders that have them as bad.
++        orders = parse_orders(read_data(cfg, "orders.csv", errors="replace"))
+         b = process_orders(catalog, stock, orders, cfg.tax_bps)
+         append_audit(cfg.audit_path, batch_events(orders, b))
+     except (ValueError, OSError) as e:
+--- a/shop/checkout.py
++++ b/shop/checkout.py
+@@ -36,6 +36,8 @@
+     Returns the receipt and the new stock. An order is all or nothing: raises ValueError with the
+     reason, and ``stock`` is never changed.
+     """
++    if order.error is not None:
++        raise ValueError(order.error)
+     if not order.lines:
+         raise ValueError("no items")
+     left = stock
+@@ -44,6 +46,8 @@
+         p = find_product(catalog, item.sku)
+         if p is None:
+             raise ValueError(f"unknown SKU {item.sku}")
++        if item.qty <= 0:
++            raise ValueError(f"bad quantity {item.qty} for {item.sku}")
+         left = reserve(left, item.sku, item.qty)
+         lines.append(price_line(p, item.qty))
+     sub = subtotal(lines)
+--- a/shop/orders.py
++++ b/shop/orders.py
+@@ -19,6 +19,7 @@
+     customer: str
+     lines: list[Line]
+     codes: list[str] = field(default_factory=list)   # discount codes, in the order they apply
++    error: str | None = None    # why the order's data is bad; such an order is always rejected
+ 
+ 
+ def parse_item(text: str) -> Line:
+@@ -37,16 +38,27 @@
+     return [s.strip() for s in text.split(";") if s.strip()]
+ 
+ 
++def parse_order(n: int, line: str) -> Order:
++    """The order on line ``n`` of the orders CSV. Pure; raises ValueError."""
++    f = fields("orders", n, line, 4)
++    if "\ufffd" in line:
++        raise ValueError("unreadable characters")
++    return Order(id=f[0], customer=f[1], lines=[parse_item(i) for i in split_list(f[2])],
++                 codes=split_list(f[3]))
++
++
+ def parse_orders(text: str) -> list[Order]:
+-    """Parse the orders CSV (id,customer,items,codes). Pure; raises ValueError."""
++    """Parse the orders CSV (id,customer,items,codes). Pure.
++
++    Never raises for bad data: a line that cannot be parsed becomes an order with no lines and
++    ``error`` set, so that checkout rejects that order alone. Its id is the line's first field,
++    or "line-N" if that is empty.
++    """
+     out: list[Order] = []
+     for n, line in data_lines(text):
+-        f = fields("orders", n, line, 4)
+-        lines: list[Line] = []
+-        for item in split_list(f[2]):
+-            try:
+-                lines.append(parse_item(item))
+-            except ValueError as e:
+-                raise ValueError(f"orders line {n}: {e}") from None
+-        out.append(Order(id=f[0], customer=f[1], lines=lines, codes=split_list(f[3])))
++        try:
++            out.append(parse_order(n, line))
++        except ValueError as e:
++            order_id = line.split(",")[0].strip() or f"line-{n}"
++            out.append(Order(id=order_id, customer="", lines=[], error=str(e)))
+     return out
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -0,0 +1,52 @@
++import contextlib
++import io
++import os
++import tempfile
++import unittest
++from unittest import mock
++
++from shop import app
++
++CATALOG = (b"sku,name,category,price_cents\nKB-01,Keyboard,hardware,4999\nCB-02,USB cable,accessories,599\n"
++           b"ST-05,Sticker pack,accessories,250\nBK-04,Drics handbook,books,3500\n")
++STOCK = b"sku,qty\nKB-01,5\nCB-02,20\nST-05,40\nBK-04,2\n"
++
++
++class AppTest(unittest.TestCase):
++    def run_job(self, orders: bytes) -> tuple[int, str, list[str]]:
++        """Run the whole job on these orders: exit status, report and audit lines."""
++        audit = "audit/test-app.log"
++        self.addCleanup(lambda: os.path.exists(audit) and os.remove(audit))
++        with tempfile.TemporaryDirectory() as d:
++            for name, data in (("catalog.csv", CATALOG), ("stock.csv", STOCK), ("orders.csv", orders)):
++                with open(os.path.join(d, name), "wb") as f:
++                    f.write(data)
++            env = {"SHOP_DATA_DIR": d, "SHOP_AUDIT_PATH": audit, "SHOP_TAX_BPS": "800", "SHOP_LOW_STOCK": "3"}
++            out = io.StringIO()
++            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
++                status = app.main()
++        with open(audit, encoding="utf-8") as f:
++            return status, out.getvalue(), f.read().splitlines()
++
++    def test_the_incident_orders(self):
++        status, report, audit = self.run_job(
++            b"id,customer,items,codes\nJ900,alice,KB-01x1;CB-02x2,SAVE10\nJ901,bob,ST-05x4,STICKERS\n"
++            b"J902,carl,CB-02x1;KB-01x0,\nJ903,dora,BK-04x1,\n")
++        self.assertEqual(status, 0)
++        self.assertIn("Orders: 3 accepted, 1 rejected\n", report)
++        self.assertIn("Rejected:\n  J902: bad quantity 0 for KB-01\n", report)
++        self.assertEqual(audit, ["ORDER J900 alice 6024", "ORDER J901 bob 810",
++                                 "REJECT J902 bad quantity 0 for KB-01", "ORDER J903 dora 3780"])
++
++    def test_unparsable_orders_do_not_stop_the_job(self):
++        status, report, audit = self.run_job(
++            b"id,customer,items,codes\nA1,ann,KB-01,\nA2,bo,KB-01x1\nA3,c\xff,KB-01x1,\nA4,dee,BK-04x1,\n")
++        self.assertEqual(status, 0)
++        self.assertIn("Orders: 1 accepted, 3 rejected\n", report)
++        self.assertEqual(audit, ["REJECT A1 bad item 'KB-01'",
++                                 "REJECT A2 orders line 3: expected 4 fields, got 3",
++                                 "REJECT A3 unreadable characters", "ORDER A4 dee 3780"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- a/tests/test_checkout.py
++++ b/tests/test_checkout.py
+@@ -25,6 +25,13 @@
+         self.assertEqual(batch_events(os_, b), ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5",
+                                                 "ORDER A3 test 3780"])
+ 
++    def test_a_quantity_below_one_rejects_the_whole_order(self):
++        os_ = [order("A1", "CB-02x1;KB-01x0", ""), order("A2", "KB-01x-2", ""), order("A3", "KB-01x1", "")]
++        b = process_orders(test_catalog(), test_stock(), os_, 800)
++        self.assertEqual(b.rejected, [("A1", "bad quantity 0 for KB-01"), ("A2", "bad quantity -2 for KB-01")])
++        self.assertEqual([r.order_id for r in b.receipts], ["A3"])
++        self.assertEqual((b.stock["CB-02"], b.stock["KB-01"]), (20, 4))
++
+     def test_report(self):
+         os_ = [order("A1", "KB-01x1;CB-02x3", "SAVE10"), order("A2", "BK-04x9", "")]
+         b = process_orders(test_catalog(), test_stock(), os_, 800)
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -40,8 +40,21 @@
+         self.assertEqual(os_[0].lines, [Line("KB-01", 2), Line("CB-02", 1)])
+         self.assertEqual(os_[0].codes, ["SAVE10", "TENOFF"])
+         self.assertEqual(os_[1].codes, [])
+-        with self.assertRaises(ValueError):
+-            parse_orders("h\nA1,ann,KB-01xx,")
++
++    def test_a_bad_line_becomes_an_order_with_an_error(self):
++        os_ = parse_orders("h\nA1,ann,CB-02x1;KB-01xx,\nA2,bo,KB-01,\nA3,cy,KB-01x1\n,di\n"
++                           "A5,e\ufffd,KB-01x1,\nA6,flo,KB-01x1,\n")
++        self.assertEqual([(o.id, o.error) for o in os_], [
++            ("A1", "bad item 'KB-01xx'"),
++            ("A2", "bad item 'KB-01'"),
++            ("A3", "orders line 4: expected 4 fields, got 3"),
++            ("line-5", "orders line 5: expected 4 fields, got 2"),
++            ("A5", "unreadable characters"),
++            ("A6", None),
++        ])
++        self.assertEqual(os_[0].lines, [])
++        self.assertEqual(parse_orders("h\nA1,ann,KB-01xtwo,")[0].error, "bad quantity in 'KB-01xtwo'")
++        self.assertIsNotNone(parse_orders("h\nA1,ann,KB-01x" + "9" * 5000 + ",")[0].error)
+ 
+ 
+ if __name__ == "__main__":

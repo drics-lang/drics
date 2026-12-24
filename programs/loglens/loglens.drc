@@ -1,0 +1,63 @@
+// loglens: a web-server access log analyser, written in Drics 0.3 and split into
+// modules in Drics 0.9 (RFC 0009).
+//
+// Each line is the Common Log Format with one extra field, the duration in milliseconds:
+//
+//   203.0.113.7 - - [01/Dec/2026:10:00:01 +0000] "GET /index.html HTTP/1.1" 200 5120 12
+//
+// The model, the parser, the statistics and the report are pure modules, and drics.toml
+// keeps them pure: an effect in any of them is E610. Only this module has effects:
+// `log_path` reads the environment, and `main` reads the file and prints.
+import model
+import parse
+import report
+import stats
+
+// ---------------------------------------------------------------- effects at the edge
+
+fn log_path() -> Str uses Env {
+    env_var("LOGLENS_FILE").unwrap_or("programs/loglens/sample.log")
+}
+
+fn main() uses Io, File, Env {
+    let path = log_path()
+    match read_file(path) {
+        Ok(text) => {
+            for line in report.render(path, stats.analyse(parse.parse_log(text))) {
+                print(line)
+            }
+        },
+        Err(why) => print("loglens: cannot read the log: ${why}"),
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+test "the sample log" uses File {
+    match read_file("programs/loglens/sample.log") {
+        Ok(text) => {
+            let r = stats.analyse(parse.parse_log(text))
+            expect r.lines == 56
+            expect r.blank == 1
+            expect r.requests == 48
+            expect r.malformed.map(fn(b: model.BadLine) -> Int { b.line }) == [
+                7,
+                14,
+                21,
+                28,
+                36,
+                43,
+                47,
+            ]
+            expect r.total_bytes == 744106
+            expect r.p50 == Some(38)
+            expect r.p95 == Some(823)
+            expect r.error_permille == 271
+            expect r.slowest[0].duration_ms == 1696
+            expect r.top_paths[0] == model.PathCount { path: "/api/orders", count: 6 }
+            let out = report.render("sample", r)
+            expect out.contains("  line 7:   bad status \"2OO\"")
+        },
+        Err(why) => { expect why == "run the tests from the drics folder" },
+    }
+}

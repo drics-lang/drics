@@ -1,0 +1,40 @@
+fn merge_sorted(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut i = 0
+    let mut j = 0
+    for step in range(0, a.len() + b.len()) {
+        let mut take_a = false
+        if i < a.len() {
+            if j < b.len() {
+                take_a = a[i] <= b[j]
+            } else {
+                take_a = true
+            }
+        }
+        if take_a {
+            out.push(a[i])
+            i = i + 1
+        } else {
+            out.push(b[j])
+            j = j + 1
+        }
+    }
+    out
+}
+
+test "merges interleaved lists" {
+    expect merge_sorted([1, 4, 9], [2, 3, 10]) == [1, 2, 3, 4, 9, 10]
+}
+
+test "merges two empty lists" {
+    expect merge_sorted([], []) == []
+}
+
+test "keeps duplicates" {
+    expect merge_sorted([1, 1], [1]) == [1, 1, 1]
+}
+
+test "one side empty" {
+    expect merge_sorted([], [5, 6]) == [5, 6]
+    expect merge_sorted([5, 6], []) == [5, 6]
+}

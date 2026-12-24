@@ -1,0 +1,20 @@
+type Ticket {
+    id: Str
+    status: Str
+    assignee: Option<Str>
+}
+
+fn close(tickets: List<Ticket>, ids: List<Str>) -> Result<List<Ticket>, Str> {
+    for id in ids {
+        if not tickets.any(fn(t) { t.id == id }) { return Err("no ticket ${id}") }
+    }
+    let out = tickets
+    for i in range(0, out.len()) {
+        if ids.contains(out[i].id) {
+            let mut t = out[i]
+            t.status = "closed"
+            t.assignee = None
+        }
+    }
+    Ok(out)
+}

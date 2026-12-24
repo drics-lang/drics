@@ -1,0 +1,133 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: Map<Str, Ty> = Map()
+    let found = check(t, env)?
+    Ok(type_name(found))
+}
+
+fn type_name(ty: Ty) -> Str {
+    match ty {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => {
+            let right = type_name(b)
+            let mut left = type_name(a)
+            if is_function(a) { left = "(" + left + ")" }
+            left + " -> " + right
+        }
+    }
+}
+
+fn is_function(ty: Ty) -> Bool {
+    match ty {
+        TFun(_, _) => true,
+        _ => false,
+    }
+}
+
+fn bind(env: Map<Str, Ty>, name: Str, ty: Ty) -> Map<Str, Ty> {
+    let mut inner = env
+    inner.insert(name, ty)
+    inner
+}
+
+fn check(t: Term, env: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => match env.get(x) {
+            Some(found) => Ok(found),
+            None => Err("unbound variable: ${x}"),
+        },
+        Add(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if ta != TInt { return Err(add_error(ta)) }
+            if tb != TInt { return Err(add_error(tb)) }
+            Ok(TInt)
+        }
+        Eq(a, b) => {
+            let ta = check(a, env)?
+            let tb = check(b, env)?
+            if ta != tb {
+                let na = type_name(ta)
+                let nb = type_name(tb)
+                return Err("Eq operands differ: ${na} vs ${nb}")
+            }
+            if is_function(ta) {
+                let na = type_name(ta)
+                return Err("Eq cannot compare functions: ${na}")
+            }
+            Ok(TBool)
+        }
+        If(c, x, y) => {
+            let tc = check(c, env)?
+            let tx = check(x, env)?
+            let ty = check(y, env)?
+            if tc != TBool {
+                let nc = type_name(tc)
+                return Err("If condition must be Bool, got ${nc}")
+            }
+            if tx != ty {
+                let nx = type_name(tx)
+                let ny = type_name(ty)
+                return Err("If branches differ: ${nx} vs ${ny}")
+            }
+            Ok(tx)
+        }
+        Lam(x, param, body) => {
+            let out = check(body, bind(env, x, param))?
+            Ok(TFun(param, out))
+        }
+        App(f, a) => {
+            let tf = check(f, env)?
+            let ta = check(a, env)?
+            match tf {
+                TFun(p, r) => {
+                    if p != ta {
+                        let np = type_name(p)
+                        let na = type_name(ta)
+                        return Err("argument mismatch: expected ${np}, got ${na}")
+                    }
+                    Ok(r)
+                }
+                _ => {
+                    let nf = type_name(tf)
+                    Err("cannot apply a value of type ${nf}")
+                }
+            }
+        }
+        Let(x, v, body) => {
+            let tv = check(v, env)?
+            check(body, bind(env, x, tv))
+        }
+    }
+}
+
+fn add_error(ty: Ty) -> Str {
+    let name = type_name(ty)
+    "Add expects Int, got ${name}"
+}
+
+test "examples" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}

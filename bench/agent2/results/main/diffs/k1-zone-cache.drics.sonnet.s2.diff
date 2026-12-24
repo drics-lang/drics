@@ -1,0 +1,155 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -40,12 +40,12 @@
+     let catalog_src = store.read_data(dir, "catalog.csv")?
+     let customers_src = store.read_data(dir, "customers.csv")?
+     let rates_src = store.read_data(dir, "rates.csv")?
+-    let zones_src = store.read_data(dir, "zones.csv")?
++    let zones = store.load_zones(dir)?
+     let stock_src = store.read_data(dir, "stock.csv")?
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones, cfg.strict)?
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/checkout.drc
++++ b/shop/checkout.drc
+@@ -17,13 +17,12 @@
+     catalog_src: Str,
+     customers_src: Str,
+     rates_src: Str,
+-    zones_src: Str,
++    zones: Map<Str, model.Zone>,
+     strict: Bool,
+ ) -> Result<model.Context, Str> {
+     let products = catalog.parse_catalog(catalog_src)?
+     let customers = catalog.parse_customers(customers_src)?
+     let rates = tax.parse_rates(rates_src)?
+-    let zones = shipping.parse_zones(zones_src)?
+     Ok(model.Context { catalog: products, customers, rates, zones, strict })
+ }
+ 
+--- a/shop/shipping.drc
++++ b/shop/shipping.drc
+@@ -32,6 +32,27 @@
+     }
+     let nl = "\n"
+     rows.join(nl) + nl
++}
++
++// The first line of the zones cache made from this zones.csv text.
++fn cache_header(src: Str) -> Str {
++    "checksum=${text.checksum(src)}"
++}
++
++// The zones cache: the header for zones.csv text `src`, then its parsed zones.
++pub fn encode_cache(src: Str, zones: Map<Str, model.Zone>) -> Str {
++    let nl = "\n"
++    cache_header(src) + nl + encode_table(zones)
++}
++
++// The zone table inside a cache, in zones.csv form. None if the cache was not made from `src`.
++pub fn cached_table(cache: Str, src: Str) -> Option<Str> {
++    let lines = cache.lines()
++    if lines.first() != Some(cache_header(src)) {
++        return None
++    }
++    let nl = "\n"
++    Some(lines.slice(1, lines.len()).join(nl))
+ }
+ 
+ // The zone of a region. Fails with "no shipping zone for REGION".
+@@ -88,6 +109,18 @@
+     expect tx.zone == "intl"
+ }
+ 
++test "zones cache format" {
++    let zs = zones()
++    let src = "the zones.csv text"
++    let cache = encode_cache(src, zs)
++    expect cache.starts_with("checksum=${text.checksum(src)}\nregion,zone,base,per_kg\n")
++    let table = cached_table(cache, src).ok_or("no table")?
++    expect parse_zones(table) == Ok(zs)
++    expect cached_table(cache, "another text").is_none()
++    expect cached_table("", src).is_none()
++    expect cached_table(encode_table(zs), src).is_none()
++}
++
+ test "shipping costs" {
+     let ny = zone_for(zones(), "NY")?
+     expect cost(ny, 1000, "standard", 5000, false) == 620
+--- a/shop/store.drc
++++ b/shop/store.drc
+@@ -1,5 +1,7 @@
+ // shop/store.drc: reading the data files and the cache files. Reads files; writes only cache
+ // files under audit/.
++import shop.model
++import shop.shipping
+ 
+ pub fn cache_dir() -> Str {
+     "audit"
+@@ -30,3 +32,17 @@
+ pub fn write_cache(name: Str, content: Str) -> Result<Unit, Str> uses File {
+     write_file(cache_path(name), content).map_err(fn(e) { "cannot write ${cache_path(name)}" })
+ }
++
++// The shipping zones of `data_dir/zones.csv`. They are taken from the cache `zones` when it was
++// made from the same text; otherwise the file is parsed and the cache replaced.
++pub fn load_zones(data_dir: Str) -> Result<Map<Str, model.Zone>, Str> uses File {
++    let src = read_data(data_dir, "zones.csv")?
++    if let Some(cache) = read_cache("zones") {
++        if let Some(table) = shipping.cached_table(cache, src) {
++            return shipping.parse_zones(table)
++        }
++    }
++    let zones = shipping.parse_zones(src)?
++    write_cache("zones", shipping.encode_cache(src, zones))?
++    Ok(zones)
++}
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -46,7 +46,8 @@
+ }
+ 
+ pub fn context(strict: Bool) -> model.Context {
+-    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones_csv(), strict) {
++    let zones = shipping.parse_zones(zones_csv()).unwrap_or(Map())
++    match checkout.build_context(catalog_csv(), customers_csv(), rates_csv(), zones, strict) {
+         Ok(ctx) => ctx,
+         Err(_) => model.Context {
+             catalog: Map(),
+@@ -268,6 +269,31 @@
+     expect store.read_optional("data", "nope.csv").is_none()
+ }
+ 
++// Uses `audit` as the data directory, so a cache left by this test never matches real zones.
++test "the zones cache" uses File {
++    let head = "region,zone,base,per_kg\n"
++    let first = head + "NY,test-east,1,2\n"
++    write_file("audit/zones.csv", first)?
++    store.write_cache("zones", "checksum=0\n" + head + "NY,stale,9,9\n")?
++
++    // a stale cache is replaced
++    expect store.load_zones("audit")?["NY"].zone == "test-east"
++    let written = shipping.encode_cache(first, shipping.parse_zones(first)?)
++    expect store.read_cache("zones") == Some(written)
++
++    // a matching cache is used instead of zones.csv
++    let marked = "checksum=${text.checksum(first)}\n" + head + "NY,from-cache,3,4\n"
++    store.write_cache("zones", marked)?
++    expect store.load_zones("audit")?["NY"].zone == "from-cache"
++    expect store.read_cache("zones") == Some(marked)
++
++    // a change to zones.csv replaces it
++    let second = head + "NY,test-west,5,6\n"
++    write_file("audit/zones.csv", second)?
++    expect store.load_zones("audit")?["NY"].zone == "test-west"
++    expect store.read_cache("zones")?.starts_with("checksum=${text.checksum(second)}\n")
++}
++
+ test "the configured audit log" uses Env {
+     expect activity.log_path() == settings.get("AUDIT", "audit/audit.log")
+     expect config.parse_strict("0") == Ok(false)

@@ -1,0 +1,46 @@
+// Merges two ascending lists into one ascending list.
+fn merge_sorted(a: List<Int>, b: List<Int>) -> List<Int> {
+    let mut out: List<Int> = []
+    let mut i = 0
+    let mut j = 0
+    let a_len = a.len()
+    let b_len = b.len()
+    for k in range(0, a_len + b_len) {
+        if j >= b_len or (i < a_len and a[i] <= b[j]) {
+            out.push(a[i])
+            i = i + 1
+            continue
+        }
+        out.push(b[j])
+        j = j + 1
+    }
+    out
+}
+
+// Merge sort: returns a new list in ascending order, keeping duplicates.
+fn sort_ints(xs: List<Int>) -> List<Int> {
+    let n = xs.len()
+    if n <= 1 { return xs }
+    let mid = n / 2
+    let left = sort_ints(xs.slice(0, mid))
+    let right = sort_ints(xs.slice(mid, n))
+    merge_sorted(left, right)
+}
+
+test "sorts a small list" {
+    expect sort_ints([3, 1, 2]) == [1, 2, 3]
+}
+
+test "sorts an empty list" {
+    expect sort_ints([]) == []
+}
+
+test "keeps duplicates and handles negatives" {
+    expect sort_ints([5, -1, 5, 0]) == [-1, 0, 5, 5]
+}
+
+test "handles single, sorted and reversed lists" {
+    expect sort_ints([7]) == [7]
+    expect sort_ints([1, 2, 3, 4, 5]) == [1, 2, 3, 4, 5]
+    expect sort_ints([5, 4, 3, 2, 1]) == [1, 2, 3, 4, 5]
+}

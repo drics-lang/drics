@@ -1,0 +1,95 @@
+--- a/shop/app.py
++++ b/shop/app.py
+@@ -61,9 +61,11 @@
+             journal.write_lines(cfg.audit_path, [risk.risk_event(order.id, risk.score(ctx, order, placed.receipt)),
+                                                  checkout.reject_event(rj)])
+             continue
++        low = inventory.newly_low(stock, placed.stock, order.lines)
+         stock = placed.stock
+         receipts.append(placed.receipt)
+-        journal.write_lines(cfg.audit_path, [checkout.receipt_event(placed.receipt)])
++        journal.write_lines(cfg.audit_path, [inventory.reorder_event(i) for i in low]
++                            + [checkout.receipt_event(placed.receipt)])
+         got = loyalty.earned(placed.receipt)
+         if got > 0:
+             points = loyalty.add(points, order.customer, got)
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -59,6 +59,24 @@
+     return [stock[s] for s in sorted(stock) if stock[s].units <= stock[s].reorder_at]
+ 
+ 
++def newly_low(before: dict, after: dict, lines) -> list:
++    """Items of ``after`` that taking the lines brought from above to at or below their reorder level.
++
++    One item per sku, in the order the skus first appear in the lines.
++    """
++    out = []
++    for ln in needed(lines):
++        old, new = before[ln.sku], after[ln.sku]
++        if old.units > old.reorder_at and new.units <= new.reorder_at:
++            out.append(new)
++    return out
++
++
++def reorder_event(item: StockItem) -> str:
++    """The audit line of a product that has just reached its reorder level."""
++    return f"REORDER {item.sku} {item.units}"
++
++
+ def total_units(stock: dict) -> int:
+     """All units in stock."""
+     return sum(item.units for item in stock.values())
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -83,6 +83,27 @@
+         self.assertEqual(log[-1], "RUN end t1 accepted=9 rejected=3")
+         self.assertEqual(sum(1 for l in log if l.startswith("INVOICE ")), 9)
+ 
++    def test_reorder_lines(self):
++        with open("data/returns.csv", "w") as f:
++            f.write("ref,customer,sku,qty,reason\n")
++        with open("data/orders.csv", "w") as f:
++            f.write("id,customer,items,codes,ship\n"
++                    "A1,ann,MN-09x1;BK-07x1;CB-02x1;BK-07x2,,pickup\n"
++                    "A2,ann,MN-09x1,,pickup\n"       # already low
++                    "A3,zed,KB-01x22,,pickup\n"      # rejected
++                    "A4,cat,KB-01x22,,pickup\n"      # held for review
++                    "A5,ann,KB-01x22,,pickup\n")
++        with mock.patch.dict(os.environ, {}, clear=True):
++            app.run(config.load())
++        log = audit.read_log("audit/audit.log").splitlines()
++        kinds = ("REORDER", "ORDER", "REJECT", "HOLD")
++        got = [l if l.startswith("REORDER ") else " ".join(l.split()[:2])
++               for l in log if l.split()[0] in kinds]
++        self.assertEqual(got, ["REORDER MN-09 3", "REORDER BK-07 3", "ORDER A1", "ORDER A2", "REJECT A3",
++                               "HOLD A4", "REJECT A4", "REORDER KB-01 3", "ORDER A5"])
++        first = log.index("REORDER MN-09 3")
++        self.assertTrue(log[first + 2].startswith("ORDER A1 "))
++
+     def test_bad_data_stops_the_job(self):
+         with open("data/orders.csv", "a") as f:
+             f.write("X1,ann,KB-01x,,standard\n")
+--- a/tests/test_parsing.py
++++ b/tests/test_parsing.py
+@@ -87,6 +87,20 @@
+         self.assertEqual([i.sku for i in inventory.low_stock(stock)], ["MS-03"])
+         self.assertEqual(inventory.total_units(stock), 157)
+ 
++    def test_newly_low(self):
++        stock = inventory.parse_stock(helpers.STOCK)
++        for items, want in [
++            ([("KB-01", 6)], []),                                   # 4 left, still above 3
++            ([("KB-01", 7)], ["REORDER KB-01 3"]),                  # exactly at the level
++            ([("KB-01", 10)], ["REORDER KB-01 0"]),
++            ([("MS-03", 1)], []),                                   # was at its level already
++            ([("KB-01", 4), ("BK-07", 1), ("KB-01", 4)], ["REORDER KB-01 2", "REORDER BK-07 1"]),
++        ]:
++            with self.subTest(items=items):
++                lines = [Line(sku, qty) for sku, qty in items]
++                low = inventory.newly_low(stock, inventory.reserve(stock, lines), lines)
++                self.assertEqual([inventory.reorder_event(i) for i in low], want)
++
+ 
+ class OrdersTest(unittest.TestCase):
+     def test_parse_orders(self):

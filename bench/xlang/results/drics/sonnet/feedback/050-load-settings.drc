@@ -1,0 +1,95 @@
+// True when `c` is an ASCII letter or `_`.
+fn is_name_start(c: Str) -> Bool {
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_".contains(c)
+}
+
+// True when `name` follows the NAME rule.
+fn is_name(name: Str) -> Bool {
+    if name.is_empty() { return false }
+    let cs = name.chars()
+    if not is_name_start(cs[0]) { return false }
+    cs.all(fn(c) { is_name_start(c) or "0123456789".contains(c) })
+}
+
+fn expand_vars(text: Str, lookup: Fn(Str) -> Option<Str> uses e) -> Result<Str, Str> uses e {
+    let chars = text.chars()
+    let n = chars.len()
+    let mut out: List<Str> = []
+    let mut i = 0
+    while i < n {
+        let c = chars[i]
+        let mut next = ""
+        if c == "$" and i + 1 < n {
+            next = chars[i + 1]
+        }
+        if next == "$" {
+            out.push("$")
+            i += 2
+        } else if next == "{" {
+            let mut j = i + 2
+            while j < n {
+                if chars[j] == "}" { break }
+                j += 1
+            }
+            if j >= n {
+                return Err("unclosed \${ at ${i}")
+            }
+            let name = chars.slice(i + 2, j).join("")
+            if not is_name(name) {
+                return Err("bad variable name: \"${name}\"")
+            }
+            match lookup(name) {
+                Some(v) => out.push(v),
+                None => return Err("undefined variable: ${name}"),
+            }
+            i = j + 1
+        } else {
+            out.push(c)
+            i += 1
+        }
+    }
+    Ok(out.join(""))
+}
+
+fn load_settings(path: Str) -> Result<Map<Str, Str>, Str> uses File, Env {
+    let mut text = ""
+    match read_file(path) {
+        Ok(t) => text = t,
+        Err(_) => return Err("cannot read ${path}"),
+    }
+    let mut settings: Map<Str, Str> = Map()
+    let mut number = 0
+    for raw in text.lines() {
+        number += 1
+        let line = raw.trim()
+        if line.is_empty() or line.starts_with("#") { continue }
+        let mut eq = 0
+        match line.index_of("=") {
+            Some(p) => eq = p,
+            None => return Err("line ${number}: missing ="),
+        }
+        let key = line.slice(0, eq).trim()
+        if not is_name(key) {
+            return Err("line ${number}: bad key: \"${key}\"")
+        }
+        let value = line.slice(eq + 1, line.len()).trim()
+        let expanded = expand_vars(value, fn(name: Str) -> Option<Str> {
+            match settings.get(name) {
+                Some(v) => Some(v),
+                None => env_var(name),
+            }
+        })
+        match expanded {
+            Ok(v) => settings[key] = v,
+            Err(why) => return Err("line ${number}: ${why}"),
+        }
+    }
+    Ok(settings)
+}
+
+test "expand_vars replaces references" {
+    let found = expand_vars("cost: $$5, home: \${HOME}, $x", fn(n: Str) -> Option<Str> {
+        if n == "HOME" { Some("/h") } else { None }
+    })
+    expect found == Ok("cost: $5, home: /h, $x")
+}

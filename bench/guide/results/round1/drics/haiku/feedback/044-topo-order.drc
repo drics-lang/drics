@@ -1,0 +1,48 @@
+type Job {
+    name: Str,
+    deps: List<Str>
+}
+
+fn build_order(jobs: List<Job>) -> Result<List<Str>, Str> {
+    let mut names: Map<Str, Bool> = Map()
+    for j in jobs {
+        if names.contains(j.name) {
+            return Err("duplicate job: ${j.name}")
+        }
+        names.insert(j.name, true)
+    }
+    for j in jobs {
+        for d in j.deps {
+            if not names.contains(d) {
+                return Err("unknown dependency: ${d} of ${j.name}")
+            }
+        }
+    }
+    let mut placed: Map<Str, Bool> = Map()
+    let mut order: List<Str> = []
+    let mut left: List<Job> = jobs
+    while left.len() > 0 {
+        let mut pick = ""
+        let mut found = false
+        for j in left {
+            let mut ok = true
+            for d in j.deps {
+                if not placed.contains(d) { ok = false }
+            }
+            if ok and ((not found) or j.name < pick) {
+                pick = j.name
+                found = true
+            }
+        }
+        if not found { break }
+        placed.insert(pick, true)
+        order.push(pick)
+        left = left.filter(fn(j) { j.name != pick })
+    }
+    if left.len() > 0 {
+        let sep = ", "
+        let rest = left.map(fn(j) { j.name }).sort()
+        return Err("cannot order: ${rest.join(sep)}")
+    }
+    Ok(order)
+}

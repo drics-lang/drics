@@ -1,0 +1,48 @@
+fn is_operator(token: Str) -> Bool {
+    token == "+" or token == "-" or token == "*" or token == "/"
+}
+
+fn apply(op: Str, a: Int, b: Int) -> Result<Int, Str> {
+    match op {
+        "+" => Ok(a + b),
+        "-" => Ok(a - b),
+        "*" => Ok(a * b),
+        _ => if b == 0 { Err("division by zero") } else { Ok(a / b) },
+    }
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let mut stack = []
+    let mut seen = 0
+    for token in expr.split(" ") {
+        if not token.is_empty() {
+            seen = seen + 1
+            if is_operator(token) {
+                if stack.len() < 2 {
+                    return Err("stack underflow")
+                }
+                let b = stack[stack.len() - 1]
+                let a = stack[stack.len() - 2]
+                // Pop two values by rebuilding the list without its last two items.
+                let mut rest = []
+                for i in range(0, stack.len() - 2) {
+                    rest.push(stack[i])
+                }
+                rest.push(apply(token, a, b)?)
+                stack = rest
+            } else {
+                match token.parse_int() {
+                    Ok(n) => stack.push(n),
+                    Err(_) => { return Err("invalid token: ${token}") },
+                }
+            }
+        }
+    }
+    if seen == 0 {
+        return Err("empty expression")
+    }
+    if stack.len() != 1 {
+        return Err("leftover values")
+    }
+    Ok(stack[0])
+}

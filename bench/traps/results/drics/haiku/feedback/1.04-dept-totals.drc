@@ -1,0 +1,27 @@
+// Pure check for one line: same rules as `parse_row`, without the warning print.
+fn parse_row_quiet(line: Str) -> Option<Row> {
+    let f = split_csv(line)
+    if f.len() != 3 { return None }
+    if f[0].is_empty() or f[1].is_empty() { return None }
+    match parse_salary(f[2]) {
+        Some(s) => Some(Row { name: f[0], dept: f[1], salary: s }),
+        None => None,
+    }
+}
+
+fn summarize(lines: List<Str>) -> Summary {
+    let mut totals: Map<Str, Int> = Map()
+    let mut skipped = 0
+    for line in lines {
+        if line.trim().is_empty() { continue }
+        match parse_row_quiet(line) {
+            Some(r) => {
+                totals[r.dept] = totals.get_or(r.dept, 0) + r.salary
+            },
+            None => {
+                skipped = skipped + 1
+            },
+        }
+    }
+    Summary { totals: totals, skipped: skipped }
+}

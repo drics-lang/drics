@@ -1,0 +1,34 @@
+fn safe(cols: List<Int>, col: Int) -> Bool {
+    let row = cols.len()
+    let mut r = 0
+    for c in cols {
+        if c == col or (row - r) == (col - c).abs() {
+            return false
+        }
+        r = r + 1
+    }
+    true
+}
+
+// cols[r] is the column of the queen already placed in row r.
+fn place(n: Int, cols: List<Int>) -> Int {
+    if cols.len() == n {
+        return 1
+    }
+    let mut total = 0
+    for col in range(0, n) {
+        if safe(cols, col) {
+            let mut next = cols
+            next.push(col)
+            total = total + place(n, next)
+        }
+    }
+    total
+}
+
+fn count_queens(n: Int) -> Int
+    requires n >= 0 and n <= 8
+    ensures result >= 0
+{
+    place(n, [])
+}

@@ -1,0 +1,92 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -311,6 +311,7 @@
+     discount: Int
+     tax: Int
+     total: Int          // subtotal - discount + tax
++    stock_changes: List<(Str, Int, Int)>    // (sku, units before, units after this order), by SKU
+ }
+ 
+ type Batch {
+@@ -339,9 +340,17 @@
+     let sub = subtotal(lines)
+     let off = total_discount(lines, order.codes)?
+     let t = tax(sub - off, tax_bps)
++    // A map, so that a SKU on several lines is listed once and the SKUs come out sorted.
++    let mut changes: Map<Str, (Int, Int)> = Map()
++    for item in order.lines { changes[item.sku] = (stock.get_or(item.sku, 0), left.get_or(item.sku, 0)) }
++    let mut stock_changes: List<(Str, Int, Int)> = []
++    for sku in changes {
++        let (before, after) = changes[sku]
++        stock_changes.push((sku, before, after))
++    }
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        tax: t, total: sub - off + t, stock_changes,
+     }
+     Ok((r, left))
+ }
+@@ -372,12 +381,22 @@
+     "REJECT ${order_id} ${why}"
+ }
+ 
+-// The batch's audit lines: accepted and rejected orders, in the order they were read.
+-fn batch_events(orders: List<Order>, b: Batch) -> List<Str> {
++// One line for each SKU that this order took from at or above `threshold` units to below it,
++// sorted by SKU.
++fn low_stock_events(r: Receipt, threshold: Int) -> List<Str> {
++    r.stock_changes
++        .filter(fn(c) { c.1 >= threshold and c.2 < threshold })
++        .map(fn(c) { "LOW_STOCK ${c.0} ${c.2}" })
++}
++
++// The batch's audit lines: accepted and rejected orders, in the order they were read. An accepted
++// order's line is followed by its low-stock lines.
++fn batch_events(orders: List<Order>, b: Batch, low_threshold: Int) -> List<Str> {
+     let mut out: List<Str> = []
+     for o in orders {
+         if let Some(r) = b.receipts.find(fn(r) { r.order_id == o.id }) {
+             out.push(receipt_event(r))
++            out = out + low_stock_events(r, low_threshold)
+         } else if let Some(rej) = b.rejected.find(fn(x) { x.0 == o.id }) {
+             out.push(reject_event(rej.0, rej.1))
+         }
+@@ -459,7 +478,7 @@
+     let stock = parse_stock(read_data(cfg, "stock.csv")?)?
+     let orders = parse_orders(read_data(cfg, "orders.csv")?)?
+     let b = process_orders(catalog, stock, orders, cfg.tax_bps)
+-    append_audit(cfg.audit_path, batch_events(orders, b))?
++    append_audit(cfg.audit_path, batch_events(orders, b, cfg.low_stock))?
+     print(render_report(b, cfg.low_stock))
+     Ok(())
+ }
+@@ -559,7 +578,27 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(os, b, 0) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++}
++
++test "low-stock lines follow the order that crossed the threshold" {
++    // Threshold 3. A1 leaves KB-01 at exactly 3 (not below). A2 is rejected. A3 takes KB-01
++    // (over two lines) and CB-02 below it; BK-04 was already below. A4 finds them all low.
++    let os = [
++        order("A1", "KB-01x2", ""),
++        order("A2", "KB-01x1;BK-04x5", ""),
++        order("A3", "KB-01x1;CB-02x18;KB-01x1;BK-04x1", ""),
++        order("A4", "KB-01x1;CB-02x1", ""),
++    ]
++    let b = process_orders(test_catalog(), test_stock(), os, 800)
++    let events = batch_events(os, b, 3)
++    expect events.len() == 6
++    expect events[0].starts_with("ORDER A1 ")
++    expect events[1].starts_with("REJECT A2 ")
++    expect events[2].starts_with("ORDER A3 ")
++    expect events[3] == "LOW_STOCK CB-02 2"
++    expect events[4] == "LOW_STOCK KB-01 1"
++    expect events[5].starts_with("ORDER A4 ")
+ }
+ 
+ test "report" {

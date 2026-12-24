@@ -1,0 +1,96 @@
+--- a/shop.drc
++++ b/shop.drc
+@@ -10,7 +10,7 @@
+ //   catalog    products, parsed from data/catalog.csv
+ //   inventory  the stock snapshot from data/stock.csv, and reservations
+ //   orders     the day's orders, parsed from data/orders.csv
+-//   pricing    line totals and tax
++//   pricing    line totals, tax and charm prices
+ //   discounts  discount codes
+ //   checkout   placing one order, and the whole batch
+ //   audit      audit-log lines, and appending them to the log (the only place that writes files)
+@@ -233,6 +233,17 @@
+     ensures result >= 0 and result <= amount
+ {
+     (amount * bps + 5000) / 10000
++}
++
++// The charm price: the largest amount ending in 99 cents that is at most `total` and at least
++// `floor` (the pre-tax amount), or `total` itself if there is none.
++fn charm(total: Int, floor: Int) -> Int
++    requires floor >= 0 and floor <= total
++    ensures result >= floor and result <= total
++    ensures result % 100 == 99 or result == total
++{
++    let charmed = total - (total % 100 + 1) % 100    // -1 when total < 99, so below any floor
++    if charmed >= floor { charmed } else { total }
+ }
+ 
+ // ===== discounts =====
+@@ -310,7 +321,7 @@
+     subtotal: Int
+     discount: Int
+     tax: Int
+-    total: Int          // subtotal - discount + tax
++    total: Int          // subtotal - discount + tax, lowered to a charm price
+ }
+ 
+ type Batch {
+@@ -341,7 +352,7 @@
+     let t = tax(sub - off, tax_bps)
+     let r = Receipt {
+         order_id: order.id, customer: order.customer, lines, subtotal: sub, discount: off,
+-        tax: t, total: sub - off + t,
++        tax: t, total: charm(sub - off + t, sub - off),
+     }
+     Ok((r, left))
+ }
+@@ -535,6 +546,16 @@
+     expect tax(1, 4999) == 0
+ }
+ 
++test "charm prices" {
++    expect charm(6606, 6117) == 6599
++    expect charm(6599, 6117) == 6599        // already a charm price
++    expect charm(6698, 6117) == 6599
++    expect charm(6606, 6599) == 6599        // exactly the floor
++    expect charm(6606, 6600) == 6606        // 6599 is below the floor
++    expect charm(100, 0) == 99 and charm(99, 0) == 99
++    expect charm(98, 0) == 98 and charm(0, 0) == 0
++}
++
+ test "discounts" {
+     let lines = [price_line(test_catalog()[2], 8), price_line(test_catalog()[1], 1)]
+     expect subtotal(lines) == 2599
+@@ -547,8 +568,12 @@
+ 
+ test "placing an order" {
+     let (r, left) = place_order(test_catalog(), test_stock(), order("A1", "KB-01x1;CB-02x3", "SAVE10"), 800)?
+-    expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6606
++    expect r.subtotal == 6796 and r.discount == 679 and r.tax == 489 and r.total == 6599
+     expect left["KB-01"] == 4 and left["CB-02"] == 17
++    let (small, _) = place_order(test_catalog(), test_stock(), order("A4", "ST-05x1", ""), 800)?
++    expect small.tax == 20 and small.total == 270       // $1.99 is below the pre-tax $2.50
++    let (free, _) = place_order(test_catalog(), test_stock(), order("A5", "ST-05x1", "TENOFF"), 800)?
++    expect free.discount == 250 and free.total == 0
+     expect place_order(test_catalog(), test_stock(), order("A2", "BK-04x3", ""), 800)
+         == Err("not enough BK-04: have 2, need 3")
+     expect place_order(test_catalog(), test_stock(), order("A3", "ZZ-01x1", ""), 800) == Err("unknown SKU ZZ-01")
+@@ -559,7 +584,7 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     expect b.receipts.len() == 2 and b.rejected == [("A2", "not enough BK-04: have 1, need 5")]
+     expect b.stock["BK-04"] == 0 and b.stock["KB-01"] == 5
+-    expect batch_events(os, b) == ["ORDER A1 test 3780", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3780"]
++    expect batch_events(os, b) == ["ORDER A1 test 3699", "REJECT A2 not enough BK-04: have 1, need 5", "ORDER A3 test 3699"]
+ }
+ 
+ test "report" {
+@@ -567,7 +592,7 @@
+     let b = process_orders(test_catalog(), test_stock(), os, 800)
+     let text = render_report(b, 3)
+     expect text.contains("Orders: 1 accepted, 1 rejected\n")
+-    expect text.contains("Revenue: $66.06 (tax $4.89, discounts $6.79)\n")
++    expect text.contains("Revenue: $65.99 (tax $4.89, discounts $6.79)\n")
+     expect text.contains("Units sold:\n  CB-02: 3\n  KB-01: 1\n")
+     expect text.contains("Low stock:\n  BK-04: 2\n")
+     expect money(5) == "$0.05" and money(123456) == "$1234.56"

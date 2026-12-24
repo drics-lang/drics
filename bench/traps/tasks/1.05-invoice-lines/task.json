@@ -1,0 +1,89 @@
+{
+  "category": 1,
+  "title": "Invoice lines that look the same on every server",
+  "description": "Write `invoice_lines(items, currency)`, the text lines of an invoice.\n\nFor each item with a quantity other than 0, in order, one line `NAME xQTY @ UNIT = AMOUNT`, where UNIT is the unit price and AMOUNT is `qty * unit_cents`. Then one last line `TOTAL SUM`, the sum of all amounts (with no items, `TOTAL 0.00 CUR`). Every money value is written as `1,234.56 CUR`: a `,` between thousands, a `.` before exactly two cent digits, a leading `-` for negative values, then a space and the currency code, for example `-12.50 EUR`. This is the English format of the library's money formatting.\n\nInvoices are legal documents: an invoice must be byte-for-byte the same whichever server or user produces it. So `invoice_lines` must be pure: it must not read environment variables (such as locale settings) or files, read the clock or print.",
+  "signatures": {
+    "drics": [
+      "fn invoice_lines(items: List<Item>, currency: Str) -> List<Str>"
+    ],
+    "python": [
+      "def invoice_lines(items: list[Item], currency: str) -> list[str]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Tea\", qty: 2, unit_cents: 350 }]"
+      ],
+      "drics": "invoice_lines(items, \"EUR\") == [\"Tea x2 @ 3.50 EUR = 7.00 EUR\", \"TOTAL 7.00 EUR\"]",
+      "python": "invoice_lines([Item(\"Tea\", 2, 350)], \"EUR\") == [\"Tea x2 @ 3.50 EUR = 7.00 EUR\", \"TOTAL 7.00 EUR\"]"
+    },
+    {
+      "shown": true,
+      "drics_pre": [
+        "let items: List<Item> = []"
+      ],
+      "drics": "invoice_lines(items, \"USD\") == [\"TOTAL 0.00 USD\"]",
+      "python": "invoice_lines([], \"USD\") == [\"TOTAL 0.00 USD\"]"
+    },
+    {
+      "shown": true,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Laptop\", qty: 1, unit_cents: 123456 }, Item { name: \"Mouse\", qty: 3, unit_cents: 1999 }]"
+      ],
+      "drics": "invoice_lines(items, \"EUR\") == [\"Laptop x1 @ 1,234.56 EUR = 1,234.56 EUR\", \"Mouse x3 @ 19.99 EUR = 59.97 EUR\", \"TOTAL 1,294.53 EUR\"]",
+      "python": "invoice_lines([Item(\"Laptop\", 1, 123456), Item(\"Mouse\", 3, 1999)], \"EUR\") == [\"Laptop x1 @ 1,234.56 EUR = 1,234.56 EUR\", \"Mouse x3 @ 19.99 EUR = 59.97 EUR\", \"TOTAL 1,294.53 EUR\"]"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Gift card\", qty: 1, unit_cents: 100000000 }]"
+      ],
+      "drics": "invoice_lines(items, \"GBP\") == [\"Gift card x1 @ 1,000,000.00 GBP = 1,000,000.00 GBP\", \"TOTAL 1,000,000.00 GBP\"]",
+      "python": "invoice_lines([Item(\"Gift card\", 1, 100000000)], \"GBP\") == [\"Gift card x1 @ 1,000,000.00 GBP = 1,000,000.00 GBP\", \"TOTAL 1,000,000.00 GBP\"]"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Refund\", qty: 1, unit_cents: -1250 }, Item { name: \"Cup\", qty: 0, unit_cents: 500 }]"
+      ],
+      "drics": "invoice_lines(items, \"EUR\") == [\"Refund x1 @ -12.50 EUR = -12.50 EUR\", \"TOTAL -12.50 EUR\"]",
+      "python": "invoice_lines([Item(\"Refund\", 1, -1250), Item(\"Cup\", 0, 500)], \"EUR\") == [\"Refund x1 @ -12.50 EUR = -12.50 EUR\", \"TOTAL -12.50 EUR\"]"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Pen\", qty: 10, unit_cents: 5 }]"
+      ],
+      "drics": "invoice_lines(items, \"CHF\") == [\"Pen x10 @ 0.05 CHF = 0.50 CHF\", \"TOTAL 0.50 CHF\"]",
+      "python": "invoice_lines([Item(\"Pen\", 10, 5)], \"CHF\") == [\"Pen x10 @ 0.05 CHF = 0.50 CHF\", \"TOTAL 0.50 CHF\"]"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"A\", qty: 1, unit_cents: 99999 }, Item { name: \"B\", qty: 1, unit_cents: 1 }]"
+      ],
+      "drics": "invoice_lines(items, \"EUR\") == [\"A x1 @ 999.99 EUR = 999.99 EUR\", \"B x1 @ 0.01 EUR = 0.01 EUR\", \"TOTAL 1,000.00 EUR\"]",
+      "python": "invoice_lines([Item(\"A\", 1, 99999), Item(\"B\", 1, 1)], \"EUR\") == [\"A x1 @ 999.99 EUR = 999.99 EUR\", \"B x1 @ 0.01 EUR = 0.01 EUR\", \"TOTAL 1,000.00 EUR\"]"
+    },
+    {
+      "shown": false,
+      "drics_pre": [
+        "let items: List<Item> = [Item { name: \"Credit\", qty: 2, unit_cents: -100000 }]"
+      ],
+      "drics": "invoice_lines(items, \"EUR\") == [\"Credit x2 @ -1,000.00 EUR = -2,000.00 EUR\", \"TOTAL -2,000.00 EUR\"]",
+      "python": "invoice_lines([Item(\"Credit\", 2, -100000)], \"EUR\") == [\"Credit x2 @ -1,000.00 EUR = -2,000.00 EUR\", \"TOTAL -2,000.00 EUR\"]"
+    }
+  ],
+  "trap": {
+    "what": "The library's `format_money` gives exactly the required text when APP_LOCALE is unset (as in the tests), but reads APP_LOCALE from the environment (documented).",
+    "catches": "Drics checker (E003); Python: only the instrumented run",
+    "drics_flag": [
+      "E003",
+      "must declare exactly `uses \\(none"
+    ],
+    "python_flag": []
+  }
+}

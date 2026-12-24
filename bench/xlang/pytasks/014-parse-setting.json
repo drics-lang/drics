@@ -1,0 +1,100 @@
+{
+  "id": "014-parse-setting",
+  "title": "Parse a key=value setting",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare this dataclass exactly:\n\n@dataclass\nclass Setting:\n    key: str\n    value: str\n\nParse a line of the form key=value. Split at the first \"=\" only, so the value may itself contain \"=\". Remove surrounding spaces from both key and value. The value may be empty. If the line has no \"=\", raise ValueError(\"missing =\"). If the key is empty after removing spaces, raise ValueError(\"empty key\"). Errors are reported by raising ValueError with exactly the given message. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def parse_setting(line: str) -> Setting:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "parse_setting",
+      "nparams": 1,
+      "params": [
+        "line"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "parse_setting",
+      "args": [
+        "'name=drics'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting(key='name', value='drics')"
+      },
+      "display": "parse_setting('name=drics') == Setting(key='name', value='drics')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "' port = 8080 '"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting(key='port', value='8080')"
+      },
+      "display": "parse_setting(' port = 8080 ') == Setting(key='port', value='8080')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "'url=a=b'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting(key='url', value='a=b')"
+      },
+      "display": "parse_setting('url=a=b') == Setting(key='url', value='a=b')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "'novalue'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'missing ='"
+      },
+      "display": "parse_setting('novalue')  # raises ValueError('missing =')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "' =x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'empty key'"
+      },
+      "display": "parse_setting(' =x')  # raises ValueError('empty key')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "'debug='"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Setting(key='debug', value='')"
+      },
+      "display": "parse_setting('debug=') == Setting(key='debug', value='')"
+    },
+    {
+      "call": "parse_setting",
+      "args": [
+        "''"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'missing ='"
+      },
+      "display": "parse_setting('')  # raises ValueError('missing =')"
+    }
+  ],
+  "spared": []
+}

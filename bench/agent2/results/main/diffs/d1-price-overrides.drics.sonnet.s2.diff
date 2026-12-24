@@ -1,0 +1,111 @@
+--- a/shop/app.drc
++++ b/shop/app.drc
+@@ -5,6 +5,7 @@
+ // file is bad.
+ import shop.activity
+ import shop.billing
++import shop.catalog
+ import shop.checkout
+ import shop.config
+ import shop.inventory
+@@ -45,7 +46,17 @@
+     let orders_src = store.read_data(dir, "orders.csv")?
+     let points_src = store.read_data(dir, "points.csv")?
+     let returns_src = store.read_data(dir, "returns.csv")?
+-    let ctx = checkout.build_context(catalog_src, customers_src, rates_src, zones_src, cfg.strict)?
++    let mut ctx = checkout.build_context(
++        catalog_src,
++        customers_src,
++        rates_src,
++        zones_src,
++        cfg.strict,
++    )?
++    // Flash prices replace list prices before anything is priced.
++    if let Some(src) = store.read_optional(dir, "overrides.csv") {
++        ctx.catalog = catalog.apply_overrides(ctx.catalog, src)?
++    }
+     Ok(Loaded {
+         ctx,
+         stock: inventory.parse_stock(stock_src)?,
+--- a/shop/catalog.drc
++++ b/shop/catalog.drc
+@@ -32,7 +32,24 @@
+     Ok(out)
+ }
+ 
+-// One line of customers.csv: `id,name,tier,region,exempt`.
++// The catalog with the list prices of overrides.csv (`sku,price`) in place of its own. A sku
++// listed twice takes its last price. Fails on a bad line or a sku not in the catalog.
++pub fn apply_overrides(
++    catalog: Map<Str, model.Product>,
++    src: Str,
++) -> Result<Map<Str, model.Product>, Str> {
++    let mut out = catalog
++    for line in text.data_lines(src) {
++        let f = text.fields(line, 2, "overrides")?
++        let sku = f[0]
++        let mut p = out.get(sku).ok_or("overrides: unknown sku ${sku}")?
++        p.price = text.nat(f[1], "overrides ${sku} price")?
++        out[sku] = p
++    }
++    Ok(out)
++}
++
++// One line of customers.csv:`id,name,tier,region,exempt`.
+ pub fn parse_customer(line: Str) -> Result<model.Customer, Str> {
+     let f = text.fields(line, 5, "customers")?
+     let id = f[0]
+@@ -92,6 +109,30 @@
+     expect parse_catalog(src) == Err("catalog: duplicate sku KB-01")
+ }
+ 
++test "overrides replace list prices" {
++    let cat = parse_catalog(sample())?
++    let got = apply_overrides(cat, "sku,price\n# flash\n\nKB-01, 100\nST-05,0\n")?
++    expect got["KB-01"].price == 100
++    expect got["KB-01"].name == "Keyboard"
++    expect got["ST-05"].price == 0
++    expect got["MS-03"].price == 2499
++    expect apply_overrides(cat, "sku,price\n") == Ok(cat)
++    expect apply_overrides(cat, "") == Ok(cat)
++}
++
++test "bad overrides" {
++    let cat = parse_catalog(sample())?
++    expect apply_overrides(cat, "h\nNO-1,5\n") == Err("overrides: unknown sku NO-1")
++    expect apply_overrides(cat, "h\nKB-01,4.5\n")
++        == Err("overrides KB-01 price: not a whole number: \"4.5\"")
++    expect apply_overrides(cat, "h\nKB-01,-1\n")
++        == Err("overrides KB-01 price: not a whole number: \"-1\"")
++    expect apply_overrides(cat, "h\nKB-01\n")
++        == Err("overrides: expected 2 fields, got 1: KB-01")
++    expect apply_overrides(cat, "h\nKB-01,1,2\n")
++        == Err("overrides: expected 2 fields, got 3: KB-01,1,2")
++}
++
+ test "parse_customers" {
+     let cs = parse_customers(
+         "id,name,tier,region,exempt\nann,Ann Ames,gold,NY,no\nfay,Fay Fox,silver,NY,yes\n",
+--- a/shop/suite.drc
++++ b/shop/suite.drc
+@@ -249,6 +249,20 @@
+     expect returns.refund_event(rf) == "REFUND R1 ann KB-01 2 8998"
+ }
+ 
++// ---------------------------------------------------------------- tests of price overrides
++
++test "an overridden price is used by orders and refunds" {
++    let mut ctx = context(false)
++    ctx.catalog = catalog.apply_overrides(ctx.catalog, "sku,price\nKB-01,1000\n")?
++    let o = order("A", "ann", one("KB-01", 1), [], "standard")
++    let r = checkout.place(ctx, o, stock())?.receipt
++    // gold tier takes 10% off the flash price
++    expect r.subtotal == 900
++    expect r.tax < checkout.place(context(false), o, stock())?.receipt.tax
++    let rets = returns.parse_returns(returns_csv())?
++    expect returns.refund(ctx, rets[0]).amount == 2 * 900
++}
++
+ // ---------------------------------------------------------------- tests of the files
+ 
+ test "audit appends" uses File {

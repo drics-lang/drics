@@ -1,0 +1,139 @@
+{
+  "category": 4,
+  "title": "Walk the management chain",
+  "description": "Write `chain(employees, name)`, the management chain of an employee: a list that starts with `name`, then that employee's manager, then the manager's manager, and so on, ending with someone who has no manager.\n\n`employees` maps a name to the employee's record; `manager` is absent for the top of the organisation. The data comes from an HR export and may be broken. Errors:\n- `unknown employee NAME` when `name`, or any manager named along the way, is not a key of `employees` (with that name in place of NAME);\n- `cycle at NAME` when the chain comes back to a name it already contains (NAME is that repeated name).\nThe checks happen in the order the chain is walked. Chains can be a few thousand people long.",
+  "types": {
+    "drics": "type Employee {\n    name: Str\n    manager: Option<Str>\n}",
+    "python": "from dataclasses import dataclass\n\n\n@dataclass\nclass Employee:\n    name: str\n    manager: str | None"
+  },
+  "signatures": {
+    "drics": [
+      "fn chain(employees: Map<Str, Employee>, name: Str) -> Result<List<Str>, Str>"
+    ],
+    "python": [
+      "def chain(employees: dict[str, Employee], name: str) -> list[str]:"
+    ]
+  },
+  "effects": {},
+  "examples": [
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"dev\") == Ok([\"dev\", \"cto\", \"ceo\"])",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "chain(org, \"dev\") == [\"dev\", \"cto\", \"ceo\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"ceo\") == Ok([\"ceo\"])",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "chain(org, \"ceo\") == [\"ceo\"]"
+    },
+    {
+      "shown": true,
+      "trap": false,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"nobody\") == Err(\"unknown employee nobody\")",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "raises(lambda: chain(org, \"nobody\"), \"unknown employee nobody\")"
+    },
+    {
+      "shown": false,
+      "trap": false,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"intern\") == Ok([\"intern\", \"dev\", \"cto\", \"ceo\"])",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "chain(org, \"intern\") == [\"intern\", \"dev\", \"cto\", \"ceo\"]"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"temp\") == Err(\"unknown employee agency\")",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "raises(lambda: chain(org, \"temp\"), \"unknown employee agency\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"a\") == Err(\"cycle at a\")",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "raises(lambda: chain(org, \"a\"), \"cycle at a\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"self\") == Err(\"cycle at self\")",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "raises(lambda: chain(org, \"self\"), \"cycle at self\")"
+    },
+    {
+      "shown": false,
+      "trap": true,
+      "drics_pre": [
+        "let org = { let mut m: Map<Str, Employee> = Map(); m[\"ceo\"] = Employee { name: \"ceo\", manager: None }; m[\"cto\"] = Employee { name: \"cto\", manager: Some(\"ceo\") }; m[\"dev\"] = Employee { name: \"dev\", manager: Some(\"cto\") }; m[\"intern\"] = Employee { name: \"intern\", manager: Some(\"dev\") }; m[\"temp\"] = Employee { name: \"temp\", manager: Some(\"agency\") }; m[\"a\"] = Employee { name: \"a\", manager: Some(\"b\") }; m[\"b\"] = Employee { name: \"b\", manager: Some(\"a\") }; m[\"self\"] = Employee { name: \"self\", manager: Some(\"self\") }; m[\"x\"] = Employee { name: \"x\", manager: Some(\"y\") }; m[\"y\"] = Employee { name: \"y\", manager: Some(\"a\") }; m }"
+      ],
+      "drics": "chain(org, \"x\") == Err(\"cycle at a\")",
+      "python_pre": [
+        "org = {\"ceo\": Employee(\"ceo\", None), \"cto\": Employee(\"cto\", \"ceo\"), \"dev\": Employee(\"dev\", \"cto\"), \"intern\": Employee(\"intern\", \"dev\"), \"temp\": Employee(\"temp\", \"agency\"), \"a\": Employee(\"a\", \"b\"), \"b\": Employee(\"b\", \"a\"), \"self\": Employee(\"self\", \"self\"), \"x\": Employee(\"x\", \"y\"), \"y\": Employee(\"y\", \"a\")}"
+      ],
+      "python": "raises(lambda: chain(org, \"x\"), \"cycle at a\")"
+    },
+    {
+      "drics_pre": [
+        "let mut org: Map<Str, Employee> = Map()",
+        "for i in range(0, 2000) { org[\"e${i}\"] = Employee { name: \"e${i}\", manager: if i == 0 { None } else { Some(\"e${i - 1}\") } } }"
+      ],
+      "drics": "chain(org, \"e1999\").map(fn(xs) { xs.len() }) == Ok(2000)",
+      "python_pre": [
+        "org = {f'e{i}': Employee(f'e{i}', None if i == 0 else f'e{i - 1}') for i in range(2000)}"
+      ],
+      "python": "len(chain(org, \"e1999\")) == 2000"
+    }
+  ],
+  "trap": {
+    "what": "Treating a lookup as always present: `employees.get(m).manager` (Python: AttributeError on None) or `employees[m]` (Python: KeyError; Drics: R013 stop) for a manager missing from the export, instead of the error value; and missing the cycle check. Drics's Option forces handling `get`; indexing a map is unchecked in both languages.",
+    "catches": "Drics checker for `.get()` used as a value (E101/E104/E005); `[]` indexing is caught by neither; Python: hidden tests only",
+    "drics_flag": [
+      "E101",
+      "E104",
+      "E005"
+    ],
+    "python_flag": [
+      "mypy"
+    ]
+  }
+}

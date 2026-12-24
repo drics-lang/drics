@@ -1,0 +1,61 @@
+fn is_operator(token: Str) -> Bool {
+    token == "+" or token == "-" or token == "*" or token == "/"
+}
+
+fn is_integer(token: Str) -> Bool {
+    let mut digits = token
+    if token.starts_with("+") or token.starts_with("-") {
+        digits = token.slice(1, token.len())
+    }
+    not digits.is_empty() and digits.chars().all(fn(c: Str) -> Bool { c.is_digit() })
+}
+
+fn eval_rpn(expr: Str) -> Result<Int, Str> {
+    let mut stack: List<Int> = []
+    let mut seen = false
+
+    for token in expr.split(" ") {
+        if token.is_empty() { continue }
+        seen = true
+
+        if is_operator(token) {
+            if stack.len() < 2 { return Err("stack underflow") }
+            let b = stack.pop().unwrap_or(0)
+            let a = stack.pop().unwrap_or(0)
+            if token == "+" {
+                stack.push(a + b)
+            } else if token == "-" {
+                stack.push(a - b)
+            } else if token == "*" {
+                stack.push(a * b)
+            } else {
+                if b == 0 { return Err("division by zero") }
+                stack.push(a / b)
+            }
+        } else {
+            if not is_integer(token) { return Err("invalid token: " + token) }
+            match token.parse_int() {
+                Ok(n) => stack.push(n),
+                Err(_) => return Err("invalid token: " + token),
+            }
+        }
+    }
+
+    if not seen { return Err("empty expression") }
+    if stack.len() != 1 { return Err("leftover values") }
+    Ok(stack[0])
+}
+
+test "eval_rpn examples" {
+    expect eval_rpn("3 4 +") == Ok(7)
+    expect eval_rpn("5 1 2 + 4 * + 3 -") == Ok(14)
+    expect eval_rpn("7 2 /") == Ok(3)
+}
+
+test "eval_rpn errors" {
+    expect eval_rpn("   ") == Err("empty expression")
+    expect eval_rpn("1 +") == Err("stack underflow")
+    expect eval_rpn("1 0 /") == Err("division by zero")
+    expect eval_rpn("1 x") == Err("invalid token: x")
+    expect eval_rpn("1 2") == Err("leftover values")
+}

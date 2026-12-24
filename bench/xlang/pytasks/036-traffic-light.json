@@ -1,0 +1,132 @@
+{
+  "id": "036-traffic-light",
+  "title": "Traffic light state machine",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "Declare these two enums exactly:\n\nclass Light(Enum):\n    RED = auto()\n    GREEN = auto()\n    YELLOW = auto()\n    OFF = auto()\n\nclass Event(Enum):\n    TICK = auto()\n    FAULT = auto()\n    REPAIR = auto()\n\nA traffic light starts in the state start and handles the events in order; return its final state. TICK moves RED to GREEN, GREEN to YELLOW and YELLOW to RED, and leaves OFF as OFF. FAULT turns any light OFF. REPAIR turns OFF into RED and leaves any other state unchanged. An empty event list leaves the light in start. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state.",
+  "signatures": [
+    "def run_light(start: Light, events: list[Event]) -> Light:"
+  ],
+  "functions": [
+    {
+      "name": "run_light",
+      "nparams": 2,
+      "params": [
+        "start",
+        "events"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "run_light",
+      "args": [
+        "Light.RED",
+        "[Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.GREEN"
+      },
+      "display": "run_light(Light.RED, [Event.TICK]) == Light.GREEN"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.RED",
+        "[]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.RED"
+      },
+      "display": "run_light(Light.RED, []) == Light.RED"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.GREEN",
+        "[Event.TICK, Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.RED"
+      },
+      "display": "run_light(Light.GREEN, [Event.TICK, Event.TICK]) == Light.RED"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.YELLOW",
+        "[Event.FAULT, Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.OFF"
+      },
+      "display": "run_light(Light.YELLOW, [Event.FAULT, Event.TICK]) == Light.OFF"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.OFF",
+        "[Event.REPAIR, Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.GREEN"
+      },
+      "display": "run_light(Light.OFF, [Event.REPAIR, Event.TICK]) == Light.GREEN"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.GREEN",
+        "[Event.REPAIR]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.GREEN"
+      },
+      "display": "run_light(Light.GREEN, [Event.REPAIR]) == Light.GREEN"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.RED",
+        "[Event.TICK, Event.FAULT, Event.REPAIR, Event.TICK, Event.TICK, Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.RED"
+      },
+      "display": "run_light(Light.RED, [Event.TICK, Event.FAULT, Event.REPAIR, Event.TICK, Event.TICK, Event.TICK]) == Light.RED"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.OFF",
+        "[Event.TICK]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.OFF"
+      },
+      "display": "run_light(Light.OFF, [Event.TICK]) == Light.OFF"
+    },
+    {
+      "call": "run_light",
+      "args": [
+        "Light.OFF",
+        "[Event.FAULT]"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Light.OFF"
+      },
+      "display": "run_light(Light.OFF, [Event.FAULT]) == Light.OFF"
+    }
+  ],
+  "spared": []
+}

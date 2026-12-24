@@ -1,0 +1,118 @@
+enum Ty {
+    TInt,
+    TBool,
+    TFun(Ty, Ty),
+}
+
+enum Term {
+    Lit(Int),
+    BoolLit(Bool),
+    Var(Str),
+    Add(Term, Term),
+    Eq(Term, Term),
+    If(Term, Term, Term),
+    Lam(Str, Ty, Term),
+    App(Term, Term),
+    Let(Str, Term, Term),
+}
+
+fn show_ty(t: Ty) -> Str {
+    match t {
+        TInt => "Int",
+        TBool => "Bool",
+        TFun(a, b) => {
+            let left = match a {
+                TFun(_, _) => "(" + show_ty(a) + ")",
+                _ => show_ty(a),
+            }
+            left + " -> " + show_ty(b)
+        },
+    }
+}
+
+fn infer_type(t: Term, env: Map<Str, Ty>) -> Result<Ty, Str> {
+    match t {
+        Lit(_) => Ok(TInt),
+        BoolLit(_) => Ok(TBool),
+        Var(x) => env.get(x).ok_or("unbound variable: ${x}"),
+        Add(a, b) => {
+            let ta = infer_type(a, env)?
+            let tb = infer_type(b, env)?
+            if ta != TInt { return Err("Add expects Int, got ${show_ty(ta)}") }
+            if tb != TInt { return Err("Add expects Int, got ${show_ty(tb)}") }
+            Ok(TInt)
+        },
+        Eq(a, b) => {
+            let ta = infer_type(a, env)?
+            let tb = infer_type(b, env)?
+            if ta != tb {
+                return Err("Eq operands differ: ${show_ty(ta)} vs ${show_ty(tb)}")
+            }
+            match ta {
+                TFun(_, _) => Err("Eq cannot compare functions: ${show_ty(ta)}"),
+                _ => Ok(TBool),
+            }
+        },
+        If(c, x, y) => {
+            let tc = infer_type(c, env)?
+            let tx = infer_type(x, env)?
+            let ty = infer_type(y, env)?
+            if tc != TBool {
+                return Err("If condition must be Bool, got ${show_ty(tc)}")
+            }
+            if tx != ty {
+                return Err("If branches differ: ${show_ty(tx)} vs ${show_ty(ty)}")
+            }
+            Ok(tx)
+        },
+        Lam(x, ty, body) => {
+            let mut inner = env
+            inner[x] = ty
+            let tb = infer_type(body, inner)?
+            Ok(TFun(ty, tb))
+        },
+        App(f, a) => {
+            let tf = infer_type(f, env)?
+            let ta = infer_type(a, env)?
+            match tf {
+                TFun(p, r) => {
+                    if ta != p {
+                        return Err("argument mismatch: expected ${show_ty(p)}, got ${show_ty(ta)}")
+                    }
+                    Ok(r)
+                },
+                _ => Err("cannot apply a value of type ${show_ty(tf)}"),
+            }
+        },
+        Let(x, v, body) => {
+            let tv = infer_type(v, env)?
+            let mut inner = env
+            inner[x] = tv
+            infer_type(body, inner)
+        },
+    }
+}
+
+fn type_of(t: Term) -> Result<Str, Str> {
+    let env: Map<Str, Ty> = Map()
+    let ty = infer_type(t, env)?
+    Ok(show_ty(ty))
+}
+
+test "lambda" {
+    expect type_of(Lam("x", TInt, Add(Var("x"), Lit(1)))) == Ok("Int -> Int")
+}
+
+test "application" {
+    expect type_of(App(Lam("f", TFun(TInt, TInt), App(Var("f"), Lit(2))), Lam("y", TInt, Var("y")))) == Ok("Int")
+}
+
+test "if condition" {
+    expect type_of(If(Lit(1), Lit(2), Lit(3))) == Err("If condition must be Bool, got Int")
+}
+
+test "printing and scoping" {
+    expect type_of(Lam("f", TFun(TInt, TInt), Lit(1))) == Ok("(Int -> Int) -> Int")
+    expect type_of(Let("x", Var("x"), Lit(1))) == Err("unbound variable: x")
+    expect type_of(Add(Let("x", Lit(1), Var("x")), Var("x"))) == Err("unbound variable: x")
+}

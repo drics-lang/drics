@@ -1,0 +1,48 @@
+fn in_bounds(g: List<List<Int>>, r: Int, c: Int) -> Bool {
+    if r < 0 or r >= g.len() { return false }
+    if c < 0 { return false }
+    c < g[r].len()
+}
+
+// Returns a copy of `g` with the island containing (r, c) turned to water.
+fn sink(g: List<List<Int>>, r: Int, c: Int) -> List<List<Int>> {
+    if not in_bounds(g, r, c) { return g }
+    if g[r][c] == 0 { return g }
+    let mut row = g[r]
+    row[c] = 0
+    let mut h = g
+    h[r] = row
+    h = sink(h, r + 1, c)
+    h = sink(h, r - 1, c)
+    h = sink(h, r, c + 1)
+    h = sink(h, r, c - 1)
+    h
+}
+
+fn count_islands(grid: List<List<Int>>) -> Int {
+    let mut g = grid
+    let mut count = 0
+    for r in range(0, g.len()) {
+        for c in range(0, g[r].len()) {
+            if g[r][c] == 1 {
+                count = count + 1
+                g = sink(g, r, c)
+            }
+        }
+    }
+    count
+}
+
+test "count_islands examples" {
+    expect count_islands([[1, 1, 0], [0, 1, 0], [0, 0, 1]]) == 2
+    expect count_islands([]) == 0
+    expect count_islands([[0, 0], [0, 0]]) == 0
+}
+
+test "diagonal cells are separate islands" {
+    expect count_islands([[1, 0], [0, 1]]) == 2
+}
+
+test "one big island" {
+    expect count_islands([[1, 1], [1, 1]]) == 1
+}

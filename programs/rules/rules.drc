@@ -1,0 +1,1186 @@
+// A rule engine for pricing orders and flagging risky ones.
+//
+// Rules are data. They are read from a text file, sorted by priority, and
+// evaluated in that order against each order. The evaluator is pure; a caller
+// can pass an observer that sees each rule's decision, and the observer's
+// effects (none, or Io for logging) flow through the effect variable `e`.
+//
+//   drics run  programs/rules/rules.drc      # RULES, ORDERS, VERBOSE=1
+//   drics test programs/rules/rules.drc
+
+// ---------------------------------------------------------------- data
+
+// A field value in an order. Variant names are global, so these cannot be
+// called Int/Str/Bool or Flag (Flag is an action below).
+enum Value {
+    VInt(Int),
+    VStr(Str),
+    VBool(Bool),
+}
+
+// Orders have open-ended fields, so they are a map, not a record.
+type Order {
+    id: Str
+    fields: Map<Str, Value>
+}
+
+enum Op { Eq, Ne, Lt, Le, Gt, Ge }
+
+enum Cond {
+    Cmp(Str, Op, Value),  // total >= 5000
+    In(Str, List<Value>), // tier in ["gold", "platinum"]
+    Has(Str),             // coupon exists
+    And(Cond, Cond),
+    Or(Cond, Cond),
+    Not(Cond),
+    Custom(Str, Fn(Order) -> Bool), // check round_amount (pure only: E023)
+}
+
+enum Action {
+    Percent(Int),         // discount 10%
+    Off(Int),             // discount 500   (cents)
+    Fee(Int),             // fee 250        (cents)
+    Flag(Str),            // flag "review"
+    SetField(Str, Value), // set shipping = "express"
+    Stop,                 // stop: no later rule runs
+}
+
+type Rule {
+    name: Str
+    priority: Int
+    when: Cond
+    then: List<Action>
+    line: Int
+}
+
+// A named custom check that rules can refer to as `check NAME`.
+type Check {
+    name: Str
+    run: Fn(Order) -> Bool
+}
+
+type Verdict {
+    ok: Bool
+    why: Str
+}
+
+type TraceEntry {
+    order: Str
+    rule: Str
+    priority: Int
+    fired: Bool
+    why: Str
+    did: List<Str>
+}
+
+type Outcome {
+    id: Str
+    subtotal: Int
+    discount: Int
+    fees: Int
+    total: Int
+    flags: List<Str>
+    fields: Map<Str, Value>
+    trace: List<TraceEntry>
+}
+
+type Conflict {
+    field: Str
+    rules: List<Str>
+}
+
+// ---------------------------------------------------------------- lexer
+
+type ParseError {
+    line: Int
+    col: Int
+    msg: Str
+}
+
+enum Tok {
+    TIdent(Str),
+    TNum(Int),
+    TStr(Str),
+    TSym(Str),
+    TEnd,
+}
+
+type Token {
+    tok: Tok
+    line: Int
+    col: Int
+}
+
+fn perr(line: Int, col: Int, msg: Str) -> ParseError {
+    ParseError { line: line, col: col, msg: msg }
+}
+
+fn is_word_char(c: Str) -> Bool {
+    c.is_alpha() or c.is_digit() or c == "_"
+}
+
+// Reading `xs[i]` or `xs.len()` copies the whole list in this interpreter, so
+// an indexed loop over a whole file is quadratic. Lines are short, so the
+// lexer works one line at a time.
+fn tokenize_line(text: Str, line: Int) -> Result<List<Token>, ParseError> {
+    let cs = text.chars()
+    let n = cs.len()
+    let mut toks = []
+    let mut i = 0
+    while i < n {
+        let c = cs[i]
+        let start = i
+        let col = i + 1
+        if c == "#" {
+            break
+        }
+        if c.is_space() {
+            i = i + 1
+        } else if c.is_alpha() or c == "_" {
+            while i < n and is_word_char(cs[i]) {
+                i = i + 1
+            }
+            toks.push(Token { tok: TIdent(cs.slice(start, i).join("")), line: line, col: col })
+        } else if c.is_digit() or (c == "-" and i + 1 < n and cs[i + 1].is_digit()) {
+            i = i + 1
+            while i < n and cs[i].is_digit() {
+                i = i + 1
+            }
+            let digits = cs.slice(start, i).join("")
+            match digits.parse_int() {
+                Ok(v) => toks.push(Token { tok: TNum(v), line: line, col: col }),
+                Err(_) => return Err(perr(line, col, "number `${digits}` is too large")),
+            }
+        } else if c == "\"" {
+            i = i + 1
+            while i < n and cs[i] != "\"" {
+                i = i + 1
+            }
+            if i >= n {
+                return Err(perr(line, col, "unterminated string: add a closing `\"` on this line"))
+            }
+            i = i + 1
+            toks.push(Token {
+                tok: TStr(cs.slice(start + 1, i - 1).join("")),
+                line: line,
+                col: col,
+            })
+        } else {
+            let two = if i + 1 < n { c + cs[i + 1] } else { c }
+            if ["==", "!=", "<=", ">="].contains(two) {
+                i = i + 2
+                toks.push(Token { tok: TSym(two), line: line, col: col })
+            } else if "()[],%=<>".contains(c) {
+                i = i + 1
+                toks.push(Token { tok: TSym(c), line: line, col: col })
+            } else {
+                return Err(perr(line, col, "unexpected character `${c}`"))
+            }
+        }
+    }
+    Ok(toks)
+}
+
+// All tokens of a text, ending with one TEnd just after the last character.
+fn tokenize(src: Str) -> Result<List<Token>, ParseError>
+    ensures match result { Ok(ts) => ts.len() > 0, Err(_) => true }
+{
+    let mut toks = []
+    let mut line = 0
+    let mut last_len = 0
+    for text in src.lines() {
+        line = line + 1
+        last_len = text.chars().len()
+        for t in tokenize_line(text, line)? {
+            toks.push(t)
+        }
+    }
+    toks.push(Token { tok: TEnd, line: max(line, 1), col: last_len + 1 })
+    Ok(toks)
+}
+
+// ---------------------------------------------------------------- parser
+//
+// Each parse function takes the tokens and a position and returns what it
+// parsed with the next position. Without generics or tuples, every kind of
+// result needs its own "...At" record.
+
+type CondAt {
+    cond: Cond
+    pos: Int
+}
+
+type ValueAt {
+    value: Value
+    pos: Int
+}
+
+type ValuesAt {
+    values: List<Value>
+    pos: Int
+}
+
+type ActionAt {
+    action: Action
+    pos: Int
+}
+
+type RuleAt {
+    rule: Rule
+    pos: Int
+}
+
+fn tok_at(toks: List<Token>, pos: Int) -> Token
+    requires toks.len() > 0 and pos >= 0
+{
+    if pos < toks.len() { toks[pos] } else { toks[toks.len() - 1] }
+}
+
+fn is_word(toks: List<Token>, pos: Int, w: Str) -> Bool {
+    tok_at(toks, pos).tok == TIdent(w)
+}
+
+fn is_sym(toks: List<Token>, pos: Int, s: Str) -> Bool {
+    tok_at(toks, pos).tok == TSym(s)
+}
+
+fn describe(t: Tok) -> Str {
+    match t {
+        TIdent(w) => "`${w}`",
+        TNum(n) => "number ${n}",
+        TStr(s) => "string \"${s}\"",
+        TSym(s) => "`${s}`",
+        TEnd => "the end of the file",
+    }
+}
+
+fn expected(toks: List<Token>, pos: Int, what: Str) -> ParseError {
+    let t = tok_at(toks, pos)
+    perr(t.line, t.col, "expected ${what}, found ${describe(t.tok)}")
+}
+
+fn expect_num(toks: List<Token>, pos: Int, what: Str) -> Result<Int, ParseError> {
+    match tok_at(toks, pos).tok {
+        TNum(n) => Ok(n),
+        _ => Err(expected(toks, pos, what)),
+    }
+}
+
+fn expect_word(toks: List<Token>, pos: Int, what: Str) -> Result<Str, ParseError> {
+    match tok_at(toks, pos).tok {
+        TIdent(w) => Ok(w),
+        _ => Err(expected(toks, pos, what)),
+    }
+}
+
+// `bare` allows an unquoted word as a string, as in the orders file.
+fn parse_value(toks: List<Token>, pos: Int, bare: Bool) -> Result<ValueAt, ParseError> {
+    let v = match tok_at(toks, pos).tok {
+        TNum(n) => VInt(n),
+        TStr(s) => VStr(s),
+        TIdent(w) => {
+            if w == "true" {
+                VBool(true)
+            } else if w == "false" {
+                VBool(false)
+            } else if bare {
+                VStr(w)
+            } else {
+                return Err(expected(toks, pos, "a value (number, \"text\", true or false)"))
+            }
+        },
+        _ => return Err(expected(toks, pos, "a value (number, \"text\", true or false)")),
+    }
+    Ok(ValueAt { value: v, pos: pos + 1 })
+}
+
+fn parse_list(toks: List<Token>, pos: Int) -> Result<ValuesAt, ParseError> {
+    if not is_sym(toks, pos, "[") {
+        return Err(expected(toks, pos, "`[` to start a list"))
+    }
+    let mut values = []
+    let mut p = pos + 1
+    while true {
+        let v = parse_value(toks, p, false)?
+        values.push(v.value)
+        p = v.pos
+        if is_sym(toks, p, ",") { p = p + 1 } else { break }
+    }
+    if not is_sym(toks, p, "]") {
+        return Err(expected(toks, p, "`,` or `]`"))
+    }
+    Ok(ValuesAt { values: values, pos: p + 1 })
+}
+
+fn op_of(t: Tok) -> Option<Op> {
+    match t {
+        TSym(s) => match s {
+            "==" => Some(Eq),
+            "!=" => Some(Ne),
+            "<" => Some(Lt),
+            "<=" => Some(Le),
+            ">" => Some(Gt),
+            ">=" => Some(Ge),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn find_check(checks: List<Check>, name: Str) -> Option<Check> {
+    checks.find(fn(c: Check) -> Bool { c.name == name })
+}
+
+fn parse_or(toks: List<Token>, pos: Int, checks: List<Check>) -> Result<CondAt, ParseError> {
+    let first = parse_and(toks, pos, checks)?
+    let mut cond = first.cond
+    let mut p = first.pos
+    while is_word(toks, p, "or") {
+        let next = parse_and(toks, p + 1, checks)?
+        cond = Or(cond, next.cond)
+        p = next.pos
+    }
+    Ok(CondAt { cond: cond, pos: p })
+}
+
+fn parse_and(toks: List<Token>, pos: Int, checks: List<Check>) -> Result<CondAt, ParseError> {
+    let first = parse_unary(toks, pos, checks)?
+    let mut cond = first.cond
+    let mut p = first.pos
+    while is_word(toks, p, "and") {
+        let next = parse_unary(toks, p + 1, checks)?
+        cond = And(cond, next.cond)
+        p = next.pos
+    }
+    Ok(CondAt { cond: cond, pos: p })
+}
+
+fn parse_unary(toks: List<Token>, pos: Int, checks: List<Check>) -> Result<CondAt, ParseError> {
+    if is_word(toks, pos, "not") {
+        let inner = parse_unary(toks, pos + 1, checks)?
+        return Ok(CondAt { cond: Not(inner.cond), pos: inner.pos })
+    }
+    if is_sym(toks, pos, "(") {
+        let inner = parse_or(toks, pos + 1, checks)?
+        if not is_sym(toks, inner.pos, ")") {
+            return Err(expected(toks, inner.pos, "`)`"))
+        }
+        return Ok(CondAt { cond: inner.cond, pos: inner.pos + 1 })
+    }
+    if is_word(toks, pos, "check") {
+        let name = expect_word(toks, pos + 1, "a check name after `check`")?
+        return match find_check(checks, name) {
+            Some(c) => Ok(CondAt { cond: Custom(name, c.run), pos: pos + 2 }),
+            None => {
+                let t = tok_at(toks, pos + 1)
+                let known = checks.map(fn(c: Check) -> Str { c.name }).join(", ")
+                Err(perr(t.line, t.col, "unknown check `${name}`; the known checks are: ${known}"))
+            },
+        }
+    }
+    let field = expect_word(toks, pos, "a field name, `not`, `(` or `check`")?
+    let p = pos + 1
+    if is_word(toks, p, "exists") {
+        return Ok(CondAt { cond: Has(field), pos: p + 1 })
+    }
+    if is_word(toks, p, "in") {
+        let list = parse_list(toks, p + 1)?
+        return Ok(CondAt { cond: In(field, list.values), pos: list.pos })
+    }
+    match op_of(tok_at(toks, p).tok) {
+        Some(op) => {
+            let v = parse_value(toks, p + 1, false)?
+            Ok(CondAt { cond: Cmp(field, op, v.value), pos: v.pos })
+        },
+        None => Err(expected(toks, p, "a comparison (== != < <= > >=), `in` or `exists`")),
+    }
+}
+
+fn parse_action(toks: List<Token>, pos: Int) -> Result<ActionAt, ParseError> {
+    let word = expect_word(toks, pos, "an action (discount, fee, flag, set, stop)")?
+    let at = tok_at(toks, pos + 1)
+    if word == "discount" {
+        let n = expect_num(toks, pos + 1, "an amount after `discount`")?
+        if is_sym(toks, pos + 2, "%") {
+            if n < 0 or n > 100 {
+                return Err(perr(at.line, at.col, "a percentage must be from 0 to 100, not ${n}"))
+            }
+            return Ok(ActionAt { action: Percent(n), pos: pos + 3 })
+        }
+        if n < 0 {
+            return Err(perr(at.line, at.col, "a discount cannot be negative"))
+        }
+        return Ok(ActionAt { action: Off(n), pos: pos + 2 })
+    }
+    if word == "fee" {
+        let n = expect_num(toks, pos + 1, "an amount in cents after `fee`")?
+        if n < 0 {
+            return Err(perr(at.line, at.col, "a fee cannot be negative: use `discount`"))
+        }
+        return Ok(ActionAt { action: Fee(n), pos: pos + 2 })
+    }
+    if word == "flag" {
+        return match at.tok {
+            TStr(s) => Ok(ActionAt { action: Flag(s), pos: pos + 2 }),
+            TIdent(s) => Ok(ActionAt { action: Flag(s), pos: pos + 2 }),
+            _ => Err(expected(toks, pos + 1, "a flag name after `flag`")),
+        }
+    }
+    if word == "set" {
+        let field = expect_word(toks, pos + 1, "a field name after `set`")?
+        if not is_sym(toks, pos + 2, "=") {
+            return Err(expected(toks, pos + 2, "`=`"))
+        }
+        let v = parse_value(toks, pos + 3, false)?
+        return Ok(ActionAt { action: SetField(field, v.value), pos: v.pos })
+    }
+    if word == "stop" {
+        return Ok(ActionAt { action: Stop, pos: pos + 1 })
+    }
+    Err(expected(toks, pos, "an action (discount, fee, flag, set, stop)"))
+}
+
+// rule NAME [priority N] when COND then ACTION, ACTION ... end
+fn parse_rule(toks: List<Token>, pos: Int, checks: List<Check>) -> Result<RuleAt, ParseError> {
+    let start = tok_at(toks, pos)
+    if not is_word(toks, pos, "rule") {
+        return Err(expected(toks, pos, "`rule`"))
+    }
+    let name = match tok_at(toks, pos + 1).tok {
+        TIdent(w) => w,
+        TStr(s) => s,
+        _ => return Err(expected(toks, pos + 1, "a rule name")),
+    }
+    let mut p = pos + 2
+    let mut priority = 0
+    if is_word(toks, p, "priority") {
+        priority = expect_num(toks, p + 1, "a number after `priority`")?
+        p = p + 2
+    }
+    if not is_word(toks, p, "when") {
+        return Err(expected(toks, p, "`when`"))
+    }
+    let c = parse_or(toks, p + 1, checks)?
+    p = c.pos
+    if not is_word(toks, p, "then") {
+        return Err(expected(toks, p, "`and`, `or` or `then`"))
+    }
+    p = p + 1
+    let mut actions = []
+    while true {
+        let a = parse_action(toks, p)?
+        actions.push(a.action)
+        p = a.pos
+        if is_sym(toks, p, ",") { p = p + 1 } else { break }
+    }
+    if not is_word(toks, p, "end") {
+        return Err(expected(toks, p, "`,` or `end`"))
+    }
+    let rule = Rule {
+        name: name,
+        priority: priority,
+        when: c.cond,
+        then: actions,
+        line: start.line,
+    }
+    Ok(RuleAt { rule: rule, pos: p + 1 })
+}
+
+// Splits the tokens into one list per rule, each ending with the next rule's
+// `rule` token (or TEnd) as its sentinel. Parsing small lists keeps it linear,
+// since every call copies the list it is given.
+fn split_rules(toks: List<Token>) -> List<List<Token>> {
+    let mut chunks = []
+    let mut current = []
+    for t in toks {
+        if t.tok == TIdent("rule") and not current.is_empty() {
+            current.push(t)
+            chunks.push(current)
+            current = [t]
+        } else {
+            current.push(t)
+        }
+    }
+    if current.len() > 1 {
+        chunks.push(current)
+    }
+    chunks
+}
+
+fn parse_rules(src: Str, checks: List<Check>) -> Result<List<Rule>, ParseError> {
+    let mut rules = []
+    for chunk in split_rules(tokenize(src)?) {
+        let r = parse_rule(chunk, 0, checks)?
+        if r.pos != chunk.len() - 1 {
+            return Err(expected(chunk, r.pos, "`rule`"))
+        }
+        match rules.find(fn(old: Rule) -> Bool { old.name == r.rule.name }) {
+            Some(old) => return Err(
+                perr(
+                    chunk[1].line,
+                    chunk[1].col,
+                    "rule `${r.rule.name}` is already defined on line ${old.line}",
+                ),
+            ),
+            None => rules.push(r.rule),
+        }
+    }
+    Ok(rules)
+}
+
+// One order per line: id=A1 total=12000 tier=gold new_customer=true
+fn parse_order_line(text: Str, line: Int) -> Result<Option<Order>, ParseError> {
+    let toks = tokenize_line(text, line)?
+    if toks.is_empty() {
+        return Ok(None)
+    }
+    let mut all = toks
+    all.push(Token { tok: TEnd, line: line, col: text.chars().len() + 1 })
+    let mut fields: Map<Str, Value> = Map()
+    let mut p = 0
+    while tok_at(all, p).tok != TEnd {
+        let key = expect_word(all, p, "a field name")?
+        if not is_sym(all, p + 1, "=") {
+            return Err(expected(all, p + 1, "`=` after `${key}`"))
+        }
+        let v = parse_value(all, p + 2, true)?
+        if fields.contains(key) {
+            return Err(perr(line, tok_at(all, p).col, "field `${key}` is given twice"))
+        }
+        fields[key] = v.value
+        p = v.pos
+    }
+    let id = match fields.get("id") {
+        Some(VStr(s)) => s,
+        Some(VInt(n)) => n.to_str(),
+        _ => return Err(perr(line, 1, "an order needs an `id`")),
+    }
+    match fields.get("total") {
+        Some(VInt(t)) => if t < 0 {
+            return Err(perr(line, 1, "order ${id} has a negative total"))
+        },
+        _ => return Err(perr(line, 1, "order ${id} needs `total` in cents, as a number")),
+    }
+    Ok(Some(Order { id: id, fields: fields }))
+}
+
+fn parse_orders(src: Str) -> Result<List<Order>, ParseError> {
+    let mut orders = []
+    let mut line = 0
+    for text in src.lines() {
+        line = line + 1
+        match parse_order_line(text, line)? {
+            Some(o) => orders.push(o),
+            None => continue,
+        }
+    }
+    Ok(orders)
+}
+
+// A `for` loop, not `rules[i]`: indexing copies the whole list (see above).
+fn in_priority_order(rules: List<Rule>) -> Bool {
+    let mut prev: Option<Int> = None
+    for r in rules {
+        match prev {
+            Some(p) => if r.priority > p {
+                return false
+            },
+            None => {},
+        }
+        prev = Some(r.priority)
+    }
+    true
+}
+
+// Highest priority first; rules with equal priority keep their file order.
+fn sort_rules(rules: List<Rule>) -> List<Rule>
+    ensures in_priority_order(result) and result.len() == rules.len()
+{
+    rules.sort_by(fn(r: Rule) -> Int { 0 - r.priority })
+}
+
+// ---------------------------------------------------------------- evaluator
+
+fn show_value(v: Value) -> Str {
+    match v {
+        VInt(n) => n.to_str(),
+        VStr(s) => "\"${s}\"",
+        VBool(b) => b.to_str(),
+    }
+}
+
+fn op_text(op: Op) -> Str {
+    match op {
+        Eq => "==",
+        Ne => "!=",
+        Lt => "<",
+        Le => "<=",
+        Gt => ">",
+        Ge => ">=",
+    }
+}
+
+// A condition as text, fully parenthesized, so that two conditions with the same text
+// have the same shape. `Cond` holds functions (`Custom`), so it is not `Eq` (0.9.8,
+// decision 2A): tests compare this text instead of the conditions.
+fn show_cond(c: Cond) -> Str {
+    match c {
+        Cmp(f, op, v) => "${f} ${op_text(op)} ${show_value(v)}",
+        In(f, vs) => {
+            let items = vs.map(show_value).join(", ")
+            "${f} in [${items}]"
+        },
+        Has(f) => "${f} exists",
+        And(a, b) => "(${show_cond(a)} and ${show_cond(b)})",
+        Or(a, b) => "(${show_cond(a)} or ${show_cond(b)})",
+        Not(a) => "not ${show_cond(a)}",
+        Custom(name, _) => "check ${name}",
+    }
+}
+
+fn yes_no(b: Bool) -> Str {
+    if b { "yes" } else { "no" }
+}
+
+fn compare(have: Value, op: Op, want: Value) -> Bool {
+    match op {
+        Eq => have == want,
+        Ne => have != want,
+        _ => match have {
+            VInt(a) => match want {
+                VInt(b) => match op {
+                    Lt => a < b,
+                    Le => a <= b,
+                    Gt => a > b,
+                    _ => a >= b,
+                },
+                _ => false,
+            },
+            _ => false, // only numbers are ordered
+        },
+    }
+}
+
+fn test_cond(c: Cond, o: Order) -> Verdict {
+    match c {
+        Cmp(f, op, want) => match o.fields.get(f) {
+            None => Verdict { ok: false, why: "${f} is missing" },
+            Some(have) => {
+                let ok = compare(have, op, want)
+                Verdict {
+                    ok: ok,
+                    why: "${f}=${show_value(have)} ${op_text(op)} ${show_value(want)}: ${yes_no(ok)}",
+                }
+            },
+        },
+        In(f, options) => match o.fields.get(f) {
+            None => Verdict { ok: false, why: "${f} is missing" },
+            Some(have) => {
+                let ok = options.contains(have)
+                let list = options.map(show_value).join(", ")
+                Verdict { ok: ok, why: "${f}=${show_value(have)} in [${list}]: ${yes_no(ok)}" }
+            },
+        },
+        Has(f) => {
+            let ok = o.fields.contains(f)
+            Verdict { ok: ok, why: "${f} exists: ${yes_no(ok)}" }
+        },
+        And(a, b) => {
+            let va = test_cond(a, o)
+            if not va.ok {
+                Verdict { ok: false, why: "${va.why}; and the rest skipped" }
+            } else {
+                let vb = test_cond(b, o)
+                Verdict { ok: vb.ok, why: "${va.why}; and ${vb.why}" }
+            }
+        },
+        Or(a, b) => {
+            let va = test_cond(a, o)
+            if va.ok {
+                Verdict { ok: true, why: "${va.why}; or the rest skipped" }
+            } else {
+                let vb = test_cond(b, o)
+                Verdict { ok: vb.ok, why: "${va.why}; or ${vb.why}" }
+            }
+        },
+        Not(a) => {
+            let va = test_cond(a, o)
+            Verdict { ok: not va.ok, why: "not (${va.why})" }
+        },
+        Custom(name, f) => {
+            // A pattern variable's effects are unknown (W003), even though the
+            // payload type says the function is pure; an annotated `let` restores it.
+            let check: Fn(Order) -> Bool = f
+            let ok = check(o)
+            Verdict { ok: ok, why: "check ${name}: ${yes_no(ok)}" }
+        },
+    }
+}
+
+fn percent_of(amount: Int, pct: Int) -> Int
+    requires amount >= 0 and pct >= 0 and pct <= 100
+    ensures result >= 0 and result <= amount
+{
+    amount * pct / 100
+}
+
+fn money(cents: Int) -> Str {
+    let sign = if cents < 0 { "-" } else { "" }
+    let c = cents.abs()
+    let frac = c % 100
+    let pad = if frac < 10 { "0" } else { "" }
+    "${sign}$${c / 100}.${pad}${frac}"
+}
+
+// The core: apply the rules, in priority order, to one order. `observe` sees
+// every decision as it is made. With a pure observer the call is pure.
+fn run_rules(rules: List<Rule>, order: Order, observe: Fn(TraceEntry) uses e) -> Outcome uses e
+    requires in_priority_order(rules)
+    ensures result.total >= 0 and result.trace.len() <= rules.len()
+    ensures result.total <= result.subtotal + result.fees
+{
+    let subtotal = match order.fields.get("total") {
+        Some(VInt(t)) => max(t, 0),
+        _ => 0,
+    }
+    let mut current = order
+    let mut discount = 0
+    let mut fees = 0
+    let mut flags = []
+    let mut set_by: Map<Str, Str> = Map()
+    let mut trace = []
+    let mut stopped = false
+    for r in rules {
+        let v = test_cond(r.when, current)
+        let mut did = []
+        if v.ok {
+            for a in r.then {
+                match a {
+                    Percent(p) => {
+                        let amount = percent_of(subtotal, p)
+                        discount = discount + amount
+                        did.push("discount ${p}% (${money(0 - amount)})")
+                    },
+                    Off(c) => {
+                        discount = discount + c
+                        did.push("discount ${money(0 - c)}")
+                    },
+                    Fee(c) => {
+                        fees = fees + c
+                        did.push("fee ${money(c)}")
+                    },
+                    Flag(f) => {
+                        if not flags.contains(f) {
+                            flags.push(f)
+                        }
+                        did.push("flag ${f}")
+                    },
+                    SetField(f, val) => {
+                        let note = match set_by.get(f) {
+                            Some(prev) => " (overrides rule ${prev})",
+                            None => "",
+                        }
+                        current.fields[f] = val
+                        set_by[f] = r.name
+                        did.push("set ${f} = ${show_value(val)}${note}")
+                    },
+                    Stop => {
+                        stopped = true
+                        did.push("stop")
+                    },
+                }
+            }
+        }
+        let entry = TraceEntry {
+            order: order.id,
+            rule: r.name,
+            priority: r.priority,
+            fired: v.ok,
+            why: v.why,
+            did: did,
+        }
+        observe(entry)
+        trace.push(entry)
+        if stopped {
+            break
+        }
+    }
+    Outcome {
+        id: order.id,
+        subtotal: subtotal,
+        discount: min(discount, subtotal),
+        fees: fees,
+        total: subtotal - min(discount, subtotal) + fees,
+        flags: flags,
+        fields: current.fields,
+        trace: trace,
+    }
+}
+
+fn quiet(t: TraceEntry) {}
+
+// The pure evaluator: the same engine with an observer that does nothing.
+fn evaluate(rules: List<Rule>, order: Order) -> Outcome
+    requires in_priority_order(rules)
+{
+    run_rules(rules, order, quiet)
+}
+
+// Effect-polymorphic batch helpers. `e` passes through to `run_rules`.
+fn process_all(
+    rules: List<Rule>,
+    orders: List<Order>,
+    observe: Fn(TraceEntry) uses e,
+) -> List<Outcome> uses e
+    requires in_priority_order(rules)
+    ensures result.len() == orders.len()
+{
+    orders.map(fn(o: Order) -> Outcome uses e { run_rules(rules, o, observe) })
+}
+
+// Sum a measure over outcomes. Only Int: there are no generic functions.
+fn tally(outs: List<Outcome>, measure: Fn(Outcome) -> Int uses e) -> Int uses e {
+    let mut sum = 0
+    for o in outs {
+        sum = sum + measure(o)
+    }
+    sum
+}
+
+// ---------------------------------------------------------------- analysis
+
+// Two rules that set the same field: the lower-priority one silently wins.
+fn find_conflicts(rules: List<Rule>) -> List<Conflict> {
+    let mut by_field: Map<Str, List<Str>> = Map()
+    for r in rules {
+        for a in r.then {
+            match a {
+                SetField(f, _) => {
+                    let mut names = by_field.get(f).unwrap_or([])
+                    let label = "${r.name} (line ${r.line})"
+                    if not names.contains(label) {
+                        names.push(label)
+                    }
+                    by_field[f] = names
+                },
+                _ => continue,
+            }
+        }
+    }
+    let mut out = []
+    for f in by_field {
+        if by_field[f].len() > 1 {
+            out.push(Conflict { field: f, rules: by_field[f] })
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- custom checks
+
+fn int_field(o: Order, f: Str) -> Int {
+    match o.fields.get(f) { Some(VInt(n)) => n, _ => 0 }
+}
+
+// Totals that are an exact number of hundreds of dollars look like test cards.
+fn round_amount(o: Order) -> Bool {
+    let t = int_field(o, "total")
+    t >= 10000 and t % 10000 == 0
+}
+
+// Many items for very little money: a sign of a pricing exploit.
+fn bulk_cheap(o: Order) -> Bool {
+    let items = int_field(o, "items")
+    items >= 10 and int_field(o, "total") < items * 200
+}
+
+fn standard_checks() -> List<Check> {
+    [
+        Check { name: "round_amount", run: round_amount },
+        Check { name: "bulk_cheap", run: bulk_cheap },
+    ]
+}
+
+// ---------------------------------------------------------------- driver
+
+fn trace_line(t: TraceEntry) -> Str {
+    let mark = if t.fired { "x" } else { " " }
+    let acts = if t.did.is_empty() { "" } else { " => " + t.did.join(", ") }
+    "  [${mark}] ${t.rule} (p${t.priority}): ${t.why}${acts}"
+}
+
+fn log_entry(t: TraceEntry) uses Io {
+    print("${t.order}${trace_line(t)}")
+}
+
+fn summary_line(o: Outcome) -> Str {
+    let flags = if o.flags.is_empty() { "-" } else { o.flags.join(",") }
+    "${o.id}: subtotal ${money(o.subtotal)}  discount ${money(0 - o.discount)}  fees ${money(o.fees)}  total ${money(o.total)}  flags ${flags}"
+}
+
+fn setting(name: Str, default: Str) -> Str uses Env {
+    env_var(name).unwrap_or(default)
+}
+
+fn main() -> Result<Unit, Str> uses File, Io, Env {
+    let rules_path = setting("RULES", "programs/rules/rules.txt")
+    let orders_path = setting("ORDERS", "programs/rules/orders.txt")
+    let verbose = setting("VERBOSE", "0") == "1"
+
+    let rules = match parse_rules(read_file(rules_path)?, standard_checks()) {
+        Ok(rs) => sort_rules(rs),
+        Err(e) => return Err("${rules_path}:${e.line}:${e.col}: ${e.msg}"),
+    }
+    let orders = match parse_orders(read_file(orders_path)?) {
+        Ok(os) => os,
+        Err(e) => return Err("${orders_path}:${e.line}:${e.col}: ${e.msg}"),
+    }
+    print("${rules.len()} rules, ${orders.len()} orders")
+    for c in find_conflicts(rules) {
+        let names = c.rules.join(", ")
+        print("warning: field `${c.field}` is set by several rules: ${names}")
+    }
+
+    // The same helper, given an effectful observer or a pure one.
+    let outs = if verbose {
+        process_all(rules, orders, log_entry)
+    } else {
+        process_all(rules, orders, quiet)
+    }
+    if not verbose {
+        for o in outs {
+            print("order ${o.id}")
+            for t in o.trace {
+                print(trace_line(t))
+            }
+        }
+    }
+    print("")
+
+    // tally with an effectful measure (prints each line) and with pure ones.
+    let revenue = tally(outs, fn(o: Outcome) -> Int uses Io {
+        print(summary_line(o))
+        o.total
+    })
+    let flagged = tally(outs, fn(o: Outcome) -> Int { if o.flags.is_empty() { 0 } else { 1 } })
+    let discounts = tally(outs, fn(o: Outcome) -> Int { o.discount })
+    print(
+        "revenue ${money(revenue)}, discounts ${money(discounts)}, ${flagged} of ${outs.len()} orders flagged",
+    )
+    Ok(print("")) // There is no Unit literal, so `Ok(())` cannot be written.
+}
+
+// ---------------------------------------------------------------- tests
+
+fn order(text: Str) -> Order {
+    match parse_orders(text) {
+        Ok(os) => os[0],
+        Err(e) => Order { id: "bad: ${e.msg}", fields: Map() },
+    }
+}
+
+fn rules_of(text: Str) -> List<Rule> {
+    match parse_rules(text, standard_checks()) {
+        Ok(rs) => sort_rules(rs),
+        Err(_) => [],
+    }
+}
+
+fn parse_error(text: Str) -> Str {
+    match parse_rules(text, standard_checks()) {
+        Ok(_) => "no error",
+        Err(e) => "${e.line}:${e.col}: ${e.msg}",
+    }
+}
+
+test "tokenizer tracks lines and columns" {
+    match tokenize("rule a\n  when x >= -5 # note\n") {
+        Ok(ts) => {
+            expect ts.len() == 7
+            expect ts[2].tok == TIdent("when")
+            expect ts[2].line == 2
+            expect ts[2].col == 3
+            expect ts[4].tok == TSym(">=")
+            expect ts[5].tok == TNum(-5)
+            expect ts[6].tok == TEnd
+        },
+        Err(_) => { expect false },
+    }
+}
+
+test "parser builds conditions with precedence" {
+    let rs = rules_of("rule r when a == 1 or b == 2 and not c exists then stop end")
+    expect rs.len() == 1
+    expect show_cond(rs[0].when) == "(a == 1 or (b == 2 and not c exists))"
+    expect rs[0].then == [Stop]
+}
+
+test "parser reads every action and list membership" {
+    let src = "rule \"big one\" priority 5\n  when tier in [\"gold\", \"vip\"] and (n > 0)\n  then discount 10%, discount 300, fee 50, flag review, set ship = \"fast\"\nend"
+    let rs = rules_of(src)
+    expect rs.len() == 1
+    expect rs[0].name == "big one"
+    expect rs[0].priority == 5
+    expect show_cond(rs[0].when) == "(tier in [\"gold\", \"vip\"] and n > 0)"
+    expect rs[0].then == [
+        Percent(10),
+        Off(300),
+        Fee(50),
+        Flag("review"),
+        SetField("ship", VStr("fast")),
+    ]
+}
+
+test "parse errors say where and what" {
+    expect parse_error("rule a when x > 1 then stop")
+        == "1:28: expected `,` or `end`, found the end of the file"
+    expect parse_error("rule a\nwhen x 5 then stop end")
+        == "2:8: expected a comparison (== != < <= > >=), `in` or `exists`, found number 5"
+    expect parse_error("rule a when x > 1 then discount 120% end")
+        == "1:33: a percentage must be from 0 to 100, not 120"
+    expect parse_error("rule a when x > \"y then stop end")
+        == "1:17: unterminated string: add a closing `\"` on this line"
+    expect parse_error("rule a when x > 1 then explode end")
+        == "1:24: expected an action (discount, fee, flag, set, stop), found `explode`"
+    expect parse_error("rule a when check nope then stop end")
+        == "1:19: unknown check `nope`; the known checks are: round_amount, bulk_cheap"
+    expect parse_error("rule a when x > 1 then stop end\nrule a when y > 1 then stop end")
+        == "2:6: rule `a` is already defined on line 1"
+    expect parse_error("rule a when x ~ 1 then stop end") == "1:15: unexpected character `~`"
+    expect parse_error("rule a when (x > 1 then stop end") == "1:20: expected `)`, found `then`"
+    expect parse_error("rule a when x > 1 then stop\nrule b when y > 1 then stop end")
+        == "2:1: expected `,` or `end`, found `rule`"
+    expect parse_error("rule a when x > 1 then stop end end")
+        == "1:33: expected `rule`, found `end`"
+    expect parse_error("when x > 1 then stop end") == "1:1: expected `rule`, found `when`"
+}
+
+test "order parsing" {
+    let o = order("id=A7 total=2500 tier=gold new=true note=\"two words\"")
+    expect o.id == "A7"
+    expect o.fields["tier"] == VStr("gold")
+    expect o.fields["new"] == VBool(true)
+    expect o.fields["note"] == VStr("two words")
+    match parse_orders("id=A1 total=5\nid=A2 tier=gold") {
+        Ok(_) => { expect false },
+        Err(e) => {
+            expect e.line == 2 and e.msg == "order A2 needs `total` in cents, as a number"
+        },
+    }
+    match parse_orders("# comment\n\nid=A1 total=1 id=A2") {
+        Ok(_) => { expect false },
+        Err(e) => { expect e.line == 3 and e.col == 15 and e.msg == "field `id` is given twice" },
+    }
+    match parse_orders("id=A1 total 5") {
+        Ok(_) => { expect false },
+        Err(e) => { expect e.col == 13 and e.msg == "expected `=` after `total`, found number 5" },
+    }
+}
+
+test "rules are sorted by priority, stable on ties" {
+    let rs = rules_of(
+        "rule a when x exists then stop end rule b priority 9 when x exists then stop end rule c when x exists then stop end",
+    )
+    expect rs.map(fn(r: Rule) -> Str { r.name }) == ["b", "a", "c"]
+    expect in_priority_order(rs)
+}
+
+test "evaluator prices an order" {
+    let rs = rules_of(
+        "rule vip priority 10 when tier == \"gold\" then discount 10%, flag vip end\nrule ship when total < 5000 then fee 499 end\nrule bulk when items >= 3 then discount 200 end",
+    )
+    let out = evaluate(rs, order("id=1 total=4000 tier=gold items=3"))
+    expect out.discount == 600
+    expect out.fees == 499
+    expect out.total == 3899
+    expect out.flags == ["vip"]
+    expect out.trace.map(fn(t: TraceEntry) -> Bool { t.fired }) == [true, true, true]
+}
+
+test "a discount never takes the total below zero" {
+    let rs = rules_of("rule huge when total > 0 then discount 99999 end")
+    let out = evaluate(rs, order("id=1 total=100"))
+    expect out.discount == 100
+    expect out.total == 0
+}
+
+test "set changes the fields later rules see, and stop ends evaluation" {
+    let rs = rules_of(
+        "rule a priority 3 when total > 0 then set tier = \"gold\" end\nrule b priority 2 when tier == \"gold\" then flag upgraded, stop end\nrule c priority 1 when total > 0 then flag never end",
+    )
+    let out = evaluate(rs, order("id=1 total=100 tier=basic"))
+    expect out.flags == ["upgraded"]
+    expect out.fields["tier"] == VStr("gold")
+    expect out.trace.len() == 2
+}
+
+test "custom checks are function values inside rules" {
+    let rs = rules_of("rule card when check round_amount or check bulk_cheap then flag fraud end")
+    expect evaluate(rs, order("id=1 total=20000")).flags == ["fraud"]
+    expect evaluate(rs, order("id=2 total=1000 items=12")).flags == ["fraud"]
+    expect evaluate(rs, order("id=3 total=20001 items=1")).flags == []
+    let mine = [Check { name: "odd", run: fn(o: Order) -> Bool { int_field(o, "total") % 2 == 1 } }]
+    match parse_rules("rule r when check odd then flag odd end", mine) {
+        Ok(r2) => { expect evaluate(r2, order("id=4 total=7")).flags == ["odd"] },
+        Err(_) => { expect false },
+    }
+}
+
+test "trace explains why each rule fired or not" {
+    let rs = rules_of(
+        "rule r when tier in [\"gold\"] and total >= 100 then flag x end\nrule s when not coupon exists or total > 5 then fee 1 end",
+    )
+    let out = evaluate(rs, order("id=1 total=50 tier=gold"))
+    expect out.trace[0].why == "tier=\"gold\" in [\"gold\"]: yes; and total=50 >= 100: no"
+    expect not out.trace[0].fired
+    expect out.trace[1].why == "not (coupon exists: no); or the rest skipped"
+    expect out.trace[1].did == ["fee $0.01"]
+    expect trace_line(out.trace[1])
+        == "  [x] s (p0): not (coupon exists: no); or the rest skipped => fee $0.01"
+    let missing = evaluate(
+        rules_of("rule m when region == \"eu\" then stop end"),
+        order("id=2 total=1"),
+    )
+    expect missing.trace[0].why == "region is missing"
+}
+
+test "conflicts: two rules that set the same field" {
+    let rs = rules_of(
+        "rule a when x exists then set ship = \"fast\" end\nrule b when y exists then set ship = \"slow\", set gift = true end\nrule c when z exists then set gift = false end",
+    )
+    let cs = find_conflicts(rs)
+    expect cs.len() == 2
+    expect cs[0] == Conflict { field: "gift", rules: ["b (line 2)", "c (line 3)"] }
+    expect cs[1].field == "ship"
+    let out = evaluate(rs, order("id=1 total=1 x=1 y=1"))
+    expect out.trace[1].did[0] == "set ship = \"slow\" (overrides rule a)"
+}
+
+test "effect-polymorphic helpers with pure functions" {
+    let rs = rules_of("rule r when total > 100 then discount 10% end")
+    let os = [order("id=1 total=1000"), order("id=2 total=50")]
+    let outs = process_all(rs, os, quiet)
+    expect outs.len() == 2
+    expect tally(outs, fn(o: Outcome) -> Int { o.total }) == 950
+    expect tally(outs, fn(o: Outcome) -> Int { o.discount }) == 100
+    expect process_all(rs, os, fn(t: TraceEntry) {}) == outs
+}
+
+test "effect-polymorphic helpers with an effectful function" uses Io {
+    let rs = rules_of("rule r when total > 100 then discount 10% end")
+    let os = [order("id=1 total=1000")]
+    let outs = process_all(rs, os, log_entry)
+    expect outs[0].total == 900
+    expect tally(outs, fn(o: Outcome) -> Int uses Io {
+        print(o.id)
+        o.total
+    })
+        == 900
+}
+
+test "money formatting" {
+    expect money(0) == "$0.00"
+    expect money(5) == "$0.05"
+    expect money(12345) == "$123.45"
+    expect money(-250) == "-$2.50"
+}

@@ -1,0 +1,43 @@
+fn is_ascii_letter(c: Str) -> Bool {
+    let n = c.code()
+    (n >= 65 and n <= 90) or (n >= 97 and n <= 122)
+}
+
+// Keeps ASCII letters (in lowercase) and turns everything else into a space.
+fn letter_or_space(c: Str) -> Str {
+    if is_ascii_letter(c) { return c.lower() }
+    " "
+}
+
+fn top_words(text: Str, k: Int) -> List<Str> {
+    if k <= 0 { return [] }
+
+    let cleaned = text.chars().map(fn(c: Str) -> Str { letter_or_space(c) }).join("")
+
+    let mut counts: Map<Str, Int> = Map()
+    for w in cleaned.words() {
+        counts[w] = counts.get(w).unwrap_or(0) + 1
+    }
+
+    // Keys are already alphabetical, and sort_by is stable, so ties stay in order.
+    let ranked = counts.keys().sort_by(fn(w: Str) -> Int { 0 - counts.get(w).unwrap_or(0) })
+    ranked.slice(0, min(k, ranked.len()))
+}
+
+test "most frequent word" {
+    expect top_words("the cat and the hat", 1) == ["the"]
+}
+
+test "ties are alphabetical" {
+    expect top_words("b a b a c", 2) == ["a", "b"]
+}
+
+test "empty text and non-positive k" {
+    expect top_words("", 3) == []
+    expect top_words("a b", 0) == []
+    expect top_words("a b", -1) == []
+}
+
+test "non-letters separate words" {
+    expect top_words("Don't don2T café", 5) == ["don", "t", "caf"]
+}

@@ -1,0 +1,17 @@
+type Cycle {
+    tail: Int
+    length: Int
+}
+
+fn find_cycle(start: Int, f: Fn(Int) -> Int) -> Cycle {
+    // The step at which each value first appeared.
+    let mut seen: Map<Int, Int> = Map()
+    let mut x = start
+    let mut i = 0
+    while not seen.contains(x) {
+        seen[x] = i
+        x = f(x)
+        i = i + 1
+    }
+    Cycle { tail: seen[x], length: i - seen[x] }
+}

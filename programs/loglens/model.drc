@@ -1,0 +1,154 @@
+// loglens/model.drc: the data of a log and its report, and the small conversions.
+// drics.toml keeps this module pure.
+
+pub enum Method { Get, Head, Post, Put, Patch, Delete, Options }
+
+pub enum StatusClass { Informational, Success, Redirect, ClientError, ServerError }
+
+pub enum ParseError {
+    MissingField(Str), // which part of the line could not be found
+    BadTimestamp(Str),
+    BadRequest(Str), // the text between the quotes
+    UnknownMethod(Str),
+    BadStatus(Str),
+    BadNumber(Str, Str),  // field name, text
+    WrongFieldCount(Int), // fields after the request; 3 are expected
+}
+
+pub type Request {
+    line: Int
+    time: Str
+    method: Method
+    path: Str
+    status: Int
+    bytes: Int
+    duration_ms: Int
+}
+
+pub type BadLine {
+    line: Int
+    error: ParseError
+}
+
+pub type Parsed {
+    lines: Int
+    blank: Int
+    requests: List<Request>
+    bad: List<BadLine>
+}
+
+pub type PathCount {
+    path: Str
+    count: Int
+}
+
+pub type Report {
+    lines: Int
+    blank: Int
+    requests: Int
+    malformed: List<BadLine>
+    by_class: Map<Str, Int> // "2xx" -> count; enums cannot be map keys
+    total_bytes: Int
+    first_time: Option<Str>
+    last_time: Option<Str>
+    error_permille: Int // (4xx + 5xx) per 1000 requests, rounded
+    p50: Option<Int>    // None when there are no requests
+    p95: Option<Int>
+    top_paths: List<PathCount>
+    slowest: List<Request>
+}
+
+// Neither Option nor Str has a "take the slice before X" helper, so this record stands in for a
+
+// ---------------------------------------------------------------- small conversions
+
+pub fn parse_method(text: Str) -> Option<Method> {
+    match text {
+        "GET" => Some(Get),
+        "HEAD" => Some(Head),
+        "POST" => Some(Post),
+        "PUT" => Some(Put),
+        "PATCH" => Some(Patch),
+        "DELETE" => Some(Delete),
+        "OPTIONS" => Some(Options),
+        _ => None,
+    }
+}
+
+pub fn method_name(m: Method) -> Str {
+    match m {
+        Get => "GET",
+        Head => "HEAD",
+        Post => "POST",
+        Put => "PUT",
+        Patch => "PATCH",
+        Delete => "DELETE",
+        Options => "OPTIONS",
+    }
+}
+
+pub fn status_class(status: Int) -> StatusClass
+    requires status >= 100 and status <= 599
+{
+    if status < 200 {
+        Informational
+    } else if status < 300 {
+        Success
+    } else if status < 400 {
+        Redirect
+    } else if status < 500 {
+        ClientError
+    } else {
+        ServerError
+    }
+}
+
+pub fn class_label(c: StatusClass) -> Str {
+    match c {
+        Informational => "1xx",
+        Success => "2xx",
+        Redirect => "3xx",
+        ClientError => "4xx",
+        ServerError => "5xx",
+    }
+}
+
+pub fn all_class_labels() -> List<Str> {
+    [Informational, Success, Redirect, ClientError, ServerError].map(class_label)
+}
+
+pub fn describe(e: ParseError) -> Str {
+    match e {
+        MissingField(what) => "no ${what} found",
+        BadTimestamp(t) => "bad timestamp \"${t}\"",
+        BadRequest(r) => "bad request \"${r}\"",
+        UnknownMethod(m) => "unknown method \"${m}\"",
+        BadStatus(s) => "bad status \"${s}\"",
+        BadNumber(field, text) => "bad ${field} \"${text}\"",
+        WrongFieldCount(n) => "expected 3 fields after the request, found ${n}",
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+test "error descriptions quote the bad text" {
+    expect describe(BadStatus("2OO")) == "bad status \"2OO\""
+    expect describe(BadNumber("bytes", "x")) == "bad bytes \"x\""
+    expect describe(MissingField("request")) == "no request found"
+    expect describe(WrongFieldCount(2)) == "expected 3 fields after the request, found 2"
+}
+
+test "methods and status classes round-trip" {
+    for name in ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
+        match parse_method(name) {
+            Some(m) => { expect method_name(m) == name },
+            None => { expect false },
+        }
+    }
+    expect status_class(100) == Informational
+    expect status_class(299) == Success
+    expect status_class(304) == Redirect
+    expect status_class(404) == ClientError
+    expect status_class(599) == ServerError
+    expect all_class_labels() == ["1xx", "2xx", "3xx", "4xx", "5xx"]
+}
