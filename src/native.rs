@@ -278,8 +278,11 @@ pub fn runtime_lib() -> Result<PathBuf, Diag> {
         return Ok(path);
     }
     // Written under a name of its own, then renamed, so that builds running at the same
-    // time never link a half-written library.
-    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
+    // time never link a half-written library: the process id for other processes, and a
+    // counter for other threads of this one (tests, `drics lsp`, `drics mcp`; 0.9.26).
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = dir.join(format!("{name}.{}.{n}.tmp", std::process::id()));
     let written = std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&tmp, RUNTIME))
         .and_then(|()| std::fs::rename(&tmp, &path));
