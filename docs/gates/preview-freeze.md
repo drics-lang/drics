@@ -53,7 +53,10 @@ noisy (`/bin/true` takes about 10 ms instead of 1). So:
 - Prepare, without publishing: the preview invitation text, the install steps, the known gaps
   (map speed, the VM against CPython, the community settings that are done).
 - `std.hashmap` stays on its branch; it merges after the preview starts, as 0.9.27 (Hardik,
-  December 25).
+  December 25). The merge adds its CHANGELOG.md lines under "Unreleased" (the `std.hashmap`
+  module, `hashmap.from_map`, the `Eq` rule, the native random seed, the fuzzer's hash maps) and
+  brings the docs it touches up to date: the guide, Reference 7.20, the API pages, llms.txt, and
+  the website rebuilt and uploaded.
 
 ## About January 4–5: the private preview
 
