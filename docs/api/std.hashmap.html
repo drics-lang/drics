@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>std.hashmap - Drics API</title>
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.6rem;overflow-x:auto}code{font-family:ui-monospace,monospace}h2{border-top:1px solid #ddd;padding-top:1rem}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:.2rem .5rem;text-align:left}</style>
+</head>
+<body>
+<nav><a href="index.html">Index</a></nav>
+<h1>Module <code>std.hashmap</code></h1>
+<p>std.hashmap: a map that keeps its keys in the order they were first inserted, found by hashing (RFC 0013, stage 2). Pure.</p>
+<p><code>hashmap.HashMap&lt;K, V&gt;</code> has the methods and indexing of <code>Map&lt;K, V&gt;</code>, so switching between them is a one-word change. The difference is the order: a <code>Map</code> keeps its keys sorted, in a B-tree; a <code>HashMap</code> keeps them in the order they were first inserted, as Python's <code>dict</code> does, and finds a key in one hash and usually one comparison. Use <code>Map</code>; reach for a <code>HashMap</code> when a profile (<code>drics run --profile</code>) shows that map lookups dominate.</p>
+<pre><code class="language-drics">let mut m = hashmap.HashMap()
+m[&quot;pear&quot;] = 3
+m[&quot;apple&quot;] = 1
+m[&quot;pear&quot;] += 1
+expect m.keys() == [&quot;pear&quot;, &quot;apple&quot;]
+expect m[&quot;pear&quot;] == 4
+expect m.to_map().keys() == [&quot;apple&quot;, &quot;pear&quot;]</code></pre>
+<p>Iterating (<code>for k in m</code>), <code>keys()</code>, <code>values()</code>, <code>entries()</code> and printing follow insertion order: re-assigning a key keeps its place, and a key removed and inserted again goes to the end. Output never depends on the hash. Two <code>HashMap</code>s are equal when they hold the same entries, in any order. A <code>HashMap</code> is <code>Eq</code> when its values are, but not <code>Ord</code>, not <code>Key</code> (it cannot be a map key or a set item) and not <code>Data</code> (convert it with <code>to_map()</code> for <code>std.json</code>). Keys are <code>Int</code>, <code>Str</code>, <code>Bool</code> or <code>BigInt</code>, as for <code>Map</code>. Values are copied, never shared, like every Drics value.</p>
+<p>Source: <code>src/std/hashmap.drc</code></p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#type-hashmap">type <code>HashMap</code></a>: A map in insertion order, found by hashing. <code>hashmap.HashMap()</code> makes an empty one; it has the methods of <code>Map</code> (<code>get</code>, <code>get_or</code>, <code>contains</code>, <code>insert</code>, <code>remove</code>, <code>len</code>, <code>is_empty</code>, <code>keys</code>, <code>values</code>, <code>entries</code>), indexing <code>m[k]</code> and <code>m[k] = v</code>, and <code>to_map()</code>, which gives the same entries in a sorted <code>Map</code>.</li>
+<li><a href="#fn-from_map">fn <code>from_map</code></a>: A <code>HashMap</code> with the entries of <code>m</code>, in <code>m</code>'s (sorted) order.</li>
+</ul>
+<h2 id="type-hashmap">type <code>HashMap</code></h2>
+<pre><code class="language-drics">pub type HashMap&lt;K: Key, V&gt; {
+
+}</code></pre>
+<p>Line 32.</p>
+<p>A map in insertion order, found by hashing. <code>hashmap.HashMap()</code> makes an empty one; it has the methods of <code>Map</code> (<code>get</code>, <code>get_or</code>, <code>contains</code>, <code>insert</code>, <code>remove</code>, <code>len</code>, <code>is_empty</code>, <code>keys</code>, <code>values</code>, <code>entries</code>), indexing <code>m[k]</code> and <code>m[k] = v</code>, and <code>to_map()</code>, which gives the same entries in a sorted <code>Map</code>.</p>
+<h2 id="fn-from_map">fn <code>from_map</code></h2>
+<pre><code class="language-drics">pub fn from_map&lt;K: Key, V&gt;(m: Map&lt;K, V&gt;) -&gt; HashMap&lt;K, V&gt;</code></pre>
+<p>Effects: pure. Line 44.</p>
+<p>A <code>HashMap</code> with the entries of <code>m</code>, in <code>m</code>'s (sorted) order.</p>
+<pre><code class="language-drics">let mut m = Map()
+m[&quot;b&quot;] = 2
+m[&quot;a&quot;] = 1
+let h = hashmap.from_map(m)
+expect h.keys() == [&quot;a&quot;, &quot;b&quot;]
+expect h.to_map() == m</code></pre>
+</body>
+</html>

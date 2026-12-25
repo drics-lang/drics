@@ -8,6 +8,7 @@
 | [`std.csv`](std.csv.md) | Comma-separated values (RFC 4180), and records of them (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine. |
 | [`std.fs`](std.fs.md) | Files and directories (RFC 0011, 2.1 and Appendix A; release 0.9.12). Every function uses `File`, and each one is a single effect call: the sandbox checks it, and the journal records it (as `fs.list`, and so on), so `drics replay` answers it from the trace. |
 | [`std.hash`](std.hash.md) | Cryptographic hashes (RFC 0011, 9.5; release 0.9.16). Pure. Every hash is the vendored `ring` crate's, so none is written in the toolchain. |
+| [`std.hashmap`](std.hashmap.md) | A map that keeps its keys in the order they were first inserted, found by hashing (RFC 0013, stage 2). Pure. |
 | [`std.hex`](std.hex.md) | Bytes as hexadecimal text, and back (RFC 0011, 9.4). Pure, and written in Drics, so it behaves the same on every engine. |
 | [`std.http`](std.http.md) | The HTTP client (RFC 0011, 7.1; release 0.9.19) and server (7.3; 0.9.21). `send`, `serve` and the functions that call them use `Net`; building requests and responses, and reading them, is pure. |
 | [`std.json`](std.json.md) | JSON text (RFC 8259) to Drics values and back (RFC 0011, 4). Pure, and written in Drics, so it behaves the same on every engine. |

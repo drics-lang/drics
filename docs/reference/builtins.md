@@ -1717,3 +1717,82 @@ fn main() uses Io {
 // output:   --dry-run  (a switch)
 // output:   --level <Int>  (optional)
 ```
+
+## 7.20 `std.hashmap` (RFC 0013, stage 2)
+
+[std.hashmap]
+`std.hashmap` (`import std.hashmap`) has one type, `hashmap.HashMap<K, V>`, a map found by hashing
+that keeps its keys in the order they were first inserted, and one function. The type is not in the
+prelude: without the import, `hashmap.HashMap()` is E703 and the type `hashmap.HashMap<K, V>` E005.
+`hashmap.HashMap()` makes an empty map, pure, whose key and value types are inferred as for `Map()`
+([builtins.fn.map]). A `HashMap` has exactly the methods and indexing of `Map` ([types.map]): `m[k]`
+(R013 "key K is not in the map" when `k` is missing), `m[k] = v` and the compound forms (`m[k] += 1`,
+`m[k].push(x)`), `get`, `get_or`, `contains`, `insert`, `remove`, `len`, `is_empty`, `keys`,
+`values` and `entries`; and one more, `to_map() -> Map<K, V>`, the same entries in a sorted `Map`.
+`hashmap.from_map(m: Map<K, V>) -> HashMap<K, V>` goes the other way, in `m`'s sorted order.
+Iterating (`for k in m`), `keys()`, `values()`, `entries()` and printing follow insertion order: a
+new key goes at the end, assigning to a key already there keeps its place, and a key removed and
+inserted again goes to the end, as in Python's `dict`. The order never depends on the hash, so a
+program's output is the same on every run and every engine. A `HashMap` prints as a `Map` does,
+`{k: v, ...}`. Keys are `Key` ([types.map.keys]): a written key type that is not is E028, an
+inferred one E105. Values are copied, never shared ([types.dynamic]). A `HashMap` is a different
+type from `Map`: one where the other is expected is E101.
+
+```drics
+import std.hashmap
+
+fn main() uses Io {
+    let mut m = hashmap.HashMap()
+    m["pear"] = 1
+    m["apple"] = 2
+    m["fig"] = 3
+    m["pear"] += 10
+    m.remove("apple")
+    m["apple"] = 4
+    print(m)
+    print(m.keys())
+    print(m.to_map())
+    let c = m
+    m["fig"] = 0
+    print(c["fig"])
+}
+// output: {"pear": 11, "fig": 3, "apple": 4}
+// output: ["pear", "fig", "apple"]
+// output: {"apple": 4, "fig": 3, "pear": 11}
+// output: 3
+```
+
+[std.hashmap.eq]
+Two `HashMap`s are equal when they hold the same keys with equal values, in any order. A
+`HashMap<K, V>` is `Eq` when `V` is ([types.bound.eq]); it is not `Ord`, `Key` or `Data`, so `<` and
+`.sort()` on it are E105, a `HashMap` as a map key E028 (written) or E105 (inferred), as a set item
+E105, and `json.encode` of a value that holds one E105 (convert it with `to_map()` first).
+`--props` generates `HashMap` values like `Map` values. A record or enum that holds a `HashMap` keeps
+the positions of its type arguments for the positivity check ([types.positive]).
+
+```drics
+import std.hashmap
+
+fn main() uses Io {
+    let mut a = hashmap.HashMap()
+    a[1] = "one"
+    a[2] = "two"
+    let mut b = hashmap.HashMap()
+    b[2] = "two"
+    b[1] = "one"
+    print(a == b)
+    print(a.keys() == b.keys())
+    print(a < b) // error: E105
+}
+```
+
+[std.hashmap.engines]
+Every engine runs `HashMap`, `drics build` too. The tree-walker and the VM keep the entries in an
+array in insertion order and an index from each key to its place (CPython's compact dict layout),
+hashed with a seed that is random for each process. Native code uses the same layout in C: an
+open-addressing index of a power-of-two size, at most half full, with linear probing and
+backward-shift deletion, into the array of entries, where a removed entry leaves a hole that the next
+growth closes up; its hash seed is fixed. The seed is never visible, since every walk follows the
+entries. On `bench/perf/progs/hashmap.drc` (`map.drc` with a `HashMap`) native code is about as fast
+as Go's built-in map. Tested by `hashmap_agrees_on_every_engine` (tests/engines.rs) and
+`hashmaps_agree_with_the_vm` (tests/native_regress.rs).

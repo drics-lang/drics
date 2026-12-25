@@ -594,7 +594,8 @@ other name is E005 ("unknown bound `Hash`"), with a note listing the bounds and 
 [types.bound.eq]
 `Eq` allows `==` and `!=`, and `.contains(x)` and `.index_of(x)` on a `List<T>`. Every type is `Eq`
 except function types and the types that hold them: a `List`, `Option`, `Map`, `Result`, tuple or
-record, and since 0.9.1 a `Heap`, is `Eq` when the types it holds are. BigInt is `Eq`. Comparing values whose type is not `Eq`, as
+record, and since 0.9.1 a `Heap`, is `Eq` when the types it holds are; a `hashmap.HashMap<K, V>` of
+`std.hashmap` is `Eq` when `V` is, and equal maps hold the same entries in any order ([std.hashmap.eq]). BigInt is `Eq`. Comparing values whose type is not `Eq`, as
 `[double] == [double]`, is E105 ("`List<Fn(Int) -> Int>` does not support `==`: it is not `Eq`").
 
 [types.bound.eq.enum]
