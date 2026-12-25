@@ -1,0 +1,29 @@
+// `map.drc` with `hashmap.HashMap` (RFC 0013 stage 2) instead of `Map`: the same steps and the
+// same output. Not in run_perf.py's PROGRAMS, which needs a twin in every language; compare it
+// with map.go (Go's map) and map.py (Python's dict), which are hash maps too.
+import std.hashmap
+
+fn main() uses Io {
+    let mut m: hashmap.HashMap<Int, Int> = hashmap.HashMap()
+    let mut seed = 7
+    let mut i = 0
+    while i < 200000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        m[seed % 1000000] = i
+        i += 1
+    }
+    let mut hits = 0
+    let mut total = 0
+    seed = 7
+    i = 0
+    while i < 200000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let k = (seed + i % 2) % 1000000
+        if m.contains(k) {
+            hits += 1
+            total += m[k]
+        }
+        i += 1
+    }
+    print("${m.len()} ${hits} ${total}")
+}
