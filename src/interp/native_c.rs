@@ -1048,25 +1048,31 @@ static void msplit$N(M$Nn *x, int i) {
     x->v[i] = y->v[DRC_BT - 1];
     x->n++;
 }
-/* The slot of the key `k` (borrowed), made with the zero value when it is new. */
+/* The slot of the key `k` (borrowed), made with the zero value when it is new: one walk down,
+ * which splits full nodes on the way (so a leaf always has room) and stops at the key if it is
+ * there. 0.9.24 looked the key up first and then walked down again. */
 static $V *mslot$N(M$N *m, $K k) {
-    $V *f = mfind$N(m, k);
-    if (f) return f;
-    m->len++;
     if (!m->root) m->root = mnode$N(1);
     if (m->root->n == DRC_BMAX) { M$Nn *s = mnode$N(0); s->kid[0] = m->root; m->root = s; msplit$N(s, 0); }
     M$Nn *x = m->root;
     for (;;) {
-        int i = 0;
-        while (i < x->n && $KCMP(k, x->k[i]) > 0) i++;
+        int i = 0, c = 1;
+        while (i < x->n && (c = $KCMP(k, x->k[i])) > 0) i++;
+        if (i < x->n && c == 0) return &x->v[i];
         if (x->leaf) {
             for (int j = x->n; j > i; j--) { x->k[j] = x->k[j - 1]; x->v[j] = x->v[j - 1]; }
             x->k[i] = $KDUP(k);
             x->v[i] = $VZERO;
             x->n++;
+            m->len++;
             return &x->v[i];
         }
-        if (x->kid[i]->n == DRC_BMAX) { msplit$N(x, i); if ($KCMP(k, x->k[i]) > 0) i++; }
+        if (x->kid[i]->n == DRC_BMAX) {
+            msplit$N(x, i);
+            c = $KCMP(k, x->k[i]);
+            if (c == 0) return &x->v[i];
+            if (c > 0) i++;
+        }
         x = x->kid[i];
     }
 }
@@ -1080,34 +1086,117 @@ static void mwalk$N(const M$Nn *x, L$LKI *ks, L$LVI *vs) {
 }
 static L$LKI *mkeys$N(const M$N *m) { L$LKI *r = lnew$LKI(m->len); if (m->root) mwalk$N(m->root, r, 0); return r; }
 static L$LVI *mvals$N(const M$N *m) { L$LVI *r = lnew$LVI(m->len); if (m->root) mwalk$N(m->root, 0, r); return r; }
-/* Moves the entries out, in order, and frees the nodes. */
-static void mtake$N(M$Nn *x, $K *ks, $V *vs, int64_t *j) {
-    for (int i = 0; i < x->n; i++) {
-        if (!x->leaf) mtake$N(x->kid[i], ks, vs, j);
-        ks[*j] = x->k[i]; vs[*j] = x->v[i]; (*j)++;
-    }
-    if (!x->leaf) mtake$N(x->kid[x->n], ks, vs, j);
-    drc_free(x);
+/* Removing a key: B-tree deletion (CLRS, Section 18.3), in O(log n). On the way down every node
+ * but the root has at least DRC_BT keys, so a key leaves a leaf without the leaf underflowing.
+ * (0.9.24 built the whole tree again without the key, O(n) for each removal.) */
+static void mmerge$N(M$Nn *x, int i) {
+    M$Nn *y = x->kid[i], *z = x->kid[i + 1];
+    y->k[y->n] = x->k[i];
+    y->v[y->n] = x->v[i];
+    for (int j = 0; j < z->n; j++) { y->k[y->n + 1 + j] = z->k[j]; y->v[y->n + 1 + j] = z->v[j]; }
+    if (!y->leaf) for (int j = 0; j <= z->n; j++) y->kid[y->n + 1 + j] = z->kid[j];
+    y->n += z->n + 1;
+    for (int j = i; j < x->n - 1; j++) { x->k[j] = x->k[j + 1]; x->v[j] = x->v[j + 1]; }
+    for (int j = i + 1; j < x->n; j++) x->kid[j] = x->kid[j + 1];
+    x->n--;
+    drc_free(z);
 }
-/* Removes the key `k`: the tree is built again without it. */
+/* Gives the child `i` of `x` at least DRC_BT keys: a key from a sibling, or a merge with one. */
+static void mfill$N(M$Nn *x, int i) {
+    M$Nn *c = x->kid[i];
+    if (i > 0 && x->kid[i - 1]->n >= DRC_BT) {
+        M$Nn *l = x->kid[i - 1];
+        for (int j = c->n; j > 0; j--) { c->k[j] = c->k[j - 1]; c->v[j] = c->v[j - 1]; }
+        if (!c->leaf) for (int j = c->n + 1; j > 0; j--) c->kid[j] = c->kid[j - 1];
+        c->k[0] = x->k[i - 1];
+        c->v[0] = x->v[i - 1];
+        if (!c->leaf) c->kid[0] = l->kid[l->n];
+        x->k[i - 1] = l->k[l->n - 1];
+        x->v[i - 1] = l->v[l->n - 1];
+        l->n--;
+        c->n++;
+    } else if (i < x->n && x->kid[i + 1]->n >= DRC_BT) {
+        M$Nn *r = x->kid[i + 1];
+        c->k[c->n] = x->k[i];
+        c->v[c->n] = x->v[i];
+        if (!c->leaf) c->kid[c->n + 1] = r->kid[0];
+        x->k[i] = r->k[0];
+        x->v[i] = r->v[0];
+        for (int j = 0; j < r->n - 1; j++) { r->k[j] = r->k[j + 1]; r->v[j] = r->v[j + 1]; }
+        if (!r->leaf) for (int j = 0; j < r->n; j++) r->kid[j] = r->kid[j + 1];
+        r->n--;
+        c->n++;
+    } else if (i < x->n) {
+        mmerge$N(x, i);
+    } else {
+        mmerge$N(x, i - 1);
+    }
+}
+/* Takes out the largest (`last`) or smallest entry of the subtree `x`, which has at least
+ * DRC_BT keys. */
+static void mtakeend$N(M$Nn *x, int last, $K *k, $V *v) {
+    for (;;) {
+        if (x->leaf) {
+            if (last) { x->n--; *k = x->k[x->n]; *v = x->v[x->n]; return; }
+            *k = x->k[0];
+            *v = x->v[0];
+            for (int j = 0; j < x->n - 1; j++) { x->k[j] = x->k[j + 1]; x->v[j] = x->v[j + 1]; }
+            x->n--;
+            return;
+        }
+        int i = last ? x->n : 0;
+        if (x->kid[i]->n < DRC_BT) { mfill$N(x, i); continue; }
+        x = x->kid[i];
+    }
+}
+/* Takes the entry of `k` out of the subtree `x`, into `*ok` and `*ov`: 1 if it was there. */
+static int mdel$N(M$Nn *x, $K k, $K *ok, $V *ov) {
+    for (;;) {
+        int i = 0, c = 1;
+        while (i < x->n && (c = $KCMP(k, x->k[i])) > 0) i++;
+        if (i < x->n && c == 0) {
+            if (x->leaf) {
+                *ok = x->k[i];
+                *ov = x->v[i];
+                for (int j = i; j < x->n - 1; j++) { x->k[j] = x->k[j + 1]; x->v[j] = x->v[j + 1]; }
+                x->n--;
+                return 1;
+            }
+            if (x->kid[i]->n >= DRC_BT || x->kid[i + 1]->n >= DRC_BT) {
+                $K rk; $V rv;
+                if (x->kid[i]->n >= DRC_BT) mtakeend$N(x->kid[i], 1, &rk, &rv);
+                else mtakeend$N(x->kid[i + 1], 0, &rk, &rv);
+                *ok = x->k[i];
+                *ov = x->v[i];
+                x->k[i] = rk;
+                x->v[i] = rv;
+                return 1;
+            }
+            mmerge$N(x, i);
+            x = x->kid[i];
+            continue;
+        }
+        if (x->leaf) return 0;
+        if (x->kid[i]->n < DRC_BT) { mfill$N(x, i); continue; }
+        x = x->kid[i];
+    }
+}
 static $OV mrem$N(M$N **p, $K k) {
     $OV r = {0};
     if (!mfind$N(*p, k)) return r;
     muniq$N(p);
     M$N *m = *p;
-    int64_t n = m->len, j = 0;
-    $K *ks = ($K *)drc_realloc_raw(NULL, sizeof($K) * (size_t)n);
-    $V *vs = ($V *)drc_realloc_raw(NULL, sizeof($V) * (size_t)n);
-    mtake$N(m->root, ks, vs, &j);
-    m->root = 0;
-    m->len = 0;
-    for (int64_t i = 0; i < n; i++) {
-        if (!r.some && $KEQ(ks[i], k)) { r.some = 1; r.v = vs[i]; $KDROP(ks[i]) continue; }
-        *mslot$N(m, ks[i]) = vs[i];
-        $KDROP(ks[i])
+    $K ok;
+    if (mdel$N(m->root, k, &ok, &r.v)) {
+        r.some = 1;
+        $KDROP(ok)
+        m->len--;
     }
-    free(ks);
-    free(vs);
+    if (m->root->n == 0) {
+        M$Nn *o = m->root;
+        m->root = o->leaf ? 0 : o->kid[0];
+        drc_free(o);
+    }
     return r;
 }
 static int eq$N(M$N *a, M$N *b) {

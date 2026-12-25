@@ -425,3 +425,66 @@ fn float_math_with_known_arguments_agrees_at_every_optimization_level() {
 "#,
     );
 }
+
+/// 0.9.25: a map's `remove` is B-tree deletion (borrowing from a sibling, merging, the
+/// predecessor or successor of an inner key), where 0.9.24 rebuilt the whole tree, and `m[k] = v`
+/// walks down once. Random inserts and removes, on maps of a few to thousands of keys, with Int
+/// and Str keys, and a copy that must not change when the original does.
+#[test]
+fn map_removal_keeps_the_tree_sorted_and_the_copies_apart() {
+    agrees(
+        "map_remove",
+        r#"fn run(n: Int, keys: Int, seed0: Int) -> Int {
+    let mut m: Map<Int, Int> = Map()
+    let mut s: Map<Str, Int> = Map()
+    let mut seed = seed0
+    let mut acc = 0
+    let mut i = 0
+    while i < n {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let k = seed % keys
+        if seed % 3 == 0 {
+            match m.remove(k) {
+                Some(v) => acc = (acc * 31 + v + 1) % 1000000007,
+                None => acc = (acc * 31 + 7) % 1000000007,
+            }
+            s.remove("k${k}")
+        } else {
+            m[k] = i
+            s["k${k}"] = i
+        }
+        if i % 397 == 0 {
+            for e in m.keys() {
+                acc = (acc * 131 + e) % 1000000007
+            }
+            acc = (acc + s.len() * 7 + m.len()) % 1000000007
+        }
+        i += 1
+    }
+    for v in s.values() {
+        acc = (acc * 17 + v) % 1000000007
+    }
+    acc
+}
+
+fn main() uses Io {
+    print(run(3000, 40, 1))
+    print(run(3000, 400, 2))
+    print(run(4000, 3000, 3))
+    let mut a: Map<Int, Int> = Map()
+    for i in range(0, 200) {
+        a[i] = i * i
+    }
+    let mut b = a
+    for i in range(0, 200) {
+        if i % 3 != 0 {
+            b.remove(i)
+        }
+    }
+    b.remove(1000)
+    print("${a.len()} ${b.len()} ${a.get(5)} ${b.get(5)} ${b.get(6)}")
+    print(b.keys().slice(0, 5))
+}
+"#,
+    );
+}
