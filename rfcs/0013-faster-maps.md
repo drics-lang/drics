@@ -1,6 +1,10 @@
 # RFC 0013: Faster maps, and a hash map in `std` only if they are not enough
 
-- **Status:** stage 1 done in 0.9.26; stage 2 approved December 25, 2026 (docs/APPROVALS.md), not yet built
+- **Status:** stage 1 done in 0.9.26; stage 2 approved December 25, 2026 (docs/APPROVALS.md), built
+  on the branch `hashmap` (not merged; when it ships is undecided). Differences from this text: a
+  module function `hashmap.from_map(m)` instead of `Map.to_hashmap()` (no new method on a prelude
+  type); `HashMap` is not `Data`; native code uses a fixed hash seed (the interpreters' is random
+  per process)
 - **Area:** runtime, then standard library
 - **Edition:** no: stage 1 changes no behavior; stage 2 adds a type inside a `std.` module
 
