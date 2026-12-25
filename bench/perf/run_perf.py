@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""The Drics speed suite: ten CPU-bound programs, each written in Drics, Python, Rust, JavaScript,
-Go and Swift with the same algorithm, timed against each other.
+"""The Drics speed suite: twenty CPU-bound programs, each written in Drics, Python, Rust, JavaScript,
+Go and Swift with the same algorithm, timed against each other. The first ten are listed in
+RESULTS.md; the ten added after them (December 2026) are nbody, binary_trees, fannkuch,
+mandelbrot, wordfreq, tokenizer, pqueue, edit_distance, bigint and sets.
 
     python3 -I bench/perf/run_perf.py [--runs 5] [--drics PATH] [--only a,b] [--langs Drics,Python]
                                       [--summary] [--no-save] [--timeout SECONDS]
@@ -31,7 +33,8 @@ saved either way). `--name NAME` saves to results/NAME.json instead.
 with `drics build FILE.drc -o target/perf/native-PROG` (at `-O2`, or OPT such as `-O3`, and `--release` if given;
 build time not counted, as for Rust), then timed like the others. Only the programs `drics build` compiles so far
 take part (0.9.5: fib and loop_sum; 0.9.6, stage 2: also records, listops, strings, parser,
-spectral and hello; 0.9.7, stage 3: all ten), and the results go to
+spectral and hello; 0.9.7, stage 3: all ten; later, all of the second ten but sets, as `Set` is
+not in the subset yet), and the results go to
 results/<drics-version>-native.json. Drics's Map is ordered, so for `map` Rust is also timed with
 an ordered BTreeMap (progs/map_btree.rs, "Rust BTreeMap"): the native geomean against Rust is given
 both with map.rs's HashMap and, like for like, with the BTreeMap.
@@ -66,7 +69,9 @@ PROGS = os.path.join(PERF, "progs")
 OUT = os.path.join(REPO, "target", "perf")
 RESULTS = os.path.join(PERF, "results")
 PROGRAMS = ["loop_sum", "fib", "sort", "strings", "map", "records", "closures", "parser",
-            "spectral", "listops"]
+            "spectral", "listops",
+            "nbody", "binary_trees", "fannkuch", "mandelbrot", "wordfreq", "tokenizer", "pqueue",
+            "edit_distance", "bigint", "sets"]
 GO = os.environ.get("GO") or shutil.which("go")
 GO_HOME = os.path.join(REPO, "target", "perf-go")
 SWIFTC = os.environ.get("SWIFTC") or shutil.which("swiftc")
@@ -74,9 +79,11 @@ SWIFT_DIR = PROGS  # progs/PROG.swift, beside the other languages
 SWIFT_HOME = os.path.join(REPO, "target", "perf-swift")
 LANGS = (["Drics", "Python", "Rust", "JavaScript"] + (["Go"] if GO else [])
          + (["Swift"] if SWIFTC else []))
-# The programs in `drics build`'s subset so far (RFC 0010; all ten since stage 3, 0.9.7).
+# The programs in `drics build`'s subset so far (RFC 0010; the first ten since stage 3, 0.9.7;
+# sets is left out: `drics build` refuses `Set` with E651).
 NATIVE_PROGRAMS = ["loop_sum", "fib", "sort", "strings", "map", "records", "closures", "parser",
-                   "spectral", "listops", "hello"]
+                   "spectral", "listops", "nbody", "binary_trees", "fannkuch", "mandelbrot",
+                   "wordfreq", "tokenizer", "pqueue", "edit_distance", "bigint", "hello"]
 
 
 def go_env():

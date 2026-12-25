@@ -1,0 +1,33 @@
+enum Tree {
+    Leaf,
+    Node(Tree, Tree),
+}
+
+fn make(depth: Int) -> Tree {
+    if depth == 0 {
+        Node(Leaf, Leaf)
+    } else {
+        Node(make(depth - 1), make(depth - 1))
+    }
+}
+
+fn check(t: Tree) -> Int {
+    match t { Leaf => 0, Node(l, r) => 1 + check(l) + check(r) }
+}
+
+fn main() uses Io {
+    let max_depth = 13
+    let stretch = check(make(max_depth + 1))
+    let long_lived = make(max_depth)
+    let mut total = 0
+    let mut depth = 4
+    let mut iterations = 2.pow(max_depth)
+    while depth <= max_depth {
+        for _ in range(0, iterations) {
+            total += check(make(depth))
+        }
+        iterations = iterations / 4
+        depth += 2
+    }
+    print("${stretch} ${total} ${check(long_lived)}")
+}
