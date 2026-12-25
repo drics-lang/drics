@@ -1499,7 +1499,10 @@ fn reference_row(code: &str) -> Option<String> {
 /// The codes a README row's first cell names: `` `E440` ``, `` `P004` / `P007` `` or a
 /// range `` `L001`–`L009` ``.
 fn readme_codes(cell: &str) -> Vec<String> {
-    let names: Vec<&str> = cell.split('`').filter(|p| p.len() == 4).collect();
+    let names: Vec<&str> = cell
+        .split('`')
+        .filter(|p| p.len() == 4 && p.is_ascii())
+        .collect();
     if cell.contains('–') && names.len() == 2 {
         let (a, b) = (names[0], names[1]);
         let (pa, pb) = (&a[..1], &b[..1]);

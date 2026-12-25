@@ -315,8 +315,12 @@ impl<'p> Checker<'p> {
                 let builtin = matches!(v.name.as_str(), "Ok" | "Err" | "Some" | "None");
                 // A variant of an imported module is named `module.Variant` (RFC 0009).
                 if !crate::interp::short(&v.name).starts_with(|c: char| c.is_uppercase()) {
-                    let mut cap = v.name.clone();
-                    cap[..1].make_ascii_uppercase();
+                    // The first character, not the first byte: a name may start with `û`.
+                    let mut cs = v.name.chars();
+                    let cap: String = match cs.next() {
+                        Some(c) => c.to_uppercase().chain(cs).collect(),
+                        None => String::new(),
+                    };
                     self.diags.push(
                         Diag::error(
                             "E027",

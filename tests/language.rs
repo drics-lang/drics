@@ -4929,3 +4929,25 @@ fn types_positive_returns_and_ordinary_recursion_are_allowed() {
     assert_eq!(check_codes(ok), Vec::<&str>::new());
     assert_eq!(run(ok), Ok(vec!["1".to_string()]));
 }
+
+// ---------- 0.9.25: findings of the quality clocks (bench/timers) ----------
+
+#[test]
+fn a_variant_starting_with_a_non_ascii_letter_is_e027_not_a_crash() {
+    // The ICE fuzzer's input 2171107 (Dec 24): the fix for E027 cut `ûAdd` inside its first
+    // character and the checker panicked.
+    let src = "enum Expr { Num(Int), ûAdd(Expr, Expr) }\n\nfn main() {\n}\n";
+    assert_eq!(check_codes(src), vec!["E027"]);
+    let l = drics::modules::load_with("x.drc", &|_| Ok(src.to_string())).unwrap();
+    let d = l.diags.iter().find(|d| d.code == "E027").unwrap();
+    assert_eq!(d.fix.as_deref(), Some("rename it `ÛAdd`"));
+}
+
+#[test]
+fn the_checker_clock_finding_of_december_24_is_e033() {
+    // The checker differential clock's hour 7 (Dec 24): the frozen 0.9.18 accepted a literal
+    // whose parameter is a pure function type where `f0` hands it one that `uses e0`, with
+    // `e0` at least `Random`; decision 3A (F-07) makes it E033, as the Lean model does.
+    let src = "fn op1(x: Str) -> Str uses Random {\n    x\n}\n\nfn f0(p1: Fn(Fn(Unit) -> Str uses e0) -> Str uses Io, e0) -> Str {\n    \"\"\n}\n\nfn main() uses Io, Random {\n    let r = f0(fn(x5: Fn(Unit) -> Str) -> Str { op1(\"a\") })\n    print(r)\n}\n";
+    assert_eq!(check_codes(src), vec!["E033"]);
+}
