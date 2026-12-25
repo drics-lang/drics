@@ -673,3 +673,56 @@ fn integers_print_and_short_strings_compare_as_on_the_vm() {
 "#,
     );
 }
+
+/// `s[i]` in native code starts from the last character it found in the same string (0.9.26; it
+/// counted from the start every time, so a loop over `s[i]` was quadratic). Forward, backward and
+/// jumping reads, two strings in turn, strings freed and rebuilt in a loop (a new string can take
+/// the old one's address), a string grown in place by `+`, and the index errors still agree.
+#[test]
+fn string_indexes_agree_in_every_order() {
+    agrees(
+        "str_index",
+        r#"fn main() uses Io {
+    let s = "aé€😀b" + "xyé".repeat(50) + "z"
+    let n = s.len()
+    let mut fwd = ""
+    for i in range(0, n) {
+        fwd = fwd + s[i]
+    }
+    let mut back = ""
+    for i in range(0, n).reverse() {
+        back = back + s[i]
+    }
+    print("${fwd == s} ${back.len()} ${back[0]}${back[n - 1]}")
+    let jumps = [3, 150, 0, 2, 151, 1, 75, 4, 76, 3, 152, 152, 0]
+    let mut picked = ""
+    for j in jumps {
+        picked = picked + s[j] + "|"
+    }
+    print(picked)
+    let t = "ünï"
+    let mut mixed = ""
+    for i in range(0, 3) {
+        mixed = mixed + s[i] + t[2 - i]
+    }
+    print(mixed)
+    let mut out = ""
+    for k in range(0, 40) {
+        let w = "é".repeat(k % 5) + k.to_str() + "ß"
+        out = out + w[w.len() - 1] + w[k % 5]
+    }
+    print(out)
+    let mut g = "ä"
+    for k in range(0, 30) {
+        let before = g[g.len() - 1]
+        g = g + "ö" + k.to_str()
+        out = before + g[g.len() - 2]
+    }
+    print("${g.len()} ${out} ${g[1]} ${g[g.len() - 1]}")
+    print(s.chars().get(n).is_none())
+    print(s[n - 1])
+    print(s[n])
+}
+"#,
+    );
+}

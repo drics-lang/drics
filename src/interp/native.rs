@@ -3624,7 +3624,7 @@ impl<'d> Fn<'_, 'd> {
                             None,
                         );
                         self.line(format!(
-                            "{{ size_t o_[2]; if (UNLIKELY(!drc_rt_str_char_at({r}->b, (size_t){r}->len, {ix}, o_))) {fail}"
+                            "{{ size_t o_[2]; if (UNLIKELY(!drc_str_char_at({r}, {ix}, o_))) {fail}"
                         ));
                         self.set(
                             &d,

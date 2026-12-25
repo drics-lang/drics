@@ -368,6 +368,13 @@ typedef struct DStr {
 } DStr;
 typedef DStr *S;
 
+/* `s[i]` (0.9.26): the string indexed last, and where its character `drc_ix_c` starts, so that a
+ * loop over `s[i]` walks each character once instead of counting from the start every time.
+ * Forgotten when that string is freed or moved (`drc_str_drop`, `drc_str_cat_owned`), so a new
+ * string at the same address never uses it. Only the main thread runs Drics code. */
+static S drc_ix_s;
+static int64_t drc_ix_c, drc_ix_b;
+
 /* Small strings (up to 23 bytes of text) take blocks of DRC_SMALL bytes, kept on a free list
  * when freed, so the many short strings of `.split()` and `+` cost no `malloc` each. Every
  * string with a small length has a block of at least DRC_SMALL bytes (`drc_str_cat_owned` keeps
@@ -410,6 +417,7 @@ static inline S drc_str_dup(S s) {
 
 static inline void drc_str_drop(S s) {
     if (s && --s->rc == 0) {
+        if (s == drc_ix_s) drc_ix_s = NULL;
         if (DRC_POOL && sizeof(DStr) + (size_t)s->len + 1 <= DRC_SMALL) {
             *(void **)(void *)s = drc_small_free;
             drc_small_free = s;
@@ -509,6 +517,7 @@ static S drc_str_cat_owned(S a, S b) {
         size_t need = sizeof(DStr) + (size_t)n + 1;
         size_t blk = DRC_SMALL;
         while (blk < need) blk *= 2;
+        if (a == drc_ix_s) drc_ix_s = NULL;
         S r = (S)drc_realloc_raw(a, blk);
         memcpy(r->b + r->len, b->b, (size_t)b->len);
         r->len = n;
@@ -692,6 +701,34 @@ static void drc_list_free(DList *l) {
 /* The length in bytes of the UTF-8 character that starts with the byte `c`. */
 static inline int64_t drc_utf8_len(unsigned char c) {
     return c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+}
+
+/* `s[i]`: the byte range of the character `i` of `s` in `o`, or 0 when there is none. It starts
+ * from the start or from the last `s[i]` of the same string (forward or back), whichever is nearer
+ * (0.9.26; it counted from the start every time, so a loop over `s[i]` was quadratic). */
+static _Bool drc_str_char_at(S s, int64_t i, size_t o[2]) {
+    if (i < 0 || i >= s->len) return 0; /* a string has no more characters than bytes */
+    int64_t c = 0, b = 0;
+    if (s == drc_ix_s && (i >= drc_ix_c ? i - drc_ix_c : drc_ix_c - i) < i) {
+        c = drc_ix_c;
+        b = drc_ix_b;
+    }
+    while (c > i) {
+        b--;
+        while ((s->b[b] & 0xC0) == 0x80) b--;
+        c--;
+    }
+    while (c < i && b < s->len) {
+        b += drc_utf8_len((unsigned char)s->b[b]);
+        c++;
+    }
+    if (b >= s->len) return 0;
+    drc_ix_s = s;
+    drc_ix_c = c;
+    drc_ix_b = b;
+    o[0] = (size_t)b;
+    o[1] = (size_t)(b + drc_utf8_len((unsigned char)s->b[b]));
+    return 1;
 }
 
 /* `.code()`: the code point of a Str of one character, else -1. */
