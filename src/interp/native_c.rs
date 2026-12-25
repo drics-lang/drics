@@ -719,8 +719,8 @@ static void repr{n}(DBuf *o, {ct} x) {{ drc_buf_c(o, x.ok ? \"Ok(\" : \"Err(\");
                     let _ = write!(
                         b,
                         "static {ct} dup{n}({ct} x) {{ x->rc++; return x; }}\n\
-static void drop{n}({ct} x) {{ if (!x || --x->rc != 0) return;{drop} drc_free(x); }}\n\
-static void uniq{n}({ct} *p) {{ if ((*p)->rc == 1) return; {ct} x = ({ct})drc_alloc(sizeof(**p)); x->rc = 1; x->v = (*p)->v;{dup} (*p)->rc--; *p = x; }}\n"
+static void drop{n}({ct} x) {{ if (!x || --x->rc != 0) return;{drop} drc_box_release(x, sizeof(*x)); }}\n\
+static void uniq{n}({ct} *p) {{ if ((*p)->rc == 1) return; {ct} x = ({ct})drc_box_alloc(sizeof(**p)); x->rc = 1; x->v = (*p)->v;{dup} (*p)->rc--; *p = x; }}\n"
                     );
                     let _ = writeln!(self.protos, "static void uniq{n}({ct} *p);");
                 } else {
@@ -755,7 +755,7 @@ static void repr{n}(DBuf *o, {ct} x) {{ {repr} }}\n"
                 if boxed {
                     let _ = writeln!(
                         b,
-                        "static {ct} mk{n}({params}) {{ {ct} x = ({ct})drc_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
+                        "static {ct} mk{n}({params}) {{ {ct} x = ({ct})drc_box_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
                     );
                     // Perceus reuse (RFC 0010, Section 2.2): `rtok` gives the memory of a
                     // value that is dropped, when nothing else holds it, and `mkr` builds the
@@ -771,7 +771,7 @@ static void repr{n}(DBuf *o, {ct} x) {{ {repr} }}\n"
                     );
                     let _ = writeln!(
                         b,
-                        "static {ct} rtok{n}({ct} x) {{ if (!x) return 0; if (x->rc != 1) {{ x->rc--; return 0; }}{drop} return x; }}\nstatic {ct} mkr{n}({rparams}) {{ {ct} x = o ? o : ({ct})drc_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
+                        "static {ct} rtok{n}({ct} x) {{ if (!x) return 0; if (x->rc != 1) {{ x->rc--; return 0; }}{drop} return x; }}\nstatic {ct} mkr{n}({rparams}) {{ {ct} x = o ? o : ({ct})drc_box_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
                     );
                 } else {
                     let _ = writeln!(
@@ -849,7 +849,7 @@ static void repr{n}(DBuf *o, {ct} x) {{ {repr} }}\n"
                     if boxed {
                         let _ = writeln!(
                             b,
-                            "static {ct} mk{n}_{k}({params}) {{ {ct} x = ({ct})drc_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
+                            "static {ct} mk{n}_{k}({params}) {{ {ct} x = ({ct})drc_box_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
                         );
                         let rparams = if fs.is_empty() {
                             format!("{ct} o")
@@ -859,7 +859,7 @@ static void repr{n}(DBuf *o, {ct} x) {{ {repr} }}\n"
                         let _ = writeln!(self.protos, "static {ct} mkr{n}_{k}({rparams});");
                         let _ = writeln!(
                             b,
-                            "static {ct} mkr{n}_{k}({rparams}) {{ {ct} x = o ? o : ({ct})drc_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
+                            "static {ct} mkr{n}_{k}({rparams}) {{ {ct} x = o ? o : ({ct})drc_box_alloc(sizeof(*x)); x->rc = 1;{sets} return x; }}"
                         );
                     } else {
                         let _ = writeln!(
@@ -872,8 +872,8 @@ static void repr{n}(DBuf *o, {ct} x) {{ {repr} }}\n"
                     let _ = write!(
                         b,
                         "static {ct} dup{n}({ct} x) {{ x->rc++; return x; }}\n\
-static void drop{n}({ct} x) {{ if (!x || --x->rc != 0) return; switch ({v}.tag) {{{drop} default: break; }} drc_free(x); }}\n\
-static void uniq{n}({ct} *p) {{ if ((*p)->rc == 1) return; {ct} x = ({ct})drc_alloc(sizeof(**p)); x->rc = 1; x->v = (*p)->v; switch ({v}.tag) {{{dup} default: break; }} (*p)->rc--; *p = x; }}\n"
+static void drop{n}({ct} x) {{ if (!x || --x->rc != 0) return; switch ({v}.tag) {{{drop} default: break; }} drc_box_release(x, sizeof(*x)); }}\n\
+static void uniq{n}({ct} *p) {{ if ((*p)->rc == 1) return; {ct} x = ({ct})drc_box_alloc(sizeof(**p)); x->rc = 1; x->v = (*p)->v; switch ({v}.tag) {{{dup} default: break; }} (*p)->rc--; *p = x; }}\n"
                     );
                     let _ = writeln!(self.protos, "static void uniq{n}({ct} *p);");
                     let _ = writeln!(self.protos, "static {ct} rtok{n}({ct} x);");
@@ -1000,15 +1000,15 @@ static void qfree$N($CT x) { drc_free(x); }\n"
 /// The helpers of `Map<K, V>`: an ordered B-tree (RFC 0010, Section 2.1) of at most
 /// `DRC_BMAX` keys a node, split on the way down, and copied on write. `$K`, `$V` and the
 /// `$KDUP(..)`-style forms are filled in per map type.
-const MAP_C: &str = r#"static M$Nn *mnode$N(int leaf) { M$Nn *x = (M$Nn *)drc_alloc(sizeof(M$Nn)); x->n = 0; x->leaf = leaf; return x; }
-static M$N *mnew$N(void) { M$N *m = (M$N *)drc_alloc(sizeof(M$N)); m->rc = 1; m->len = 0; m->root = 0; return m; }
+const MAP_C: &str = r#"static M$Nn *mnode$N(int leaf) { M$Nn *x = (M$Nn *)drc_box_alloc(sizeof(M$Nn)); x->n = 0; x->leaf = leaf; return x; }
+static M$N *mnew$N(void) { M$N *m = (M$N *)drc_box_alloc(sizeof(M$N)); m->rc = 1; m->len = 0; m->root = 0; return m; }
 static void mfreen$N(M$Nn *x) {
     for (int i = 0; i < x->n; i++) { $KDROP(x->k[i]) $VDROP(x->v[i]) }
     if (!x->leaf) for (int i = 0; i <= x->n; i++) mfreen$N(x->kid[i]);
-    drc_free(x);
+    drc_box_release(x, sizeof(M$Nn));
 }
 static M$N *dup$N(M$N *x) { x->rc++; return x; }
-static void drop$N(M$N *x) { if (!x || --x->rc != 0) return; if (x->root) mfreen$N(x->root); drc_free(x); }
+static void drop$N(M$N *x) { if (!x || --x->rc != 0) return; if (x->root) mfreen$N(x->root); drc_box_release(x, sizeof(M$N)); }
 static M$Nn *mcopyn$N(const M$Nn *x) {
     M$Nn *y = mnode$N(x->leaf);
     y->n = x->n;
@@ -1100,7 +1100,7 @@ static void mmerge$N(M$Nn *x, int i) {
     for (int j = i; j < x->n - 1; j++) { x->k[j] = x->k[j + 1]; x->v[j] = x->v[j + 1]; }
     for (int j = i + 1; j < x->n; j++) x->kid[j] = x->kid[j + 1];
     x->n--;
-    drc_free(z);
+    drc_box_release(z, sizeof(M$Nn));
 }
 /* Gives the child `i` of `x` at least DRC_BT keys: a key from a sibling, or a merge with one. */
 static void mfill$N(M$Nn *x, int i) {
@@ -1196,7 +1196,7 @@ static $OV mrem$N(M$N **p, $K k) {
     if (m->root->n == 0) {
         M$Nn *o = m->root;
         m->root = o->leaf ? 0 : o->kid[0];
-        drc_free(o);
+        drc_box_release(o, sizeof(M$Nn));
     }
     return r;
 }

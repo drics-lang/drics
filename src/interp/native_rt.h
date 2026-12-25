@@ -420,6 +420,39 @@ static inline void drc_str_drop(S s) {
     }
 }
 
+/* Records, enum values and map nodes of at most DRC_BOX_MAX bytes: a free list for each size
+ * rounded up to 16 bytes (0.9.26), so that building and dropping many small boxes costs no
+ * `malloc` and `free` each (binary_trees, map). Every call site knows the size of its box, and
+ * a box is released with the size it was made with. Plain `malloc` under AddressSanitizer, as
+ * for small strings. */
+#define DRC_BOX_MAX 128
+static void *drc_box_free[DRC_BOX_MAX / 16 + 1];
+
+static inline void *drc_box_alloc(size_t n) {
+    size_t c = (n + 15) >> 4;
+    if (DRC_POOL && c <= DRC_BOX_MAX / 16) {
+        void *p = drc_box_free[c];
+        if (p) {
+            drc_box_free[c] = *(void **)p;
+            drc_live++;
+            return p;
+        }
+        return drc_alloc(c << 4);
+    }
+    return drc_alloc(n);
+}
+
+static inline void drc_box_release(void *p, size_t n) {
+    size_t c = (n + 15) >> 4;
+    if (DRC_POOL && c <= DRC_BOX_MAX / 16) {
+        *(void **)p = drc_box_free[c];
+        drc_box_free[c] = p;
+        drc_live--;
+        return;
+    }
+    drc_free(p);
+}
+
 /* The strings of one ASCII character, made once: `.chars()` of ASCII text allocates none. */
 static struct {
     int64_t rc, len;

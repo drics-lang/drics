@@ -564,3 +564,88 @@ fn main() uses Io {
 "#,
     );
 }
+
+/// 0.9.26: records, enum values and map nodes up to 128 bytes come from a free list per size.
+/// Boxes of several sizes are made and dropped interleaved, reused for new values of their
+/// type, kept in lists and maps while others are freed, and the leak check counts them all.
+#[test]
+fn boxes_from_the_free_lists_are_reused_without_mixing_sizes() {
+    agrees(
+        "boxpool",
+        r#"enum Tree {
+    Leaf,
+    Node(Tree, Tree),
+}
+
+enum Shape {
+    Dot,
+    Line(Int, Int),
+    Poly(Int, Int, Int, Int, Int, Int, Int, Int, Int, Str),
+}
+
+type Big {
+    a: Int
+    b: Int
+    c: Int
+    d: Int
+    e: Int
+    f: Int
+    g: Int
+    h: Int
+    i: Str
+}
+
+fn make(d: Int) -> Tree {
+    if d == 0 { Leaf } else { Node(make(d - 1), make(d - 1)) }
+}
+
+fn count(t: Tree) -> Int {
+    match t { Leaf => 1, Node(l, r) => count(l) + count(r) }
+}
+
+fn shape(i: Int) -> Shape {
+    if i % 3 == 0 {
+        Dot
+    } else if i % 3 == 1 {
+        Line(i, i + 1)
+    } else {
+        Poly(i, 1, 2, 3, 4, 5, 6, 7, 8, "p${i}")
+    }
+}
+
+fn size(s: Shape) -> Int {
+    match s { Dot => 0, Line(a, b) => a + b, Poly(a, _, _, _, _, _, _, _, h, t) => a + h + t.len() }
+}
+
+fn main() uses Io {
+    let mut total = 0
+    let mut keep: List<Shape> = []
+    let mut bigs: List<Big> = []
+    let mut m: Map<Int, Tree> = Map()
+    for i in range(0, 300) {
+        let t = make(i % 7)
+        total += count(t)
+        let s = shape(i)
+        total += size(s)
+        if i % 5 == 0 {
+            keep.push(s)
+        }
+        let mut b = Big { a: i, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, i: "b${i}" }
+        b.b = count(make(3))
+        if i % 4 == 0 {
+            bigs.push(b)
+        }
+        m[i % 40] = make(i % 5)
+        if i % 7 == 0 {
+            m.remove(i % 40)
+        }
+    }
+    let mut n = 0
+    for k in m.keys() {
+        n += count(m[k])
+    }
+    print("${total} ${keep.len()} ${size(keep[3])} ${bigs.len()} ${bigs[10].i} ${bigs[10].b} ${m.len()} ${n}")
+}
+"#,
+    );
+}
