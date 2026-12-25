@@ -475,10 +475,25 @@ def example_line(task, ex):
     return f"    {call} == {ex['expected']}"
 
 
+def language_reference():
+    """The language reference a Drics prompt carries: until December 25, 2026 the README held the
+    whole language; now the guide does, and the README keeps the table of every diagnostic, so
+    the prompt is the guide followed by that table, as the README was."""
+    with open(os.path.join(REPO, "docs", "guide", "language.md"), encoding="utf-8") as f:
+        guide = f.read().strip()
+    with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+    start = readme.find("## Diagnostics")
+    end = readme.find("\n## ", start + 1)
+    diags = readme[start:end if end >= 0 else len(readme)]
+    diags = diags.replace("<details>\n<summary>Show all diagnostic codes</summary>\n", "")
+    diags = diags.replace("</details>", "")
+    return (guide + "\n\n" + diags.strip()).strip()
+
+
 def build_prompt_tier2(task):
     """Tier 2 prompts also show the extra functions, contract examples and test files."""
-    with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
-        readme = f.read().strip()
+    readme = language_reference()
     specs = function_specs(task)
     sigs = "\n".join("    " + signature_line(s) for s in specs)
     which = "function" if len(specs) == 1 else "functions"
@@ -530,8 +545,7 @@ def build_prompt(task):
     if task.get("tier", 1) >= 2:
         return build_prompt_tier2(task)
     fn = task["function"]
-    with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
-        readme = f.read().strip()
+    readme = language_reference()
     params = ", ".join(f"{p['name']}: {p['type']}" for p in fn["params"])
     req = [] if task.get("must_be_pure") else (task.get("required_uses") or [])
     uses = f" uses {', '.join(req)}" if req else ""
