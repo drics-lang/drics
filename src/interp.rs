@@ -1777,6 +1777,15 @@ impl<'p> Interp<'p> {
     }
 
     fn matches_type(&self, v: &Value, t: &TypeRef) -> bool {
+        // A record or variant of the type named: what the last arms below decide, before the
+        // names of the built-in types are tried one by one (0.9.26: it is on every call and
+        // every variant built). A tag comes only from a declared type, and a declared type
+        // cannot take a built-in type's name (E011).
+        match v {
+            Value::Variant(tag, _) if t.name == tag.enum_name => return true,
+            Value::Struct(shape, _) if t.name == shape.name => return true,
+            _ => {}
+        }
         let arg = |i: usize| t.args.get(i);
         if t.is_fn() {
             let Value::Func(f) = v else {

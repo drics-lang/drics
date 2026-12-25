@@ -11,7 +11,7 @@
 //!
 //! Every instruction that can fail calls the tree-walker's helper for its operation
 //! (`binary_values`, `index_of`, `field_of`, `Interp::method`, `mutate`, `navigate`,
-//! `call_builtin`, `match_pat`), or copies its message; the fast paths only cover cases
+//! `call_builtin`), or copies its message; the fast paths only cover cases
 //! that cannot fail, or compute exactly what the helper would.
 
 use std::sync::{Arc, OnceLock};
@@ -25,7 +25,7 @@ use super::lower::{
 use super::{
     Effects, Flow, Func, FuncKind, FxMap, Interp, MAX_RANGE, R, Seg, Value, bad_arg,
     bad_lambda_return, bad_param, binary_values, fail, field_of, has_func, index_of, map_key_check,
-    match_pat, mutate, navigate, same_kind, vacate,
+    mutate, navigate, same_kind, vacate,
 };
 
 /// Which engine runs the bodies of functions.
@@ -628,13 +628,11 @@ impl<'p> Interp<'p> {
                     to,
                     keep,
                 } => {
-                    let mut bs = vec![];
-                    if match_pat(&c.pats[pat as usize], &reg!(src), &mut bs) {
+                    let p = &c.pats[pat as usize];
+                    if pat_test(p, &reg!(src)) {
+                        let mut v = vacate(&mut reg!(src), keep);
                         // The bindings hold the only references left.
-                        drop(vacate(&mut reg!(src), keep));
-                        for (i, (_, v)) in bs.into_iter().enumerate() {
-                            reg!(binds as usize + i) = v;
-                        }
+                        pat_bind_owned(p, &mut v, regs, binds as usize);
                     } else {
                         pc = to as usize;
                     }
@@ -646,18 +644,16 @@ impl<'p> Interp<'p> {
                     at,
                     keep,
                 } => {
-                    let mut bs = vec![];
-                    if !match_pat(&c.pats[pat as usize], &reg!(src), &mut bs) {
+                    let p = &c.pats[pat as usize];
+                    if !pat_test(p, &reg!(src)) {
                         return fail(
                             "R007",
                             format!("the pattern does not match {}", reg!(src).repr()),
                             at,
                         );
                     }
-                    drop(vacate(&mut reg!(src), keep));
-                    for (i, (_, v)) in bs.into_iter().enumerate() {
-                        reg!(binds as usize + i) = v;
-                    }
+                    let mut v = vacate(&mut reg!(src), keep);
+                    pat_bind_owned(p, &mut v, regs, binds as usize);
                 }
                 Op::Clear { from, to } => {
                     for r in &mut regs[from as usize..to as usize] {
@@ -826,8 +822,12 @@ impl<'p> Interp<'p> {
                     at,
                 } => {
                     let var = &c.variants[v as usize];
-                    let vals = take_args(regs, args, n);
-                    for (t, val) in var.fields.iter().zip(&vals) {
+                    // Built in place: one allocation, not a vector and then a copy of it.
+                    let vals: Arc<[Value]> = regs[args as usize..(args + n) as usize]
+                        .iter_mut()
+                        .map(std::mem::take)
+                        .collect();
+                    for (t, val) in var.fields.iter().zip(vals.iter()) {
                         if !self.matches_type(val, t) {
                             return fail(
                                 "R006",
@@ -841,7 +841,7 @@ impl<'p> Interp<'p> {
                             );
                         }
                     }
-                    put!(dst, Value::Variant(var.tag.clone(), vals.into()));
+                    put!(dst, Value::Variant(var.tag.clone(), vals));
                 }
                 Op::CallLocal {
                     name,
@@ -1151,11 +1151,12 @@ impl<'p> Interp<'p> {
                     binds,
                     to,
                 } => {
-                    let mut bs = vec![];
-                    if match_pat(&c.pats[pat as usize], &reg!(src), &mut bs) {
-                        for (i, (_, v)) in bs.into_iter().enumerate() {
-                            reg!(binds as usize + i) = v;
-                        }
+                    let p = &c.pats[pat as usize];
+                    if pat_test(p, &reg!(src)) {
+                        // Lent out while the bindings are copied (they are other registers).
+                        let v = std::mem::take(&mut reg!(src));
+                        pat_bind(p, &v, regs, binds as usize);
+                        reg!(src) = v;
                     } else {
                         pc = to as usize;
                     }
@@ -1166,17 +1167,17 @@ impl<'p> Interp<'p> {
                     binds,
                     at,
                 } => {
-                    let mut bs = vec![];
-                    if !match_pat(&c.pats[pat as usize], &reg!(src), &mut bs) {
+                    let p = &c.pats[pat as usize];
+                    if !pat_test(p, &reg!(src)) {
                         return fail(
                             "R007",
                             format!("the pattern does not match {}", reg!(src).repr()),
                             at,
                         );
                     }
-                    for (i, (_, v)) in bs.into_iter().enumerate() {
-                        reg!(binds as usize + i) = v;
-                    }
+                    let v = std::mem::take(&mut reg!(src));
+                    pat_bind(p, &v, regs, binds as usize);
+                    reg!(src) = v;
                 }
                 Op::NoMatch { src, at } => {
                     return fail(
@@ -1378,4 +1379,83 @@ fn cannot_assign(slot: &Value, v: &Value, at: Span) -> Flow {
         ),
         at,
     )))
+}
+
+/// Whether `v` matches `p`: `match_pat` of the tree-walker without the bindings, so a `match`
+/// arm that fails copies nothing and allocates nothing (0.9.26; binary_trees spent most of its
+/// time there). A `|` pattern binds no names (E029), so its alternatives only test.
+fn pat_test(p: &Pat, v: &Value) -> bool {
+    match (p, v) {
+        (Pat::Wild, _) | (Pat::Bind(_), _) => true,
+        (Pat::Tuple(subs, _), Value::Tuple(vals)) => {
+            subs.len() == vals.len() && subs.iter().zip(vals).all(|(p, v)| pat_test(p, v))
+        }
+        (Pat::Int(a), Value::Int(b)) => a == b,
+        (Pat::Str(a), Value::Str(b)) => a.as_str() == b.as_str(),
+        (Pat::Bool(a), Value::Bool(b)) => a == b,
+        (Pat::Ok(i), Value::Ok(x))
+        | (Pat::Err(i), Value::Err(x))
+        | (Pat::Some(i), Value::Some(x)) => pat_test(i, x),
+        (Pat::None, Value::None) => true,
+        (Pat::Or(alts, _), v) => alts.iter().any(|a| pat_test(a, v)),
+        (Pat::Variant(n, subs, _), Value::Variant(tag, vals)) => {
+            *n == tag.name
+                && subs.len() == vals.len()
+                && subs.iter().zip(vals.iter()).all(|(p, v)| pat_test(p, v))
+        }
+        _ => false,
+    }
+}
+
+/// The bindings of `p`, which `v` matches (`pat_test`), into the registers from `at` on, in the
+/// order `match_pat` lists them. Returns the next free register.
+fn pat_bind(p: &Pat, v: &Value, regs: &mut [Value], at: usize) -> usize {
+    match (p, v) {
+        (Pat::Bind(_), v) => {
+            regs[at] = v.clone();
+            at + 1
+        }
+        (Pat::Tuple(subs, _), Value::Tuple(vals)) => subs
+            .iter()
+            .zip(vals)
+            .fold(at, |at, (p, v)| pat_bind(p, v, regs, at)),
+        (Pat::Ok(i), Value::Ok(x))
+        | (Pat::Err(i), Value::Err(x))
+        | (Pat::Some(i), Value::Some(x)) => pat_bind(i, x, regs, at),
+        (Pat::Variant(_, subs, _), Value::Variant(_, vals)) => subs
+            .iter()
+            .zip(vals.iter())
+            .fold(at, |at, (p, v)| pat_bind(p, v, regs, at)),
+        _ => at,
+    }
+}
+
+/// `pat_bind` of a value that is not read again: the parts of a variant, tuple, option or
+/// result that nothing else shares are moved into the bindings rather than counted once more
+/// and then released with the whole (0.9.26). What is left of `v` is dropped by the caller.
+fn pat_bind_owned(p: &Pat, v: &mut Value, regs: &mut [Value], at: usize) -> usize {
+    match (p, v) {
+        (Pat::Bind(_), v) => {
+            regs[at] = std::mem::take(v);
+            at + 1
+        }
+        (Pat::Variant(_, subs, _), Value::Variant(_, vals)) => match Arc::get_mut(vals) {
+            Some(own) => subs
+                .iter()
+                .zip(own.iter_mut())
+                .fold(at, |at, (p, v)| pat_bind_owned(p, v, regs, at)),
+            None => subs
+                .iter()
+                .zip(vals.iter())
+                .fold(at, |at, (p, v)| pat_bind(p, v, regs, at)),
+        },
+        (Pat::Tuple(subs, _), Value::Tuple(vals)) => subs
+            .iter()
+            .zip(vals.iter_mut())
+            .fold(at, |at, (p, v)| pat_bind_owned(p, v, regs, at)),
+        (Pat::Ok(i), Value::Ok(x))
+        | (Pat::Err(i), Value::Err(x))
+        | (Pat::Some(i), Value::Some(x)) => pat_bind_owned(i, x, regs, at),
+        _ => at,
+    }
 }

@@ -1,0 +1,69 @@
+enum Tree {
+    Leaf,
+    Node(Tree, Tree),
+}
+
+enum Shape {
+    Dot,
+    Box(Int, Str, List<Int>),
+}
+
+type P {
+    x: Int
+    tags: List<Str>
+}
+
+fn make(d: Int) -> Tree {
+    if d == 0 { Node(Leaf, Leaf) } else { Node(make(d - 1), make(d - 1)) }
+}
+
+fn count(t: Tree) -> Int {
+    match t { Leaf => 0, Node(l, r) => 1 + count(l) + count(r) }
+}
+
+fn left(t: Tree) -> Tree {
+    match t { Leaf => Leaf, Node(l, _) => l }
+}
+
+fn grow(s: Shape) -> Shape {
+    match s {
+        Dot => Box(0, "new", []),
+        Box(n, name, xs) => {
+            let mut ys = xs
+            ys.push(n)
+            Box(n + 1, "${name}+", ys)
+        },
+    }
+}
+
+fn first(o: Option<(Int, List<Int>)>) -> List<Int> {
+    match o { Some((_, xs)) => xs, None => [] }
+}
+
+fn main() uses Io {
+    let t = make(5)
+    let kept = t
+    print("${count(t)} ${count(kept)} ${count(left(kept))} ${count(kept)}")
+    let s = Box(1, "b", [7])
+    let s2 = grow(s)
+    let s3 = grow(s2)
+    print("${s} ${s2} ${s3}")
+    let pair = Some((1, [1, 2]))
+    let xs = first(pair)
+    let mut ys = xs
+    ys.push(3)
+    print("${pair} ${xs} ${ys}")
+    let p = P { x: 1, tags: ["a"] }
+    let q = p
+    let r = P { x: q.x + 1, tags: q.tags }
+    print("${p} ${q} ${r}")
+    let mut all = [Dot, Box(2, "two", [2])]
+    for s in all {
+        match s {
+            Dot => print("dot"),
+            Box(n, _, _) => print("box ${n}"),
+        }
+    }
+    let (a, b) = (s3, all.len())
+    print("${a} ${b}")
+}

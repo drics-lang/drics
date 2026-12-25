@@ -2017,3 +2017,23 @@ fn strings_inside_interpolations_agree_on_every_engine() {
         native_same(&dir, "n.drc");
     }
 }
+
+/// 0.9.26: the VM tests a pattern before it binds, binds into the registers, and on a last use
+/// moves the parts nothing else shares. A tree, variants with counted fields, an option of a
+/// tuple and a record are taken apart while other variables still share them, and each must
+/// keep its value.
+#[test]
+fn taking_values_apart_leaves_shared_copies_whole() {
+    let (code, out, err) = same(&repo(), &["run", "tests/engines/patterns.drc"], &[]);
+    assert_eq!(code, 0, "{err}");
+    let want = [
+        "63 63 31 63",
+        "Box(1, \"b\", [7]) Box(2, \"b+\", [7, 1]) Box(3, \"b++\", [7, 1, 2])",
+        "Some((1, [1, 2])) [1, 2] [1, 2, 3]",
+        "P { x: 1, tags: [\"a\"] } P { x: 1, tags: [\"a\"] } P { x: 2, tags: [\"a\"] }",
+        "dot",
+        "box 2",
+        "Box(3, \"b++\", [7, 1, 2]) 2",
+    ];
+    assert_eq!(out.lines().collect::<Vec<_>>(), want);
+}
