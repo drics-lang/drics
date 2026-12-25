@@ -813,7 +813,7 @@ exit check: 50 pairs labelled by hand) and
 `drics_semver_lists_every_change_and_e288_refuses_a_version_too_small` (tests/semver.rs).
 
 [mod.caps.diff]
-*Proposed for Hardik's approval; RFC 0012 A.8, stage 0.9.(N+5).* `drics capabilities FILE --diff
+*Approved December 25, 2026; RFC 0012 A.8, stage 0.9.(N+5).* `drics capabilities FILE --diff
 REV` (or `--diff=REV`) checks the program, reads it again as it was at the git commit REV, and
 prints every effect that was added since, under one of these labels: `[package] effects`, each
 `[modules] "PATTERN"` budget, grant of `K` (the effective grant of each dependency, "(through

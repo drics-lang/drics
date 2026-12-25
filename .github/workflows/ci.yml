@@ -56,3 +56,33 @@ jobs:
             echo "mistakes.drc should not pass the checker"; exit 1
           fi
           grep -q '"code":"E003"' diags.json
+
+  # RFC 0012, A.8: every widening of what a program in programs/ may do is a separate,
+  # visible event. This job fails when a grant, budget or `uses` grew since the base commit;
+  # the red mark asks a person to review the widening (Hardik, December 25, 2026).
+  capabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the base commit is read with git
+      - uses: dtolnay/rust-toolchain@1.97.1
+      - name: Build
+        run: cargo build -q
+      - name: Capabilities that grew since the base commit
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=HEAD~1
+          fi
+          echo "base: $base"
+          status=0
+          for f in csvq/csvq csvquery/lib jsonfmt/jsonfmt jsonshape/lib loglens/loglens \
+                   mdlint/mdlint rules/rules todo/todo; do
+            ./target/debug/drics capabilities "programs/$f.drc" --diff "$base" || status=1
+          done
+          exit $status
