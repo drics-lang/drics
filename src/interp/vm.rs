@@ -24,8 +24,8 @@ use super::lower::{
 };
 use super::{
     Effects, Flow, Func, FuncKind, FxMap, Interp, MAX_RANGE, R, Seg, Value, bad_arg,
-    bad_lambda_return, bad_param, binary_values, fail, field_of, has_func, index_of, map_key_check,
-    mutate, navigate, same_kind, vacate,
+    bad_lambda_return, bad_param, binary_values, fail, field_of, has_func, index_of, key_check,
+    map_key_check, mutate, navigate, same_kind, vacate,
 };
 
 /// Which engine runs the bodies of functions.
@@ -917,6 +917,7 @@ impl<'p> Interp<'p> {
                         (Fast::Len, Value::List(l)) => Some(Value::Int(l.len() as i64)),
                         (Fast::Len, Value::Str(s)) => Some(Value::Int(s.char_len() as i64)),
                         (Fast::Len, Value::Map(m)) => Some(Value::Int(m.len() as i64)),
+                        (Fast::Len, Value::HMap(m)) => Some(Value::Int(m.len() as i64)),
                         (Fast::ToStr, v) => Some(Value::Str(crate::interp::Text::from(v.show()))),
                         (Fast::UnwrapOr, Value::Ok(v) | Value::Some(v)) => Some((**v).clone()),
                         (Fast::UnwrapOr, Value::Err(_) | Value::None) => {
@@ -932,6 +933,10 @@ impl<'p> Interp<'p> {
                         }
                         (Fast::Contains, Value::Map(m)) => {
                             map_key_check(m, &reg!(args), at)?;
+                            Some(Value::Bool(m.get(&reg!(args)).is_some()))
+                        }
+                        (Fast::Contains, Value::HMap(m)) => {
+                            key_check(m.first_key(), &reg!(args), at)?;
                             Some(Value::Bool(m.get(&reg!(args)).is_some()))
                         }
                         (Fast::Contains, Value::List(l)) => {
@@ -1289,6 +1294,9 @@ impl<'p> Interp<'p> {
                                 .collect(),
                         )),
                         Value::Map(m) => {
+                            Value::List(Arc::new(m.iter().map(|(k, _)| k.clone()).collect()))
+                        }
+                        Value::HMap(m) => {
                             Value::List(Arc::new(m.iter().map(|(k, _)| k.clone()).collect()))
                         }
                         Value::Set(items) => Value::List(Arc::new(items.to_vec())),

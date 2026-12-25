@@ -110,6 +110,7 @@ fn object(v: &Value) -> Option<(usize, usize, Option<usize>)> {
         Value::Str(t) => (STR, t.object()?),
         Value::List(a) => (LIST, arc(a)),
         Value::Map(a) => (MAP, arc(a)),
+        Value::HMap(a) => (MAP, arc(a)),
         Value::Struct(_, a) => (RECORD, arc(a)),
         Value::Variant(_, a) => (ENUM, arc(a)),
         Value::Func(f) => {
@@ -142,6 +143,12 @@ fn children(v: &Value, f: &mut dyn FnMut(&Value)) {
         Value::Map(m) => {
             for (k, x) in m.0.iter() {
                 f(&k.0);
+                f(x);
+            }
+        }
+        Value::HMap(m) => {
+            for (k, x) in m.iter() {
+                f(k);
                 f(x);
             }
         }

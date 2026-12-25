@@ -348,9 +348,14 @@ impl<'p> Gen<'p> {
         }
         match t.name.as_str() {
             "Int" | "Float" | "Bool" | "Str" | "Unit" | "BigInt" | "Bytes" => None,
-            "List" | "Option" | "Result" | "Map" | "Tuple" | "Heap" | "Set" => {
-                t.args.iter().find_map(|a| self.missing(a, seen))
-            }
+            "List"
+            | "Option"
+            | "Result"
+            | "Map"
+            | "Tuple"
+            | "Heap"
+            | "Set"
+            | crate::types::HASHMAP => t.args.iter().find_map(|a| self.missing(a, seen)),
             // An opaque type (`regex.Regex`) has values only from its intrinsics.
             name if crate::builtins::opaque(name).is_some() => Some(t.clone()),
             name => {
@@ -528,6 +533,17 @@ impl<'p> Gen<'p> {
                 sort_entries(&mut entries);
                 Value::Map(Arc::new(MapItems::from_entries(entries)))
             }
+            crate::types::HASHMAP => {
+                let n = self.len(size, depth, hint.min_len);
+                let (kt, vt) = (arg(0), arg(1));
+                let mut entries: Vec<(Value, Value)> = vec![];
+                for _ in 0..n {
+                    let k = self.value(&kt, size, depth + 1, &none)?;
+                    let v = self.value(&vt, size, depth + 1, &none)?;
+                    entries.push((k, v));
+                }
+                Value::HMap(Arc::new(crate::interp::HashItems::from_entries(entries)))
+            }
             "Option" => {
                 if self.rng.below(4) == 0 || depth >= MAX_DEPTH {
                     Value::None
@@ -608,6 +624,7 @@ impl<'p> Gen<'p> {
                 Value::List(Arc::new(items))
             }
             "Map" => Value::Map(Arc::new(MapItems::default())),
+            crate::types::HASHMAP => Value::HMap(Arc::default()),
             "BigInt" => Value::Big(Arc::new(crate::bigint::BigInt::zero())),
             "Heap" => Value::Heap(Arc::new(crate::interp::HeapItems::default())),
             "Set" => Value::Set(Arc::default()),
@@ -773,6 +790,25 @@ pub(crate) fn shrinks(v: &Value) -> Vec<Value> {
                     let mut c = es.clone();
                     c[i].1 = s;
                     out.push(Value::Map(Arc::new(MapItems::from_entries(c))));
+                }
+            }
+        }
+        Value::HMap(es) if !es.is_empty() => {
+            let es: Vec<(Value, Value)> = es.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let hmap = |c: Vec<(Value, Value)>| {
+                Value::HMap(Arc::new(crate::interp::HashItems::from_entries(c)))
+            };
+            out.push(hmap(vec![]));
+            for i in 0..es.len().min(16) {
+                let mut c = es.clone();
+                c.remove(i);
+                out.push(hmap(c));
+            }
+            for i in 0..es.len().min(8) {
+                for s in shrinks(&es[i].1) {
+                    let mut c = es.clone();
+                    c[i].1 = s;
+                    out.push(hmap(c));
                 }
             }
         }

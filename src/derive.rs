@@ -110,7 +110,8 @@ fn mangle(t: &Type) -> String {
         Type::Set(a) => format!("Set<{}>", mangle(a)),
         Type::Heap(a) => format!("Heap<{}>", mangle(a)),
         Type::Option(a) => format!("Option<{}>", mangle(a)),
-        Type::Map(k, v) => format!("Map<{}, {}>", mangle(k), mangle(v)),
+        Type::Map(k, v, false) => format!("Map<{}, {}>", mangle(k), mangle(v)),
+        Type::Map(k, v, true) => format!("hashmap:HashMap<{}, {}>", mangle(k), mangle(v)),
         Type::Result(a, b) => format!("Result<{}, {}>", mangle(a), mangle(b)),
         Type::Tuple(ts) => format!("({})", list(ts)),
         Type::Record(n, a) | Type::Enum(n, a) if a.is_empty() => n.replace('.', ":"),
@@ -130,7 +131,7 @@ fn subst_type(t: &Type, subst: &HashMap<String, Type>) -> Type {
         Type::Set(a) => Type::Set(s(a)),
         Type::Heap(a) => Type::Heap(s(a)),
         Type::Option(a) => Type::Option(s(a)),
-        Type::Map(k, v) => Type::Map(s(k), s(v)),
+        Type::Map(k, v, h) => Type::Map(s(k), s(v), *h),
         Type::Result(a, b) => Type::Result(s(a), s(b)),
         Type::Tuple(ts) => Type::Tuple(all(ts)),
         Type::Record(n, a) => Type::Record(n.clone(), all(a)),
@@ -160,7 +161,10 @@ fn type_ref(t: &Type, at: Span) -> TypeRef {
         Type::Set(a) => r("Set", vec![type_ref(a, at)]),
         Type::Heap(a) => r("Heap", vec![type_ref(a, at)]),
         Type::Option(a) => r("Option", vec![type_ref(a, at)]),
-        Type::Map(k, v) => r("Map", vec![type_ref(k, at), type_ref(v, at)]),
+        Type::Map(k, v, h) => r(
+            if *h { crate::types::HASHMAP } else { "Map" },
+            vec![type_ref(k, at), type_ref(v, at)],
+        ),
         Type::Result(a, b) => r("Result", vec![type_ref(a, at), type_ref(b, at)]),
         Type::Tuple(ts) => r("Tuple", all(ts)),
         Type::Record(n, a) | Type::Enum(n, a) => r(n, all(a)),
@@ -548,7 +552,10 @@ impl Deriver {
             ("Set", 1) => Type::Set(one(0)),
             ("Heap", 1) => Type::Heap(one(0)),
             ("Option", 1) => Type::Option(one(0)),
-            ("Map", 2) => Type::Map(one(0), one(1)),
+            ("Map", 2) => Type::Map(one(0), one(1), false),
+            (crate::types::HASHMAP, 2) if self.records.contains_key(crate::types::HASHMAP) => {
+                Type::Map(one(0), one(1), true)
+            }
             ("Result", 2) => Type::Result(one(0), one(1)),
             ("Tuple", _) => Type::Tuple(a),
             (n, 0) if subst.contains_key(n) => subst[n].clone(),
@@ -586,7 +593,7 @@ impl Deriver {
                 let f = self.derived(J, "__to_value", a, at);
                 call(&j("__of_option"), vec![x(), var(&f, at)], at)
             }
-            Type::Map(k, v) => {
+            Type::Map(k, v, _) => {
                 let f = self.derived(J, "__to_value", v, at);
                 let h = if **k == Type::Int {
                     "__of_map_int"
@@ -703,7 +710,7 @@ impl Deriver {
                 let f = self.derived(J, "__from_value", a, at);
                 call(&j("__option"), vec![v(), var(&f, at)], at)
             }
-            Type::Map(k, val) => {
+            Type::Map(k, val, _) => {
                 let f = self.derived(J, "__from_value", val, at);
                 let h = if **k == Type::Int {
                     "__map_int"

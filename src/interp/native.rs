@@ -165,6 +165,8 @@ const METHODS: &[&str] = &[
     "zip",
     "concat",
     "entries",
+    // RFC 0013 stage 2: `hashmap.HashMap`
+    "to_map",
 ];
 
 /// The C file for a checked program, or the diagnostic that stops the build: R000 when the
@@ -770,7 +772,7 @@ impl<'p> Subset<'_, 'p> {
                     (name.as_str(), args.len()),
                     ("Ok" | "Err" | "Some", 1)
                         | ("print" | "eprint" | "from_code" | "big" | "__r701", 1)
-                        | ("Map" | "Heap", 0)
+                        | ("Map" | "Heap" | crate::types::HASHMAP, 0)
                         | ("min" | "max" | "range", 2)
                         | ("args" | "env_vars" | "cwd" | "read_line" | "read_stdin", 0)
                         | ("exit", 1)
@@ -1169,7 +1171,7 @@ fn ty_of_checked(t: &crate::types::Type, sub: &HashMap<String, Ty>) -> Result<Ty
         T::BigInt => Ty::Big,
         T::List(x) => Ty::List(b(x)?),
         T::Heap(x) => Ty::Heap(b(x)?),
-        T::Map(k, v) => Ty::Map(b(k)?, b(v)?),
+        T::Map(k, v, h) => Ty::Map(b(k)?, b(v)?, *h),
         T::Option(x) => Ty::Opt(b(x)?),
         T::Result(o, e) => Ty::Res(b(o)?, b(e)?),
         T::Tuple(ts) => Ty::Tup(
@@ -1737,7 +1739,7 @@ fn has_fn(t: &Ty, d: &Decls, seen: &mut Vec<String>) -> bool {
     match t {
         Ty::Fn(..) => true,
         Ty::List(x) | Ty::Opt(x) | Ty::Heap(x) => has_fn(x, d, seen),
-        Ty::Res(a, b) | Ty::Map(a, b) => has_fn(a, d, seen) || has_fn(b, d, seen),
+        Ty::Res(a, b) | Ty::Map(a, b, _) => has_fn(a, d, seen) || has_fn(b, d, seen),
         Ty::Tup(ts) => ts.iter().any(|t| has_fn(t, d, seen)),
         Ty::Rec(n) | Ty::Enum(n) => {
             if seen.contains(n) {
@@ -2061,9 +2063,10 @@ impl<'d> Fn<'_, 'd> {
                         self.fit_ty(self.rn(i, args), &Ty::Int)?;
                         self.fit_ty(w, &Ty::Big)
                     }
-                    ("Map", 0) => {
+                    ("Map" | crate::types::HASHMAP, 0) => {
                         let (k, v) = (self.uf.fresh(), self.uf.fresh());
-                        let m = self.uf.map(k, v);
+                        let hashed = c.names[name as usize] == crate::types::HASHMAP;
+                        let m = self.uf.map(k, v, hashed);
                         self.fit(w, m)
                     }
                     ("Heap", 0) => {
@@ -2078,7 +2081,7 @@ impl<'d> Fn<'_, 'd> {
                         self.fit_ty(w, &Ty::Res(Box::new(Ty::Str), Box::new(Ty::Str)))
                     }
                     ("env_vars", 0) => {
-                        self.fit_ty(w, &Ty::Map(Box::new(Ty::Str), Box::new(Ty::Str)))
+                        self.fit_ty(w, &Ty::Map(Box::new(Ty::Str), Box::new(Ty::Str), false))
                     }
                     // `exit` gives no value (`Never`): its register takes the type it is used at.
                     ("exit", 1) => self.fit_ty(self.rn(i, args), &Ty::Int),
@@ -2144,12 +2147,12 @@ impl<'d> Fn<'_, 'd> {
                 let a: Vec<usize> = (0..n).map(|k| self.rn(i, args + k)).collect();
                 let w = self.wn(i, dst);
                 match (self.shape(slot)?, name.as_str(), a.len()) {
-                    (Shape::Map(k, v), "insert", 2) => {
+                    (Shape::Map(k, v, _), "insert", 2) => {
                         self.fit(a[0], k)?;
                         self.fit(a[1], v)?;
                         return self.fit_ty(w, &Ty::Unit);
                     }
-                    (Shape::Map(k, v), "remove", 1) => {
+                    (Shape::Map(k, v, _), "remove", 1) => {
                         self.fit(a[0], k)?;
                         let o = self.uf.opt(v);
                         return self.fit(w, o);
@@ -2202,7 +2205,7 @@ impl<'d> Fn<'_, 'd> {
             Op::Index { dst, recv, idx, .. } => {
                 let r = self.rn(i, recv);
                 let shape = self.shape(r)?;
-                if let Shape::Map(k, v) = shape {
+                if let Shape::Map(k, v, _) = shape {
                     self.fit(self.rn(i, idx), k)?;
                     return self.fit(self.wn(i, dst), v);
                 }
@@ -2296,7 +2299,7 @@ impl<'d> Fn<'_, 'd> {
                 match self.shape(s)? {
                     Shape::List(_) => self.fit(st, s),
                     Shape::Str => self.fit_ty(st, &Ty::List(Box::new(Ty::Str))),
-                    Shape::Map(k, _) => {
+                    Shape::Map(k, _, _) => {
                         let l = self.uf.list(k);
                         self.fit(st, l)
                     }
@@ -2334,7 +2337,7 @@ impl<'d> Fn<'_, 'd> {
                 PathSeg::Field(name) => self.field_node(cur, name)?,
                 PathSeg::Index(r, _) => {
                     let shape = self.shape(cur)?;
-                    if let Shape::Map(k, v) = shape {
+                    if let Shape::Map(k, v, _) = shape {
                         self.fit(self.rn(i, *r), k)?;
                         cur = v;
                         continue;
@@ -2556,27 +2559,31 @@ impl<'d> Fn<'_, 'd> {
             }
             (Shape::Map(..), "len", 0) | (Shape::Heap(_), "len", 0) => self.fit_ty(w, &int),
             (Shape::Map(..), "is_empty", 0) | (Shape::Heap(_), "is_empty", 0) => self.fit_ty(w, &b),
-            (Shape::Map(k, _), "contains", 1) => {
+            (Shape::Map(k, _, _), "contains", 1) => {
                 self.fit(a[0], k)?;
                 self.fit_ty(w, &b)
             }
-            (Shape::Map(k, v), "get", 1) => {
+            (Shape::Map(k, v, _), "get", 1) => {
                 self.fit(a[0], k)?;
                 let o = self.uf.opt(v);
                 self.fit(w, o)
             }
-            (Shape::Map(k, v), "get_or", 2) => {
+            (Shape::Map(k, v, _), "get_or", 2) => {
                 self.fit(a[0], k)?;
                 self.fit(a[1], v)?;
                 self.fit(w, v)
             }
-            (Shape::Map(k, _), "keys", 0) => {
+            (Shape::Map(k, _, _), "keys", 0) => {
                 let l = self.uf.list(k);
                 self.fit(w, l)
             }
-            (Shape::Map(_, v), "values", 0) => {
+            (Shape::Map(_, v, _), "values", 0) => {
                 let l = self.uf.list(v);
                 self.fit(w, l)
+            }
+            (Shape::Map(k, v, true), "to_map", 0) => {
+                let m = self.uf.map(k, v, false);
+                self.fit(w, m)
             }
             (Shape::Heap(x), "peek", 0) => {
                 let o = self.uf.opt(x);
@@ -2648,7 +2655,7 @@ impl<'d> Fn<'_, 'd> {
                 }
                 _ => no(),
             },
-            (Shape::Map(k, v), "entries", 0) => {
+            (Shape::Map(k, v, _), "entries", 0) => {
                 let t = self.uf.tup(vec![k, v]);
                 let l = self.uf.list(t);
                 self.fit(w, l)
@@ -3633,7 +3640,7 @@ impl<'d> Fn<'_, 'd> {
                         );
                         self.line("}");
                     }
-                    Ty::Map(_, v) => {
+                    Ty::Map(_, v, _) => {
                         let id = self.cx.types.id(&rt);
                         let vc = self.cx.types.c(v);
                         let Some(probe) = key_probe(&self.read[&(i, idx)].clone()) else {
@@ -4193,7 +4200,7 @@ impl<'d> Fn<'_, 'd> {
             match s {
                 PathSeg::Index(r, iat) if matches!(t, Ty::Map(..)) => {
                     let (k, kt) = self.rv(i, *r);
-                    let Ty::Map(_, v) = t.clone() else {
+                    let Ty::Map(_, v, _) = t.clone() else {
                         unreachable!()
                     };
                     let n = self.cx.types.id(&t);
@@ -4304,7 +4311,7 @@ impl<'d> Fn<'_, 'd> {
                         fs[k].1.clone()
                     }
                     (PathSeg::Index(..), Ty::List(e)) => *e,
-                    (PathSeg::Index(..), Ty::Map(_, v)) => *v,
+                    (PathSeg::Index(..), Ty::Map(_, v, _)) => *v,
                     _ => return Err(refuse("this change of a value", at)),
                 };
             }
@@ -4313,7 +4320,7 @@ impl<'d> Fn<'_, 'd> {
         let id = self.cx.types.id(&lt);
         if matches!(lt, Ty::Map(..) | Ty::Heap(_)) {
             match (&lt, name) {
-                (Ty::Map(_, v), "insert") => {
+                (Ty::Map(_, v, _), "insert") => {
                     let vc = self.cx.types.c(v);
                     let x = self.take(&vals[1].0, &vals[1].1);
                     let drop = self.cx.types.drop(v, "*s_");
@@ -4492,9 +4499,9 @@ impl<'d> Fn<'_, 'd> {
                 ));
                 self.set(&d, &dt, &format!("drc_rt_take({tmp})"));
             }
-            "Map" | "Heap" => {
+            "Map" | "Heap" | crate::types::HASHMAP => {
                 let id = self.cx.types.id(&dt);
-                let f = if name == "Map" { "mnew" } else { "hnew" };
+                let f = if name == "Heap" { "hnew" } else { "mnew" };
                 self.set(&d, &dt, &format!("{f}{id}()"));
             }
             "big" => {
@@ -5063,7 +5070,7 @@ impl<'d> Fn<'_, 'd> {
                 let id = self.cx.types.id(&xt);
                 format!("(mfind{id}({x}, {}) != 0)", a(0))
             }
-            (Ty::Map(_, v), "get" | "get_or") => {
+            (Ty::Map(_, v, _), "get" | "get_or") => {
                 let id = self.cx.types.id(&xt);
                 let tmp = self.fresh();
                 let vc = self.cx.types.c(v);
@@ -5089,6 +5096,17 @@ impl<'d> Fn<'_, 'd> {
             (Ty::Map(..), "values") => {
                 let id = self.cx.types.id(&xt);
                 format!("mvals{id}({x})")
+            }
+            // The entries of a `hashmap.HashMap`, in insertion order, into a new `Map`.
+            (Ty::Map(_, v, true), "to_map") => {
+                let rid = self.cx.types.id(&dt);
+                let vc = self.cx.types.c(v);
+                let vd = self.cx.types.dup(v, &format!("{x}->e[j_].v"));
+                let tmp = self.fresh();
+                self.line(format!(
+                    "M{rid} *{tmp} = mnew{rid}(); for (int64_t j_ = 0; j_ < {x}->used; j_++) if ({x}->e[j_].h >= 0) {{ {vc} *s_ = mslot{rid}({tmp}, {x}->e[j_].k); *s_ = {vd}; }}"
+                ));
+                tmp
             }
             (Ty::Heap(_), "peek") => {
                 let id = self.cx.types.id(&xt);
@@ -5259,7 +5277,7 @@ impl<'d> Fn<'_, 'd> {
                 ));
                 tmp
             }
-            (Ty::Map(k, v), "entries") => {
+            (Ty::Map(k, v, _), "entries") => {
                 let id = self.cx.types.id(&xt);
                 let lid = self.cx.types.id(&dt);
                 let Ty::List(tt) = &dt else {

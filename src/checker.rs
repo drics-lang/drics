@@ -468,7 +468,7 @@ impl<'p> Checker<'p> {
             return;
         }
         // A type parameter as a key needs the bound `Key`, which the type checker checks (E105).
-        if t.name == "Map"
+        if (t.name == "Map" || t.name == crate::types::HASHMAP)
             && let Some(k) = t.args.first()
             && !matches!(k.name.as_str(), "Int" | "Str" | "Bool" | "BigInt")
             && !self.tparams.contains(&k.name)
@@ -1856,6 +1856,17 @@ impl<'p> Checker<'p> {
                 if t.is_fn() {
                     self.fits_fn_type(a, t, &format!("this value of `{name}`"), cx);
                 }
+            }
+            return;
+        }
+        // `hashmap.HashMap()`, after `import std.hashmap` (RFC 0013 stage 2): pure, like `Map()`.
+        if name == crate::types::HASHMAP && self.types.contains_key(name) {
+            if argc != 0 {
+                self.diags.push(Diag::error(
+                    "E002",
+                    format!("`hashmap.HashMap` takes 0 argument(s), but {argc} were given"),
+                    at,
+                ));
             }
             return;
         }

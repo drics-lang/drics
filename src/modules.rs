@@ -36,6 +36,7 @@ pub const STD_MODULES: &[(&str, &str)] = &[
     ("csv", include_str!("std/csv.drc")),
     ("fs", include_str!("std/fs.drc")),
     ("hash", include_str!("std/hash.drc")),
+    ("hashmap", include_str!("std/hashmap.drc")),
     ("hex", include_str!("std/hex.drc")),
     ("http", include_str!("std/http.drc")),
     ("json", include_str!("std/json.drc")),
@@ -2223,6 +2224,11 @@ impl Resolver<'_> {
     /// if it is private.
     fn member(&mut self, m: usize, alias: &str, last: &str, at: Span, want: Want) -> String {
         let path = self.modules[m].path.clone();
+        // `hashmap.HashMap()` makes an empty map, like `Map()` (RFC 0013 stage 2): the type
+        // is the record that `std.hashmap` declares, called as a constructor.
+        if want == Want::Value && path == "std.hashmap" && last == "HashMap" {
+            return crate::types::HASHMAP.to_string();
+        }
         let t = &self.tables[m];
         match t.lookup(last, want) {
             Some((kind, decl_name, is_pub, decl_at)) => {
@@ -2471,6 +2477,8 @@ impl Resolver<'_> {
                 }
                 if let Some(r) = self.own_value(name) {
                     *name = r;
+                } else if self.me == "std.hashmap" && name == "HashMap" && !self.is_local(name) {
+                    *name = crate::types::HASHMAP.to_string();
                 }
             }
             ExprKind::StructLit { name, fields } => {

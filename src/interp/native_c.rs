@@ -446,7 +446,7 @@ impl<'d> Types<'d> {
             Ty::List(x) | Ty::Opt(x) | Ty::Heap(x) => {
                 self.c(x);
             }
-            Ty::Res(a, b) | Ty::Map(a, b) => {
+            Ty::Res(a, b) | Ty::Map(a, b, _) => {
                 self.c(a);
                 self.c(b);
             }
@@ -518,11 +518,20 @@ impl<'d> Types<'d> {
                     "struct Q{n} {{ int64_t rc; {r} (*code)(uint32_t, uint8_t, const DSite *, Q{n} *{args}); void (*free)(Q{n} *); const char *name; uint8_t mask, inherit; }};"
                 );
             }
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, false) => {
                 let (k, v) = (self.c(k), self.c(v));
                 let _ = writeln!(
                     defs,
                     "struct M{n}n {{ int32_t n, leaf; {k} k[DRC_BMAX]; {v} v[DRC_BMAX]; M{n}n *kid[DRC_BMAX + 1]; }};\nstruct M{n} {{ int64_t rc, len; M{n}n *root; }};"
+                );
+            }
+            // `hashmap.HashMap`: the entries in insertion order (`h` is -1 for a removed one),
+            // and an index of `mask + 1` places into them, -1 where empty (`HMAP_C`).
+            Ty::Map(k, v, true) => {
+                let (k, v) = (self.c(k), self.c(v));
+                let _ = writeln!(
+                    defs,
+                    "struct M{n}n {{ int64_t h; {k} k; {v} v; }};\nstruct M{n} {{ int64_t rc, len, used, cap; uint64_t mask; int32_t *ix; M{n}n *e; }};"
                 );
             }
             Ty::Opt(x) => {
@@ -570,7 +579,7 @@ impl<'d> Types<'d> {
             let _ = writeln!(defs, "struct A{n}b {{ int64_t rc; A{n} v; }};");
         }
         let held: Vec<Ty> = match t {
-            Ty::Map(k, v) | Ty::Res(k, v) => vec![(**k).clone(), (**v).clone()],
+            Ty::Map(k, v, _) | Ty::Res(k, v) => vec![(**k).clone(), (**v).clone()],
             Ty::Opt(x) => vec![(**x).clone()],
             _ => parts,
         };
@@ -920,7 +929,8 @@ static void qfree$N($CT x) { drc_free(x); }\n"
                         .replace("$N", &n.to_string())
                 );
             }
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, hashed) => {
+                let hashed = *hashed;
                 let (k, v) = ((**k).clone(), (**v).clone());
                 let kc = self.c(&k);
                 let vc = self.c(&v);
@@ -933,7 +943,7 @@ static void qfree$N($CT x) { drc_free(x); }\n"
                     self.protos,
                     "static M{n} *mnew{n}(void);\nstatic {vc} *mfind{n}(const M{n} *m, {kc} k);\nstatic {vc} *mslot{n}(M{n} *m, {kc} k);\nstatic void muniq{n}(M{n} **p);\nstatic {lkc} mkeys{n}(const M{n} *m);\nstatic {lvc} mvals{n}(const M{n} *m);\nstatic {ov} mrem{n}(M{n} **p, {kc} k);"
                 );
-                let mut t = MAP_C.to_string();
+                let mut t = if hashed { HMAP_C } else { MAP_C }.to_string();
                 for (name, ty) in [("KDUP", &k), ("VDUP", &v)] {
                     t = self.subst(&t, name, |x, s| s.dup(ty, x));
                 }
@@ -941,8 +951,14 @@ static void qfree$N($CT x) { drc_free(x); }\n"
                     t = self.subst(&t, name, |x, s| s.drop(ty, x));
                 }
                 let vzero = self.zero(&v);
+                let khash = match &k {
+                    Ty::Str => "drc_hash_s",
+                    Ty::Big => "drc_hash_g",
+                    _ => "drc_hash_i",
+                };
                 let reps = [
                     ("$VZERO", vzero),
+                    ("$KHASH", khash.to_string()),
                     ("$KCMP", self.f("cmp", &k)),
                     ("$KEQ", self.f("eq", &k)),
                     ("$VEQ", self.f("eq", &v)),
@@ -1219,6 +1235,167 @@ static void mrepr$N(DBuf *o, const M$Nn *x, int *first) {
     if (!x->leaf) mrepr$N(o, x->kid[x->n], first);
 }
 static void repr$N(DBuf *o, M$N *x) { int first = 1; drc_buf_c(o, "{"); if (x->root) mrepr$N(o, x->root, &first); drc_buf_c(o, "}"); }
+"#;
+
+/// The helpers of `hashmap.HashMap<K, V>` (RFC 0013 stage 2), with the names and meaning of
+/// `MAP_C`'s, so the code generator treats both maps alike: CPython's compact dict. The entries
+/// sit in an array in insertion order (a removed one keeps its place with `h = -1` until the
+/// array is next compacted); an index of a power-of-two size, at most half full, maps a hash to
+/// an entry by linear probing, and a removal shifts the probe chain back (no index tombstones).
+/// Every walk (`mkeys`, `mvals`, `repr`) follows the entries, so the hash is never visible.
+const HMAP_C: &str = r#"static inline uint64_t mh$N($K k) { return $KHASH(k) >> 1; }
+static M$N *mnew$N(void) { M$N *m = (M$N *)drc_box_alloc(sizeof(M$N)); m->rc = 1; m->len = 0; m->used = 0; m->cap = 0; m->mask = 0; m->ix = 0; m->e = 0; return m; }
+static M$N *dup$N(M$N *x) { x->rc++; return x; }
+static void drop$N(M$N *x) {
+    if (!x || --x->rc != 0) return;
+    for (int64_t i = 0; i < x->used; i++) if (x->e[i].h >= 0) { $KDROP(x->e[i].k) $VDROP(x->e[i].v) }
+    free(x->e);
+    free(x->ix);
+    drc_box_release(x, sizeof(M$N));
+}
+/* The index of `size` places (a power of two) for the entries, which have no holes. */
+static void mindex$N(M$N *m, int64_t size) {
+    free(m->ix);
+    m->ix = (int32_t *)drc_realloc_raw(NULL, sizeof(int32_t) * (size_t)size);
+    memset(m->ix, 0xff, sizeof(int32_t) * (size_t)size);
+    m->mask = (uint64_t)size - 1;
+    for (int64_t i = 0; i < m->used; i++) {
+        uint64_t j = (uint64_t)m->e[i].h & m->mask;
+        while (m->ix[j] >= 0) j = (j + 1) & m->mask;
+        m->ix[j] = (int32_t)i;
+    }
+}
+/* Room for one more entry: holes closed up, and the array doubled unless that freed half of it. */
+static void mgrow$N(M$N *m) {
+    if (m->len < m->used) {
+        int64_t j = 0;
+        for (int64_t i = 0; i < m->used; i++) if (m->e[i].h >= 0) m->e[j++] = m->e[i];
+        m->used = j;
+    }
+    int64_t cap = m->cap;
+    if (cap == 0) cap = 8;
+    else if (m->used > cap / 2) cap *= 2;
+    if (cap > INT32_MAX) drc_oom();
+    if (cap != m->cap) {
+        m->e = (M$Nn *)drc_realloc_raw(m->e, sizeof(M$Nn) * (size_t)cap);
+        m->cap = cap;
+    }
+    mindex$N(m, cap * 2);
+}
+/* The place in the index of the key `k` (hash `h`), or -1; `*free_` gets the empty place where
+ * the probe stopped. */
+static inline int64_t mpos$N(const M$N *m, $K k, uint64_t h, uint64_t *free_) {
+    if (!m->ix) return -1;
+    uint64_t j = h & m->mask;
+    for (;;) {
+        int32_t i = m->ix[j];
+        if (i < 0) { *free_ = j; return -1; }
+        if ((uint64_t)m->e[i].h == h && $KEQ(m->e[i].k, k)) return (int64_t)j;
+        j = (j + 1) & m->mask;
+    }
+}
+static $V *mfind$N(const M$N *m, $K k) {
+    uint64_t f;
+    int64_t j = mpos$N(m, k, mh$N(k), &f);
+    return j < 0 ? 0 : &m->e[m->ix[j]].v;
+}
+/* The slot of the key `k` (borrowed), made with the zero value at the end when it is new. */
+static $V *mslot$N(M$N *m, $K k) {
+    uint64_t h = mh$N(k), f = 0;
+    int64_t j = mpos$N(m, k, h, &f);
+    if (j >= 0) return &m->e[m->ix[j]].v;
+    if (m->used == m->cap) {
+        mgrow$N(m);
+        f = h & m->mask;
+        while (m->ix[f] >= 0) f = (f + 1) & m->mask;
+    }
+    int64_t i = m->used++;
+    m->ix[f] = (int32_t)i;
+    m->e[i].h = (int64_t)h;
+    m->e[i].k = $KDUP(k);
+    m->e[i].v = $VZERO;
+    m->len++;
+    return &m->e[i].v;
+}
+static void muniq$N(M$N **p) {
+    if ((*p)->rc == 1) return;
+    M$N *a = *p, *r = mnew$N();
+    if (a->len) {
+        int64_t cap = 8;
+        while (cap < a->len + 1) cap *= 2;
+        r->e = (M$Nn *)drc_realloc_raw(NULL, sizeof(M$Nn) * (size_t)cap);
+        r->cap = cap;
+        for (int64_t i = 0; i < a->used; i++) {
+            if (a->e[i].h < 0) continue;
+            M$Nn *d = &r->e[r->used++];
+            d->h = a->e[i].h;
+            d->k = $KDUP(a->e[i].k);
+            d->v = $VDUP(a->e[i].v);
+        }
+        r->len = r->used;
+        mindex$N(r, cap * 2);
+    }
+    a->rc--;
+    *p = r;
+}
+static L$LKI *mkeys$N(const M$N *m) {
+    L$LKI *r = lnew$LKI(m->len);
+    for (int64_t i = 0; i < m->used; i++) if (m->e[i].h >= 0) r->d[r->len++] = $KDUP(m->e[i].k);
+    return r;
+}
+static L$LVI *mvals$N(const M$N *m) {
+    L$LVI *r = lnew$LVI(m->len);
+    for (int64_t i = 0; i < m->used; i++) if (m->e[i].h >= 0) r->d[r->len++] = $VDUP(m->e[i].v);
+    return r;
+}
+static $OV mrem$N(M$N **p, $K k) {
+    $OV r = {0};
+    uint64_t h = mh$N(k), f;
+    if (mpos$N(*p, k, h, &f) < 0) return r;
+    muniq$N(p);
+    M$N *m = *p;
+    uint64_t hole = (uint64_t)mpos$N(m, k, h, &f);
+    int32_t i = m->ix[hole];
+    r.some = 1;
+    r.v = m->e[i].v;
+    $KDROP(m->e[i].k)
+    m->e[i].h = -1;
+    m->len--;
+    /* Backward-shift deletion: each entry after the hole in its probe chain moves into the hole
+     * if the hole lies between its home place and where it is. */
+    for (uint64_t x = (hole + 1) & m->mask; m->ix[x] >= 0; x = (x + 1) & m->mask) {
+        uint64_t home = (uint64_t)m->e[m->ix[x]].h & m->mask;
+        if (((x - home) & m->mask) >= ((x - hole) & m->mask)) {
+            m->ix[hole] = m->ix[x];
+            hole = x;
+        }
+    }
+    m->ix[hole] = -1;
+    while (m->used > 0 && m->e[m->used - 1].h < 0) m->used--;
+    return r;
+}
+/* Equal when they hold the same entries, in any order. */
+static int eq$N(M$N *a, M$N *b) {
+    if (a->len != b->len) return 0;
+    for (int64_t i = 0; i < a->used; i++) {
+        if (a->e[i].h < 0) continue;
+        $V *v = mfind$N(b, a->e[i].k);
+        if (!v || !$VEQ(*v, a->e[i].v)) return 0;
+    }
+    return 1;
+}
+static int cmp$N(M$N *a, M$N *b) { (void)a; (void)b; return 0; }
+static void repr$N(DBuf *o, M$N *x) {
+    int first = 1;
+    drc_buf_c(o, "{");
+    for (int64_t i = 0; i < x->used; i++) {
+        if (x->e[i].h < 0) continue;
+        if (!first) drc_buf_c(o, ", ");
+        first = 0;
+        $KREPR(o, x->e[i].k); drc_buf_c(o, ": "); $VREPR(o, x->e[i].v);
+    }
+    drc_buf_c(o, "}");
+}
 "#;
 
 /// The helpers of `Heap<T>`: the binary min-heap of the VM (`HeapItems`), push and pop

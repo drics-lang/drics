@@ -4,7 +4,8 @@
 //! Values are written as: `()` → `null`; Bool → `true`/`false`; Int → a number with no
 //! fraction; Float → a number with a `.` or an exponent (`1.0`); Str → a string; List →
 //! an array; `Some(x)`, `None`, `Ok(x)`, `Err(x)` → `{"Some": x}`, `{"None": null}`,
-//! `{"Ok": x}`, `{"Err": x}`; a tuple → `{"Tuple": [...]}`; a map → `{"Map": [[k, v], ...]}`;
+//! `{"Ok": x}`, `{"Err": x}`; a tuple → `{"Tuple": [...]}`; a map → `{"Map": [[k, v], ...]}`
+//! (a `hashmap.HashMap` → `{"HashMap": [[k, v], ...]}`, in insertion order);
 //! a record → `{"Point": {"x": 1, "y": 2}}`; an enum variant → `{"Circle": [1.0]}`; a BigInt →
 //! `{"BigInt": "123"}`; a heap → `{"Heap": [...]}`, smallest first (written only, as for
 //! `--props` counterexamples: no effectful built-in takes or gives one).
@@ -264,6 +265,13 @@ pub fn value_to_json(v: &Value) -> String {
                 .collect();
             format!("{{\"Map\":[{}]}}", parts.join(","))
         }
+        Value::HMap(entries) => {
+            let parts: Vec<String> = entries
+                .iter()
+                .map(|(k, v)| format!("[{},{}]", value_to_json(k), value_to_json(v)))
+                .collect();
+            format!("{{\"HashMap\":[{}]}}", parts.join(","))
+        }
         Value::Struct(shape, vals) => {
             let parts: Vec<String> = shape
                 .fields
@@ -343,9 +351,9 @@ pub fn json_to_value(j: &Json) -> Result<Value, String> {
                     Value::List(items) => Value::Tuple(items.to_vec()),
                     _ => return Err("`Tuple` needs an array".into()),
                 },
-                "Map" => {
+                "Map" | "HashMap" => {
                     let Json::Arr(pairs) = v else {
-                        return Err("`Map` needs an array of [key, value] pairs".into());
+                        return Err(format!("`{k}` needs an array of [key, value] pairs"));
                     };
                     let mut entries = vec![];
                     for p in pairs {
@@ -353,10 +361,16 @@ pub fn json_to_value(j: &Json) -> Result<Value, String> {
                             Json::Arr(kv) if kv.len() == 2 => {
                                 entries.push((json_to_value(&kv[0])?, json_to_value(&kv[1])?))
                             }
-                            _ => return Err("`Map` needs an array of [key, value] pairs".into()),
+                            _ => {
+                                return Err(format!("`{k}` needs an array of [key, value] pairs"));
+                            }
                         }
                     }
-                    Value::Map(Arc::new(crate::interp::MapItems::from_entries(entries)))
+                    if k == "Map" {
+                        Value::Map(Arc::new(crate::interp::MapItems::from_entries(entries)))
+                    } else {
+                        Value::HMap(Arc::new(crate::interp::HashItems::from_entries(entries)))
+                    }
                 }
                 "Set" => match &json_to_value(v)? {
                     Value::List(items) => Value::Set(Arc::new(crate::interp::SetItems(

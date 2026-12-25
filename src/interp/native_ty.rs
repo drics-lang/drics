@@ -41,8 +41,9 @@ pub enum Ty {
     Enum(String),
     /// A function value: its parameters' types and its result's (0.9.7).
     Fn(Vec<Ty>, Box<Ty>),
-    /// `Map<K, V>`: an ordered map (0.9.7).
-    Map(Box<Ty>, Box<Ty>),
+    /// `Map<K, V>`: an ordered map (0.9.7); with `true`, `hashmap.HashMap<K, V>`, a hash map in
+    /// insertion order (RFC 0013 stage 2). Both have the same helpers in C.
+    Map(Box<Ty>, Box<Ty>, bool),
     /// `Heap<T>`: a min-heap (0.9.7).
     Heap(Box<Ty>),
     /// `BigInt` (0.9.7).
@@ -69,7 +70,8 @@ impl std::fmt::Display for Ty {
                 let ps: Vec<String> = ps.iter().map(|t| t.to_string()).collect();
                 write!(f, "Fn({}) -> {r}", ps.join(", "))
             }
-            Ty::Map(k, v) => write!(f, "Map<{k}, {v}>"),
+            Ty::Map(k, v, false) => write!(f, "Map<{k}, {v}>"),
+            Ty::Map(k, v, true) => write!(f, "hashmap.HashMap<{k}, {v}>"),
             Ty::Heap(t) => write!(f, "Heap<{t}>"),
             Ty::Big => write!(f, "BigInt"),
         }
@@ -202,7 +204,7 @@ impl Decls {
         match t {
             Ty::Rec(n) | Ty::Enum(n) => self.left_out.contains_key(n),
             Ty::List(t) | Ty::Opt(t) | Ty::Heap(t) => self.names_left_out(t),
-            Ty::Res(a, b) | Ty::Map(a, b) => self.names_left_out(a) || self.names_left_out(b),
+            Ty::Res(a, b) | Ty::Map(a, b, _) => self.names_left_out(a) || self.names_left_out(b),
             Ty::Tup(ts) => ts.iter().any(|t| self.names_left_out(t)),
             Ty::Fn(ps, r) => ps.iter().any(|t| self.names_left_out(t)) || self.names_left_out(r),
             _ => false,
@@ -283,7 +285,8 @@ fn to_ty_in(
     }
     Ok(match (t.name.as_str(), n) {
         ("BigInt", 0) => Ty::Big,
-        ("Map", 2) => Ty::Map(Box::new(arg(0)?), Box::new(arg(1)?)),
+        ("Map", 2) => Ty::Map(Box::new(arg(0)?), Box::new(arg(1)?), false),
+        (crate::types::HASHMAP, 2) => Ty::Map(Box::new(arg(0)?), Box::new(arg(1)?), true),
         ("Heap", 1) => Ty::Heap(Box::new(arg(0)?)),
         ("Int", 0) => Ty::Int,
         ("Float", 0) => Ty::Float,
@@ -321,7 +324,8 @@ enum Head {
     Enum(String),
     /// A function of so many parameters: its kids are the parameters, then the result.
     Fn(usize),
-    Map,
+    /// A map; `true` for `hashmap.HashMap`.
+    Map(bool),
     Heap,
     Big,
 }
@@ -357,7 +361,7 @@ pub enum Shape {
     Enum(String),
     /// The parameters, and the result.
     Fn(Vec<usize>, usize),
-    Map(usize, usize),
+    Map(usize, usize, bool),
     Heap(usize),
     Big,
 }
@@ -439,9 +443,9 @@ impl Uf {
                 ks.push(self.of(r));
                 self.con(Head::Fn(ps.len()), ks)
             }
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, h) => {
                 let (a, b) = (self.of(k), self.of(v));
-                self.con(Head::Map, vec![a, b])
+                self.con(Head::Map(*h), vec![a, b])
             }
             Ty::Heap(x) => {
                 let k = self.of(x);
@@ -458,8 +462,8 @@ impl Uf {
         self.con(Head::Fn(n), ks)
     }
 
-    pub fn map(&mut self, k: usize, v: usize) -> usize {
-        self.con(Head::Map, vec![k, v])
+    pub fn map(&mut self, k: usize, v: usize, hashed: bool) -> usize {
+        self.con(Head::Map(hashed), vec![k, v])
     }
 
     pub fn heap(&mut self, x: usize) -> usize {
@@ -493,7 +497,8 @@ impl Uf {
             ("Option", 1) => self.opt(kids[0]),
             ("Heap", 1) => self.heap(kids[0]),
             ("Result", 2) => self.res(kids[0], kids[1]),
-            ("Map", 2) => self.map(kids[0], kids[1]),
+            ("Map", 2) => self.map(kids[0], kids[1], false),
+            (crate::types::HASHMAP, 2) => self.map(kids[0], kids[1], true),
             ("Tuple", k) if k >= 2 => self.tup(kids),
             _ => {
                 let ty = d.ty(prog, t)?;
@@ -534,7 +539,7 @@ impl Uf {
                 Head::Rec(n) => Shape::Rec(n.clone()),
                 Head::Enum(n) => Shape::Enum(n.clone()),
                 Head::Fn(n) => Shape::Fn(k[..*n].to_vec(), k[*n]),
-                Head::Map => Shape::Map(k[0], k[1]),
+                Head::Map(h) => Shape::Map(k[0], k[1], *h),
                 Head::Heap => Shape::Heap(k[0]),
                 Head::Big => Shape::Big,
             }),
@@ -572,9 +577,10 @@ impl Uf {
                 ps.iter().map(|k| self.resolve_in(*k, depth + 1)).collect(),
                 Box::new(self.resolve_in(r, depth + 1)),
             ),
-            Some(Shape::Map(k, v)) => Ty::Map(
+            Some(Shape::Map(k, v, h)) => Ty::Map(
                 Box::new(self.resolve_in(k, depth + 1)),
                 Box::new(self.resolve_in(v, depth + 1)),
+                h,
             ),
             Some(Shape::Heap(k)) => Ty::Heap(Box::new(self.resolve_in(k, depth + 1))),
             Some(Shape::Big) => Ty::Big,

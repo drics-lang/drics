@@ -26,6 +26,9 @@ use crate::ast::*;
 use crate::builtins;
 use crate::diag::{Diag, Edit, closest, closest_unique, json_str};
 
+/// The name of `hashmap.HashMap` in the merged program (RFC 0013 stage 2).
+pub const HASHMAP: &str = "std.hashmap.HashMap";
+
 /// A static type.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Type {
@@ -43,7 +46,10 @@ pub enum Type {
     Set(Box<Type>),
     /// An immutable byte string (RFC 0011, 9.3).
     Bytes,
-    Map(Box<Type>, Box<Type>),
+    /// A map: `Map<K, V>` (sorted, a B-tree) when the flag is false, `hashmap.HashMap<K, V>`
+    /// (RFC 0013 stage 2: a hash table in insertion order, from `std.hashmap`) when it is true.
+    /// Both have the same methods and indexing; they are different types.
+    Map(Box<Type>, Box<Type>, bool),
     Option(Box<Type>),
     Result(Box<Type>, Box<Type>),
     Tuple(Vec<Type>),
@@ -450,7 +456,7 @@ fn type_size(t: &Type, limit: usize) -> usize {
         }
         match t {
             Type::List(a) | Type::Option(a) | Type::Heap(a) | Type::Set(a) => go(a, n, limit),
-            Type::Map(a, b) | Type::Result(a, b) => {
+            Type::Map(a, b, _) | Type::Result(a, b) => {
                 go(a, n, limit);
                 go(b, n, limit);
             }
@@ -865,7 +871,9 @@ impl<'p> Infer<'p> {
             Type::Option(a) => Type::Option(Box::new(self.resolve(&a))),
             Type::Heap(a) => Type::Heap(Box::new(self.resolve(&a))),
             Type::Set(a) => Type::Set(Box::new(self.resolve(&a))),
-            Type::Map(a, b) => Type::Map(Box::new(self.resolve(&a)), Box::new(self.resolve(&b))),
+            Type::Map(a, b, h) => {
+                Type::Map(Box::new(self.resolve(&a)), Box::new(self.resolve(&b)), h)
+            }
             Type::Result(a, b) => {
                 Type::Result(Box::new(self.resolve(&a)), Box::new(self.resolve(&b)))
             }
@@ -888,7 +896,7 @@ impl<'p> Infer<'p> {
             Type::List(a) | Type::Option(a) | Type::Heap(a) | Type::Set(a) => {
                 self.effects_inside(a, out)
             }
-            Type::Map(a, b) | Type::Result(a, b) => {
+            Type::Map(a, b, _) | Type::Result(a, b) => {
                 self.effects_inside(a, out);
                 self.effects_inside(b, out);
             }
@@ -907,7 +915,7 @@ impl<'p> Infer<'p> {
         match self.shallow(t) {
             Type::Fn(..) | Type::Var(_) => true,
             Type::List(a) | Type::Option(a) | Type::Heap(a) | Type::Set(a) => self.may_hold_fn(&a),
-            Type::Map(a, b) | Type::Result(a, b) => self.may_hold_fn(&a) || self.may_hold_fn(&b),
+            Type::Map(a, b, _) | Type::Result(a, b) => self.may_hold_fn(&a) || self.may_hold_fn(&b),
             Type::Tuple(ts) | Type::Record(_, ts) | Type::Enum(_, ts) => {
                 ts.iter().any(|t| self.may_hold_fn(t))
             }
@@ -919,7 +927,7 @@ impl<'p> Infer<'p> {
         match self.shallow(t) {
             Type::Var(w) => v == w,
             Type::List(a) | Type::Option(a) | Type::Heap(a) | Type::Set(a) => self.occurs(v, &a),
-            Type::Map(a, b) | Type::Result(a, b) => self.occurs(v, &a) || self.occurs(v, &b),
+            Type::Map(a, b, _) | Type::Result(a, b) => self.occurs(v, &a) || self.occurs(v, &b),
             Type::Tuple(ts) | Type::Record(_, ts) | Type::Enum(_, ts) => {
                 ts.iter().any(|t| self.occurs(v, t))
             }
@@ -951,7 +959,11 @@ impl<'p> Infer<'p> {
             (List(x), List(y)) | (Option(x), Option(y)) | (Heap(x), Heap(y)) | (Set(x), Set(y)) => {
                 self.unify(x, y)
             }
-            (Map(k1, v1), Map(k2, v2)) | (Result(k1, v1), Result(k2, v2)) => {
+            (Map(k1, v1, h1), Map(k2, v2, h2)) if h1 == h2 => {
+                let k = self.unify(k1, k2);
+                self.unify(v1, v2) && k
+            }
+            (Result(k1, v1), Result(k2, v2)) => {
                 let k = self.unify(k1, k2);
                 self.unify(v1, v2) && k
             }
@@ -1020,7 +1032,12 @@ impl<'p> Infer<'p> {
             Type::Set(a) => format!("Set<{}>", self.show(&a)),
             Type::Bytes => "Bytes".into(),
             Type::Option(a) => format!("Option<{}>", self.show(&a)),
-            Type::Map(a, b) => format!("Map<{}, {}>", self.show(&a), self.show(&b)),
+            Type::Map(a, b, h) => format!(
+                "{}<{}, {}>",
+                if h { "hashmap.HashMap" } else { "Map" },
+                self.show(&a),
+                self.show(&b)
+            ),
             Type::Result(a, b) => format!("Result<{}, {}>", self.show(&a), self.show(&b)),
             Type::Tuple(ts) => {
                 let parts: Vec<String> = ts.iter().map(|t| self.show(t)).collect();
@@ -1162,6 +1179,7 @@ impl<'p> Infer<'p> {
                 t.name.as_str(),
                 "List" | "Heap" | "Set" | "Option" | "Result" | "Map" | "Tuple"
             )
+            && !self.hashmap_type(&t.name)
             && (self.records.contains_key(t.name.as_str())
                 || self.enums.contains_key(t.name.as_str()));
         let inner = if user {
@@ -1200,6 +1218,7 @@ impl<'p> Infer<'p> {
         let arg = |args: &mut Vec<Type>, i: usize| {
             Box::new(std::mem::replace(&mut args[i], Type::Unknown))
         };
+        let hashed = self.hashmap_type(&t.name);
         match (t.name.as_str(), n) {
             ("Int", 0) => Type::Int,
             ("Float", 0) => Type::Float,
@@ -1225,7 +1244,7 @@ impl<'p> Infer<'p> {
             ("Bytes", 0) => Type::Bytes,
             ("Option", 1) => Type::Option(arg(&mut args, 0)),
             ("Result", 2) => Type::Result(arg(&mut args, 0), arg(&mut args, 1)),
-            ("Map", 2) => {
+            (name, 2) if name == "Map" || hashed => {
                 let k = arg(&mut args, 0);
                 if report
                     && let Type::Param(p) = &*k
@@ -1240,7 +1259,7 @@ impl<'p> Infer<'p> {
                         Some(&p),
                     ));
                 }
-                Type::Map(k, arg(&mut args, 1))
+                Type::Map(k, arg(&mut args, 1), hashed)
             }
             ("Tuple", _) => Type::Tuple(args),
             (name, 0) if inst.types.contains_key(name) => inst.types[name].clone(),
@@ -1288,7 +1307,7 @@ impl<'p> Infer<'p> {
         match t {
             Type::Var(_) => true,
             Type::List(a) | Type::Heap(a) | Type::Set(a) | Type::Option(a) => self.has_var(a),
-            Type::Map(a, b) | Type::Result(a, b) => self.has_var(a) || self.has_var(b),
+            Type::Map(a, b, _) | Type::Result(a, b) => self.has_var(a) || self.has_var(b),
             Type::Tuple(ts) | Type::Record(_, ts) | Type::Enum(_, ts) => {
                 ts.iter().any(|t| self.has_var(t))
             }
@@ -1781,7 +1800,7 @@ impl<'p> Infer<'p> {
             Need::Bound(Bound::Eq) => match &t {
                 Fn(..) => false,
                 List(a) | Option(a) | Heap(a) | Set(a) => self.satisfies(a, need, st),
-                Map(a, b) | Result(a, b) => {
+                Map(a, b, _) | Result(a, b) => {
                     self.satisfies(a, need, st) && self.satisfies(b, need, st)
                 }
                 Tuple(ts) => all(ts, st),
@@ -1867,7 +1886,11 @@ impl<'p> Infer<'p> {
             Option(a) => Option(Box::new(self.bound_key(&a))),
             Heap(a) => Heap(Box::new(self.bound_key(&a))),
             Set(a) => Set(Box::new(self.bound_key(&a))),
-            Map(a, b) => Map(Box::new(self.bound_key(&a)), Box::new(self.bound_key(&b))),
+            Map(a, b, h) => Map(
+                Box::new(self.bound_key(&a)),
+                Box::new(self.bound_key(&b)),
+                h,
+            ),
             Result(a, b) => Result(Box::new(self.bound_key(&a)), Box::new(self.bound_key(&b))),
             Tuple(ts) => Tuple(ts.iter().map(|t| self.bound_key(t)).collect()),
             Record(n, a) => Record(n, a.iter().map(|t| self.bound_key(t)).collect()),
@@ -1896,7 +1919,8 @@ impl<'p> Infer<'p> {
             Param(p) if self.has_bound(p, Bound::Data) => None,
             Param(_) => bad(&t),
             List(a) | Set(a) | Option(a) => self.data_culprit(a, st),
-            Map(k, v) => match self.shallow(k) {
+            Map(_, _, true) => bad(&t),
+            Map(k, v, false) => match self.shallow(k) {
                 Int | Str | Var(_) | Unknown | Never => self.data_culprit(v, st),
                 _ => bad(&t),
             },
@@ -1993,7 +2017,8 @@ impl<'p> Infer<'p> {
             ("Bytes", 0) => Type::Bytes,
             ("Option", 1) => Type::Option(take(0)),
             ("Result", 2) => Type::Result(take(0), take(1)),
-            ("Map", 2) => Type::Map(take(0), take(1)),
+            ("Map", 2) => Type::Map(take(0), take(1), false),
+            (name, 2) if self.hashmap_type(name) => Type::Map(take(0), take(1), true),
             ("Tuple", _) => Type::Tuple(args),
             (name, 0) if inst.types.contains_key(name) => inst.types[name].clone(),
             (name, n) => match (self.records.get(name), self.enums.get(name)) {
@@ -2206,7 +2231,7 @@ impl<'p> Infer<'p> {
                 let elem = match self.shallow(&it) {
                     Type::List(t) => *t,
                     Type::Str => Type::Str,
-                    Type::Map(k, _) => *k,
+                    Type::Map(k, _, _) => *k,
                     Type::Set(t) => *t,
                     Type::Var(_) | Type::Unknown | Type::Never => Type::Unknown,
                     other => {
@@ -2242,7 +2267,7 @@ impl<'p> Infer<'p> {
             match self.shallow(&t) {
                 Type::Var(v) if self.vars[v].empty != Empty::No => out.push(v),
                 Type::List(a) | Type::Option(a) | Type::Heap(a) | Type::Set(a) => todo.push(*a),
-                Type::Map(a, b) | Type::Result(a, b) => {
+                Type::Map(a, b, _) | Type::Result(a, b) => {
                     todo.push(*a);
                     todo.push(*b);
                 }
@@ -2272,7 +2297,7 @@ impl<'p> Infer<'p> {
                         self.expr(index, Want::Check(Type::Int));
                         *t
                     }
-                    Type::Map(k, v) => {
+                    Type::Map(k, v, _) => {
                         self.expr(index, Want::Check(*k));
                         *v
                     }
@@ -2742,7 +2767,7 @@ impl<'p> Infer<'p> {
                         self.expr(index, Want::Check(Type::Int));
                         Type::Str
                     }
-                    Type::Map(k, v) => {
+                    Type::Map(k, v, _) => {
                         self.expr(index, Want::Check(*k));
                         *v
                     }
@@ -2856,6 +2881,9 @@ impl<'p> Infer<'p> {
             self.args(args, &ps);
             return Type::Enum(en.name.clone(), targs);
         }
+        if self.hashmap_type(name) {
+            return self.new_map(args, hint, e.at, true);
+        }
         // A user function shadows a built-in function of the same name.
         let in_std = self.current.is_some_and(|f| f.name.starts_with("std."));
         if let Some(b) = builtins::function(name).filter(|_| {
@@ -2917,6 +2945,31 @@ impl<'p> Infer<'p> {
         r
     }
 
+    /// Whether the type name `name` is `hashmap.HashMap` (RFC 0013 stage 2): the record that
+    /// `std.hashmap` declares, so only a program that imports it can name the type. A program
+    /// of one file cannot declare a name with a dot in it.
+    fn hashmap_type(&self, name: &str) -> bool {
+        name == HASHMAP && self.records.contains_key(HASHMAP)
+    }
+
+    /// `Map()`, or `hashmap.HashMap()` when `hashed`: an empty map, whose key and value types
+    /// come from the hint or from later uses.
+    fn new_map(&mut self, args: &'p [Expr], hint: Option<&Type>, at: Span, hashed: bool) -> Type {
+        use Type::*;
+        self.args(args, &[]);
+        match hint {
+            Some(Map(k, v, h)) if *h == hashed => Map(k.clone(), v.clone(), hashed),
+            _ => {
+                let k = self.fresh_empty(Empty::Map);
+                if let Var(v) = k {
+                    self.vars[v].bounds = vec![(Bound::Key, at, "map keys".into())];
+                }
+                let v = self.fresh_empty(Empty::Map);
+                Map(Box::new(k), Box::new(v), hashed)
+            }
+        }
+    }
+
     fn builtin(&mut self, name: &str, args: &'p [Expr], hint: Option<&Type>, at: Span) -> Type {
         use Type::*;
         let b = Box::new;
@@ -2954,7 +3007,7 @@ impl<'p> Infer<'p> {
             }
             "env_vars" => {
                 self.args(args, &[]);
-                Map(b(Str), b(Str))
+                Map(b(Str), b(Str), false)
             }
             "cwd" => {
                 self.args(args, &[]);
@@ -3359,20 +3412,7 @@ impl<'p> Infer<'p> {
                     _ => Result(b(x), b(y)),
                 }
             }
-            "Map" => {
-                self.args(args, &[]);
-                match hint {
-                    Some(Map(k, v)) => Map(k.clone(), v.clone()),
-                    _ => {
-                        let k = self.fresh_empty(Empty::Map);
-                        if let Var(v) = k {
-                            self.vars[v].bounds = vec![(Bound::Key, at, "map keys".into())];
-                        }
-                        let v = self.fresh_empty(Empty::Map);
-                        Map(b(k), b(v))
-                    }
-                }
-            }
+            "Map" => self.new_map(args, hint, at, false),
             _ => {
                 self.args(args, &[]);
                 Unknown
@@ -3955,7 +3995,7 @@ impl<'p> Infer<'p> {
                         let f = self.fn_type(vec![t], k.clone());
                         Some((
                             vec![f],
-                            Map(b(k.clone()), b(lt)),
+                            Map(b(k.clone()), b(lt), false),
                             vec![(k, Need::Bound(Bound::Key))],
                         ))
                     }
@@ -3967,9 +4007,11 @@ impl<'p> Infer<'p> {
                     _ => None,
                 }
             }
-            Map(k, v) => {
-                let (k, v) = ((**k).clone(), (**v).clone());
+            Map(k, v, hashed) => {
+                let (k, v, hashed) = ((**k).clone(), (**v).clone(), *hashed);
                 match name {
+                    // `hashmap.HashMap.to_map()`: the same entries in a sorted `Map`.
+                    "to_map" if hashed => none(vec![], Map(b(k), b(v), false)),
                     "len" => none(vec![], Int),
                     "is_empty" => none(vec![], Bool),
                     "get" => none(vec![k], Option(b(v))),
@@ -4063,7 +4105,7 @@ pub fn method_signatures(name: &str) -> Vec<String> {
         Float,
         BigInt,
         List(Box::new(p("T"))),
-        Map(Box::new(p("K")), Box::new(p("V"))),
+        Map(Box::new(p("K")), Box::new(p("V")), false),
         Heap(Box::new(p("T"))),
         Set(Box::new(p("T"))),
         Bytes,
@@ -4088,7 +4130,7 @@ pub fn method_signatures(name: &str) -> Vec<String> {
             match t {
                 Type::Var(v) if !out.contains(v) => out.push(*v),
                 Type::List(a) | Type::Heap(a) | Type::Set(a) | Type::Option(a) => vars(a, out),
-                Type::Map(a, b) | Type::Result(a, b) => {
+                Type::Map(a, b, _) | Type::Result(a, b) => {
                     vars(a, out);
                     vars(b, out);
                 }
@@ -4220,9 +4262,13 @@ fn methods_of(t: &Type) -> &'static [&'static str] {
             "sum_by",
             "to_str",
         ],
-        Type::Map(..) => &[
+        Type::Map(_, _, false) => &[
             "len", "is_empty", "get", "get_or", "contains", "keys", "values", "entries", "insert",
             "remove", "to_str",
+        ],
+        Type::Map(_, _, true) => &[
+            "len", "is_empty", "get", "get_or", "contains", "keys", "values", "entries", "insert",
+            "remove", "to_map", "to_str",
         ],
         Type::Option(_) => &[
             "is_some",
@@ -4618,7 +4664,7 @@ impl<'p> Infer<'p> {
             {
                 fit = Fit::Produces;
             }
-            Type::Map(_, v) if self.fits(v, expected) => fit = Fit::Produces,
+            Type::Map(_, v, _) if self.fits(v, expected) => fit = Fit::Produces,
             Type::Fn(ps, r, fx) if self.fits(r, expected) => {
                 fit = Fit::Produces;
                 let fx = self.effects(*fx);

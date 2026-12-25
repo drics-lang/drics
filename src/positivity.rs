@@ -21,9 +21,24 @@ use crate::ast::{Program, Span, TypeRef};
 use crate::diag::Diag;
 
 /// The built-in type names: they pass their arguments' positions through unchanged.
+/// `hashmap.HashMap` is one too (RFC 0013 stage 2): `std.hashmap` declares it as a record with
+/// no fields, which would otherwise drop its arguments' positions.
 const BUILTIN: &[&str] = &[
-    "Int", "Float", "Bool", "Str", "Unit", "BigInt", "Bytes", "List", "Heap", "Set", "Option",
-    "Result", "Map", "Tuple",
+    "Int",
+    "Float",
+    "Bool",
+    "Str",
+    "Unit",
+    "BigInt",
+    "Bytes",
+    "List",
+    "Heap",
+    "Set",
+    "Option",
+    "Result",
+    "Map",
+    "Tuple",
+    crate::types::HASHMAP,
 ];
 
 /// One field of a record, or one variant of an enum, with its written types.

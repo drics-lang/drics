@@ -127,6 +127,8 @@ pub enum Value {
     List(Arc<Vec<Value>>),
     /// Entries sorted by key, so that equal maps compare equal and print the same.
     Map(Arc<MapItems>),
+    /// A `hashmap.HashMap`: entries in insertion order, found by hashing (RFC 0013 stage 2).
+    HMap(Arc<HashItems>),
     /// A record: its type's name and field names, shared by every value of the type,
     /// and the field values in the order the fields are declared.
     Struct(Arc<RecordShape>, Arc<[Value]>),
@@ -168,6 +170,7 @@ impl Clone for Value {
             Value::Str(t) => Value::Str(t.clone()),
             Value::List(a) => Value::List(a.clone()),
             Value::Map(a) => Value::Map(a.clone()),
+            Value::HMap(a) => Value::HMap(a.clone()),
             Value::Struct(s, a) => Value::Struct(s.clone(), a.clone()),
             Value::Tuple(items) => Value::Tuple(items.clone()),
             Value::Variant(t, a) => Value::Variant(t.clone(), a.clone()),
@@ -310,6 +313,127 @@ impl MapItems {
 
     pub fn remove(&mut self, key: &Value) -> Option<Value> {
         self.0.remove(&MapKey(key.clone()))
+    }
+}
+
+/// Hashes a map key consistently with its equality: the keys of one map have one type.
+impl std::hash::Hash for MapKey {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        match &self.0 {
+            Value::Int(n) => n.hash(h),
+            Value::Str(t) => t.hash(h),
+            Value::Bool(b) => b.hash(h),
+            Value::Big(n) => n.to_string().hash(h),
+            other => std::mem::discriminant(other).hash(h),
+        }
+    }
+}
+
+/// The entries of a `hashmap.HashMap` (RFC 0013 stage 2): a dense array of entries in the order
+/// their keys were first inserted, and a hash table from each key to its place there (the
+/// layout of CPython's compact dict). Removing a key leaves a hole, which a later removal
+/// closes up when holes outnumber the entries. The hash seed is the standard library's, random
+/// for each process; it is never visible, since every walk follows the dense array. Two maps
+/// are equal when they hold the same entries, in any order.
+#[derive(Clone, Default)]
+pub struct HashItems {
+    entries: Vec<Option<(Value, Value)>>,
+    index: std::collections::HashMap<MapKey, usize>,
+    /// A key of the map while it has one, for the check that all keys have one type
+    /// (`key_check`), in constant time.
+    sample: Option<Value>,
+}
+
+impl std::fmt::Debug for HashItems {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl PartialEq for HashItems {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len()
+            && self
+                .iter()
+                .all(|(k, v)| other.get(k).is_some_and(|w| w == v))
+    }
+}
+
+impl HashItems {
+    /// A map of `entries`, in their order; of equal keys, the first place and the last value
+    /// are kept.
+    pub fn from_entries(entries: Vec<(Value, Value)>) -> Self {
+        let mut m = HashItems::default();
+        for (k, v) in entries {
+            m.insert(k, v);
+        }
+        m
+    }
+
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
+    /// The entries in insertion order.
+    pub fn iter(&self) -> impl Iterator<Item = (&Value, &Value)> {
+        self.entries.iter().flatten().map(|(k, v)| (k, v))
+    }
+
+    /// A key of the map, if it has one: all its keys have the type of this one.
+    pub fn first_key(&self) -> Option<&Value> {
+        self.sample.as_ref()
+    }
+
+    pub fn get(&self, key: &Value) -> Option<&Value> {
+        let i = *self.index.get(&MapKey(key.clone()))?;
+        self.entries[i].as_ref().map(|(_, v)| v)
+    }
+
+    /// The value of `key`, to change; with `create`, a new key gets `Unit` at the end.
+    pub fn slot(&mut self, key: Value, create: bool) -> Option<&mut Value> {
+        let i = match self.index.get(&MapKey(key.clone())) {
+            Some(&i) => i,
+            None if create => {
+                let i = self.entries.len();
+                self.index.insert(MapKey(key.clone()), i);
+                if self.sample.is_none() {
+                    self.sample = Some(key.clone());
+                }
+                self.entries.push(Some((key, Value::Unit)));
+                i
+            }
+            None => return None,
+        };
+        self.entries[i].as_mut().map(|(_, v)| v)
+    }
+
+    /// Sets `key` to `value`: a new key goes at the end, a key already there keeps its place.
+    pub fn insert(&mut self, key: Value, value: Value) {
+        if let Some(slot) = self.slot(key, true) {
+            *slot = value;
+        }
+    }
+
+    pub fn remove(&mut self, key: &Value) -> Option<Value> {
+        let i = self.index.remove(&MapKey(key.clone()))?;
+        let (_, v) = self.entries[i].take()?;
+        let live = self.index.len();
+        if live == 0 {
+            self.entries.clear();
+            self.sample = None;
+        } else if self.entries.len() > 2 * live + 8 {
+            self.entries.retain(Option::is_some);
+            for (j, e) in self.entries.iter().enumerate() {
+                if let Some((k, _)) = e {
+                    self.index.insert(MapKey(k.clone()), j);
+                }
+            }
+        }
+        Some(v)
     }
 }
 
@@ -468,6 +592,7 @@ impl Value {
             Value::List(_) => "List".into(),
             Value::Tuple(_) => "Tuple".into(),
             Value::Map(_) => "Map".into(),
+            Value::HMap(_) => "hashmap.HashMap".into(),
             Value::Struct(shape, _) => shape.name.clone(),
             Value::Variant(tag, _) => tag.enum_name.clone(),
             Value::Func(_) => "Fn".into(),
@@ -509,6 +634,13 @@ impl Value {
             Value::List(items) => format!("[{}]", list(items)),
             Value::Tuple(items) => format!("({})", list(items)),
             Value::Map(entries) => {
+                let parts: Vec<String> = entries
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", k.repr(), v.repr()))
+                    .collect();
+                format!("{{{}}}", parts.join(", "))
+            }
+            Value::HMap(entries) => {
                 let parts: Vec<String> = entries
                     .iter()
                     .map(|(k, v)| format!("{}: {}", k.repr(), v.repr()))
@@ -1836,6 +1968,12 @@ impl<'p> Interp<'p> {
                         && arg(1).is_none_or(|vt| self.matches_type(val, vt))
                 })
             }
+            (crate::types::HASHMAP, Value::HMap(entries)) => {
+                entries.iter().take(items_to_check(t)).all(|(k, val)| {
+                    arg(0).is_none_or(|kt| self.matches_type(k, kt))
+                        && arg(1).is_none_or(|vt| self.matches_type(val, vt))
+                })
+            }
             ("Bytes", Value::Bytes(_)) => true,
             ("std.regex.Regex", Value::Regex(_)) => true,
             ("std.random.Rng", Value::Rng(_)) => true,
@@ -2353,6 +2491,13 @@ impl<'p> Interp<'p> {
                 }
             }
             Value::Map(entries) => {
+                for (k, _) in entries.iter() {
+                    if !each(self, k.clone(), env)? {
+                        break;
+                    }
+                }
+            }
+            Value::HMap(entries) => {
                 for (k, _) in entries.iter() {
                     if !each(self, k.clone(), env)? {
                         break;
@@ -3779,6 +3924,7 @@ impl<'p> Interp<'p> {
             "Err" => Ok(Value::Err(Box::new(next()))),
             "Some" => Ok(Value::Some(Box::new(next()))),
             "Map" => Ok(Value::Map(Arc::new(MapItems::default()))),
+            crate::types::HASHMAP => Ok(Value::HMap(Arc::new(HashItems::default()))),
             "Heap" => Ok(Value::Heap(Arc::new(HeapItems::default()))),
             "Set" => Ok(Value::Set(Arc::new(SetItems::default()))),
             "Bytes.from_list" => match &next() {
@@ -4192,6 +4338,36 @@ impl<'p> Interp<'p> {
             ("len", Str(s)) => Int(s.char_len() as i64),
             ("len", List(l)) => Int(l.len() as i64),
             ("len", Map(m)) => Int(m.len() as i64),
+            ("len", HMap(m)) => Int(m.len() as i64),
+            ("is_empty", HMap(m)) => Bool(m.is_empty()),
+            ("contains", HMap(m)) => {
+                let key = arg(0);
+                key_check(m.first_key(), &key, at)?;
+                Bool(m.get(&key).is_some())
+            }
+            ("get", HMap(m)) => {
+                let key = arg(0);
+                key_check(m.first_key(), &key, at)?;
+                match m.get(&key) {
+                    Option::Some(v) => Some(Box::new(v.clone())),
+                    Option::None => None,
+                }
+            }
+            ("get_or", HMap(m)) => {
+                let key = arg(0);
+                key_check(m.first_key(), &key, at)?;
+                match m.get(&key) {
+                    Option::Some(v) => v.clone(),
+                    Option::None => arg(1),
+                }
+            }
+            ("keys", HMap(m)) => List(m.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>().into()),
+            ("values", HMap(m)) => {
+                List(m.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>().into())
+            }
+            ("to_map", HMap(m)) => Map(Arc::new(MapItems::from_entries(
+                m.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            ))),
             ("len", Heap(h)) => Int(h.0.len() as i64),
             ("is_empty", Heap(h)) => Bool(h.0.is_empty()),
             ("peek", Heap(h)) => match h.0.first() {
@@ -4661,6 +4837,11 @@ fn new_method(recv: &Value, name: &str, args: &[Value], at: Span) -> R<Option<Va
                 .map(|(k, v)| Tuple(vec![k.clone(), v.clone()]))
                 .collect(),
         ),
+        ("entries", HMap(m)) => list(
+            m.iter()
+                .map(|(k, v)| Tuple(vec![k.clone(), v.clone()]))
+                .collect(),
+        ),
         // Set
         ("len", Set(s)) => Int(s.0.len() as i64),
         ("is_empty", Set(s)) => Bool(s.0.is_empty()),
@@ -4778,6 +4959,24 @@ fn navigate<'v>(
                         return fail_fix(
                             "R013",
                             format!("key {} is not in the map", v.key().0.repr()),
+                            iat,
+                            "add the key first, as in `m[k] = ...`, or check with `.contains(k)`",
+                        );
+                    }
+                }
+            }
+            (Seg::Index(key, iat), Value::HMap(entries)) => {
+                key_check(entries.first_key(), &key, iat)?;
+                let entries = rcstats::make_mut(entries, rcstats::K_MAP);
+                let new = create && last && entries.get(&key).is_none();
+                fresh |= new;
+                let shown = key.repr();
+                match entries.slot(key, new) {
+                    Some(v) => v,
+                    None => {
+                        return fail_fix(
+                            "R013",
+                            format!("key {shown} is not in the map"),
                             iat,
                             "add the key first, as in `m[k] = ...`, or check with `.contains(k)`",
                         );
@@ -4993,6 +5192,17 @@ fn index_of(r: &Value, i: Value, index_at: Span, at: Span) -> R<Value> {
                     crate::text::str_index_out_of_bounds(i, len),
                     index_at,
                     "check `.len()` first; indexes count characters, from 0",
+                ),
+            }
+        }
+        (Value::HMap(entries), key) => {
+            match key_check(entries.first_key(), &key, index_at).map(|()| entries.get(&key))? {
+                Some(v) => Ok(v.clone()),
+                None => fail_fix(
+                    "R013",
+                    format!("key {} is not in the map", key.repr()),
+                    index_at,
+                    "check with `.contains(key)` first, or use `.get(key)`, which returns an Option",
                 ),
             }
         }
@@ -5247,6 +5457,25 @@ fn mutate(slot: &mut Value, name: &str, args: Vec<Value>, at: Span) -> R<Value> 
                 items.0.contains(&key) && rcstats::make_mut(items, rcstats::K_OTHER).0.remove(&key),
             ))
         }
+        ("insert", Value::HMap(entries)) => {
+            let key = next();
+            let value = next();
+            key_check(entries.first_key(), &key, at)?;
+            rcstats::make_mut(entries, rcstats::K_MAP).insert(key, value);
+            Ok(Value::Unit)
+        }
+        ("remove", Value::HMap(entries)) => {
+            let key = next();
+            key_check(entries.first_key(), &key, at)?;
+            // A key that is not there changes nothing, and copies nothing.
+            Ok(match entries.get(&key) {
+                Some(_) => match rcstats::make_mut(entries, rcstats::K_MAP).remove(&key) {
+                    Some(v) => Value::Some(Box::new(v)),
+                    None => Value::None,
+                },
+                None => Value::None,
+            })
+        }
         ("insert", Value::Map(entries)) => {
             let key = next();
             let value = next();
@@ -5308,6 +5537,11 @@ fn set_item_check(items: &SetItems, item: &Value, at: Span) -> R<()> {
 /// Checks that `key` can be a key of the map `entries`: an Int, a Str, a Bool or a
 /// BigInt, of the type of the keys already there.
 fn map_key_check(entries: &MapItems, key: &Value, at: Span) -> R<()> {
+    key_check(entries.first_key(), key, at)
+}
+
+/// `map_key_check` for a map whose first key is `first`, if it has one.
+fn key_check(first: Option<&Value>, key: &Value, at: Span) -> R<()> {
     if !matches!(
         key,
         Value::Int(_) | Value::Str(_) | Value::Bool(_) | Value::Big(_)
@@ -5321,7 +5555,7 @@ fn map_key_check(entries: &MapItems, key: &Value, at: Span) -> R<()> {
             at,
         );
     }
-    if let Some(k) = entries.first_key()
+    if let Some(k) = first
         && std::mem::discriminant(k) != std::mem::discriminant(key)
     {
         return fail(
@@ -5387,6 +5621,7 @@ fn vacate(slot: &mut Value, keep: bool) -> Value {
     let hollow = match slot {
         Value::List(_) => Value::List(Arc::default()),
         Value::Map(_) => Value::Map(Arc::default()),
+        Value::HMap(_) => Value::HMap(Arc::default()),
         Value::Heap(_) => Value::Heap(Arc::default()),
         Value::Set(_) => Value::Set(Arc::default()),
         Value::Str(_) => Value::Str(Text::new(String::new())),
@@ -5671,6 +5906,7 @@ fn collect_funcs(v: &Value, out: &mut Vec<Func>) {
         Value::List(items) => items.iter().for_each(|i| collect_funcs(i, out)),
         Value::Variant(_, items) => items.iter().for_each(|i| collect_funcs(i, out)),
         Value::Map(entries) => entries.iter().for_each(|(_, v)| collect_funcs(v, out)),
+        Value::HMap(entries) => entries.iter().for_each(|(_, v)| collect_funcs(v, out)),
         Value::Tuple(items) => items.iter().for_each(|i| collect_funcs(i, out)),
         Value::Struct(_, fields) => fields.iter().for_each(|v| collect_funcs(v, out)),
         Value::Ok(x) | Value::Err(x) | Value::Some(x) => collect_funcs(x, out),

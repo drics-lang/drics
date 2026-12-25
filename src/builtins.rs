@@ -724,6 +724,8 @@ pub fn function(name: &str) -> Option<&'static BuiltinFn> {
 /// Every built-in method, with its number of arguments. All methods are pure.
 pub const METHODS: &[(&str, usize)] = &[
     ("to_str", 0),
+    // `hashmap.HashMap` only (RFC 0013 stage 2): the same entries in a sorted `Map`.
+    ("to_map", 0),
     ("to_float", 0),
     ("to_int", 0),
     ("abs", 0),

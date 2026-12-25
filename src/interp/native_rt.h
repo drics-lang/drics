@@ -950,6 +950,44 @@ static void drc_buf_big(DBuf *o, G x) {
     drc_rt_buf_free(r);
 }
 
+/* ---------- hashing, for `hashmap.HashMap` (RFC 0013 stage 2) ---------- */
+
+/* The seed is fixed: a map's order is its insertion order, so the hash is never visible, and a
+ * per-process random seed (as the interpreters use) would only make runs differ in speed. */
+#define DRC_HSEED UINT64_C(0x2d358dccaa6c78a5)
+#define DRC_HMUL UINT64_C(0x9e3779b97f4a7c15)
+
+/* The finalizer of MurmurHash3: every bit of `x` reaches every bit of the result. */
+static inline uint64_t drc_hmix(uint64_t x) {
+    x ^= x >> 33;
+    x *= UINT64_C(0xff51afd7ed558ccd);
+    x ^= x >> 33;
+    x *= UINT64_C(0xc4ceb9fe1a85ec53);
+    x ^= x >> 33;
+    return x;
+}
+static inline uint64_t drc_hash_i(int64_t x) { return drc_hmix((uint64_t)x ^ DRC_HSEED); }
+static inline uint64_t drc_hash_bytes(const char *p, size_t n) {
+    uint64_t h = DRC_HSEED ^ ((uint64_t)n * DRC_HMUL);
+    while (n >= 8) {
+        uint64_t w;
+        memcpy(&w, p, 8);
+        h = (h ^ drc_hmix(w)) * DRC_HMUL;
+        p += 8;
+        n -= 8;
+    }
+    uint64_t w = 0;
+    if (n) memcpy(&w, p, n);
+    return drc_hmix(h ^ w);
+}
+static inline uint64_t drc_hash_s(S s) { return drc_hash_bytes(s->b, (size_t)s->len); }
+static uint64_t drc_hash_g(G x) {
+    RtBuf r = drc_rt_big_str(x->n);
+    uint64_t h = drc_hash_bytes((const char *)r.ptr, r.len);
+    drc_rt_buf_free(r);
+    return h;
+}
+
 /* ---------- the start ---------- */
 
 /* `main` runs on a thread with a large stack, so that 10000 nested calls (R009) always fit,
