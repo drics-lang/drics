@@ -1,6 +1,4 @@
-# Governance (draft)
-
-**Draft, not in effect** (see [README.md](README.md)).
+# Governance
 
 ## Who decides
 
@@ -14,7 +12,7 @@ propose; only his own words approve (docs/APPROVALS.md records every decision, w
 |---|---|
 | A bug fix, a test, documentation | A pull request; reviewed and merged by the maintainer |
 | A new feature in the tools or `std` | An issue first, then a pull request |
-| The language itself, its typing or effect rules, error codes, the prelude | An RFC from [rfcs/0000-template.md](../../rfcs/0000-template.md), discussed in the open, accepted or rejected by the maintainer with his reasons recorded |
+| The language itself, its typing or effect rules, error codes, the prelude | An RFC from [rfcs/0000-template.md](rfcs/0000-template.md), discussed in the open, accepted or rejected by the maintainer with his reasons recorded |
 | Security, CI, releases, signing | The maintainer only (the trusted base, AGENTS.md) |
 
 The language is frozen until 1.0 except for what the standard library needs or the maintainer
