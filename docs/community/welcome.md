@@ -3,9 +3,8 @@
 **Status: draft.** Hardik sends or posts it, at the time Hardik chooses (the private preview, then the
 public beta). Before sending:
 
-- **Website:** the address below is the one planned in [docs/REPOSITORIES.md](../REPOSITORIES.md).
-  The site is not live yet (Roadmap 11, issue #27). Keep the line only once the site is up; until
-  then, delete it.
+- **Website:** live at https://drics.neodrics.com (also https://drics.pages.dev) since
+  December 25, so the link below works.
 - For the private preview, use it together with the invitation in [preview.md](preview.md).
 
 ---

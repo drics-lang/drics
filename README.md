@@ -8,7 +8,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 ![Status: prototype 0.9.25](https://img.shields.io/badge/status-prototype%200.9.25-orange.svg)
 
-[Quick start](#quick-start) · [Language guide](docs/guide/language.md) · [Reference](docs/reference/index.md) · [Benchmarks](docs/BENCHMARKS.md) · [For AI models](docs/guide/drics-for-models.md)
+[Website](https://drics.neodrics.com) · [Quick start](#quick-start) · [Language guide](docs/guide/language.md) · [Reference](docs/reference/index.md) · [Benchmarks](docs/BENCHMARKS.md) · [For AI models](docs/guide/drics-for-models.md)
 
 </div>
 
@@ -118,6 +118,7 @@ cargo test                                                  # the prototype's ow
 
 | | |
 |---|---|
+| [drics.neodrics.com](https://drics.neodrics.com) | The website: all of the documentation below, rendered as one site |
 | [Language guide](docs/guide/language.md) | The whole language and every tool, in one page |
 | [Reference](docs/reference/index.md) | The precise, numbered rules, each with its tests |
 | [Book](docs/book/) | A longer introduction, chapter by chapter |
