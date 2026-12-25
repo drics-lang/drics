@@ -478,8 +478,14 @@ def example_line(task, ex):
 def language_reference():
     """The language reference a Drics prompt carries: until December 25, 2026 the README held the
     whole language; now the guide does, and the README keeps the table of every diagnostic, so
-    the prompt is the guide followed by that table, as the README was."""
-    with open(os.path.join(REPO, "docs", "guide", "language.md"), encoding="utf-8") as f:
+    the prompt is the guide followed by that table, as the README was. A harness that points REPO at
+    a frozen snapshot of one guide (bench/guide/run_guide.py's guide-prompt/README.md) gets that file
+    whole, as before."""
+    lang = os.path.join(REPO, "docs", "guide", "language.md")
+    if not os.path.exists(lang):
+        with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
+            return f.read().strip()
+    with open(lang, encoding="utf-8") as f:
         guide = f.read().strip()
     with open(os.path.join(REPO, "README.md"), encoding="utf-8") as f:
         readme = f.read()
