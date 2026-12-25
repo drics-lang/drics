@@ -27,7 +27,7 @@ bug, its phase moves.
 | 5 | Require approval before CI runs on a first-time contributor's pull request | (a setting) | Protects the free CI minutes and the runners |
 | 6 | Discussions on, with categories: Q&A, Ideas, Show and tell | (a setting) | A public space |
 | 7 | A "Roadmap to 1.0" project board, from docs/gates/G3.md | (a board) | Public content |
-| 8 | 15–20 issues labelled `good first issue` or `help wanted`, each small and real | listed below | Public content |
+| 8 | 15–20 issues labelled `good first issue` or `help wanted`, each small and real | 15 texts ready in starter-issues.md; to post | Public content |
 
 ## Starter issues (draft list)
 
