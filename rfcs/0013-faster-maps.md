@@ -1,6 +1,6 @@
 # RFC 0013: Faster maps, and a hash map in `std` only if they are not enough
 
-- **Status:** stage 1 done in 0.9.26; stage 2 approved December 25, 2026 (docs/APPROVALS.md), not yet built
+- **Status:** stage 1 done in 0.9.26; stage 2 approved December 25, 2026, to ship after the private preview (0.9.27), built on the `hashmap` branch (docs/APPROVALS.md)
 - **Area:** runtime, then standard library
 - **Edition:** no: stage 1 changes no behavior; stage 2 adds a type inside a `std.` module
 
