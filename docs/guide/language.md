@@ -1230,7 +1230,7 @@ drics build -g -O0 app.drc -o app             # with debug information: gdb, lld
   copy counts one more reference and a last use moves the value; functions borrow their
   parameters. A change in place (`xs.push(v)`, `xs[i] = v`, `p.name = s`) first copies a value
   that is shared, so a copy made before still sees the old value. Small records and tuples (up to
-  four words) are plain C structs, with no count. With `DRICS_LEAK_CHECK=1`, a native binary counts
+  eight words) are plain C structs, with no count. With `DRICS_LEAK_CHECK=1`, a native binary counts
   its heap objects and, if any is left at a normal exit, says so and exits with code 3; a leak is a
   bug in `drics build`.
 - **The run-time library** `libdrics_rt.a` is the interpreter's own Rust code for float formatting

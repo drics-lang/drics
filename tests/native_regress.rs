@@ -488,3 +488,79 @@ fn main() uses Io {
 "#,
     );
 }
+
+/// 0.9.26: records and tuples of up to eight words are flat C structs (four before). Records
+/// of five to eight words holding strings, lists and maps are copied, changed through a copy,
+/// kept in lists and maps, returned and dropped; the copies must stay apart, with nothing leaked.
+#[test]
+fn records_of_up_to_eight_words_are_flat_and_still_copied_apart() {
+    agrees(
+        "flat8",
+        r#"type Five {
+    a: Int
+    b: Str
+    c: List<Int>
+    d: Float
+    e: Bool
+}
+
+type Eight {
+    name: Str
+    tags: List<Str>
+    m: Map<Str, Int>
+    x: Float
+    y: Float
+    z: Float
+    n: Int
+    five: Option<Int>
+}
+
+type Nine {
+    a: Int
+    b: Int
+    c: Int
+    d: Int
+    e: Int
+    f: Int
+    g: Int
+    h: Int
+    i: Str
+}
+
+fn grow(e: Eight, k: Str) -> Eight {
+    let mut out = e
+    out.tags.push(k)
+    out.m[k] = out.n
+    out.n += 1
+    out
+}
+
+fn main() uses Io {
+    let f = Five { a: 1, b: "one", c: [1, 2], d: 1.5, e: true }
+    let mut g = f
+    g.c.push(3)
+    g.b = "two"
+    print("${f.b} ${f.c} ${g.b} ${g.c}")
+    let mut e = Eight { name: "e", tags: [], m: Map(), x: 1.0, y: 2.0, z: 3.0, n: 0, five: Some(5) }
+    let keep = e
+    let mut all = []
+    for k in ["a", "b", "c"] {
+        e = grow(e, k)
+        all.push(e)
+    }
+    print("${keep.tags} ${keep.m} ${e.tags} ${e.m} ${e.n} ${all.len()} ${all[0].tags}")
+    let mut byname: Map<Str, Eight> = Map()
+    byname["x"] = e
+    byname["x"].name = "renamed"
+    print("${e.name} ${byname["x"].name} ${byname["x"].five}")
+    let t = (e, f, "t")
+    let (e2, f2, s) = t
+    print("${e2.n} ${f2.a} ${s}")
+    let nine = Nine { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: "nine" }
+    let mut nine2 = nine
+    nine2.i = "changed"
+    print("${nine.i} ${nine2.i} ${nine == nine2}")
+}
+"#,
+    );
+}

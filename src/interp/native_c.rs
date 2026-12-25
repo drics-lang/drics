@@ -8,8 +8,8 @@
 //! - `List<T>` is `LN *`, a counted header with typed items (`List<Int>` stores `int64_t`).
 //! - `Option<T>` and `Result<T, E>` are flat structs, `{some, v}` and `{ok, o, e}`.
 //! - A record or tuple is a flat struct of its fields, passed by value, when it takes at most
-//!   four words; a larger one, or one that contains itself, is a counted box (`ANb *`) that
-//!   is copied on write. An enum is a tag and a union of its variants' fields, boxed by the
+//!   eight words (four before 0.9.26); a larger one, or one that contains itself, is a counted
+//!   box (`ANb *`) that is copied on write. An enum is a tag and a union of its variants' fields, boxed by the
 //!   same rule.
 //!
 //! The zero bits of every type are its "no value": a register that holds nothing is zero, and
@@ -20,8 +20,9 @@ use std::fmt::Write;
 
 use super::native_ty::{Decls, Ty};
 
-/// The most words a record, tuple or enum takes flat.
-const FLAT_WORDS: usize = 4;
+/// The most words a record, tuple or enum takes flat. 8 since 0.9.26 (was 4): nbody's 7-field
+/// record went through a box on every copy, 1.9x slower; records and parser did not change.
+const FLAT_WORDS: usize = 8;
 
 pub struct Types<'d> {
     pub decls: &'d Decls,
@@ -57,7 +58,7 @@ impl<'d> Types<'d> {
 
     /// Which records and enums are boxed: those that hold themselves by value, through other
     /// records, enums, tuples, options and results (not lists, whose items are behind a
-    /// pointer), and those that would take more than four words.
+    /// pointer), and those that would take more than eight words.
     fn decide_boxes(&mut self) {
         let names: Vec<String> = self
             .decls
