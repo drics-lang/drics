@@ -618,7 +618,7 @@ fn text_pieces(s: &str, kind: crate::text::Pieces, sep: &str) -> Arc<Vec<Value>>
     Arc::new(
         crate::text::pieces(kind, s, sep)
             .into_iter()
-            .map(|(a, b)| Value::Str(Text::from(s[a..b].to_string())))
+            .map(|(a, b)| Value::Str(Text::piece(&s[a..b])))
             .collect(),
     )
 }
@@ -4987,7 +4987,7 @@ fn index_of(r: &Value, i: Value, index_at: Span, at: Span) -> R<Value> {
         (Value::Str(text), Value::Int(i)) => {
             let len = text.char_len();
             match text.char_at(i) {
-                Some((a, b)) => Ok(Value::Str(Text::from(text[a..b].to_string()))),
+                Some((a, b)) => Ok(Value::Str(Text::piece(&text[a..b]))),
                 None => fail_fix(
                     "R005",
                     crate::text::str_index_out_of_bounds(i, len),

@@ -2037,3 +2037,18 @@ fn taking_values_apart_leaves_shared_copies_whole() {
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
 }
+
+/// 0.9.26: `chars()` and `s[i]` share one string for each ASCII character. Changing a
+/// character taken out, in a variable or in a list, copies it first: the original string, the
+/// list it came from, and the shared character itself keep their values.
+#[test]
+fn shared_characters_are_copied_before_they_change() {
+    let (code, out, err) = same(&repo(), &["run", "tests/engines/shared_chars.drc"], &[]);
+    assert_eq!(code, 0, "{err}");
+    let want = [
+        "[\"a\", \"b\", \"c\", \" \", \"é\", \"!\"] az bb [\"a\", \"b\", \"c!\", \" \", \"é\", \"!\"] a.b.c. .é.!.",
+        "true é true 6",
+        "[\"ab\"] [\"a\"]",
+    ];
+    assert_eq!(out.lines().collect::<Vec<_>>(), want);
+}

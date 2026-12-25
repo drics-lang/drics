@@ -9,7 +9,9 @@
 //!
 //! - **allocs**: objects made. The VM shares most objects (a copy of the value is a retain),
 //!   but it copies a `Str` of at most 64 bytes, a tuple, and the payload of `Some`, `Ok` and
-//!   `Err`: each copy of those is an allocation.
+//!   `Err`: each copy of those is an allocation. The one-character ASCII strings that
+//!   `chars()` and `s[i]` give are shared and never freed (0.9.26): one is counted as made when
+//!   the program first holds it and freed when the program drops its last copy.
 //! - **retains**: copies of a value that share its object (its count goes up by one).
 //! - **releases**: references dropped (its count goes down by one), the last one included.
 //! - **frees**: objects whose last reference was dropped.

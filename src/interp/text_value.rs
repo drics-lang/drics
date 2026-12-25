@@ -204,6 +204,27 @@ impl AsRef<str> for Text {
     }
 }
 
+/// The one-character ASCII strings, made once and shared (0.9.26), as CPython shares its
+/// one-character strings: `chars()` and `s[i]` then copy a reference instead of making a
+/// string. A shared string is copied before it is changed, like any other.
+static ASCII: OnceLock<Vec<Text>> = OnceLock::new();
+
+impl Text {
+    /// `Text::new(s.to_string())`, with a one-character ASCII `s` shared.
+    #[inline]
+    pub fn piece(s: &str) -> Text {
+        match s.as_bytes() {
+            [b] if b.is_ascii() => ASCII.get_or_init(|| {
+                (0u8..128)
+                    .map(|c| Text(Repr::Big(Arc::new(Buf::new((c as char).to_string())))))
+                    .collect()
+            })[*b as usize]
+                .clone(),
+            _ => Text::new(s.to_string()),
+        }
+    }
+}
+
 impl From<String> for Text {
     #[inline]
     fn from(s: String) -> Text {
