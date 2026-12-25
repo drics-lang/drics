@@ -74,6 +74,11 @@ usage:
                                                       (each its entry file): every change, whether it
                                                       is major, minor or a patch, and the version it
                                                       needs (E288 if drics.toml's is too small)
+  drics audit <file.drc> [--advisories FILE] [--json]
+                                                      for the locked dependencies: the advisories of
+                                                      drics-advisories.toml (or FILE): yanked (W277),
+                                                      blocked (E278, exit 1), vulnerable (W278); every
+                                                      granted effect; grants wider than used (W279)
   drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
                                                       then read from, checking each copy's hash
                                                       (E275); --check fails unless vendor/ matches
@@ -160,6 +165,8 @@ struct Opts {
     offline: bool,
     /// `drics capabilities FILE --diff REV` (RFC 0012, A.8): the commit to compare with.
     diff_rev: Option<String>,
+    /// `drics audit FILE --advisories PATH` (RFC 0012, A.6): the advisory file.
+    advisories: Option<String>,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -221,7 +228,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             }
             "--allow" | "--code" | "--record" | "--fakes" | "--seed" | "--clock" | "--cases"
             | "--only" | "--filter" | "-j" | "--coverage-out" | "--format" | "--profile-out"
-            | "--edition" | "--path" | "--git" | "--rev" => {
+            | "--edition" | "--path" | "--git" | "--rev" | "--advisories" => {
                 let Some(v) = it.next() else {
                     return Err(format!("{a} needs a value"));
                 };
@@ -232,6 +239,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                     "--path" => o.dep_path = Some(v),
                     "--git" => o.dep_git = Some(v),
                     "--rev" => o.dep_rev = Some(v),
+                    "--advisories" => o.advisories = Some(v),
                     "--record" => o.record = Some(v),
                     "--fakes" => o.fakes = Some(v),
                     "--seed" => o.seed = Some(v),
@@ -394,6 +402,7 @@ fn cli_main() -> ExitCode {
             ("--path", opts.dep_path.is_some()),
             ("--git", opts.dep_git.is_some()),
             ("--rev", opts.dep_rev.is_some()),
+            ("--advisories", opts.advisories.is_some()),
             ("--offline", opts.offline),
             ("--release", opts.release),
             ("--verbose", opts.verbose),
@@ -507,6 +516,7 @@ fn cli_main() -> ExitCode {
         ["vendor", _] => only("vendor", &["--check", "--offline"]),
         ["fetch", _] => only("fetch", &[]),
         ["semver", _, _] => only("semver", &["--offline"]),
+        ["audit", _] => only("audit", &["--advisories", "--offline"]),
         ["add", ..] => only("add", &["--path", "--git", "--rev", "--offline"]),
         ["remove", ..] => only("remove", &[]),
         ["doc", ..] => only("doc", &["--format"]),
@@ -549,7 +559,8 @@ fn cli_main() -> ExitCode {
                         | "update"
                         | "add"
                         | "fetch"
-                        | "semver")
+                        | "semver"
+                        | "audit")
                 )
             ),
     );
@@ -617,6 +628,7 @@ fn cli_main() -> ExitCode {
         ["vendor", path] => vendor(path, opts.check),
         ["fetch", path] => fetch(path),
         ["semver", old, new] => drics::semver::command(old, new, opts.json),
+        ["audit", path] => drics::audit::command(path, opts.advisories.as_deref(), opts.json),
         ["add", path] => {
             let source = match (&opts.dep_path, &opts.dep_git, &opts.dep_rev) {
                 (Some(d), None, None) => Some(drics::add::Source::Path(d.clone())),

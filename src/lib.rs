@@ -2,6 +2,7 @@
 
 pub mod add;
 pub mod ast;
+pub mod audit;
 pub mod bigint;
 pub mod builtins;
 pub mod capdiff;

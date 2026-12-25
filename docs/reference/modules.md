@@ -832,3 +832,28 @@ that is not a commit is exit 2, "`REV` is not a commit of the repository at DIR"
 `--json` prints `since`, `commit`, `existed`, `grew` and `shrank` (each `what`, `effects`, `new`).
 Tested by `capabilities_diff_lists_every_grant_budget_and_uses_that_grew_since_a_commit`
 (tests/capdiff.rs).
+
+[mod.audit]
+*Built December 25, 2026 (the plan approved: the file's format and the codes); RFC 0012 A.6,
+stage 0.9.(N+5).* `drics audit FILE` checks the program and, for each locked dependency (drics.lock
+as it is, or, when it is missing, the lock the program would write, which it says), looks it up in
+the advisory file: `drics-advisories.toml` beside `drics.toml`, or the file given with
+`--advisories FILE`. The file is in the TOML subset of `drics.lock`: `advisories = 1`, then one
+`["ID"]` table per advisory with `package`, `versions` (exact versions) or `commits` (git commits)
+or both, `status` (`"yanked"`, `"blocked"` or `"vulnerable"`), `reason` and an optional `fixed`; a
+`#` comment may end a line. A malformed file is exit 2 with its line, as in "other.toml: line 6:
+status `gone`: it is \"yanked\", \"blocked\" or \"vulnerable\"", and so are a missing `advisories =
+1`, `package` or `status`, and an advisory that names no versions and no commits. A locked package
+that an advisory names is **W277** "drics.lock uses yanked `util@0.1.0` (DRICS-2026-0001): published
+by mistake", **E278** "`fmtx@1.2.0` is blocked (DRICS-2026-0003): an older release", with the note
+"a blocked version is malware or leaks a secret: do not build or run it", or **W278** "`fmtx@1.2.0`
+has a known vulnerability `DRICS-2026-0002`: slow on long input"; a git package is shown with its
+commit, `csv@0.2.0 (3e49fbe)`. Each points at its advisory in the file. The report then lists every
+dependency's grant ("pure (granted nothing)", or the effects, with "<- Unsafe" for `Unsafe`) and the
+grants wider than used (W279's messages). It writes nothing. The exit status is 1 if there is an
+error (E278, or the program does not check), else 0: warnings do not fail it. `--json` prints
+`advisory_file`, `packages`, `advisories`, `grants` (`package`, `version`, `grant`, `uses`),
+`wider_than_used` and `ok`. A blocked version is reported by `drics audit` only; refusing it in
+every build comes with the registry (stage 0.9.(N+6)). Tested by
+`audit_reports_advisories_for_locked_versions_granted_effects_and_wide_grants` and
+`an_advisory_can_name_a_git_commit` (tests/audit.rs).
