@@ -79,6 +79,10 @@ usage:
                                                       drics-advisories.toml (or FILE): yanked (W277),
                                                       blocked (E278, exit 1), vulnerable (W278); every
                                                       granted effect; grants wider than used (W279)
+  drics grant <file.drc> NAME EFFECT...              for people: widen the grant of dependency NAME,
+                                                      after showing what its code does with each
+                                                      effect; asks for NAME to be typed at a terminal,
+                                                      and refuses when standard input is not one
   drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
                                                       then read from, checking each copy's hash
                                                       (E275); --check fails unless vendor/ matches
@@ -439,7 +443,8 @@ fn cli_main() -> ExitCode {
                     | "update"
                     | "vendor"
                     | "remove"
-                    | "fetch")
+                    | "fetch"
+                    | "grant")
             )
         )
     {
@@ -517,6 +522,7 @@ fn cli_main() -> ExitCode {
         ["fetch", _] => only("fetch", &[]),
         ["semver", _, _] => only("semver", &["--offline"]),
         ["audit", _] => only("audit", &["--advisories", "--offline"]),
+        ["grant", ..] => only("grant", &["--offline"]),
         ["add", ..] => only("add", &["--path", "--git", "--rev", "--offline"]),
         ["remove", ..] => only("remove", &[]),
         ["doc", ..] => only("doc", &["--format"]),
@@ -560,7 +566,8 @@ fn cli_main() -> ExitCode {
                         | "add"
                         | "fetch"
                         | "semver"
-                        | "audit")
+                        | "audit"
+                        | "grant")
                 )
             ),
     );
@@ -629,6 +636,9 @@ fn cli_main() -> ExitCode {
         ["fetch", path] => fetch(path),
         ["semver", old, new] => drics::semver::command(old, new, opts.json),
         ["audit", path] => drics::audit::command(path, opts.advisories.as_deref(), opts.json),
+        ["grant", path, name, effects @ ..] if !effects.is_empty() => {
+            drics::grant::command(path, name, effects)
+        }
         ["add", path] => {
             let source = match (&opts.dep_path, &opts.dep_git, &opts.dep_rev) {
                 (Some(d), None, None) => Some(drics::add::Source::Path(d.clone())),

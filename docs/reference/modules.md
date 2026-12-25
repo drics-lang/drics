@@ -857,3 +857,25 @@ error (E278, or the program does not check), else 0: warnings do not fail it. `-
 every build comes with the registry (stage 0.9.(N+6)). Tested by
 `audit_reports_advisories_for_locked_versions_granted_effects_and_wide_grants` and
 `an_advisory_can_name_a_git_commit` (tests/audit.rs).
+
+[mod.grant.cmd]
+*Proposed for Hardik's approval; RFC 0012 A.6, stage 0.9.(N+5).* `drics grant FILE NAME EFFECT...`
+is the only command that widens a grant, and it is for people. Before anything else it looks at
+standard input: when it is not a terminal (an agent, a script, CI) the command exits 2 with "drics
+grant is for people: it asks for the answer at a terminal, and standard input is not one, so
+drics.toml is unchanged", and the line a person would run; no flag or variable skips this. At a
+terminal it shows the grant now and after ("  now:    \"util\" = []", "  after:  \"util\" =
+[\"Io\"]"), each new effect with its meaning and the functions of the dependency that use it ("used
+by pub fn say (../util/lib.drc:1)", or that none does yet), a warning for `Unsafe`, and asks
+"Type `util` to widen the grant, anything else to stop". Any other answer is "not confirmed:
+drics.toml is unchanged", exit 1. The name typed rewrites the grant's line of `[grants]` (or adds
+one), keeping the line ending; a grant written over several lines is refused. The program is then
+checked from its sources and drics.lock written; if it does not check, `drics.toml` is put back.
+`NAME` must be a dependency of the program's own drics.toml, and each `EFFECT` an effect. The
+terminal check stops tools that do not hold a terminal; it cannot stop one that makes a
+pseudo-terminal, as the test below does. That is why `capabilities --diff` in CI ([mod.caps.diff])
+is the guard that every widening is reviewed. Tested by
+`drics_grant_refuses_when_standard_input_is_not_a_terminal`,
+`widen_rewrites_the_grant_line_or_adds_one` and
+`at_a_terminal_drics_grant_shows_the_uses_and_needs_the_name_typed` (tests/grant.rs, the last on
+Linux only, with util-linux `script`).

@@ -15,6 +15,7 @@ pub mod drcpkg;
 pub mod fetch;
 pub mod fix;
 pub mod fmt;
+pub mod grant;
 pub mod interp;
 pub mod journal;
 pub mod json;

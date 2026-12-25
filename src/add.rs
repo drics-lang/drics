@@ -148,7 +148,7 @@ fn is_header(line: &str, table: &str) -> bool {
 
 /// `text` with `line` added right after the header of `table`, or with the table and
 /// the line at the end if there is no such table.
-fn insert(text: &str, table: &str, line: &str) -> String {
+pub(crate) fn insert(text: &str, table: &str, line: &str) -> String {
     let mut out = String::new();
     let mut done = false;
     for l in text.split_inclusive('\n') {
@@ -181,7 +181,7 @@ fn without_lines(text: &str, lines: &[usize]) -> String {
 }
 
 /// The program's root and manifest, for the entry `file`.
-fn program_manifest(file: &str) -> Result<(PathBuf, PathBuf, String), String> {
+pub(crate) fn program_manifest(file: &str) -> Result<(PathBuf, PathBuf, String), String> {
     let p = Path::new(file);
     if !p.is_file() {
         return Err(format!("cannot read {file}"));
@@ -201,7 +201,7 @@ fn program_manifest(file: &str) -> Result<(PathBuf, PathBuf, String), String> {
 
 /// Loads the program from its sources and writes the lock; on errors, puts back the
 /// manifest's old text and reports them.
-fn recheck(file: &str, mp: &Path, old: &str) -> Result<Option<String>, String> {
+pub(crate) fn recheck(file: &str, mp: &Path, old: &str) -> Result<Option<String>, String> {
     let loaded = crate::modules::load_sources(file)?;
     let errors: Vec<String> = loaded
         .diags
