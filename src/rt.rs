@@ -241,6 +241,17 @@ pub unsafe extern "C" fn drc_rt_str_parse_int(p: *const u8, n: usize, out: *mut 
     }
 }
 
+/// A random seed for `hashmap.HashMap`'s hash in native code, new for each run, from the
+/// same source as the interpreters' (`RandomState`), so a server cannot be flooded with keys
+/// that collide.
+#[unsafe(no_mangle)]
+pub extern "C" fn drc_rt_hash_seed() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(0x2d35_8dcc_aa6c_78a5);
+    h.finish()
+}
+
 /// `.index_of(sub)` on a Str: the index in characters, or -1.
 ///
 /// # Safety

@@ -67,6 +67,7 @@ RtBuf drc_rt_str_map(uint32_t kind, const char *p, size_t n);
 RtBuf drc_rt_str_replace(const char *p, size_t n, const char *a, size_t an, const char *b, size_t bn);
 void drc_rt_str_trim(const char *p, size_t n, size_t *out);
 _Bool drc_rt_str_char_at(const char *p, size_t n, int64_t i, size_t *out);
+uint64_t drc_rt_hash_seed(void);
 void drc_rt_str_char_range(const char *p, size_t n, int64_t from, int64_t to, size_t *out);
 int64_t drc_rt_str_code(const char *p, size_t n);
 _Bool drc_rt_str_is(uint32_t kind, const char *p, size_t n);
@@ -952,9 +953,12 @@ static void drc_buf_big(DBuf *o, G x) {
 
 /* ---------- hashing, for `hashmap.HashMap` (RFC 0013 stage 2) ---------- */
 
-/* The seed is fixed: a map's order is its insertion order, so the hash is never visible, and a
- * per-process random seed (as the interpreters use) would only make runs differ in speed. */
-#define DRC_HSEED UINT64_C(0x2d358dccaa6c78a5)
+/* The seed is random for each run (`drc_rt_hash_seed`, set in `main`), as in the interpreters:
+ * with a fixed one, anyone who knows it could send a native server keys that all collide and
+ * make every lookup walk the whole table (hash flooding). A map's order is its insertion order,
+ * so the seed is never visible in a program's output. */
+static uint64_t drc_hseed = UINT64_C(0x2d358dccaa6c78a5);
+#define DRC_HSEED drc_hseed
 #define DRC_HMUL UINT64_C(0x9e3779b97f4a7c15)
 
 /* The finalizer of MurmurHash3: every bit of `x` reaches every bit of the result. */
@@ -1025,6 +1029,7 @@ int main(void) {
     static char out[1 << 16];
     setvbuf(stdout, out, _IOFBF, sizeof out);
     drc_ascii_init();
+    drc_hseed = drc_rt_hash_seed();
     pthread_attr_t a;
     pthread_t t;
     int ok = 0;
