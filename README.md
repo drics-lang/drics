@@ -1,16 +1,92 @@
-# Drics (prototype 0.9.25)
+<div align="center">
 
-*A programming language by Neodrics Technologies.*
+# Drics
 
-Drics is a planned programming language that is meant to be easy for both people and AI to write, while
-compiling to fast native code for every platform. This folder holds its prototype: a checker and
-interpreter written in Rust, with no dependencies.
+**A programming language for people and AI agents: code that says what it does, checked before it runs.**
 
-The prototype tests the language's core ideas before any compiler is built. See
-[docs/PLAN.md](docs/PLAN.md) for the full design, the research behind it, and the roadmap, and
-[docs/reference/](docs/reference/index.md) for the precise rules.
+[![CI](https://github.com/drics-lang/drics/actions/workflows/ci.yml/badge.svg)](https://github.com/drics-lang/drics/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Status: prototype 0.9.25](https://img.shields.io/badge/status-prototype%200.9.25-orange.svg)
+
+[Quick start](#quick-start) · [Why Drics](#why-drics) · [Benchmarks](docs/BENCHMARKS.md) · [Reference](docs/reference/index.md) · [Guide for AI models](docs/guide/drics-for-models.md) · [Roadmap](docs/gates/G3.md)
+
+</div>
+
+---
+
+Drics is a statically typed language by **Neodrics Technologies**. Every function declares the
+effects it may have (printing, files, the network, ...), and the checker enforces it, so a
+function without `uses` is pure, and a dependency can do only what your `drics.toml` grants it.
+The toolchain is built for AI agents as much as for people: every error comes with a fix, as JSON,
+that `drics fix` can apply.
+
+```drics
+type Item { sku: Str, price: Int, qty: Int }
+
+fn total(items: List<Item>) -> Int
+    requires items.all(fn(i: Item) -> Bool { i.qty > 0 })
+    ensures result >= 0
+{
+    items.map(fn(i: Item) -> Int { i.price * i.qty }).sum()
+}
+
+fn main() uses Io {
+    print(total([Item { sku: "a1", price: 250, qty: 2 }]))
+}
+
+test "a basket of one" {
+    expect total([Item { sku: "b", price: 3, qty: 4 }]) == 12
+}
+```
+
+`total` is pure: the checker refuses it if it prints, reads a file or calls the network. `main`
+says `uses Io`, so it may print and nothing else.
+
+> **Status: prototype.** Drics 0.9.25 is a working prototype for evaluation, not for production:
+> there are no releases or binaries yet, and the language may still change before 1.0. The checks
+> that gate 1.0 are tracked openly in [docs/gates/G3.md](docs/gates/G3.md).
+
+## Why Drics
+
+| | |
+|---|---|
+| **Effects in every signature** | `fn fetch(url: Str) -> Str uses Net`. Effects propagate through calls and function values; leaving one out is a compile error. `drics run --allow Io` turns them into a sandbox. |
+| **Dependencies with effect manifests** | `[grants] "json" = []` keeps a dependency pure. If an update makes it use `Net`, the build stops (E270, E271) until a person approves. `drics capabilities --diff` in CI shows every widening. |
+| **Built for AI agents** | `drics check --json` gives every diagnostic a fix and an edit; `drics fix` applies it. `drics mcp` is an MCP server and `drics lsp` a language server. A [compact guide](docs/guide/drics-for-models.md) teaches models the language. |
+| **Correct by construction** | Static types with inference, no null, no exceptions (`Option`, `Result`, `?`), exhaustive `match`, value semantics (no shared mutation), contracts with `requires` and `ensures`. |
+| **Tests and proofs built in** | `test` blocks; `drics test --props` checks contracts on generated inputs; `drics check --prove` proves them with z3. The effect system's soundness is proved in Lean ([proofs/](proofs/)). |
+| **Fast native code** | `drics build` compiles through C. Measured on an Intel i7: **about Go's speed** (1.03× Go) and about 14× faster than CPython. |
+
+## Measured, not claimed
+
+From [docs/BENCHMARKS.md](docs/BENCHMARKS.md), where every number has its raw data and a command to
+reproduce it:
+
+| | Result |
+|---|---|
+| Native speed (`drics build`), geomean of 10 programs | **1.03× Go**, 1.77× Rust, **0.07× CPython** (about 14× faster) |
+| VM speed (`drics run`) | 1.06× CPython |
+| AI models, 55 tasks, after one fix round | **55/55** for haiku, sonnet and opus (Go, Python, Rust and TypeScript: 55/55) |
+| AI token cost | **1.17–1.51× Python**, 1.35–1.47× Go: not yet lower, and the main target of the next work |
 
 ## Quick start
+
+You need a Rust toolchain (1.97 or later) and, for `drics build`, a C compiler. Linux x86-64 is the
+tier-1 platform; Windows builds in CI.
+
+```sh
+git clone https://github.com/drics-lang/drics.git
+cd drics
+cargo build --release
+./target/release/drics run   examples/hello.drc
+./target/release/drics test  examples/shop.drc
+./target/release/drics check examples/mistakes.drc          # see the error messages
+./target/release/drics check examples/mistakes.drc --json   # the same, for tools and AI
+./target/release/drics fix   examples/mistakes.drc --dry-run  # the fixes Drics can make
+```
+
+<details>
+<summary>More commands</summary>
 
 ```sh
 cargo build --release
@@ -36,6 +112,34 @@ cargo build --release
 ./target/release/drics build bench/perf/progs/fib.drc -o fib  # early stage: a native binary, through C
 cargo test                                                  # the prototype's own tests
 ```
+
+</details>
+
+## Documentation
+
+| Document | For |
+|---|---|
+| [The language in one page](#the-language-in-one-page) (below) | A tour of the language, its built-ins and the standard library |
+| [Reference](docs/reference/index.md) | The precise, numbered rules, each with its tests; [every diagnostic](docs/reference/diagnostics.md) |
+| [Book](docs/book/) | A longer introduction |
+| [Standard library API](docs/api/) | Every `std` module, generated by `drics doc` |
+| [Drics for AI models](docs/guide/drics-for-models.md) and [`llms.txt`](llms.txt) | The compact guide models read, and the index for AI tools |
+| [Agent skill](docs/skill/drics/SKILL.md) | How an agent should work on Drics code |
+| [Benchmarks](docs/BENCHMARKS.md) | Speed and AI results, with raw data |
+| [Design plan](docs/PLAN.md), [RFCs](rfcs/) | The design, its research, and every accepted change |
+| [Compatibility](docs/COMPATIBILITY.md) and [Security](SECURITY.md) | What 1.x will promise; how to report a vulnerability |
+
+## Project status
+
+| Area | State |
+|---|---|
+| Checker, VM and tree-walking interpreter | Working; 730 tests, run in CI on Linux and Windows |
+| Native compiler (`drics build`) | Working for the measured programs; built and checked against the VM by differential fuzzing |
+| Standard library | 16 modules: text, JSON, CSV, regex, time, files, HTTP client and server, TCP, processes, and more |
+| Packages | Path and git dependencies, `[grants]`, `drics.lock`, vendoring, `drics add`, `audit`, `semver`, `grant`; no public registry yet |
+| Editors and agents | `drics lsp` (diagnostics, fixes, hover, completion, rename) and `drics mcp` |
+| Formal proofs | Theorems 1–6 of the core calculus proved in Lean |
+| Toward 1.0 | Tracked in [docs/gates/G3.md](docs/gates/G3.md): long fuzzing and soak runs, an external security audit, 200-task AI benchmark, pilot users |
 
 ## The language in one page
 
@@ -1674,13 +1778,15 @@ This is an interpreter for testing the design, not the real compiler. It does no
   parameter of a function literal that nothing has fixed yet), or the iteration of such a value.
   An enum counts as `Eq` when one of its variants holds no function; comparing the others stops
   the program (R006).
-- **Packages and traits**: modules work within one program root, but there are no dependencies on
-  other packages, no package registry, no user-defined traits (only the bounds `Eq`, `Ord` and
-  `Key`), no enums as map keys, and no fixed-width integers such as `I32`.
-- **Native code, concurrency, web or mobile**: all of these come in later phases of [the plan](docs/PLAN.md).
-  The one exception is `drics build`, in an early stage since 0.9.5, which compiles a subset of
-  the language to native code through C (see "Native binaries" above).
-- **Performance**: an interpreter is far slower than the planned compiler. Since 0.9.3 programs run on
+- **A package registry and traits**: packages come from a path or a git commit (see
+  [modules.md](docs/reference/modules.md)); there is no public registry yet, no user-defined traits
+  (only the bounds `Eq`, `Ord` and `Key`), no enums as map keys, and no fixed-width integers such
+  as `I32`.
+- **Concurrency in the language, web or mobile targets**: these come in later phases of
+  [the plan](docs/PLAN.md). The HTTP server runs each connection on its own thread, and
+  `drics build` compiles to native code through C (see "Native binaries" above).
+- **Performance of the VM**: `drics run` is an interpreter, about CPython's speed; `drics build` is
+  about Go's ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)). Since 0.9.3 programs run on
   a register bytecode VM: each function is lowered, the first time it is called, to compact
   instructions with variables in numbered slots and calls resolved to function numbers. The
   tree-walking interpreter stays as the reference semantics, and runs what the VM does not lower
@@ -1726,8 +1832,8 @@ This is an interpreter for testing the design, not the real compiler. It does no
 | `src/stdurl.rs`, `src/stdhttp.rs`, `src/stdtls.rs` | `std.url`'s WHATWG parser (also used by the `Net` sandbox), `std.http`'s client with its address rules and limits, and its TLS crypto provider (0.9.19) |
 | `src/stdserve.rs`, `src/stdtcp.rs` | `std.http`'s server: its connection threads, the strict request parser, the limits and the response checks; and `std.tcp`, the handles, and the rules for listening (0.9.21) |
 | `examples/` | `hello.drc`, `shop.drc`, `features.drc` (the 0.2 additions), `mistakes.drc` (wrong on purpose), `http_client.drc` (std.http, tested from `http_client.trace.json`), and `modules/`, a program of three modules with effect budgets |
-| `bench/` | DricsBench: 40 tasks for measuring how well AI models write Drics (001–030 run on 0.1) |
-| `bench/perf/` | The speed suite: ten programs in Drics, Python, Rust and JavaScript, `run_perf.py`, results by version, and the profile and research behind each speed-up |
+| `bench/` | DricsBench: the tasks for measuring how well AI models write Drics, in five languages, and every run's results ([bench/RESULTS.md](bench/RESULTS.md)) |
+| `bench/perf/` | The speed suite: ten programs in Drics, Python, Rust, Go and JavaScript, `run_perf.py`, results by version, and the profile and research behind each speed-up |
 | `docs/reference/` | The Drics Reference: numbered, testable rules of the language |
 | `tests/language.rs` | End-to-end tests of the checker and interpreter |
 | `tests/tooling.rs` | Tests of `--allow`, `drics capabilities` and `drics fix` |
@@ -1747,10 +1853,15 @@ This is an interpreter for testing the design, not the real compiler. It does no
 | `docs/PRODUCTION.md` | The production plan: spec, testing, security, releases, team, gates, 1.0 checklist |
 | `docs/CORE_CALCULUS.md` | The formal model of effects and the theorems to prove in Lean |
 | `rfcs/0000-template.md` | The template for proposing language changes |
-| `.github/workflows/ci.yml` | Continuous integration: formatting, lints, tests and examples on three OSes |
+| `.github/workflows/ci.yml` | Continuous integration: formatting, lints, tests and examples on Linux, a Windows build, and `drics capabilities --diff` on `programs/` |
 
-## License
+## Contributing, security and license
 
-Drics is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+- **Contributing:** issues and pull requests are welcome. Language changes start as an RFC from
+  [rfcs/0000-template.md](rfcs/0000-template.md). AI agents working in this repository follow
+  [AGENTS.md](AGENTS.md).
+- **Security:** please report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes,
+  not in a public issue.
+- **License:** Drics is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
 
 Drics is developed by Neodrics Technologies. Hardik is its maintainer, and builds it with AI agents. Agents working in this repository follow [AGENTS.md](AGENTS.md).

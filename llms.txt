@@ -1,6 +1,6 @@
 # Drics
 
-> Drics is a programming language by Neodrics Technologies, designed to be easy for people and AI models to write. It has Rust-like syntax, static types with local inference, value semantics (no shared mutation), no null and no exceptions (`Option`, `Result` and `?`), contracts (`requires`/`ensures`), built-in `test` blocks, and effects in signatures: a function without `uses Io, File, Clock, Env, Net, Proc, Random` is pure. Programs can be split into modules (`import shop.cart`, `pub`), and `drics.toml` can give each module an effect budget that the checker enforces (E610). This repository holds prototype 0.9.3: a checker and a register bytecode VM, with a tree-walking interpreter as the reference semantics, written in Rust (source files `.drc`). Its tools are built for agents: `drics check --json` gives every diagnostic a fix and, where certain, an edit that `drics fix` applies (`--likely` for edits to another module's public signature); `drics fmt` has one layout; a typed hole (`?name` or `_`) asks the checker what fits; `drics run --allow` turns the declared effects into a sandbox; `drics run --record` and `drics replay` record and replay every effect; `drics test --fakes` answers tests' effects from a recording; `drics test --props` tests contracts on generated inputs (`--props=extreme` adds the largest Ints); and `drics check --prove` proves contracts with z3, functions with effects included, or gives a counterexample it has run. Licensed under Apache 2.0.
+> Drics is a programming language by Neodrics Technologies, designed so that people and AI agents write correct, safe code with few correction rounds. It has Rust-like syntax, static types with local inference, value semantics (no shared mutation), no null and no exceptions (`Option`, `Result` and `?`), contracts (`requires`/`ensures`), built-in `test` blocks, and effects in signatures: a function without `uses Io, File, Clock, Env, Net, Proc, Random` is pure, and the checker enforces it. This repository holds prototype 0.9.25, written in Rust: a checker, a register bytecode VM (with a tree-walking interpreter as the reference semantics) and a native compiler through C (`drics build`), plus packages with effect manifests: `[dependencies]` from a path or a full git commit, `[grants]` that say what each dependency may do (E270), `drics.lock` with hashes and the effects each package uses (E271 when that grows), `drics add`, `drics remove`, `drics vendor`, `drics audit`, `drics semver` (the API diff, E288) and `drics capabilities --diff` (for CI). Tools for agents: `drics check --json` gives every diagnostic a fix and, where certain, an edit that `drics fix` applies; `drics mcp` is an MCP server and `drics lsp` a language server; `drics run --allow` turns the declared effects into a sandbox; `--record` and `drics replay` record and replay every effect; `drics test --props` and `drics check --prove` test and prove contracts. No tool widens a grant: `drics grant` is for people at a terminal. Licensed under Apache 2.0. Not production-ready: there are no releases yet.
 
 If you are a model writing Drics code, read the compact guide first; it is enough for typical programs, lists the traps models fall into, and says which tools to run.
 
@@ -11,7 +11,7 @@ If you are a model writing Drics code, read the compact guide first; it is enoug
 
 ## Reference
 
-- [Reference index](docs/reference/index.md): the numbered, testable specification (0.9.3), what changed in each version (0.9.0 to 0.9.3 included), the errata, and where the code differs from RFC 0009
+- [Reference index](docs/reference/index.md): the numbered, testable specification of 0.9.25, what changed in each version, the errata, and where the code differs from the RFCs
 - [Lexical structure](docs/reference/lexical.md): tokens, including the hole token `?name`
 - [Types](docs/reference/types.md): static types, inference, generics and bounds, BigInt, `Heap<T>` and the order of lists
 - [Expressions](docs/reference/expressions.md): including `a == not b` (P011), the Option/Result mix-up in `match`, and typed holes (3.15)
@@ -24,7 +24,7 @@ If you are a model writing Drics code, read the compact guide first; it is enoug
 - [Conformance](docs/reference/conformance.md)
 - [Enums](docs/reference/enums.md)
 - [Tooling](docs/reference/tooling.md): every `drics` command, its options, exit statuses and JSON formats (diagnostics, `hole`, the trace format, `counterexample`, `prove`), and the engines (`DRICS_ENGINE`, `DRICS_VM_REPORT`)
-- [Modules](docs/reference/modules.md): files and roots, `import` and `as`, qualified names, `pub`, cycles, `drics.toml` and effect budgets, and every tool across modules
+- [Modules](docs/reference/modules.md): files and roots, `import` and `as`, qualified names, `pub`, cycles, `drics.toml` and effect budgets, every tool across modules, and packages: dependencies, grants, `drics.lock`, vendoring, git sources, `drics add`, `audit`, `semver`, `grant` and `capabilities --diff`
 
 ## Examples
 
@@ -40,4 +40,5 @@ If you are a model writing Drics code, read the compact guide first; it is enoug
 - [Plan to rank first](docs/research/PLAN-TO-RANK-1.md): what is done and the order of the next work
 - [Language landscape 2026](docs/research/language-landscape-2026.md): published, cited evidence on other languages: LLM code-generation benchmarks, token efficiency, ecosystems, performance and verification
 - [Core calculus](docs/CORE_CALCULUS.md): the formal model of effects and bounds (with a proposed, not yet approved, amendment for BigInt, `Heap` and the order of lists)
-- [Benchmark results](bench/RESULTS.md): how well AI models write Drics
+- [Benchmarks](docs/BENCHMARKS.md): measured speed against Python, Rust, Go and JavaScript, and how well AI models write Drics, with the token costs
+- [DricsBench results](bench/RESULTS.md): every run of the AI benchmark, in full
