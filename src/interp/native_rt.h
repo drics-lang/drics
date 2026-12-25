@@ -103,8 +103,6 @@ void *drc_rt_big_parse(const char *p, size_t n);
  * program's functions and loop iterations) in all, as on the VM. */
 typedef struct DCx {
     struct DCx *prev;
-    /* The shadow call stack's depth when the check started, restored when it fails. */
-    uint32_t sp;
     jmp_buf jb;
 } DCx;
 static DCx *drc_cx = NULL;
@@ -117,8 +115,17 @@ static int drc_cx_steps = 0;
 /* The shadow call stack (0.9.25, PRODUCTION.md Section 5, "every abort prints a symbolized stack
  * trace"): a frame for each running call of a function of the program, as the VM keeps one (a
  * function literal has none), with the function's name and where it last called a function of
- * the program, as the location lines of the call site (`DSite.loc`). A call costs a push and a
- * pop and a store at the call site. A failure prints it as `Stack::render` does. */
+ * the program, as the location lines of the call site (`DSite.loc`).
+ *
+ * It is indexed by the call depth `d` that every function already receives (`main` runs at 1),
+ * so a call costs a store at entry, at exit and at the call site, and no shared counter: 0.9.25's
+ * counter made `fib` 1.5 times as slow (docs/BENCHMARKS.md). A function of the program stores
+ * its name at `drc_sh[d]`, and its caller stores NULL there after the call returns (cheaper than a
+ * store in the callee before it returns: `fib` 26 ms against 38); a function literal, which takes
+ * a depth but has no frame, stores `drc_hole`, and NULL as it returns. So the first NULL above
+ * depth 1 marks the top.
+ * Contracts run at their caller's depth and store nothing; their checks put back what a
+ * contract's own calls changed (`native.rs`, `call_checks` and `check_ensures`). */
 #ifndef DRC_MAX_DEPTH
 #define DRC_MAX_DEPTH 10000
 #endif
@@ -126,12 +133,22 @@ typedef struct DFrame {
     const char *fn, *at;
 } DFrame;
 static DFrame drc_sh[DRC_MAX_DEPTH + 8];
-static uint32_t drc_sp = 0;
-#define DRC_PUSH(name)                                                                            \
-    do {                                                                                          \
-        drc_sh[drc_sp].fn = (name);                                                               \
-        drc_sp++;                                                                                 \
-    } while (0)
+static const char drc_hole[] = "";
+#define DRC_PUSH(name) (drc_sh[d].fn = (name))
+#define DRC_HOLE() (drc_sh[d].fn = drc_hole, drc_sh[d].at = NULL)
+#define DRC_POP() (drc_sh[d].fn = NULL)
+
+/* The frames from depth 1 to the top, packed in place at the bottom of `drc_sh` (only once the
+ * program stops): a function literal's depth goes, and where it last called a function of the
+ * program becomes its frame's, as on the VM, where the literal's calls are its frame's. */
+static uint32_t drc_stack_pack(void) {
+    uint32_t n = 0;
+    for (uint32_t k = 1; k < DRC_MAX_DEPTH + 8 && drc_sh[k].fn; k++) {
+        if (drc_sh[k].fn != drc_hole) drc_sh[n++] = drc_sh[k];
+        else if (n > 0 && drc_sh[k].at) drc_sh[n - 1].at = drc_sh[k].at;
+    }
+    return n;
+}
 
 /* `file:line:col` of rendered location lines: what follows the first `-->` that starts a line
  * (after the gutter's spaces), up to the end of that line. */
@@ -155,7 +172,7 @@ static void drc_place(const char *p, size_t n, const char **at, size_t *len) {
  * library's own frames are folded into the one the program called, at the innermost's place,
  * as `keep_stack` folds them. */
 static int drc_is_std(const char *fn) { return strncmp(fn, "std.", 4) == 0; }
-static void drc_stack_print(const char *p, size_t n) {
+static void drc_stack_print(const char *p, size_t n, uint32_t drc_sp) {
     uint32_t total = 0;
     for (uint32_t k = drc_sp; k-- > 0;) {
         if (!(drc_is_std(drc_sh[k].fn) && k + 1 < drc_sp && drc_is_std(drc_sh[k + 1].fn))) total++;
@@ -167,7 +184,8 @@ static void drc_stack_print(const char *p, size_t n) {
         const char *at;
         size_t len;
         if (k + 1 == drc_sp) drc_place(p, n, &at, &len);
-        else drc_place(drc_sh[k].at, strlen(drc_sh[k].at), &at, &len);
+        else if (drc_sh[k].at) drc_place(drc_sh[k].at, strlen(drc_sh[k].at), &at, &len);
+        else at = "?", len = 1;
         const char *fn = drc_sh[k].fn;
         while (drc_is_std(fn) && k > 0 && drc_is_std(drc_sh[k - 1].fn)) fn = drc_sh[--k].fn;
         fprintf(stderr, "  %s at %.*s\n", fn, (int)len, at);
@@ -194,10 +212,11 @@ COLD static void drc_die(const char *p, size_t n) {
         longjmp(drc_cx->jb, 1);
     }
     fflush(stdout);
-    if (drc_sp >= 2 && n >= 2 && p[n - 1] == '\n' && p[n - 2] == '\n') {
+    uint32_t sp = drc_stack_pack();
+    if (sp >= 2 && n >= 2 && p[n - 1] == '\n' && p[n - 2] == '\n') {
         /* The stack goes before the blank line that ends the failure. */
         fwrite(p, 1, n - 1, stderr);
-        drc_stack_print(p, n);
+        drc_stack_print(p, n, sp);
         fputc('\n', stderr);
     } else {
         fwrite(p, 1, n, stderr);

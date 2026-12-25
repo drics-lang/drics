@@ -150,6 +150,54 @@ fn broken_contracts_show_the_stack_of_the_caller_or_of_the_function() {
     );
 }
 
+/// The native shadow stack is indexed by call depth, and a caller clears its callee's frame
+/// after the call (0.9.25, for speed): a frame that returned, a function used as a value, and
+/// the calls a contract makes must leave nothing behind, and `ensures` must not lose the frame
+/// of the function or the place of its caller.
+#[test]
+fn frames_that_returned_and_the_calls_of_contracts_leave_no_trace() {
+    let dir = workdir("returned");
+    let src = "fn leaf(n: Int) -> Int {\n    return n + 1\n}\n\nfn mid(n: Int) -> Int {\n    return leaf(n) * 2\n}\n\nfn after(n: Int) -> Int {\n    let a = mid(n)\n    let f = mid\n    let b = f(a)\n    return 100 / (b - b)\n}\n\nfn main() uses Io {\n    print(after(1))\n}\n";
+    let (code, _, err) = on_every_engine(&dir, "after.drc", src);
+    assert_eq!(code, 1);
+    assert_eq!(
+        stack_lines(&err),
+        [
+            "stack (innermost first):",
+            "  after at after.drc:13:12",
+            "  main at after.drc:17:11"
+        ]
+    );
+    // The contract calls `pick`, which fails inside it: the stack is the caller's.
+    let contracts = "fn pick(xs: List<Int>, i: Int) -> Int {\n    return xs[i]\n}\n\nfn safe(n: Int) -> Int\n    requires pick([1, 2], n) > 0\n{\n    return n\n}\n\nfn twice(n: Int) -> Int\n    ensures result == pick([n, n], 1) + 1\n{\n    return n * 2\n}\n\nfn go(n: Int) -> Int {\n    return safe(n) + twice(n)\n}\n\n";
+    let src = format!("{contracts}fn main() uses Io {{\n    print(go(1))\n    print(go(5))\n}}\n");
+    let (code, out, err) = on_every_engine(&dir, "req.drc", &src);
+    assert_eq!((code, out.as_str()), (1, "3\n"), "{err}");
+    assert!(err.starts_with("error[R001]"), "{err}");
+    assert_eq!(
+        stack_lines(&err),
+        [
+            "stack (innermost first):",
+            "  go at req.drc:18:12",
+            "  main at req.drc:23:11"
+        ]
+    );
+    // `ensures` calls `pick`, returns, and is false: `twice` is still the innermost frame.
+    let src = format!("{contracts}fn main() uses Io {{\n    print(go(1))\n    print(go(0))\n}}\n");
+    let (code, _, err) = on_every_engine(&dir, "ens.drc", &src);
+    assert_eq!(code, 1);
+    assert!(err.starts_with("error[R002]"), "{err}");
+    assert_eq!(
+        stack_lines(&err),
+        [
+            "stack (innermost first):",
+            "  twice at ens.drc:12:13",
+            "  go at ens.drc:18:22",
+            "  main at ens.drc:23:11"
+        ]
+    );
+}
+
 #[test]
 fn an_error_in_main_itself_shows_no_stack_but_json_has_one() {
     let dir = workdir("json");

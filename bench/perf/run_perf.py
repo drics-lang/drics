@@ -37,6 +37,9 @@ an ordered BTreeMap (progs/map_btree.rs, "Rust BTreeMap"): the native geomean ag
 both with map.rs's HashMap and, like for like, with the BTreeMap.
 
 Results go to bench/perf/results/<drics-version>.json (unless `--no-save`), and a table is printed.
+Since 0.9.25 each language's entry also has `max_s`, `stdev_s`, `cv` (standard deviation over mean)
+and `peak_rss_kib` (peak memory, from one more run under GNU time, or null without it), and `builds` has, for
+Native, Rust and Go, each program's build time and binary size; a second table prints them.
 `--summary` prints, last, one line:
 
     SUMMARY: geomean Drics/Python = X.XX, Drics/Rust = Y, Drics/Go = Z
@@ -49,10 +52,11 @@ import json
 import math
 import os
 import platform
-import resource
 import shutil
 import statistics
+import resource
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -104,6 +108,32 @@ def timed(cmd, timeout):
     if r.returncode != 0:
         raise SystemExit(f"{' '.join(cmd)} failed ({r.returncode}): {r.stderr.strip()}")
     return wall, cpu, " ".join(r.stdout.split())
+
+
+GNU_TIME = "/usr/bin/time"
+
+
+def peak_rss(cmd, timeout):
+    """The peak memory (RSS, KiB) of one more, untimed run of `cmd`, from GNU time, or None
+    without it. Not from this script's own `wait4`: on Linux a child's peak includes this
+    Python process's memory, which it shares until it runs `exec`, so nothing would show less
+    than about 15 MiB; GNU time is small, so its children start near 1.4 MiB."""
+    if not os.access(GNU_TIME, os.X_OK):
+        return None
+    with tempfile.NamedTemporaryFile("r", suffix=".rss") as f:
+        r = subprocess.run([GNU_TIME, "-f", "%M", "-o", f.name] + cmd, capture_output=True,
+                           timeout=timeout)
+        if r.returncode != 0:
+            return None
+        return int(f.read().split()[-1])
+
+
+def built(cmd, path, builds, lang, prog, **kw):
+    """Runs a build command, and records how long it took and the size of what it made."""
+    t0 = time.perf_counter()
+    subprocess.run(cmd, check=True, capture_output=True, **kw)
+    builds.setdefault(lang, {})[prog] = {"build_s": round(time.perf_counter() - t0, 3),
+                                         "bytes": os.path.getsize(path)}
 
 
 def commands(prog, drics):
@@ -177,20 +207,22 @@ def main(argv):
         if "Native" not in langs:
             langs.insert(1, "Native")
     os.makedirs(OUT, exist_ok=True)
+    builds = {}
     if "Native" in langs:
         for p in [q for q in ["hello"] + programs if q in NATIVE_PROGRAMS]:
-            subprocess.run([drics, "build", os.path.join(PROGS, p + ".drc"), "-o",
-                            os.path.join(OUT, "native-" + p), native_opt]
-                           + (["--release"] if native_release else []), check=True,
-                           capture_output=True)
+            built([drics, "build", os.path.join(PROGS, p + ".drc"), "-o",
+                   os.path.join(OUT, "native-" + p), native_opt]
+                  + (["--release"] if native_release else []),
+                  os.path.join(OUT, "native-" + p), builds, "Native", p)
     if "Rust" in langs:
         for p in ["hello"] + programs + (["map_btree"] if native and "map" in programs else []):
-            subprocess.run(["rustc", "--edition", "2021", "-O", "-o", os.path.join(OUT, p),
-                            os.path.join(PROGS, p + ".rs")], check=True)
+            built(["rustc", "--edition", "2021", "-O", "-o", os.path.join(OUT, p),
+                   os.path.join(PROGS, p + ".rs")], os.path.join(OUT, p), builds, "Rust", p)
     if "Go" in langs:
         for p in ["hello"] + programs:
-            subprocess.run([GO, "build", "-o", os.path.join(OUT, "go-" + p),
-                            os.path.join(PROGS, p + ".go")], check=True, env=go_env(), cwd=PROGS)
+            built([GO, "build", "-o", os.path.join(OUT, "go-" + p),
+                   os.path.join(PROGS, p + ".go")], os.path.join(OUT, "go-" + p), builds, "Go", p,
+                  env=go_env(), cwd=PROGS)
     if "Swift" in langs:
         os.makedirs(SWIFT_HOME, exist_ok=True)
         for p in ["hello"] + programs:
@@ -214,7 +246,7 @@ def main(argv):
                "swift": subprocess.run([SWIFTC, "--version"], capture_output=True,
                                        text=True).stdout.strip() if "Swift" in langs else None},
            "pin": " ".join(pin) or None, "stat": stat,
-           "startup": {}, "programs": {}}
+           "startup": {}, "programs": {}, "builds": builds}
 
     def measure(prog):
         outs, row = {}, {}
@@ -228,8 +260,12 @@ def main(argv):
                 walls.append(w)
                 cpus.append(c)
                 outs[lang] = out
+            sd = statistics.stdev(walls) if len(walls) > 1 else 0.0
             row[lang] = {"median_s": statistics.median(walls), "min_s": min(walls),
+                         "max_s": max(walls), "stdev_s": sd,
+                         "cv": sd / statistics.mean(walls),
                          "cpu_median_s": statistics.median(cpus), "cpu_min_s": min(cpus),
+                         "peak_rss_kib": peak_rss(pin + commands(prog, drics)[lang], timeout),
                          "times_s": [round(t, 4) for t in walls]}
             if not summary:
                 print(f"  {prog:9} {lang:10} {row[lang][stat]:8.3f} s", file=sys.stderr)
@@ -295,6 +331,22 @@ def main(argv):
     if "Native/Rust (map vs BTreeMap)" in res["geomean"]:
         print(f"Native/Rust geomean with map against Rust's BTreeMap (like for like): "
               f"{res['geomean']['Native/Rust (map vs BTreeMap)']:.2f}")
+    # Resources: peak memory, how much the runs vary, and for compiled
+    # languages the build time and the binary's size.
+    print()
+    print("| program | " + " | ".join(f"{x} MiB" for x in langs) + " | "
+          + " | ".join(f"{x} CV" for x in langs) + " |")
+    print("|" + "---|" * (2 * len(langs) + 1))
+    for p in programs:
+        t = res["programs"][p]["times"]
+        print(f"| {p} | " + " | ".join(f"{t[x]['peak_rss_kib'] / 1024:.1f}" if t.get(x, {}).get("peak_rss_kib") else ""
+                                      for x in langs) + " | "
+              + " | ".join(f"{100 * t[x]['cv']:.0f}%" if x in t else "" for x in langs) + " |")
+    for x, b in builds.items():
+        ps = [p for p in programs if p in b]
+        if ps:
+            print(f"{x}: build {geomean([b[p]['build_s'] for p in ps]):.2f} s and "
+                  f"{geomean([b[p]['bytes'] for p in ps]) / 1024:.0f} KiB a program (geomeans)")
     if summary:
         g = res["geomean"]
         print(f"SUMMARY: geomean Drics/Python = {g.get('Drics/Python', float('nan')):.2f}, "

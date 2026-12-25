@@ -1034,7 +1034,7 @@ impl<'d> Cx<'d> {
             nodes: HashMap::new(),
             prologue: String::new(),
             ensures,
-            framed: frame.is_some(),
+            lambda: matches!(head, Head::Lambda(..)),
         };
         if let Some(name) = frame {
             let t = f.cx.text(name);
@@ -1067,7 +1067,7 @@ impl<'d> Cx<'d> {
                 }
                 let _ = writeln!(
                     f.prologue,
-                    "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail(site, \"this function value\");\n    d = d + 1;"
+                    "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail(site, \"this function value\");\n    d = d + 1;\n    DRC_HOLE();"
                 );
                 if ncaps > 0 {
                     let _ = writeln!(f.prologue, "    {name}_t *c_ = ({name}_t *)(void *)self_;");
@@ -1509,7 +1509,11 @@ impl<'d> Cx<'d> {
         for (a, _) in &args {
             let _ = write!(list, ", {a}");
         }
-        let _ = writeln!(b, "    return {callee}({list});");
+        let rc = self.types.c(ret);
+        let _ = writeln!(
+            b,
+            "    {rc} r_ = {callee}({list});\n    drc_sh[d + 1].fn = NULL;\n    return r_;"
+        );
         Ok((sig, b))
     }
 
@@ -1598,7 +1602,7 @@ impl<'d> Cx<'d> {
                 let failed = self.contract_failed(f, "requires", &f.requires[k].text, args, None);
                 let _ = writeln!(
                     b,
-                    "    {{ DCx cx_; cx_.prev = drc_cx; cx_.sp = drc_sp; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev; drc_sp = cx_.sp;{failed} drc_site_fail({site}, \"R001\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail({site}, \"R001\", &m_, n_, {nn}, NULL); }} }}"
+                    "    {{ DCx cx_; cx_.prev = drc_cx; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev; drc_sh[d + 1].fn = NULL;{failed} drc_site_fail({site}, \"R001\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail({site}, \"R001\", &m_, n_, {nn}, NULL); }} }}"
                 );
             }
         }
@@ -1612,7 +1616,7 @@ impl<'d> Cx<'d> {
         let what = self.text(format!("`{}`", f.name));
         let _ = writeln!(
             b,
-            "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail({site}, {what});\n    drc_step();\n    drc_sh[drc_sp - 1].at = ({site})->loc;"
+            "    if (UNLIKELY(d >= DRC_MAX_DEPTH)) drc_deep_fail({site}, {what});\n    drc_step();\n    drc_sh[d].at = ({site})->loc;"
         );
         b
     }
@@ -1828,8 +1832,10 @@ struct Fn<'a, 'd> {
     nodes: HashMap<usize, HashMap<String, usize>>,
     /// C that comes first in the body.
     prologue: String,
-    /// It pushed a frame on the shadow call stack, which it pops as it returns.
-    framed: bool,
+    /// A function literal: it takes a depth on the shadow call stack with no frame of its own
+    /// (`DRC_HOLE`), and clears it as it returns. A function of the program's frame is
+    /// cleared by its caller, after the call (`native_rt.h`, DRC_PUSH).
+    lambda: bool,
     /// The function whose `ensures` are checked before it returns.
     ensures: Option<usize>,
 }
@@ -3026,8 +3032,8 @@ impl<'d> Fn<'_, 'd> {
             let d = self.cx.types.drop(t, v);
             self.line(d);
         }
-        if self.framed {
-            self.line("drc_sp--;");
+        if self.lambda {
+            self.line("DRC_POP();");
         }
         self.line("return ret_;");
         if self.cx.debug {
@@ -3070,7 +3076,7 @@ impl<'d> Fn<'_, 'd> {
                 self.cx
                     .contract_failed(f, "ensures", &c.text, &args, Some(("ret_", &ret)));
             self.line(format!(
-                "{{ DCx cx_; cx_.prev = drc_cx; cx_.sp = drc_sp; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0;\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}, ret_); drc_cx = cx_.prev; }}\n      else {{ drc_cx = cx_.prev; drc_sp = cx_.sp;{failed} drc_site_fail(&{site}, \"R002\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail(&{site}, \"R002\", &m_, n_, {nn}, NULL); }} }}"
+                "{{ DCx cx_; cx_.prev = drc_cx; if (!cx_.prev) drc_cx_fuel = DRC_CONTRACT_STEPS; drc_cx = &cx_; U ok_ = 0; DFrame sv_[2] = {{drc_sh[d - 1], drc_sh[d]}};\n      if (setjmp(cx_.jb) == 0) {{ ok_ = {cname}({list}, ret_); drc_cx = cx_.prev; drc_sh[d - 1] = sv_[0]; drc_sh[d] = sv_[1]; }}\n      else {{ drc_cx = cx_.prev; drc_sh[d - 1] = sv_[0]; drc_sh[d] = sv_[1]; drc_sh[d + 1].fn = NULL;{failed} drc_site_fail(&{site}, \"R002\", &m_, n_, nn_, fix_); }}\n      if (UNLIKELY(!ok_)) {{ DBuf m_ = {{0}}; drc_buf_c(&m_, {msg});{notes} drc_site_fail(&{site}, \"R002\", &m_, n_, {nn}, NULL); }} }}"
             ));
         }
     }
@@ -3402,6 +3408,9 @@ impl<'d> Fn<'_, 'd> {
                 let ct = self.cx.types.c(&wt);
                 let tmp = self.fresh();
                 self.line(format!("{ct} {tmp} = {uname}({list});"));
+                // The callee's frame ends here, in the caller: a store after the call costs
+                // less than one in the callee before it returns (`native_rt.h`, DRC_PUSH).
+                self.line("drc_sh[d + 1].fn = NULL;");
                 for (v, t) in temps {
                     self.release(&v, &t);
                 }

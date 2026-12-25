@@ -60,11 +60,21 @@ Earlier runs on the same machine: 0.99× Go on 0.9.18 ([bench/perf/GO.md](../ben
 
 - **`map`, 2.35× Go**: Drics maps are ordered B-trees (keys come out sorted); Go and Rust's
   `HashMap` are hash tables. Against Rust's ordered `BTreeMap` the gap is 1.07×.
-- **`fib`, 1.88× Go**: on 0.9.18 the same program was 0.81× Go (0.015 s against 0.033 s now). This
-  may be noise from the clocks sharing the CPUs or a slowdown since 0.9.18; it is open and will be
-  re-measured on a quiet machine.
+- **`fib`, 1.88× Go**: a real slowdown in 0.9.25, now found and fixed. 0.9.25 added a shadow call
+  stack, so that a native program that fails prints its stack trace; each call updated a shared
+  counter, which made `fib` 1.9 times as slow (43 ms against 0.9.18's 22 ms, alternating runs on
+  one CPU). The stack is now indexed by the call depth every function already receives, and the
+  same `fib` takes 26 ms, with the same stack traces (`tests/traces.rs`). The table above is
+  from before the fix.
 - **`parser`, 1.78× Go**, and every program against Rust, which is fastest on most rows.
 - **The VM** is an interpreter: 16× slower than Go. Use `drics build` for speed.
+
+**The same run by median, and how much it varied.** The table uses the fastest of 10 runs, which
+favours no language but hides noise. By the median of the 10 runs the conclusions hold: native /
+Go **1.04**, native / Rust 1.84, native / Python 0.077 (13× faster), VM / Python 1.02. The runs
+varied a lot: the coefficient of variation (standard deviation over mean) of the native times was
+12% to 33% per program, because the machine's load average was 17 on 12 CPUs (the fuzz and soak
+clocks). This run is therefore an estimate, not a publication-grade result: see "Next" below.
 
 **Reproduce:**
 
@@ -122,7 +132,27 @@ gets from the checker in Drics and must otherwise get from libraries, review or 
 
 ## 4. Next
 
-- Cut the model guide and let agents look details up through `drics mcp`, then measure the cost
-  again: the target is a total cost no higher than Go's.
-- Grow DricsBench from 55 to 200 tasks.
-- Re-measure `fib` and the rest on a quiet machine, and find the cause if the slowdown is real.
+An outside review of this page (December 25, 2026) asked for a stronger method. Done, or planned:
+
+| Asked for | State |
+|---|---|
+| Median, spread and all raw times | **Done**: the results file keeps all 10 times; `run_perf.py` now also saves `max_s`, `stdev_s` and `cv`, and the median figures are above |
+| Peak memory, build time, binary size | **Done in `run_perf.py`** (0.9.25): peak RSS from one more run under GNU time, and the build time and size of each Native, Rust and Go binary; first numbers below, full table with the next run |
+| An idle machine | **Planned for December 27**, when the 72-hour soak ends: the fuzz clocks pause during the run (a pause does not reset them), 30 runs, median first |
+| More programs (30 to 50) and more AI tasks (200) | Planned: DricsBench to 200 tasks is a 1.0 gate; more speed programs after it |
+| Faster maps | Open: Drics maps are ordered B-trees; 1.07× Rust's ordered `BTreeMap`, but 2.35× Go's hash map. A hash map in `std` is a candidate RFC (it would be a new type, which needs the maintainer's approval) |
+| Other AI vendors | Not now: the project spends nothing, and other vendors' models cost money to call |
+| Fewer tokens | Two causes, measured separately: the guide sent with every prompt, and Drics source being 1.57× Python's tokens. The guide is the next work; the source length needs language changes, which wait for 1.0's design review |
+
+First resource numbers (3 runs, the same loaded machine, so indicative only):
+
+| program | Native | Rust | Go | Python | Drics VM |
+|---|---|---|---|---|---|
+| `fib` peak memory | 1.8 MiB | 2.2 MiB | 2.0 MiB | 10.4 MiB | 8.3 MiB |
+| `map` peak memory | 7.8 MiB | 8.7 MiB | 8.3 MiB | 36.5 MiB | 25.6 MiB |
+| binary size (geomean) | **19 KiB** | 4,263 KiB | 2,298 KiB | | |
+| build time (geomean) | 0.44 s | 0.20 s | 0.10 s | | |
+
+Native Drics binaries are small: they link the system C library dynamically, and the linker drops
+unused sections and symbols (`--gc-sections`, `-S`); Rust and Go link their standard libraries
+statically. Native builds are the slowest, mostly the C compiler's time.
