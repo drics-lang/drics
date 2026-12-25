@@ -674,10 +674,11 @@ fn integers_print_and_short_strings_compare_as_on_the_vm() {
     );
 }
 
-/// `s[i]` in native code starts from the last character it found in the same string (0.9.26; it
-/// counted from the start every time, so a loop over `s[i]` was quadratic). Forward, backward and
-/// jumping reads, two strings in turn, strings freed and rebuilt in a loop (a new string can take
-/// the old one's address), a string grown in place by `+`, and the index errors still agree.
+/// `s[i]`, `slice` and `len` in native code start from the last position found in the same string
+/// and remember the last count (0.9.26; they counted from the start every time, so a loop over them
+/// was quadratic). Forward, backward and jumping reads and slices, two strings in turn, strings
+/// freed and rebuilt in a loop (a new string can take the old one's address), a string grown in
+/// place by `+`, and the index error still agree.
 #[test]
 fn string_indexes_agree_in_every_order() {
     agrees(
@@ -708,8 +709,8 @@ fn string_indexes_agree_in_every_order() {
     print(mixed)
     let mut out = ""
     for k in range(0, 40) {
-        let w = "é".repeat(k % 5) + k.to_str() + "ß"
-        out = out + w[w.len() - 1] + w[k % 5]
+        let w = "é".repeat(k % 5) + "x".repeat(30 + k % 3) + k.to_str() + "ß"
+        out = out + w[w.len() - 1] + w[k % 5] + w.len().to_str() + w.slice(k % 5, k % 5 + 2)
     }
     print(out)
     let mut g = "ä"
@@ -720,6 +721,14 @@ fn string_indexes_agree_in_every_order() {
     }
     print("${g.len()} ${out} ${g[1]} ${g[g.len() - 1]}")
     print(s.chars().get(n).is_none())
+    let mut parts = ""
+    for i in range(0, n - 2) {
+        parts = parts + s.slice(i, i + 2).len().to_str() + s.slice(i, i + 1)
+    }
+    print("${parts.len()} ${s.slice(n - 3, n)} ${s.slice_from(n - 4)} ${s.slice(2, 2)}|")
+    for i in [150, 3, 151, 0, 152] {
+        print("${s.slice(i, n)} ${s.slice(0, i).len()} ${s.len()}")
+    }
     print(s[n - 1])
     print(s[n])
 }

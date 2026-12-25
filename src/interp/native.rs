@@ -4774,7 +4774,7 @@ impl<'d> Fn<'_, 'd> {
                 if xt == Ty::Str {
                     let tmp = self.fresh();
                     self.line(format!(
-                        "size_t {tmp}[2]; drc_rt_str_char_range({x}->b, (size_t){x}->len, {from}, {to}, {tmp});"
+                        "size_t {tmp}[2]; drc_str_char_range({x}, {from}, {to}, {tmp});"
                     ));
                     format!("drc_str_piece({x}->b + {tmp}[0], {tmp}[1] - {tmp}[0])")
                 } else {
