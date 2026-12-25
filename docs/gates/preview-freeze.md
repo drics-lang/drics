@@ -25,7 +25,9 @@ noisy (`/bin/true` takes about 10 ms instead of 1). So:
 1. Everything for 0.9.26 is on `main`, and CI is green on it.
 2. `Cargo.toml`: `version = "0.9.26"`; `cargo build --release --offline` updates Cargo.lock.
    Update the version where the docs say "current" (README, llms.txt, docs/gates/G3.md header,
-   the guide's title), not in history notes ("since 0.9.25").
+   the guide's title), not in history notes ("since 0.9.25"). In CHANGELOG.md, "Unreleased"
+   becomes "0.9.26: December 28, 2026", with the final test count, and a new empty "Unreleased"
+   goes above it.
 3. The full checks (AGENTS.md), and record their output:
    `cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings`,
    `cargo test --offline`, `cargo run -q --offline -- test examples/shop.drc`,

@@ -37,6 +37,9 @@ in a pull request, but say in the issue which one you need.
   a fix.
 - A code example in `docs/book/` or `docs/reference/` is run by CI (`check_book.py`,
   `check_reference.py`), so write examples that really run.
+- Every pull request that is merged updates the documents its change affects (the guide, the
+  Reference, the Book, the API pages, the README) and adds a line to
+  [CHANGELOG.md](CHANGELOG.md), under "Unreleased", in the same pull request.
 
 ## Sign your commits (DCO)
 

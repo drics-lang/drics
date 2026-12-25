@@ -12,6 +12,7 @@ Implements:
 - [ ] `cargo run -q -- test examples/shop.drc`
 - [ ] Every behavior change has a test; `tests/.test-count` is raised if tests were added
 - [ ] No test was deleted, weakened or skipped
+- [ ] The documents this change affects are updated, and `CHANGELOG.md` has a line under "Unreleased"
 
 ## Trusted base
 

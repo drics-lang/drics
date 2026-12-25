@@ -46,3 +46,7 @@ cargo run -q -- test examples/shop.drc
 ```
 
 If you added tests, update `tests/.test-count` to the new total and mention it. It must never go down.
+
+Every change merged into `main` updates the documents it affects and adds a line to `CHANGELOG.md`
+under "Unreleased", in the same change (Hardik's rule, December 25, 2026). At a freeze, "Unreleased"
+becomes the version's section.

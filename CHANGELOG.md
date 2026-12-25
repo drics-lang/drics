@@ -1,0 +1,98 @@
+# Version history
+
+Every change merged into `main` adds a line here, in the same pull request, and updates the
+documents it affects (the maintainer's rule, December 25, 2026). Nothing has been released yet:
+a version here is an internal freeze, tested on the quality clocks, not a download. Error codes
+in **bold** are new.
+
+Format: one section per version, newest first; inside it **Language**, **Tools**, **Standard
+library**, **Native and VM**, **Fixes**, **Docs and project**. Each line says what changed for
+someone using Drics, and links the RFC or issue when there is one.
+
+## Unreleased: frozen as 0.9.26 on December 28, 2026
+
+Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 → 743.
+
+### Tools
+
+- Packages, RFC 0012 stage 0.9.(N+4): local dependencies (`[dependencies]` with `path`,
+  `[grants]`; **E270**, **E274**, **E281**, **E282**, **E286**), `drics.lock` and `.drcpkg` with
+  hashes (**E271**, **E276**, **E289**, **W279**, `--locked`, `drics update`), `drics vendor`
+  and `vendor --check` (**E275**, **E280**), `drics capabilities --deps`, `drics add --path`,
+  `drics remove`, git sources with full commits (**E284**), the cache, `--offline` and
+  `drics fetch`.
+- Packages, RFC 0012 stage 0.9.(N+5): `drics semver` and the API diff (**E288**),
+  `drics capabilities --diff REV` (and a CI job running it on `programs/`), `drics audit` from a
+  local advisory file (**W277**, **E278**, **W278**), and `drics grant` (pending approval).
+- LSP completion: E031's suggestions first at a hole; members after a call or an index.
+
+### Native and VM
+
+- Maps: one walk to insert, B-tree deletion instead of a rebuild (RFC 0013 stage 1).
+- Native: records and tuples of up to eight words are flat structs (was four); records, enum
+  values and map nodes up to 128 bytes from free lists; Int printing by hand; strings grown in
+  power-of-two blocks; calls as fast as 0.9.18 again.
+- Native strings: `s[i]`, `s.len()` and `s.slice()` no longer count from the start (were
+  quadratic); `contains` uses Rust's substring search, as the VM does (20× faster).
+- VM: cheaper variants and matches (binary_trees 1.10 s → 0.81 s); `chars()` and `s[i]` share
+  one string per ASCII character.
+- BigInt: one-pass multiply by a one-limb number, two limbs a step; printing by divide and
+  conquer (about 3× faster).
+- Native builds: a portable `memmem` for C runtimes without it (Windows).
+
+### Fixes
+
+- F-19: a label beside an effect variable in a written `uses` no longer hides what the variable
+  takes (the Rust checker accepted an ill-typed function literal).
+- A checker crash on a variant starting with a non-ASCII letter.
+- The runtime library cache is written under a name unique to each thread, so builds running
+  at once never link a half-written library (91deb23), with a test (e67a50f).
+
+### Docs and project
+
+- The website, https://drics.neodrics.com, built from these docs by a Drics program.
+- README rewritten as a short front page; the language tour moved to `docs/guide/language.md`;
+  `docs/BENCHMARKS.md`; the logo and its guide.
+- The speed suite has 20 programs; the preview targets approved.
+- DricsBench: 200 tasks (171–200 added; 135 and 138 fixed); Runs 11 and 12; the guide for
+  models answers what Run 12's models spent thinking on.
+- RFC 0014 drafted: an interpreter at least as fast as CPython.
+- Contributors: CONTRIBUTING, the code of conduct, governance, issue and pull request templates,
+  starter issues, the Roadmap to 1.0 board.
+- The repositories are public on GitHub, in the `drics-lang` organization; CI on Linux and
+  Windows, pinned to Rust 1.97.1; macOS removed (no runner available).
+- This file.
+
+## 0.9.25: December 24, 2026
+
+Tests 641 → 679.
+
+- **Language:** strict positivity for recursive types (**E107**, F-11, option 1): a type that
+  holds a function taking itself is rejected at check time.
+- **Tools:** `drics fix FILE --edition YEAR` and `[package] edition` in `drics.toml`; LSP
+  completion; the agent skill.
+- **Native:** `exp`, `ln`, `sin`, `cos` and `pow` call the interpreter's Rust functions, so
+  native results match the VM to the bit (GCC folded `cos(123456.0)` one bit off at `-O2`).
+
+## 0.9.18 to 0.9.24
+
+From the per-version table in [docs/gates/G3.md](docs/gates/G3.md); the full rows, with what each
+needs approved, are in [docs/APPROVALS.md](docs/APPROVALS.md).
+
+- **0.9.24** (tests → 641): `std.cli`; the derived intrinsic `__fields`; `-- --help`; HTTP
+  response parser fixes and the security review's fixes G1–G4; the parser fuzz campaign.
+- **0.9.23** (→ 617): LSP references and rename; `drics build -g` (DWARF);
+  `drics run --profile`.
+- **0.9.22** (→ 605): doc comments; `drics doc`; `drics test --doc`, `--filter`, `--list`, `-j`
+  with per-test isolation, `--coverage`; the std API pages.
+- **0.9.21** (→ 597): the HTTP server and `std.tcp` (11 `Net` intrinsics), `Net.listen` grants,
+  **R711**.
+- **0.9.20** (→ 568): the `Proc` effect and `Proc:PROGRAM` grants (**E702**, **W700**, **R709**,
+  **R710**); `std.proc`; `http.text`.
+- **0.9.19** (→ 548): the `Net` effect and its grants (**E443**, **R703**–**R708**); HTTPS and
+  SSRF defaults; trace redaction; `std.url`.
+- **0.9.18** (→ 511): a native `return` copy fix (security); the checker differential test and
+  its classification rules.
+
+Versions before 0.9.18 are described in [docs/PLAN.md](docs/PLAN.md) and
+[docs/REVIEW.md](docs/REVIEW.md).

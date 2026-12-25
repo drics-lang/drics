@@ -126,6 +126,7 @@ cargo test                                                  # the prototype's ow
 | [Drics for AI models](docs/guide/drics-for-models.md), [`llms.txt`](llms.txt) | What AI models read |
 | [Benchmarks](docs/BENCHMARKS.md) | Speed, memory and AI results |
 | [Design plan](docs/PLAN.md), [RFCs](rfcs/) | Why the language is the way it is |
+| [Version history](CHANGELOG.md) | What changed in each version |
 
 ## Project status
 
