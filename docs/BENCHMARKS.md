@@ -91,40 +91,39 @@ TypeScript and Go, then runs each answer against hidden tests. A failed answer g
 the compiler's or the test's message. It measures what matters for an AI-native language: the
 **successful tasks per token**, not the shortest syntax.
 
-### Latest run (Run 11, December 24, 2026)
+### Latest run (Run 12, December 25, 2026)
 
 55 tasks (001–055), one sample per task, three models (`claude-haiku-5-5`, `claude-sonnet-5-5`,
-`claude-opus-5-5`), Drics 0.9.25 with its model guide
+`claude-opus-5-5`), Drics at commit 1da945c with its model guide
 ([docs/guide/drics-for-models.md](guide/drics-for-models.md)) in the system prompt.
 
-| Language | First try (haiku / sonnet / opus) | After one retry | Cost relative to Python (haiku, sonnet, opus) |
-|---|---|---|---|
-| **Drics** | 52 / 55 / 55 | **55 / 55 / 55** | 1.51, 1.40, 1.17 |
-| Python | 55 / 55 / 55 | 55 / 55 / 55 | 1, 1, 1 |
-| Rust | 55 / 55 / 55 | 55 / 55 / 55 | 1.27, 1.14, 1.21 |
-| TypeScript | 55 / 55 / 55 | 55 / 55 / 55 | 1.34, 1.12, 1.09 |
-| Go | 55 / 55 / 55 | 55 / 55 / 55 | 1.03, 1.00, 0.87 |
+| Language | First try (haiku / sonnet / opus) | After one retry | Cost relative to Python (haiku, sonnet, opus) | Run 11 |
+|---|---|---|---|---|
+| **Drics** | 54 / 54 / 55 | **55 / 55 / 55** | 1.53, 1.37, **1.03** | 1.51, 1.40, 1.17 |
+| Python | 55 / 55 / 55 | 55 / 55 / 55 | 1, 1, 1 | 1, 1, 1 |
+| Rust | 55 / 55 / 55 | 55 / 55 / 55 | 1.32, 1.10, 1.21 | 1.27, 1.14, 1.21 |
+| TypeScript | 55 / 55 / 55 | 55 / 55 / 55 | 1.38, 1.08, 0.94 | 1.34, 1.12, 1.09 |
+| Go | 55 / 55 / 55 | 55 / 55 / 55 | 1.10, 1.01, 0.82 | 1.03, 1.00, 0.87 |
 
-- **Correctness:** every model finished every task in Drics after one retry. Haiku's three first-try
-  misses were each fixed by `drics check`'s message (`abs(n)` for `n.abs()`; the literal
-  `-9223372036854775808`; an unclosed `${` in a string).
-- **Cost:** Drics is the most expensive language here. Where the cost comes from (Run 10's
-  per-answer records, the same harness; Run 11 kept only totals):
+- **Correctness:** every model finished every task in Drics after one retry; the two first-try
+  misses were fixed by `drics check`'s message.
+- **Code length:** the models' Drics answers, without comments and tests, are 1.09, 1.09 and 1.06
+  times as long as their Python answers (a rough local count; Run 10 measured 1.14–1.24 with the
+  CLI's count). Run 10's largest gap came from a guide that did not mention BigInt, so every model
+  wrote its own big-number type; today's guide lists it.
+- **Cost:** for opus Drics now costs about what Python does. For haiku and sonnet it is still the
+  most expensive language, and the cause is **thinking**, not code:
 
-  | Per answer | Python thinking | Drics thinking | Python code | Drics code |
-  |---|---|---|---|---|
-  | haiku | 790 | **2,091** | 711 | 576 |
-  | sonnet | 120 | **308** | 405 | 554 |
-  | opus | 130 | **276** | 717 | 674 |
+  | Thinking per answer | Python | Drics | Drics, Run 10 |
+  |---|---|---|---|
+  | haiku | 645 | **1,574** | 2,091 |
+  | sonnet | 116 | **261** | 308 |
+  | opus | 133 | **193** | 276 |
 
-  The models' **code** is about as long in Drics as in Python (shorter for haiku and opus), and
-  the guide in the system prompt is cached, so its ~3,600 tokens cost about a tenth of their
-  size. The extra cost is **thinking**: 2.1–2.6 times as much before a Drics answer, most of it
-  on the hard tasks with data structures (a regex matcher, big-number RPN, a cheapest path, an
-  LRU cache). (The hand-written reference answers are 1.57× Python's tokens, but models do not
-  write that way.) Drics does not yet use fewer tokens than Python or Go, and this page does not
-  claim it does.
-- **Limits:** 55 tasks, one sample each, one vendor's models. The 1.0 goal is 200 tasks.
+  The guide in the system prompt is cached, so its ~3,600 tokens cost about a tenth of their size.
+  Drics does not yet use fewer tokens than Python or Go, and this page does not claim it does.
+- **Limits:** 55 tasks, one sample each, one vendor's models. The 1.0 goal is 200 tasks (all 200
+  now exist, with reference answers in Drics and Python).
 
 Every run, with its prompts, answers and costs: [bench/RESULTS.md](../bench/RESULTS.md).
 

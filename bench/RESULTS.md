@@ -292,6 +292,33 @@ Caveats:
 
 Total spend $51.39.
 
+## Run 12: December 25, 2026, Run 11 again on Drics 1da945c
+
+Runner, tasks, models and languages as Run 11 (`bench/multi2/run_multi2.py`, tasks 001–055, one sample,
+no tools, haiku, sonnet and opus), on Drics at commit 1da945c (`drics` sha256 8aaafeea0268…) with
+`docs/guide/drics-for-models.md` (sha256 49e86175ef09…, the guide Run 11 used) in the system prompt.
+Approved by Hardik ("yes continue approve"). Through the `claude` CLI on his login, with no API key
+set; the CLI's own cost estimate for the 825 answers is $10.88 (an estimate, not a charge). Every
+per-answer record was kept this time. Summary: `bench/results/run12/summary.json`.
+
+| Language | First try, haiku / sonnet / opus | After the retry | Cost / Python: haiku, sonnet, opus | Run 11 |
+|---|---|---|---|---|
+| Drics | 54 / 54 / 55 | 55 / 55 / 55 | **1.53, 1.37, 1.03** | 1.51, 1.40, 1.17 |
+| Python | 55 / 55 / 55 | 55 / 55 / 55 | 1, 1, 1 | 1, 1, 1 |
+| Rust | 55 / 55 / 55 | 55 / 55 / 55 | 1.32, 1.10, 1.21 | 1.27, 1.14, 1.21 |
+| TypeScript | 55 / 55 / 55 | 55 / 55 / 55 | 1.38, 1.08, 0.94 | 1.34, 1.12, 1.09 |
+| Go | 55 / 55 / 55 | 55 / 55 / 55 | 1.10, 1.01, 0.82 | 1.03, 1.00, 0.87 |
+
+- **First-try misses:** haiku 011 and sonnet 049; both fixed by the one retry from `drics check`'s message.
+- **Code length** of the final answers, comments and tests removed, counted locally (a rough
+  tokenizer, no model call): Drics against Python **1.09, 1.09, 1.06** (haiku, sonnet, opus); in
+  Run 10 the models' code was 1.14–1.24× Python's (bench/multi2/density2.py, the CLI's count). The
+  largest single gap of Run 10, task 055 (about 3,000 tokens), came from a guide that did not
+  mention BigInt: every model wrote its own big-number type. Today's guide lists it.
+- **Thinking per answer** (Drics / Python): haiku 1,574 / 645, sonnet 261 / 116, opus 193 / 133.
+  Run 10's Drics figures were 2,091, 308 and 276. Thinking is still most of the extra cost for haiku
+  and sonnet.
+
 ## Run 11: December 24, 2026, Run 10 again on Drics 0.9.25, with Go
 
 Runner: `bench/multi2/run_multi2.py` (Run 10's harness, unchanged; Go added with its Run 8-style
