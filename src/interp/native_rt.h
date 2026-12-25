@@ -481,13 +481,18 @@ static inline S drc_rt_take(RtBuf b) {
 }
 
 static inline int drc_str_eq(S a, S b) {
-    return a == b || (a->len == b->len && memcmp(a->b, b->b, (size_t)a->len) == 0);
+    if (a == b) return 1;
+    if (a->len != b->len) return 0;
+    /* One character, as `cs[i] == "x"` compares in a tokenizer: no call (0.9.26). */
+    if (a->len == 1) return a->b[0] == b->b[0];
+    return memcmp(a->b, b->b, (size_t)a->len) == 0;
 }
 
 /* Rust's order on `str`: bytes, then length. The first bytes decide most comparisons. */
 static inline int drc_str_cmp(S a, S b) {
     if (a->len && b->len && a->b[0] != b->b[0])
         return (unsigned char)a->b[0] < (unsigned char)b->b[0] ? -1 : 1;
+    if (a->len == 1 && b->len == 1) return 0;
     int64_t n = a->len < b->len ? a->len : b->len;
     int c = n ? memcmp(a->b, b->b, (size_t)n) : 0;
     if (c) return c < 0 ? -1 : 1;
@@ -498,8 +503,13 @@ static inline int drc_str_cmp(S a, S b) {
 static S drc_str_cat_owned(S a, S b) {
     int64_t n = a->len + b->len;
     if (a->rc == 1) {
+        /* The block grows to a power of two (0.9.26), so a string built by many `+` is moved
+         * O(log n) times, not once per `+`; the allocator's realloc is then mostly a no-op. A
+         * small string still has at least its DRC_SMALL bytes. */
         size_t need = sizeof(DStr) + (size_t)n + 1;
-        S r = (S)drc_realloc_raw(a, need <= DRC_SMALL ? DRC_SMALL : need);
+        size_t blk = DRC_SMALL;
+        while (blk < need) blk *= 2;
+        S r = (S)drc_realloc_raw(a, blk);
         memcpy(r->b + r->len, b->b, (size_t)b->len);
         r->len = n;
         r->b[n] = 0;
@@ -557,10 +567,24 @@ static void drc_buf_put(DBuf *b, const char *s, size_t n) {
 
 static inline void drc_buf_c(DBuf *b, const char *s) { drc_buf_put(b, s, strlen(s)); }
 
+/* The decimal digits of `v`, written backwards into the end of `t` by hand (0.9.26: snprintf
+ * was most of `to_str()`'s time); returns how many. The magnitude is unsigned, so INT64_MIN
+ * prints too. */
+static size_t drc_int_digits(char t[24], I v) {
+    char *e = t + 24, *p = e;
+    uint64_t m = v < 0 ? 0 - (uint64_t)v : (uint64_t)v;
+    do {
+        *--p = (char)('0' + m % 10);
+        m /= 10;
+    } while (m);
+    if (v < 0) *--p = '-';
+    return (size_t)(e - p);
+}
+
 static void drc_buf_i(DBuf *b, I v) {
     char t[24];
-    int n = snprintf(t, sizeof t, "%" PRId64, v);
-    drc_buf_put(b, t, (size_t)n);
+    size_t n = drc_int_digits(t, v);
+    drc_buf_put(b, t + sizeof t - n, n);
 }
 
 static void drc_buf_f(DBuf *b, F v) {
@@ -624,8 +648,8 @@ static void drc_print_s(S s, FILE *f) {
 
 static S drc_int_str(I v) {
     char t[24];
-    int n = snprintf(t, sizeof t, "%" PRId64, v);
-    return drc_str_of(t, (size_t)n);
+    size_t n = drc_int_digits(t, v);
+    return drc_str_of(t + sizeof t - n, n);
 }
 
 /* ---------- lists: a counted header with typed items ---------- */

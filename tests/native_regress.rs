@@ -649,3 +649,27 @@ fn main() uses Io {
 "#,
     );
 }
+
+/// 0.9.26: `Int.to_str()` and `${}` of an Int write their digits by hand (no snprintf), a
+/// string that `+` grows keeps a power-of-two block, and `==` and `<` on one-character strings
+/// compare the byte directly. The extremes of Int, signs, zero, and orders between strings of
+/// one character and longer ones.
+#[test]
+fn integers_print_and_short_strings_compare_as_on_the_vm() {
+    agrees(
+        "ints_strs",
+        r#"fn main() uses Io {
+    let xs = [0, 7, -7, 10, -10, 9223372036854775807, -9223372036854775807 - 1, 1000000, -45]
+    let mut all = ""
+    for x in xs {
+        print("${x} ${x.to_str()} ${x.to_str().len()}")
+        all = all + x.to_str() + ","
+    }
+    print("${all} ${all.len()}")
+    print(["a" < "b", "b" < "a", "a" == "a", "a" < "ab", "ab" < "a", "b" > "ab", "" < "a", "é" > "z"])
+    let cs = "a1 é".chars()
+    print([cs[0] == "a", cs[1] >= "0" and cs[1] <= "9", cs[2] == " ", cs[3] == "é", cs[0] == "ab"])
+}
+"#,
+    );
+}
