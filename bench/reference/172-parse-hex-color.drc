@@ -1,0 +1,34 @@
+type Rgb {
+    r: Int
+    g: Int
+    b: Int
+}
+
+fn hex_value(c: Str) -> Option<Int> {
+    let digits = "0123456789abcdef"
+    digits.index_of(c.lower()).and_then(fn(k: Int) -> Option<Int> {
+        if c.len() == 1 and k < 16 { Some(k) } else { None }
+    })
+}
+
+fn parse_hex_color(s: Str) -> Result<Rgb, Str> {
+    let t = s.trim()
+    if not t.starts_with("#") {
+        return Err("missing #")
+    }
+    let cs = t.chars().drop(1)
+    if cs.len() != 3 and cs.len() != 6 {
+        return Err("bad length")
+    }
+    let mut vals: List<Int> = []
+    for c in cs {
+        match hex_value(c) {
+            Some(v) => vals.push(v),
+            None => return Err("bad digit ${c}"),
+        }
+    }
+    if vals.len() == 3 {
+        return Ok(Rgb { r: vals[0] * 17, g: vals[1] * 17, b: vals[2] * 17 })
+    }
+    Ok(Rgb { r: vals[0] * 16 + vals[1], g: vals[2] * 16 + vals[3], b: vals[4] * 16 + vals[5] })
+}

@@ -1,0 +1,426 @@
+{
+ "py": {
+  "sigs": [
+   "def find_on_path(var_name: str, name: str) -> str  # raises ValueError on error"
+  ],
+  "description": "Look for the file name along the search path held by the environment variable var_name, as a shell looks for a command along PATH. First, name must not be empty and must not contain \"/\", or ValueError(\"bad name\"). Then the variable must be set, or ValueError(\"VAR is not set\") (VAR is the variable's name). Its value is a list of directories separated by \":\"; an empty entry means \".\". For each entry in order the candidate path is the entry, \"/\" and name, except that an entry that already ends with \"/\" gets no second \"/\" (\"./\" gives \"./NAME\"). Return the first candidate that can be read as a text file, exactly as built (relative paths are relative to the current directory). If none can, return ValueError(\"NAME not found\"). A set but empty variable is one empty entry. The function reads environment variables and reads files; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'DRICSBENCH_H183_A'",
+    "'tool'"
+   ],
+   "2": [
+    "'DRICSBENCH_H183_UNSET'",
+    "'tool'"
+   ],
+   "3": [
+    "'DRICSBENCH_H183_C'",
+    "'tool'"
+   ],
+   "4": [
+    "'DRICSBENCH_H183_B'",
+    "'tool'"
+   ],
+   "5": [
+    "'DRICSBENCH_H183_D'",
+    "'tool'"
+   ],
+   "6": [
+    "'DRICSBENCH_H183_E'",
+    "'data.txt'"
+   ],
+   "7": [
+    "'DRICSBENCH_H183_A'",
+    "'missing'"
+   ],
+   "8": [
+    "'DRICSBENCH_H183_UNSET'",
+    "'a/b'"
+   ],
+   "9": [
+    "'DRICSBENCH_H183_A'",
+    "''"
+   ],
+   "10": [
+    "'DRICSBENCH_H183_F'",
+    "'data.txt'"
+   ],
+   "11": [
+    "'DRICSBENCH_H183_G'",
+    "'tool'"
+   ],
+   "12": [
+    "'DRICSBENCH_H183_A'",
+    "'data.txt'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'./tool'"
+   },
+   "2": {
+    "kind": "raises",
+    "message": "'DRICSBENCH_H183_UNSET is not set'"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'tool not found'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "'./tool'"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "'./tool'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "'./data.txt'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'missing not found'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad name'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad name'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "'././data.txt'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "'./tool'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "'./data.txt'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn find_on_path(var_name: &str, name: &str) -> Result<String, String>"
+  ],
+  "description": "Look for the file name along the search path held by the environment variable var_name, as a shell looks for a command along PATH. First, name must not be empty and must not contain \"/\", or Err(\"bad name\"). Then the variable must be set, or Err(\"VAR is not set\") (VAR is the variable's name). Its value is a list of directories separated by \":\"; an empty entry means \".\". For each entry in order the candidate path is the entry, \"/\" and name, except that an entry that already ends with \"/\" gets no second \"/\" (\"./\" gives \"./NAME\"). Return Ok(the first candidate) that can be read as a text file, exactly as built (relative paths are relative to the current directory). If none can, return Err(\"NAME not found\"). A set but empty variable is one empty entry. The function reads environment variables and reads files; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"tool\""
+   ],
+   "2": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"tool\""
+   ],
+   "3": [
+    "\"DRICSBENCH_H183_C\"",
+    "\"tool\""
+   ],
+   "4": [
+    "\"DRICSBENCH_H183_B\"",
+    "\"tool\""
+   ],
+   "5": [
+    "\"DRICSBENCH_H183_D\"",
+    "\"tool\""
+   ],
+   "6": [
+    "\"DRICSBENCH_H183_E\"",
+    "\"data.txt\""
+   ],
+   "7": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"missing\""
+   ],
+   "8": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"a/b\""
+   ],
+   "9": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"\""
+   ],
+   "10": [
+    "\"DRICSBENCH_H183_F\"",
+    "\"data.txt\""
+   ],
+   "11": [
+    "\"DRICSBENCH_H183_G\"",
+    "\"tool\""
+   ],
+   "12": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"data.txt\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(\"./tool\".to_string())"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Err(\"DRICSBENCH_H183_UNSET is not set\".to_string())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"tool not found\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(\"./tool\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Ok(\"./tool\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(\"./data.txt\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"missing not found\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad name\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad name\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(\"././data.txt\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(\"./tool\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(\"./data.txt\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function find_on_path(var_name: string, name: string): string"
+  ],
+  "description": "Look for the file name along the search path held by the environment variable var_name, as a shell looks for a command along PATH. First, name must not be empty and must not contain \"/\", or Error(\"bad name\"). Then the variable must be set, or Error(\"VAR is not set\") (VAR is the variable's name). Its value is a list of directories separated by \":\"; an empty entry means \".\". For each entry in order the candidate path is the entry, \"/\" and name, except that an entry that already ends with \"/\" gets no second \"/\" (\"./\" gives \"./NAME\"). Return the first candidate that can be read as a text file, exactly as built (relative paths are relative to the current directory). If none can, return Error(\"NAME not found\"). A set but empty variable is one empty entry. The function reads environment variables and reads files; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"tool\""
+   ],
+   "2": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"tool\""
+   ],
+   "3": [
+    "\"DRICSBENCH_H183_C\"",
+    "\"tool\""
+   ],
+   "4": [
+    "\"DRICSBENCH_H183_B\"",
+    "\"tool\""
+   ],
+   "5": [
+    "\"DRICSBENCH_H183_D\"",
+    "\"tool\""
+   ],
+   "6": [
+    "\"DRICSBENCH_H183_E\"",
+    "\"data.txt\""
+   ],
+   "7": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"missing\""
+   ],
+   "8": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"a/b\""
+   ],
+   "9": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"\""
+   ],
+   "10": [
+    "\"DRICSBENCH_H183_F\"",
+    "\"data.txt\""
+   ],
+   "11": [
+    "\"DRICSBENCH_H183_G\"",
+    "\"tool\""
+   ],
+   "12": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"data.txt\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_H183_UNSET is not set\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"tool not found\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"./data.txt\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"missing not found\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad name\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad name\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"././data.txt\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "\"./data.txt\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func find_on_path(var_name string, name string) (string, error)"
+  ],
+  "description": "Look for the file name along the search path held by the environment variable var_name, as a shell looks for a command along PATH. First, name must not be empty and must not contain \"/\", or an error \"bad name\". Then the variable must be set, or an error \"VAR is not set\" (VAR is the variable's name). Its value is a list of directories separated by \":\"; an empty entry means \".\". For each entry in order the candidate path is the entry, \"/\" and name, except that an entry that already ends with \"/\" gets no second \"/\" (\"./\" gives \"./NAME\"). Return the first candidate with a nil error that can be read as a text file, exactly as built (relative paths are relative to the current directory). If none can, return an error \"NAME not found\". A set but empty variable is one empty entry. The function reads environment variables and reads files; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"tool\""
+   ],
+   "2": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"tool\""
+   ],
+   "3": [
+    "\"DRICSBENCH_H183_C\"",
+    "\"tool\""
+   ],
+   "4": [
+    "\"DRICSBENCH_H183_B\"",
+    "\"tool\""
+   ],
+   "5": [
+    "\"DRICSBENCH_H183_D\"",
+    "\"tool\""
+   ],
+   "6": [
+    "\"DRICSBENCH_H183_E\"",
+    "\"data.txt\""
+   ],
+   "7": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"missing\""
+   ],
+   "8": [
+    "\"DRICSBENCH_H183_UNSET\"",
+    "\"a/b\""
+   ],
+   "9": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"\""
+   ],
+   "10": [
+    "\"DRICSBENCH_H183_F\"",
+    "\"data.txt\""
+   ],
+   "11": [
+    "\"DRICSBENCH_H183_G\"",
+    "\"tool\""
+   ],
+   "12": [
+    "\"DRICSBENCH_H183_A\"",
+    "\"data.txt\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "2": {
+    "kind": "raises",
+    "message": "\"DRICSBENCH_H183_UNSET is not set\""
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"tool not found\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"./data.txt\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"missing not found\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad name\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad name\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"././data.txt\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"./tool\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "\"./data.txt\""
+   }
+  }
+ }
+}

@@ -1,0 +1,174 @@
+{
+  "id": "185-base-convert",
+  "title": "Convert between number bases",
+  "difficulty": "medium",
+  "description": "digits is an integer written in base from_base: an optional \"-\", then one or more digits, where the digits are 0-9 and then the letters a-z for 10 to 35 (upper-case letters are accepted too). Return it written in base to_base, with lower-case letters, no leading zeros, and a \"-\" in front if it is negative; zero is \"0\" (also for \"-0\"). Leading zeros in the input are allowed. Errors: no digits (the empty text, or \"-\" alone) give Err(\"empty\"); otherwise a character that is not a digit of from_base gives Err(\"bad digit C\"), C being the first such character. Inputs can have hundreds of digits, far more than a 64-bit integer holds, so convert without using fixed-size integers for the value. The function must state the precondition 2 <= from_base <= 36 and 2 <= to_base <= 36 as a `requires` clause, so that a call that breaks it stops the program. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "convert_base",
+    "params": [
+      {
+        "name": "digits",
+        "type": "Str"
+      },
+      {
+        "name": "from_base",
+        "type": "Int"
+      },
+      {
+        "name": "to_base",
+        "type": "Int"
+      }
+    ],
+    "returns": "Result<Str, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [
+    "requires"
+  ],
+  "types": [],
+  "examples": [
+    {
+      "args": [
+        "\"ff\"",
+        "16",
+        "2"
+      ],
+      "expected": "Ok(\"11111111\")"
+    },
+    {
+      "args": [
+        "\"-255\"",
+        "10",
+        "16"
+      ],
+      "expected": "Ok(\"-ff\")"
+    },
+    {
+      "args": [
+        "\"12\"",
+        "2",
+        "10"
+      ],
+      "expected": "Err(\"bad digit 2\")"
+    },
+    {
+      "args": [
+        "\"0\"",
+        "10",
+        "2"
+      ],
+      "expected": "Ok(\"0\")"
+    },
+    {
+      "args": [
+        "\"-0\"",
+        "10",
+        "36"
+      ],
+      "expected": "Ok(\"0\")"
+    },
+    {
+      "args": [
+        "\"\"",
+        "10",
+        "2"
+      ],
+      "expected": "Err(\"empty\")"
+    },
+    {
+      "args": [
+        "\"-\"",
+        "10",
+        "2"
+      ],
+      "expected": "Err(\"empty\")"
+    },
+    {
+      "args": [
+        "\"000123\"",
+        "10",
+        "10"
+      ],
+      "expected": "Ok(\"123\")"
+    },
+    {
+      "args": [
+        "\"ZZ\"",
+        "36",
+        "10"
+      ],
+      "expected": "Ok(\"1295\")"
+    },
+    {
+      "args": [
+        "\"zZ\"",
+        "36",
+        "2"
+      ],
+      "expected": "Ok(\"10100001111\")"
+    },
+    {
+      "args": [
+        "\"1-0\"",
+        "10",
+        "10"
+      ],
+      "expected": "Err(\"bad digit -\")"
+    },
+    {
+      "args": [
+        "\"10\"",
+        "37",
+        "10"
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "\"10\"",
+        "10",
+        "1"
+      ],
+      "fails_with": "R001"
+    },
+    {
+      "args": [
+        "\"999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"",
+        "10",
+        "36"
+      ],
+      "expected": "Ok(\"fhgyjdfcg6gdhptjcz58mgsdmsuzfpvuuvsrw11lffbogqixz7tnpfqmn9a0y66gdzz9y9c0sf5gek89f0q542dms1q1dpk6v2wgricv6crldq37st1mg3olbmwww5tp3ybm6smp83k37dz82g94jrml9paduhdry0rv2y273h3sc7pv162s6ohqc02bky29r\")"
+    },
+    {
+      "args": [
+        "\"-11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\"",
+        "2",
+        "10"
+      ],
+      "expected": "Ok(\"-3273390607896141870013189696827599152216642046043064789483291368096133796404674554883270092325904157150886684127560071009217256545885393053328527589375\")"
+    },
+    {
+      "args": [
+        "\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"",
+        "36",
+        "7"
+      ],
+      "expected": "Ok(\"156035444454503213152454465331104004004406544356202441140201041642644546413655300031603536566600134454466634541201042450132462114622023643406122114436560013554501305160010630526546436434216023104566536425054336114453463360140463346355326164463034604533164150453343111161135064565233162052252256431062164516011263153525035254150344221535061303550255515214250553356222560\")"
+    },
+    {
+      "args": [
+        "\"12 3\"",
+        "10",
+        "10"
+      ],
+      "expected": "Err(\"bad digit  \")"
+    }
+  ],
+  "tags": [
+    "strings",
+    "arithmetic",
+    "big-numbers",
+    "contracts"
+  ]
+}

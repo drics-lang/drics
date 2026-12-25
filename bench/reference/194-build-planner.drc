@@ -1,0 +1,113 @@
+type Rule {
+    target: Str
+    deps: List<Str>
+}
+
+fn parse_rules(text: Str) -> Result<List<Rule>, Str> {
+    let mut rules: List<Rule> = []
+    let mut seen: Set<Str> = Set()
+    for (k, raw) in text.split("\n").enumerate() {
+        let n = k + 1
+        let line = trim_spaces(raw)
+        if line.is_empty() or line.starts_with("#") {
+            continue
+        }
+        let (head, rest) = line.split_once(":").ok_or("line ${n}: missing colon")?
+        let target = trim_spaces(head)
+        if target.is_empty() or target.contains(" ") {
+            return Err("line ${n}: bad target")
+        }
+        if seen.contains(target) {
+            return Err("line ${n}: duplicate target ${target}")
+        }
+        seen.insert(target)
+        rules.push(Rule { target, deps: rest.split(" ").filter(fn(w) { w != "" }) })
+    }
+    Ok(rules)
+}
+
+fn trim_spaces(s: Str) -> Str {
+    let cs = s.chars()
+    let mut a = 0
+    let mut b = cs.len()
+    while a < b and cs[a] == " " {
+        a += 1
+    }
+    while b > a and cs[b - 1] == " " {
+        b -= 1
+    }
+    cs.slice(a, b).join("")
+}
+
+fn all_digits(s: Str) -> Bool {
+    s.len() >= 1 and s.len() <= 15 and s.chars().all(fn(c) { c >= "0" and c <= "9" })
+}
+
+type Plan {
+    rules: Map<Str, List<Str>>
+    stamps: Map<Str, Int>
+    // name -> (rebuilt, stamp); a name being visited is in `active`
+    done: Map<Str, (Bool, Int)>
+    active: Set<Str>
+    order: List<Str>
+}
+
+fn visit(plan: Plan, name: Str) -> Result<Plan, Str> {
+    if plan.done.contains(name) {
+        return Ok(plan)
+    }
+    if plan.active.contains(name) {
+        return Err("cycle at ${name}")
+    }
+    let mut p = plan
+    match p.rules.get(name) {
+        None => {
+            let t = p.stamps.get(name).ok_or("no rule or stamp for ${name}")?
+            p.done[name] = (false, t)
+            Ok(p)
+        },
+        Some(deps) => {
+            p.active.insert(name)
+            for d in deps {
+                p = visit(p, d)?
+            }
+            p.active.remove(name)
+            let mine = p.stamps.get(name)
+            let mut rebuild = mine.is_none()
+            let t = mine.unwrap_or(0)
+            for d in deps {
+                let (r, dt) = p.done[d]
+                if r or dt > t {
+                    rebuild = true
+                }
+            }
+            if rebuild {
+                p.order.push(name)
+            }
+            p.done[name] = (rebuild, t)
+            Ok(p)
+        },
+    }
+}
+
+fn plan_build(rules_path: Str, stamps_path: Str, goal: Str) -> Result<List<Str>, Str> uses File {
+    let rules_text = read_file(rules_path).or_err("cannot read ${rules_path}")?
+    let stamps_text = read_file(stamps_path).or_err("cannot read ${stamps_path}")?
+    let mut rules: Map<Str, List<Str>> = Map()
+    for r in parse_rules(rules_text)? {
+        rules[r.target] = r.deps
+    }
+    let mut stamps: Map<Str, Int> = Map()
+    for (k, raw) in stamps_text.split("\n").enumerate() {
+        let ws = raw.split(" ").filter(fn(w) { w != "" })
+        if ws.is_empty() {
+            continue
+        }
+        if ws.len() != 2 or not all_digits(ws[1]) {
+            return Err("stamps line ${k + 1}: bad line")
+        }
+        stamps[ws[0]] = ws[1].parse_int()?
+    }
+    let plan = Plan { rules, stamps, done: Map(), active: Set(), order: [] }
+    Ok(visit(plan, goal)?.order)
+}

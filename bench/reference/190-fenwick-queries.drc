@@ -1,0 +1,68 @@
+enum Query {
+    Add(Int, Int),
+    Assign(Int, Int),
+    RangeSum(Int, Int),
+}
+
+// The sum of the first i items (positions 0 to i - 1) of the Fenwick tree.
+fn prefix(tree: List<Int>, i: Int) -> Int {
+    let mut s = 0
+    let mut k = i
+    while k > 0 {
+        s += tree[k]
+        k -= low_bit(k)
+    }
+    s
+}
+
+// The lowest set bit of k > 0, without bit operators.
+fn low_bit(k: Int) -> Int {
+    let mut b = 1
+    while k / b % 2 == 0 {
+        b = b * 2
+    }
+    b
+}
+
+fn run_queries(n: Int, queries: List<Query>) -> Result<List<Int>, Str> {
+    let mut tree: List<Int> = range(0, n + 1).map(fn(_i) { 0 })
+    let mut vals: List<Int> = range(0, n).map(fn(_i) { 0 })
+    let mut out: List<Int> = []
+    for (q, query) in queries.enumerate() {
+        let mut pos = 0
+        let mut delta = 0
+        match query {
+            RangeSum(lo, hi) => {
+                if lo < 0 or lo >= n or hi < 0 or hi >= n {
+                    return Err("bad index at ${q}")
+                }
+                if lo > hi {
+                    return Err("bad range at ${q}")
+                }
+                out.push(prefix(tree, hi + 1) - prefix(tree, lo))
+                continue
+            },
+            Add(i, d) => {
+                if i < 0 or i >= n {
+                    return Err("bad index at ${q}")
+                }
+                pos = i
+                delta = d
+            },
+            Assign(i, v) => {
+                if i < 0 or i >= n {
+                    return Err("bad index at ${q}")
+                }
+                pos = i
+                delta = v - vals[i]
+            },
+        }
+        vals[pos] = vals[pos] + delta
+        let mut k = pos + 1
+        while k <= n {
+            tree[k] = tree[k] + delta
+            k += low_bit(k)
+        }
+    }
+    Ok(out)
+}

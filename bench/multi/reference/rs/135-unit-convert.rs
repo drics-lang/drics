@@ -1,5 +1,5 @@
 #[derive(Debug, Clone, PartialEq)]
-struct Unit {
+struct UnitInfo {
     dim: Dim,
     scale: i64,
 }
@@ -11,7 +11,7 @@ enum Dim {
     Time,
 }
 
-fn unit_info(name: &str) -> Option<Unit> {
+fn unit_info(name: &str) -> Option<UnitInfo> {
     let (dim, scale) = match name {
         "mm" => (Dim::Length, 1),
         "cm" => (Dim::Length, 10),
@@ -26,7 +26,7 @@ fn unit_info(name: &str) -> Option<Unit> {
         "day" => (Dim::Time, 86400),
         _ => return None,
     };
-    Some(Unit { dim, scale })
+    Some(UnitInfo { dim, scale })
 }
 
 fn gcd(mut a: i64, mut b: i64) -> i64 {
@@ -46,7 +46,7 @@ fn format_ratio(num: i64, den: i64) -> String {
     if q == 1 { p.to_string() } else { format!("{p}/{q}") }
 }
 
-fn check_unit<'a>(w: &'a str, first: &mut Option<(&'a str, Dim)>) -> Result<Unit, String> {
+fn check_unit<'a>(w: &'a str, first: &mut Option<(&'a str, Dim)>) -> Result<UnitInfo, String> {
     let u = unit_info(w).ok_or(format!("unknown unit {w}"))?;
     match first {
         None => *first = Some((w, u.dim)),

@@ -1,0 +1,422 @@
+{
+  "id": "197-cron-next",
+  "title": "When does a cron schedule fire next",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Write two functions for cron schedules, all in UTC.\n\nA schedule has 5 fields separated by one or more spaces (leading and trailing spaces ignored), or ValueError(\"expected 5 fields\"): minute (0-59), hour (0-23), day of the month (1-31), month (1-12) and day of the week (0-6, 0 is Sunday). A field is a list of items separated by \",\"; an item is \"*\" (every value of the field), a number N, or a range N-M, optionally followed by \"/S\" for a step: \"*/S\" and \"N-M/S\" take every S-th value from the start (N, N + S, ... up to M, or from the field's smallest value for \"*\"), and \"N/S\" means N-MAX/S, MAX being the field's largest value. Numbers are 1 or 2 ASCII digits. An item that does not have this form, a value outside the field's range, N > M, or S = 0 makes the field bad: ValueError(\"bad minute field\"), ValueError(\"bad hour field\"), ValueError(\"bad day field\"), ValueError(\"bad month field\") or ValueError(\"bad weekday field\"), for the first bad field from the left. A time matches the schedule when its minute, hour, day, month and weekday are all in their fields' values (unlike classic cron, the day of the month and the day of the week must both match).\n\ncron_next(expr, after) returns the first matching time strictly after the time after, as \"YYYY-MM-DD HH:MM\". after must have exactly that form (16 characters, digits elsewhere, \"-\" at positions 4 and 7, a space at 10, \":\" at 13) and be a real time with a year from 1970 to 9990, or ValueError(\"bad time\"); the schedule is checked first. Only the day of after and the 2,922 days after it are searched (about eight years): if no time in them matches, return ValueError(\"no match\"). Years follow the Gregorian calendar (a year divisible by 4 is a leap year, except years divisible by 100 that are not divisible by 400); 1970-01-01 was a Thursday.\n\ncron_due_now(expr) parses expr (with the errors above), reads the current time from the clock once, and returns true when the current minute (UTC) matches, false otherwise. It must read the clock and nothing else; cron_next must be pure. `cron_next` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. `cron_due_now` reads the clock; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "signatures": [
+    "def cron_next(expr: str, after: str) -> str:  # raises ValueError on error",
+    "def cron_due_now(expr: str) -> bool:  # raises ValueError on error"
+  ],
+  "functions": [
+    {
+      "name": "cron_next",
+      "nparams": 2,
+      "params": [
+        "expr",
+        "after"
+      ]
+    },
+    {
+      "name": "cron_due_now",
+      "nparams": 1,
+      "params": [
+        "expr"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "cron_next",
+      "args": [
+        "'30 9 * * 1-5'",
+        "'2026-12-25 10:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2026-12-28 09:30'"
+      },
+      "display": "cron_next('30 9 * * 1-5', '2026-12-25 10:00') == '2026-12-28 09:30'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 29 2 *'",
+        "'2025-03-01 00:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2028-02-29 00:00'"
+      },
+      "display": "cron_next('0 0 29 2 *', '2025-03-01 00:00') == '2028-02-29 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'expected 5 fields'"
+      },
+      "display": "cron_next('* * * *', '2026-01-01 00:00')  # raises ValueError('expected 5 fields')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'*/15 * * * *'",
+        "'2026-12-31 23:59'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2027-01-01 00:00'"
+      },
+      "display": "cron_next('*/15 * * * *', '2026-12-31 23:59') == '2027-01-01 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 12 1 1 *'",
+        "'2026-01-01 12:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2027-01-01 12:00'"
+      },
+      "display": "cron_next('0 12 1 1 *', '2026-01-01 12:00') == '2027-01-01 12:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 29 2 1'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'no match'"
+      },
+      "display": "cron_next('0 0 29 2 1', '2026-01-01 00:00')  # raises ValueError('no match')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 31 4 *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'no match'"
+      },
+      "display": "cron_next('0 0 31 4 *', '2026-01-01 00:00')  # raises ValueError('no match')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'5/20 3-4 * * 0'",
+        "'1970-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'1970-01-04 03:05'"
+      },
+      "display": "cron_next('5/20 3-4 * * 0', '1970-01-01 00:00') == '1970-01-04 03:05'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'  59 23 31 12 *  '",
+        "'9990-12-31 23:59'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'9991-12-31 23:59'"
+      },
+      "display": "cron_next('  59 23 31 12 *  ', '9990-12-31 23:59') == '9991-12-31 23:59'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'60 * * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad minute field'"
+      },
+      "display": "cron_next('60 * * * *', '2026-01-01 00:00')  # raises ValueError('bad minute field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* 24 * * *'",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad hour field'"
+      },
+      "display": "cron_next('* 24 * * *', 'x')  # raises ValueError('bad hour field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * 0 * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad day field'"
+      },
+      "display": "cron_next('* * 0 * *', '2026-01-01 00:00')  # raises ValueError('bad day field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * 13 *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad month field'"
+      },
+      "display": "cron_next('* * * 13 *', '2026-01-01 00:00')  # raises ValueError('bad month field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * * 7'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad weekday field'"
+      },
+      "display": "cron_next('* * * * 7', '2026-01-01 00:00')  # raises ValueError('bad weekday field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'5-1 * * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad minute field'"
+      },
+      "display": "cron_next('5-1 * * * *', '2026-01-01 00:00')  # raises ValueError('bad minute field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'*/0 * * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad minute field'"
+      },
+      "display": "cron_next('*/0 * * * *', '2026-01-01 00:00')  # raises ValueError('bad minute field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'1,,2 * * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad minute field'"
+      },
+      "display": "cron_next('1,,2 * * * *', '2026-01-01 00:00')  # raises ValueError('bad minute field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'001 * * * *'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad minute field'"
+      },
+      "display": "cron_next('001 * * * *', '2026-01-01 00:00')  # raises ValueError('bad minute field')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * * *'",
+        "'2026-02-30 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad time'"
+      },
+      "display": "cron_next('* * * * *', '2026-02-30 00:00')  # raises ValueError('bad time')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * * *'",
+        "'2026-1-01 00:00'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad time'"
+      },
+      "display": "cron_next('* * * * *', '2026-1-01 00:00')  # raises ValueError('bad time')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * * *'",
+        "'1969-12-31 23:59'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad time'"
+      },
+      "display": "cron_next('* * * * *', '1969-12-31 23:59')  # raises ValueError('bad time')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'* * * * *'",
+        "'2024-02-29 23:59'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2024-03-01 00:00'"
+      },
+      "display": "cron_next('* * * * *', '2024-02-29 23:59') == '2024-03-01 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 1 3 *'",
+        "'2100-02-28 12:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2100-03-01 00:00'"
+      },
+      "display": "cron_next('0 0 1 3 *', '2100-02-28 12:00') == '2100-03-01 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 29 2 *'",
+        "'2096-03-01 00:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2104-02-29 00:00'"
+      },
+      "display": "cron_next('0 0 29 2 *', '2096-03-01 00:00') == '2104-02-29 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'10,5,*/30 */12 13 * 5'",
+        "'2026-01-01 00:00'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2026-02-13 00:00'"
+      },
+      "display": "cron_next('10,5,*/30 */12 13 * 5', '2026-01-01 00:00') == '2026-02-13 00:00'"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'0 0 * * *'",
+        "'2026-01-01 00:00 '"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad time'"
+      },
+      "display": "cron_next('0 0 * * *', '2026-01-01 00:00 ')  # raises ValueError('bad time')"
+    },
+    {
+      "call": "cron_next",
+      "args": [
+        "'1-5/2,40 0 1 1 *'",
+        "'2026-01-01 00:02'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2026-01-01 00:03'"
+      },
+      "display": "cron_next('1-5/2,40 0 1 1 *', '2026-01-01 00:02') == '2026-01-01 00:03'"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'* * * * *'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "True"
+      },
+      "display": "cron_due_now('* * * * *') == True"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'0 0 31 2 *'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "False"
+      },
+      "display": "cron_due_now('0 0 31 2 *') == False"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'x'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'expected 5 fields'"
+      },
+      "display": "cron_due_now('x')  # raises ValueError('expected 5 fields')"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'* * * * 0-6'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "True"
+      },
+      "display": "cron_due_now('* * * * 0-6') == True"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'* * 30 2 *'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "False"
+      },
+      "display": "cron_due_now('* * 30 2 *') == False"
+    },
+    {
+      "call": "cron_due_now",
+      "args": [
+        "'* * * 99 *'"
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "'bad month field'"
+      },
+      "display": "cron_due_now('* * * 99 *')  # raises ValueError('bad month field')"
+    }
+  ],
+  "spared": []
+}

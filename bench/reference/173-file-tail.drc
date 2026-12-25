@@ -1,0 +1,18 @@
+fn tail_lines(path: Str, n: Int) -> Result<List<Str>, Str> uses File {
+    if n < 0 {
+        return Err("bad count")
+    }
+    let text = read_file(path).or_err("cannot read ${path}")?
+    if text.is_empty() {
+        return Ok([])
+    }
+    let mut lines = text.split("\n")
+    if text.ends_with("\n") {
+        lines.pop()
+    }
+    let cleaned = lines.map(fn(l) { l.strip_suffix("\r").unwrap_or(l) })
+    if n >= cleaned.len() {
+        return Ok(cleaned)
+    }
+    Ok(cleaned.slice_from(cleaned.len() - n))
+}

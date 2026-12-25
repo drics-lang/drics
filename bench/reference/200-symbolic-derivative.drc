@@ -1,0 +1,95 @@
+enum Expr {
+    Num(Int),
+    Var(Str),
+    Add(Expr, Expr),
+    Mul(Expr, Expr),
+    Pow(Expr, Int),
+}
+
+fn derive(e: Expr, v: Str) -> Expr {
+    match e {
+        Num(_) => Num(0),
+        Var(name) => if name == v { Num(1) } else { Num(0) },
+        Add(a, b) => Add(derive(a, v), derive(b, v)),
+        Mul(a, b) => Add(Mul(derive(a, v), b), Mul(a, derive(b, v))),
+        Pow(a, k) => Mul(Mul(Num(k), Pow(a, k - 1)), derive(a, v)),
+    }
+}
+
+fn is_num(e: Expr, n: Int) -> Bool {
+    match e { Num(m) => m == n, _ => false }
+}
+
+fn simplify(e: Expr) -> Expr {
+    match e {
+        Add(l, r) => {
+            let a = simplify(l)
+            let b = simplify(r)
+            match (a, b) {
+                (Num(x), Num(y)) => return Num(x + y),
+                _ => {},
+            }
+            if is_num(a, 0) { b } else if is_num(b, 0) { a } else { Add(a, b) }
+        },
+        Mul(l, r) => {
+            let a = simplify(l)
+            let b = simplify(r)
+            match (a, b) {
+                (Num(x), Num(y)) => return Num(x * y),
+                _ => {},
+            }
+            if is_num(a, 0) or is_num(b, 0) {
+                Num(0)
+            } else if is_num(a, 1) {
+                b
+            } else if is_num(b, 1) {
+                a
+            } else {
+                Mul(a, b)
+            }
+        },
+        Pow(base, k) => {
+            let a = simplify(base)
+            if k == 0 {
+                return Num(1)
+            }
+            if k == 1 {
+                return a
+            }
+            match a {
+                Num(x) => if k > 0 { Num(x.pow(k)) } else { Pow(a, k) },
+                _ => Pow(a, k),
+            }
+        },
+        _ => e,
+    }
+}
+
+fn prec(e: Expr) -> Int {
+    match e {
+        Add(_, _) => 1,
+        Mul(_, _) => 2,
+        Pow(_, _) => 3,
+        Num(n) => if n < 0 { 0 } else { 4 },
+        Var(_) => 4,
+    }
+}
+
+fn wrap(e: Expr, p: Int) -> Str {
+    let s = to_text(e)
+    if prec(e) < p { "(" + s + ")" } else { s }
+}
+
+fn to_text(e: Expr) -> Str {
+    match e {
+        Num(n) => n.to_str(),
+        Var(name) => name,
+        Add(a, b) => wrap(a, 1) + " + " + wrap(b, 2),
+        Mul(a, b) => wrap(a, 2) + " * " + wrap(b, 3),
+        Pow(a, k) => wrap(a, 4) + "^" + k.to_str(),
+    }
+}
+
+fn derivative_text(e: Expr, v: Str) -> Str {
+    to_text(simplify(derive(e, v)))
+}

@@ -1,0 +1,36 @@
+fn digit_value(c: Str) -> Int {
+    let k = "0123456789abcdefghijklmnopqrstuvwxyz".index_of(c.lower())
+    if c.len() != 1 { -1 } else { k.unwrap_or(-1) }
+}
+
+fn convert_base(digits: Str, from_base: Int, to_base: Int) -> Result<Str, Str>
+    requires from_base >= 2 and from_base <= 36 and to_base >= 2 and to_base <= 36
+{
+    let neg = digits.starts_with("-")
+    let body = if neg { digits.slice_from(1) } else { digits }
+    if body.is_empty() {
+        return Err("empty")
+    }
+    let fb = big(from_base)
+    let mut v = big(0)
+    for c in body.chars() {
+        let k = digit_value(c)
+        if k < 0 or k >= from_base {
+            return Err("bad digit ${c}")
+        }
+        v = v * fb + big(k)
+    }
+    if v == big(0) {
+        return Ok("0")
+    }
+    let tb = big(to_base)
+    let names = "0123456789abcdefghijklmnopqrstuvwxyz".chars()
+    let mut out: List<Str> = []
+    while v > big(0) {
+        let d = (v % tb).to_int().unwrap_or(0)
+        out.push(names[d])
+        v = v / tb
+    }
+    let text = out.reverse().join("")
+    Ok(if neg { "-" + text } else { text })
+}

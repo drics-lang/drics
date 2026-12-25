@@ -1,0 +1,92 @@
+fn unsorted_at<T: Ord>(xs: List<T>) -> Option<Int> {
+    for i in range(1, xs.len()) {
+        if xs[i] <= xs[i - 1] {
+            return Some(i)
+        }
+    }
+    None
+}
+
+// One linear merge for every operation: `keep_a`, `keep_b` and `keep_both` say which items stay.
+fn merge<T: Ord>(a: List<T>, b: List<T>, keep_a: Bool, keep_b: Bool, keep_both: Bool) -> List<T> {
+    let mut out: List<T> = []
+    let mut i = 0
+    let mut j = 0
+    while i < a.len() and j < b.len() {
+        if a[i] < b[j] {
+            if keep_a {
+                out.push(a[i])
+            }
+            i += 1
+        } else if b[j] < a[i] {
+            if keep_b {
+                out.push(b[j])
+            }
+            j += 1
+        } else {
+            if keep_both {
+                out.push(a[i])
+            }
+            i += 1
+            j += 1
+        }
+    }
+    if keep_a {
+        out = out + a.slice_from(i)
+    }
+    if keep_b {
+        out = out + b.slice_from(j)
+    }
+    out
+}
+
+fn set_op<T: Ord>(a: List<T>, b: List<T>, op: Str) -> Result<List<T>, Str> {
+    let flags = match op {
+        "union" => (true, true, true),
+        "intersection" => (false, false, true),
+        "difference" => (true, false, false),
+        "symmetric" => (true, true, false),
+        _ => return Err("unknown op ${op}"),
+    }
+    if let Some(i) = unsorted_at(a) {
+        return Err("a is not sorted at ${i}")
+    }
+    if let Some(i) = unsorted_at(b) {
+        return Err("b is not sorted at ${i}")
+    }
+    Ok(merge(a, b, flags.0, flags.1, flags.2))
+}
+
+fn set_op_int(a: List<Int>, b: List<Int>, op: Str) -> Result<List<Int>, Str> {
+    set_op(a, b, op)
+}
+
+fn set_op_str(a: List<Str>, b: List<Str>, op: Str) -> Result<List<Str>, Str> {
+    set_op(a, b, op)
+}
+
+fn union_all_int(lists: List<List<Int>>) -> Result<List<Int>, Str> {
+    for (k, xs) in lists.enumerate() {
+        if let Some(i) = unsorted_at(xs) {
+            return Err("list ${k} is not sorted at ${i}")
+        }
+    }
+    // Pairwise in rounds: each round halves the number of lists.
+    let mut round = lists
+    if round.is_empty() {
+        return Ok([])
+    }
+    while round.len() > 1 {
+        let mut next: List<List<Int>> = []
+        let mut k = 0
+        while k + 1 < round.len() {
+            next.push(merge(round[k], round[k + 1], true, true, true))
+            k += 2
+        }
+        if k < round.len() {
+            next.push(round[k])
+        }
+        round = next
+    }
+    Ok(round[0])
+}

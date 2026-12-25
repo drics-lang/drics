@@ -1,0 +1,440 @@
+{
+  "id": "200-symbolic-derivative",
+  "title": "Symbolic derivatives",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Num:\n    value: int\n\n@dataclass\nclass Var:\n    name: str\n\n@dataclass\nclass Add:\n    left: Expr\n    right: Expr\n\n@dataclass\nclass Mul:\n    left: Expr\n    right: Expr\n\n@dataclass\nclass Pow:\n    base: Expr\n    exp: int\n\nExpr = Num | Var | Add | Mul | Pow\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "signatures": [
+    "def derivative_text(e: Expr, v: str) -> str:",
+    "def derive(e: Expr, v: str) -> Expr:",
+    "def simplify(e: Expr) -> Expr:",
+    "def to_text(e: Expr) -> str:"
+  ],
+  "functions": [
+    {
+      "name": "derivative_text",
+      "nparams": 2,
+      "params": [
+        "e",
+        "v"
+      ]
+    },
+    {
+      "name": "derive",
+      "nparams": 2,
+      "params": [
+        "e",
+        "v"
+      ]
+    },
+    {
+      "name": "simplify",
+      "nparams": 1,
+      "params": [
+        "e"
+      ]
+    },
+    {
+      "name": "to_text",
+      "nparams": 1,
+      "params": [
+        "e"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "derivative_text",
+      "args": [
+        "Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x')))",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'3 * x^2 + 2'"
+      },
+      "display": "derivative_text(Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x'))), 'x') == '3 * x^2 + 2'"
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x')))",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Add(left=Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=1)), right=Add(left=Mul(left=Num(value=0), right=Var(name='x')), right=Mul(left=Num(value=2), right=Num(value=1))))"
+      },
+      "display": "derive(Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x'))), 'x') == Add(left=Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=1)), right=Add(left=Mul(left=Num(value=0), right=Var(name='x')), right=Mul(left=Num(value=2), right=Num(value=1))))"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(left=Var(name='x'), right=Add(left=Var(name='y'), right=Var(name='z')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'x + (y + z)'"
+      },
+      "display": "to_text(Add(left=Var(name='x'), right=Add(left=Var(name='y'), right=Var(name='z')))) == 'x + (y + z)'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Mul(left=Var(name='x'), right=Var(name='y'))",
+        "'y'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'x'"
+      },
+      "display": "derivative_text(Mul(left=Var(name='x'), right=Var(name='y')), 'y') == 'x'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Num(value=7)",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'0'"
+      },
+      "display": "derivative_text(Num(value=7), 'x') == '0'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Var(name='y')",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'0'"
+      },
+      "display": "derivative_text(Var(name='y'), 'x') == '0'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Var(name='x')",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'1'"
+      },
+      "display": "derivative_text(Var(name='x'), 'x') == '1'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Pow(base=Var(name='x'), exp=0)",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'0'"
+      },
+      "display": "derivative_text(Pow(base=Var(name='x'), exp=0), 'x') == '0'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Pow(base=Var(name='x'), exp=1)",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'1'"
+      },
+      "display": "derivative_text(Pow(base=Var(name='x'), exp=1), 'x') == '1'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Pow(base=Add(left=Var(name='x'), right=Num(value=1)), exp=3)",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'3 * (x + 1)^2'"
+      },
+      "display": "derivative_text(Pow(base=Add(left=Var(name='x'), right=Num(value=1)), exp=3), 'x') == '3 * (x + 1)^2'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Pow(base=Var(name='x'), exp=-1)",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(-1) * x^-2'"
+      },
+      "display": "derivative_text(Pow(base=Var(name='x'), exp=-1), 'x') == '(-1) * x^-2'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Mul(left=Var(name='x'), right=Pow(base=Var(name='y'), exp=2))",
+        "'y'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'x * (2 * y)'"
+      },
+      "display": "derivative_text(Mul(left=Var(name='x'), right=Pow(base=Var(name='y'), exp=2)), 'y') == 'x * (2 * y)'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Mul(left=Num(value=-2), right=Var(name='x'))",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'-2'"
+      },
+      "display": "derivative_text(Mul(left=Num(value=-2), right=Var(name='x')), 'x') == '-2'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(base=Mul(left=Var(name='x'), right=Var(name='y')), exp=2)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(x * y)^2'"
+      },
+      "display": "to_text(Pow(base=Mul(left=Var(name='x'), right=Var(name='y')), exp=2)) == '(x * y)^2'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(left=Num(value=-2), right=Var(name='x'))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(-2) * x'"
+      },
+      "display": "to_text(Mul(left=Num(value=-2), right=Var(name='x'))) == '(-2) * x'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(left=Num(value=-1), right=Num(value=-2))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(-1) + (-2)'"
+      },
+      "display": "to_text(Add(left=Num(value=-1), right=Num(value=-2))) == '(-1) + (-2)'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(base=Num(value=-3), exp=-2)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(-3)^-2'"
+      },
+      "display": "to_text(Pow(base=Num(value=-3), exp=-2)) == '(-3)^-2'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(left=Add(left=Var(name='x'), right=Var(name='y')), right=Mul(left=Var(name='x'), right=Var(name='y')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(x + y) * (x * y)'"
+      },
+      "display": "to_text(Mul(left=Add(left=Var(name='x'), right=Var(name='y')), right=Mul(left=Var(name='x'), right=Var(name='y')))) == '(x + y) * (x * y)'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(left=Add(left=Var(name='x'), right=Var(name='y')), right=Var(name='x'))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'x + y + x'"
+      },
+      "display": "to_text(Add(left=Add(left=Var(name='x'), right=Var(name='y')), right=Var(name='x'))) == 'x + y + x'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(left=Var(name='x'), right=Mul(left=Var(name='y'), right=Var(name='x')))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'x * (y * x)'"
+      },
+      "display": "to_text(Mul(left=Var(name='x'), right=Mul(left=Var(name='y'), right=Var(name='x')))) == 'x * (y * x)'"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(base=Pow(base=Var(name='x'), exp=2), exp=3)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(x^2)^3'"
+      },
+      "display": "to_text(Pow(base=Pow(base=Var(name='x'), exp=2), exp=3)) == '(x^2)^3'"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(left=Num(value=2), right=Num(value=3))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(value=5)"
+      },
+      "display": "simplify(Add(left=Num(value=2), right=Num(value=3))) == Num(value=5)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Mul(left=Add(left=Num(value=0), right=Var(name='x')), right=Num(value=1))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Var(name='x')"
+      },
+      "display": "simplify(Mul(left=Add(left=Num(value=0), right=Var(name='x')), right=Num(value=1))) == Var(name='x')"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(base=Num(value=2), exp=10)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(value=1024)"
+      },
+      "display": "simplify(Pow(base=Num(value=2), exp=10)) == Num(value=1024)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(base=Num(value=0), exp=0)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(value=1)"
+      },
+      "display": "simplify(Pow(base=Num(value=0), exp=0)) == Num(value=1)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(left=Var(name='x'), right=Num(value=0))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Var(name='x')"
+      },
+      "display": "simplify(Add(left=Var(name='x'), right=Num(value=0))) == Var(name='x')"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Mul(left=Num(value=0), right=Var(name='q'))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(value=0)"
+      },
+      "display": "simplify(Mul(left=Num(value=0), right=Var(name='q'))) == Num(value=0)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(base=Add(left=Num(value=1), right=Num(value=1)), exp=-1)"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Pow(base=Num(value=2), exp=-1)"
+      },
+      "display": "simplify(Pow(base=Add(left=Num(value=1), right=Num(value=1)), exp=-1)) == Pow(base=Num(value=2), exp=-1)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(left=Mul(left=Num(value=1), right=Num(value=1)), right=Pow(base=Var(name='x'), exp=1))"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Add(left=Num(value=1), right=Var(name='x'))"
+      },
+      "display": "simplify(Add(left=Mul(left=Num(value=1), right=Num(value=1)), right=Pow(base=Var(name='x'), exp=1))) == Add(left=Num(value=1), right=Var(name='x'))"
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Pow(base=Var(name='x'), exp=3)",
+        "'y'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=0))"
+      },
+      "display": "derive(Pow(base=Var(name='x'), exp=3), 'y') == Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=0))"
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Var(name='q')",
+        "'q'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "Num(value=1)"
+      },
+      "display": "derive(Var(name='q'), 'q') == Num(value=1)"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1)))",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4'"
+      },
+      "display": "derivative_text(Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), 'x') == '2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Var(name='x'), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1)))",
+        "'x'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x'"
+      },
+      "display": "derivative_text(Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Var(name='x'), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), 'x') == '(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x'"
+    },
+    {
+      "call": "derivative_text",
+      "args": [
+        "Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1)))",
+        "'y'"
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "'0'"
+      },
+      "display": "derivative_text(Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), 'y') == '0'"
+    }
+  ],
+  "spared": []
+}

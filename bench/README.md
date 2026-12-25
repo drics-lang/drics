@@ -4,25 +4,40 @@ DricsBench measures how well AI models write code in Drics. A model that has nev
 the language README and a task description, writes a solution, and the solution is scored by running
 hidden tests with the real `drics` toolchain.
 
-The benchmark has two tiers. **Tier 1** (001–040) is the pilot: every model tried scores 40/40 or
-close to it (see [RESULTS.md](RESULTS.md)), so it no longer separates models. **Tier 2** (041–055) is
-15 harder tasks, each a small program rather than a function: several cooperating functions or a
-non-trivial algorithm, using effects, contracts, recursive enums, maps, function values and `?`
-together, with large hidden inputs that rule out exponential solutions. Report the two tiers separately.
+There are **200 tasks** in two tiers. **Tier 1** (132 tasks: 42 easy, 59 medium, 31 hard) asks for one
+function each. **Tier 2** (68 tasks, all hard) asks for a small program rather than a function:
+several cooperating functions, each with its own signature and tested on its own, or a non-trivial
+algorithm, using effects, contracts, recursive enums, maps, function values and `?` together, with
+large hidden inputs that rule out slow solutions. Report the two tiers separately.
+
+| Tasks | Tier 1 (easy, medium, hard) | Tier 2 (hard) | Written |
+|---|---|---|---|
+| 001–040 | 40 (13, 18, 9) | | the pilot; every model tried scores 40/40 or close to it ([RESULTS.md](RESULTS.md)) |
+| 041–055 | | 15 | the first tier-2 set, checked against a Python model of each description |
+| 056–170 | 70 (23, 29, 18) | 45 | from specs, `xlang/ports/b200/s00_pilot.py` to `s07_systems.py` |
+| 171–200 | 22 (6, 12, 4) | 8 | from specs, `xlang/ports/b200/s08_mixed.py` |
+| **all** | **132 (42, 59, 31)** | **68** | |
+
+Tasks 056–200 come from one spec per task (`bench/xlang/ports/b200/`, see `lib200.py`):
+`build200.py` runs the Python reference (`bench/xlang/reference/NNN-slug.py`) on every example as the
+oracle and writes the Drics task and its Python, Rust, TypeScript and Go ports from it, so the five
+languages get the same description, examples and expected values (`build200.py 171-200 --check`
+validates without writing).
 
 Gate **G0** in [docs/PRODUCTION.md](../docs/PRODUCTION.md) (Section 12)
 asks for "a model passes 60% or more of 30 tasks": tasks 001–030 are that set, and they need only
 Drics 0.1. Tasks 031–040 need **Drics 0.2**: they use character-level string work (`chars`, `code`,
 `from_code`), maps, enums declared by the task, and function values, including one with an effect
-variable. The full benchmark in Section 8 grows this to 200 tasks and compares the pass rate with Go
-and Rust on the same tasks.
+variable. The full benchmark in Section 8 is the 200 tasks, compared with Python, Rust, TypeScript
+and Go on the same tasks (`bench/xlang/`, `bench/multi/`).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `tasks/NNN-slug.json` | Tier 1, 40 tasks: 13 easy, 18 medium, 9 hard (001–030: 10, 14, 6; 031–040: 3, 4, 3). Tier 2, 15 tasks (041–055), all hard, marked `"tier": 2` |
-| `reference/NNN-slug.drc` | A reference solution for every task, which proves the task is solvable (001–030 in v0.1, 031–040 in 0.2, 041–055 in 0.3) |
+| `tasks/NNN-slug.json` | 200 tasks. Tier 1, 132 tasks: 42 easy, 59 medium, 31 hard (001–030: 10, 14, 6; 031–040: 3, 4, 3). Tier 2, 68 tasks, all hard, marked `"tier": 2` (041–055 and 45 of 056–170, 8 of 171–200) |
+| `reference/NNN-slug.drc` | A reference solution for every task, which proves the task is solvable (001–030 in v0.1, 031–040 in 0.2, 041–055 in 0.3, 056–200 later; 171–200 on 0.9.25) |
+| `xlang/ports/b200/` | The specs of tasks 056–200 and `build200.py`, which builds them in five languages from the Python references in `xlang/reference/` |
 | `run.py` | Scores one solution for one task, or prints the prompt for a task |
 | `run_all.py` | Scores a folder of solutions against all tasks, or one tier with `--tier N` |
 | `run_model.py` | Runs a model on the tasks through the `claude` command-line tool and scores it (`--tier N` for one tier) |
@@ -39,9 +54,9 @@ environment variable, or `target/release/drics` in the repository (`cargo build 
 python3 -I bench/run.py 014 my-solution.drc
 python3 -I bench/run.py 014-parse-setting my-solution.drc --drics target/debug/drics
 
-# All reference solutions (must report 55/55: tier 1 40/40, tier 2 15/15)
+# All reference solutions (must report 200/200: tier 1 132/132, tier 2 68/68)
 python3 -I bench/run_all.py
-python3 -I bench/run_all.py --tier 2          # only tasks 041-055
+python3 -I bench/run_all.py --tier 2          # only the 68 tier-2 tasks
 
 # A model's solutions: a folder holding NNN-slug.drc files (a missing file counts as a fail)
 python3 -I bench/run_all.py runs/model-x/ --json > runs/model-x.json
@@ -86,9 +101,9 @@ Tier 2 adds two rules, used only where a task asks for them:
      such example runs alone in its own `drics test` process, as a test that calls the function and
      then `expect false`.
 
-The score is the number of tasks passed: out of 40 for tier 1 (report 001–030 separately too, since
-G0 is defined on them) and out of 15 for tier 2. `run_all.py` prints both. There is no partial credit
-for passing some examples.
+The score is the number of tasks passed: out of 132 for tier 1 (report 001–030 separately too, since
+G0 is defined on them) and out of 68 for tier 2. `run_all.py` prints both, and the counts by
+difficulty. There is no partial credit for passing some examples.
 
 Purity is checked twice: the static rule catches a `uses` clause, and the checker rejects a pure function
 that calls an effectful one, because the generated tests of a pure task declare no effects. The tests of
@@ -230,9 +245,50 @@ solution cannot finish (the whole test run of a reference takes under a second).
 | Memoisation or a DP table required | 047, 048, 053 |
 | Graph algorithms | 044, 046 |
 
+## Tasks 171–200
+
+The last 30 tasks fill areas the first 170 cover thinly. Every one has a Python reference (the
+oracle), a Drics reference, and hidden examples with edge cases and inputs large enough to rule out
+the slow algorithm the description warns about. No hidden value is above 2^53 - 1, so TypeScript's
+`number` is exact on all of them.
+
+| Task | Tier, difficulty | What it asks | Areas |
+|---|---|---|---|
+| 171-gray-code | 1, easy | The n-bit reflected Gray code | bits without bit operators, `requires` |
+| 172-parse-hex-color | 1, easy | Parse `#rgb` / `#rrggbb` | records, ordered errors |
+| 173-file-tail | 1, easy | The last n lines of a file | `uses File`, `\r\n` |
+| 174-luhn-check | 1, easy | The Luhn checksum | non-ASCII digits are not digits |
+| 175-pascal-row | 1, easy | A row of Pascal's triangle | `requires` and `ensures`, overflow of the naive formula |
+| 176-weighted-choice | 1, easy | Pick an item with probability by weight | `uses Random`, deterministic tests |
+| 177-leb128-decode | 1, medium | Decode a stream of LEB128 numbers | bits, redundant groups, overflow |
+| 178-chmod-symbolic | 1, medium | Apply `u+x,go-w` to a mode | bits, a small grammar, `requires` |
+| 179-polygon-area | 1, medium | Shoelace area and orientation | Float, a unit enum |
+| 180-autocomplete | 1, medium | Top k words by frequency for a prefix | maps, tie-breaks |
+| 181-free-slots | 1, medium | Free time between busy slots | intervals |
+| 182-find-all-occurrences | 1, medium | Every (overlapping) match of a pattern | KMP; naive is too slow |
+| 183-find-on-path | 1, medium | Look a file up along a PATH-like variable | `uses Env, File` |
+| 184-fresh-cache-entries | 1, medium | The keys of a cache that are still fresh | `uses Clock`, records |
+| 185-base-convert | 1, medium | Convert hundreds of digits between bases | arbitrary size, `requires` |
+| 186-unique-prefixes | 1, medium | Shortest unique prefixes | sorting; pairwise is too slow |
+| 187-huffman-size | 1, medium | The size of a Huffman encoding | a heap |
+| 188-next-greater | 1, medium | Next greater element | a monotonic stack |
+| 189-segmented-primes | 1, hard | Primes in a window near 10^10 | a segmented sieve, `requires` |
+| 190-fenwick-queries | 1, hard | Point updates and range sums | an enum with payloads, a Fenwick tree |
+| 198-bellman-ford | 1, hard | Shortest paths with negative edges | `List<Option<Int>>`, reachable negative cycles only |
+| 199-bridges | 1, hard | Bridges of a multigraph | an explicit DFS stack (20,000 deep) |
+| 191-canonical-huffman | 2, hard | Canonical codes from lengths, and decoding | maps, Kraft inequality, exact errors |
+| 192-lz77 | 2, hard | LZ77 compress and decompress | overlapping copies, `requires` |
+| 193-sorted-set-ops | 2, hard | Union, intersection, difference of sorted lists, and a k-way union | **generic** code shared by Int and Str, a heap or rounds |
+| 194-build-planner | 2, hard | What `make` would rebuild | `uses File` with a pure `parse_rules` tested alone, cycles |
+| 195-checked-min-heap | 2, hard | A heap whose invariant is a contract | `requires` and `ensures` that call `is_min_heap`, R001 tests |
+| 196-seeded-maze | 2, hard | A maze from a MINSTD seed | a seeded generator, `requires`, an explicit stack |
+| 197-cron-next | 2, hard | The next time a cron schedule fires | calendars, a pure core and `uses Clock` (deterministic: always or never due) |
+| 200-symbolic-derivative | 2, hard | Derivative, simplification and printing of expressions | a recursive enum, exact precedence rules |
+
 ## Limits of the benchmark
 
-- 40 tier-1 tasks are too few for a precise rate: one task is 2.5 points, and in tier 2 one task is 6.7. Report the count, not just a percentage.
+- 200 tasks still give a coarse rate: one task is 0.76 points of tier 1 and 1.5 of tier 2, and the
+  001–030 set behind G0 is 3.3 points a task. Report the count, not just a percentage.
 - The examples are the only check of behavior. A solution can pass with wrong behavior the examples miss.
 - The `requires`/`ensures` rule checks that a clause exists, not that it is the right one. Tier 2's
   `fails_with` examples test that a `requires` rejects the stated bad inputs; nothing yet tests the

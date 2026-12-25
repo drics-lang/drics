@@ -1,0 +1,22 @@
+type Slot {
+    start: Int
+    end: Int
+}
+
+fn free_slots(busy: List<Slot>, day_start: Int, day_end: Int, min_len: Int) -> List<Slot> {
+    let clipped = busy.map(fn(b) { (max(b.start, day_start), min(b.end, day_end)) })
+        .filter(fn(p) { p.0 < p.1 })
+        .sort()
+    let mut out: List<Slot> = []
+    let mut cur = day_start
+    for (s, e) in clipped {
+        if s > cur and s - cur >= min_len {
+            out.push(Slot { start: cur, end: s })
+        }
+        cur = max(cur, e)
+    }
+    if day_end > cur and day_end - cur >= min_len {
+        out.push(Slot { start: cur, end: day_end })
+    }
+    out
+}

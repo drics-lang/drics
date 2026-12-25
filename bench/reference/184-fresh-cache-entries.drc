@@ -1,0 +1,27 @@
+type CacheEntry {
+    key: Str
+    stored_at: Int
+    ttl: Int
+}
+
+fn fresh_keys(entries: List<CacheEntry>) -> Result<List<Str>, Str> uses Clock {
+    let now = now_ms()
+    for e in entries {
+        if e.ttl < 0 {
+            return Err("bad ttl for ${e.key}")
+        }
+        if e.stored_at > now {
+            return Err("entry ${e.key} from the future")
+        }
+    }
+    let mut latest: Map<Str, CacheEntry> = Map()
+    for e in entries {
+        match latest.get(e.key) {
+            Some(old) => if e.stored_at >= old.stored_at {
+                latest[e.key] = e
+            },
+            None => latest[e.key] = e,
+        }
+    }
+    Ok(latest.keys().filter(fn(k) { now < latest[k].stored_at + latest[k].ttl }))
+}

@@ -1,0 +1,188 @@
+{
+  "id": "172-parse-hex-color",
+  "title": "Parse a hex colour",
+  "difficulty": "easy",
+  "tier": 1,
+  "description": "Declare this type exactly:\n\nexport interface Rgb {\n  r: number;\n  g: number;\n  b: number;\n}\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or Error(\"missing #\"). What follows the \"#\" must be 3 or 6 characters long, or Error(\"bad length\"), and each of them must be a hex digit (0-9, a-f or A-F), or Error(\"bad digit C\"), where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function parse_hex_color(s: string): Rgb"
+  ],
+  "functions": [
+    {
+      "name": "parse_hex_color",
+      "nparams": 1,
+      "params": [
+        "s"
+      ]
+    }
+  ],
+  "has_types": true,
+  "examples": [
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#ff8000\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ r: 255, g: 128, b: 0 }"
+      },
+      "display": "parse_hex_color(\"#ff8000\")  // returns { r: 255, g: 128, b: 0 }"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\" #FA0 \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ r: 255, g: 170, b: 0 }"
+      },
+      "display": "parse_hex_color(\" #FA0 \")  // returns { r: 255, g: 170, b: 0 }"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"ff8000\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing #\""
+      },
+      "display": "parse_hex_color(\"ff8000\")  // throws Error(\"missing #\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#12345\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad length\""
+      },
+      "display": "parse_hex_color(\"#12345\")  // throws Error(\"bad length\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#gg0000\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad digit g\""
+      },
+      "display": "parse_hex_color(\"#gg0000\")  // throws Error(\"bad digit g\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad length\""
+      },
+      "display": "parse_hex_color(\"#\")  // throws Error(\"bad length\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"missing #\""
+      },
+      "display": "parse_hex_color(\"\")  // throws Error(\"missing #\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#0aZ\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad digit Z\""
+      },
+      "display": "parse_hex_color(\"#0aZ\")  // throws Error(\"bad digit Z\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"##fff\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad length\""
+      },
+      "display": "parse_hex_color(\"##fff\")  // throws Error(\"bad length\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#ÿÿÿ\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad digit ÿ\""
+      },
+      "display": "parse_hex_color(\"#ÿÿÿ\")  // throws Error(\"bad digit ÿ\")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#000000\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ r: 0, g: 0, b: 0 }"
+      },
+      "display": "parse_hex_color(\"#000000\")  // returns { r: 0, g: 0, b: 0 }"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#AbCdEf\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ r: 171, g: 205, b: 239 }"
+      },
+      "display": "parse_hex_color(\"#AbCdEf\")  // returns { r: 171, g: 205, b: 239 }"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"  #123  \""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "{ r: 17, g: 34, b: 51 }"
+      },
+      "display": "parse_hex_color(\"  #123  \")  // returns { r: 17, g: 34, b: 51 }"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"# 12\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad digit  \""
+      },
+      "display": "parse_hex_color(\"# 12\")  // throws Error(\"bad digit  \")"
+    },
+    {
+      "call": "parse_hex_color",
+      "args": [
+        "\"#1234567\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad length\""
+      },
+      "display": "parse_hex_color(\"#1234567\")  // throws Error(\"bad length\")"
+    }
+  ],
+  "spared": []
+}

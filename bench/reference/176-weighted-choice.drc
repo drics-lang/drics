@@ -1,0 +1,27 @@
+import std.random
+
+fn weighted_choice(items: List<Str>, weights: List<Int>) -> Result<Str, Str> uses Random {
+    if items.len() != weights.len() {
+        return Err("length mismatch")
+    }
+    if items.is_empty() {
+        return Err("no items")
+    }
+    for (i, w) in weights.enumerate() {
+        if w < 0 {
+            return Err("negative weight at ${i}")
+        }
+    }
+    let total = weights.sum()
+    if total == 0 {
+        return Err("zero total")
+    }
+    let mut r = random.int(0, total)
+    for (i, w) in weights.enumerate() {
+        if r < w {
+            return Ok(items[i])
+        }
+        r -= w
+    }
+    Err("unreachable")
+}

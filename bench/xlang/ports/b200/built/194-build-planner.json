@@ -1,0 +1,926 @@
+{
+ "py": {
+  "sigs": [
+   "def plan_build(rules_path: str, stamps_path: str, goal: str) -> list[str]  # raises ValueError on error",
+   "def parse_rules(text: str) -> list[Rule]  # raises ValueError on error"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Rule:\n    target: str\n    deps: list[str]\n\nWrite two functions that decide what a build tool must rebuild.\n\nparse_rules(text) reads build rules. Lines are separated by \"\\n\"; each line has its surrounding spaces removed, and lines that are then empty or start with \"#\" are skipped. Every other line is \"TARGET: DEPS\": it must contain \":\", or ValueError(\"line N: missing colon\"); the text before the first \":\", with surrounding spaces removed, is the target, which must be non-empty and contain no space, or ValueError(\"line N: bad target\"); a target that already has a rule gives ValueError(\"line N: duplicate target T\"). The deps are the words after the \":\" (separated by one or more spaces; there may be none). N is the 1-based line number in text. The rules are returned in file order.\n\nplan_build(rules_path, stamps_path, goal) reads the rules file, then the stamps file (either one that cannot be read gives ValueError(\"cannot read PATH\"), PATH as given), parses the rules (returning their errors), then the stamps: lines separated by \"\\n\", each split into words on spaces; lines with no words are skipped, and every other line must be exactly two words, a name and a time of 1 to 15 ASCII digits, or ValueError(\"stamps line N: bad line\"). A name listed twice keeps its last time. Then it visits goal. Visiting a name that has no rule: it is a source file, which must have a stamp, or ValueError(\"no rule or stamp for NAME\"). Visiting a target: first visit its deps, in order (a name already visited is not visited again); a name met again while it is still being visited (it depends on itself) gives ValueError(\"cycle at NAME\"). Then the target must be rebuilt if it has no stamp, or any dep is being rebuilt, or any dep's stamp is later (strictly greater) than the target's stamp. Return the targets that must be rebuilt in the order their visits finish (each after its deps); nothing to rebuild gives the empty list. Errors are reported in the order the visits meet them. The hidden tests include a chain of 700 targets. `plan_build` reads files; it must not do any other I/O or change global state. `parse_rules` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/app.mk'",
+    "'$DIR/stamps.txt'",
+    "'app'"
+   ],
+   "2": [
+    "'$DIR/app.mk'",
+    "'$DIR/fresh.txt'",
+    "'app'"
+   ],
+   "3": [
+    "'a: b\\n  # note\\n\\nc: d e\\n'"
+   ],
+   "4": [
+    "'$DIR/app.mk'",
+    "'$DIR/nostamp.txt'",
+    "'app'"
+   ],
+   "5": [
+    "'$DIR/app.mk'",
+    "'$DIR/missing-src.txt'",
+    "'app'"
+   ],
+   "6": [
+    "'$DIR/app.mk'",
+    "'$DIR/bad-stamps.txt'",
+    "'app'"
+   ],
+   "7": [
+    "'$DIR/app.mk'",
+    "'$DIR/dup-stamps.txt'",
+    "'app'"
+   ],
+   "8": [
+    "'$DIR/app.mk'",
+    "'$DIR/stamps.txt'",
+    "'main.o'"
+   ],
+   "9": [
+    "'$DIR/app.mk'",
+    "'$DIR/stamps.txt'",
+    "'util.h'"
+   ],
+   "10": [
+    "'$DIR/app.mk'",
+    "'$DIR/stamps.txt'",
+    "'nothing'"
+   ],
+   "11": [
+    "'$DIR/cycle.mk'",
+    "'$DIR/cycle-stamps.txt'",
+    "'a'"
+   ],
+   "12": [
+    "'$DIR/diamond.mk'",
+    "'$DIR/diamond-stamps.txt'",
+    "'top'"
+   ],
+   "13": [
+    "'$DIR/dup.mk'",
+    "'$DIR/stamps.txt'",
+    "'a'"
+   ],
+   "14": [
+    "'$DIR/nocolon.mk'",
+    "'$DIR/stamps.txt'",
+    "'a'"
+   ],
+   "15": [
+    "'$DIR/badtarget.mk'",
+    "'$DIR/stamps.txt'",
+    "'a'"
+   ],
+   "16": [
+    "'$DIR/none.mk'",
+    "'$DIR/stamps.txt'",
+    "'a'"
+   ],
+   "17": [
+    "'$DIR/app.mk'",
+    "'$DIR/none.txt'",
+    "'a'"
+   ],
+   "18": [
+    "'$DIR/empty.txt'",
+    "'$DIR/empty.txt'",
+    "'x'"
+   ],
+   "19": [
+    "'$DIR/chain.mk'",
+    "'$DIR/chain-stamps.txt'",
+    "'t700'"
+   ],
+   "20": [
+    "'$DIR/chain.mk'",
+    "'$DIR/chain-stamps.txt'",
+    "'t349'"
+   ],
+   "21": [
+    "''"
+   ],
+   "22": [
+    "'x:\\ny :  a   b '"
+   ],
+   "23": [
+    "':a'"
+   ],
+   "24": [
+    "'a b: c'"
+   ],
+   "25": [
+    "'ok: x\\nno colon here'"
+   ],
+   "26": [
+    "'a:b:c'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['util.o', 'app']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[Rule(target='a', deps=['b']), Rule(target='c', deps=['d', 'e'])]"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "['app']"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'no rule or stamp for util.c'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'stamps line 3: bad line'"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "['main.o', 'util.o', 'app']"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'no rule or stamp for nothing'"
+   },
+   "11": {
+    "kind": "raises",
+    "message": "'cycle at a'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "['base', 'left', 'right', 'top']"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "'line 4: duplicate target a'"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'line 2: missing colon'"
+   },
+   "15": {
+    "kind": "raises",
+    "message": "'line 2: bad target'"
+   },
+   "16": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/none.mk'"
+   },
+   "17": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/none.txt'"
+   },
+   "18": {
+    "kind": "raises",
+    "message": "'no rule or stamp for x'"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "['t350', 't351', 't352', 't353', 't354', 't355', 't356', 't357', 't358', 't359', 't360', 't361', 't362', 't363', 't364', 't365', 't366', 't367', 't368', 't369', 't370', 't371', 't372', 't373', 't374', 't375', 't376', 't377', 't378', 't379', 't380', 't381', 't382', 't383', 't384', 't385', 't386', 't387', 't388', 't389', 't390', 't391', 't392', 't393', 't394', 't395', 't396', 't397', 't398', 't399', 't400', 't401', 't402', 't403', 't404', 't405', 't406', 't407', 't408', 't409', 't410', 't411', 't412', 't413', 't414', 't415', 't416', 't417', 't418', 't419', 't420', 't421', 't422', 't423', 't424', 't425', 't426', 't427', 't428', 't429', 't430', 't431', 't432', 't433', 't434', 't435', 't436', 't437', 't438', 't439', 't440', 't441', 't442', 't443', 't444', 't445', 't446', 't447', 't448', 't449', 't450', 't451', 't452', 't453', 't454', 't455', 't456', 't457', 't458', 't459', 't460', 't461', 't462', 't463', 't464', 't465', 't466', 't467', 't468', 't469', 't470', 't471', 't472', 't473', 't474', 't475', 't476', 't477', 't478', 't479', 't480', 't481', 't482', 't483', 't484', 't485', 't486', 't487', 't488', 't489', 't490', 't491', 't492', 't493', 't494', 't495', 't496', 't497', 't498', 't499', 't500', 't501', 't502', 't503', 't504', 't505', 't506', 't507', 't508', 't509', 't510', 't511', 't512', 't513', 't514', 't515', 't516', 't517', 't518', 't519', 't520', 't521', 't522', 't523', 't524', 't525', 't526', 't527', 't528', 't529', 't530', 't531', 't532', 't533', 't534', 't535', 't536', 't537', 't538', 't539', 't540', 't541', 't542', 't543', 't544', 't545', 't546', 't547', 't548', 't549', 't550', 't551', 't552', 't553', 't554', 't555', 't556', 't557', 't558', 't559', 't560', 't561', 't562', 't563', 't564', 't565', 't566', 't567', 't568', 't569', 't570', 't571', 't572', 't573', 't574', 't575', 't576', 't577', 't578', 't579', 't580', 't581', 't582', 't583', 't584', 't585', 't586', 't587', 't588', 't589', 't590', 't591', 't592', 't593', 't594', 't595', 't596', 't597', 't598', 't599', 't600', 't601', 't602', 't603', 't604', 't605', 't606', 't607', 't608', 't609', 't610', 't611', 't612', 't613', 't614', 't615', 't616', 't617', 't618', 't619', 't620', 't621', 't622', 't623', 't624', 't625', 't626', 't627', 't628', 't629', 't630', 't631', 't632', 't633', 't634', 't635', 't636', 't637', 't638', 't639', 't640', 't641', 't642', 't643', 't644', 't645', 't646', 't647', 't648', 't649', 't650', 't651', 't652', 't653', 't654', 't655', 't656', 't657', 't658', 't659', 't660', 't661', 't662', 't663', 't664', 't665', 't666', 't667', 't668', 't669', 't670', 't671', 't672', 't673', 't674', 't675', 't676', 't677', 't678', 't679', 't680', 't681', 't682', 't683', 't684', 't685', 't686', 't687', 't688', 't689', 't690', 't691', 't692', 't693', 't694', 't695', 't696', 't697', 't698', 't699', 't700']"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "[Rule(target='x', deps=[]), Rule(target='y', deps=['a', 'b'])]"
+   },
+   "23": {
+    "kind": "raises",
+    "message": "'line 1: bad target'"
+   },
+   "24": {
+    "kind": "raises",
+    "message": "'line 1: bad target'"
+   },
+   "25": {
+    "kind": "raises",
+    "message": "'line 2: missing colon'"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "[Rule(target='a', deps=['b:c'])]"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn plan_build(rules_path: &str, stamps_path: &str, goal: &str) -> Result<Vec<String>, String>",
+   "fn parse_rules(text: &str) -> Result<Vec<Rule>, String>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Rule {\n    target: String,\n    deps: Vec<String>,\n}\n\nWrite two functions that decide what a build tool must rebuild.\n\nparse_rules(text) reads build rules. Lines are separated by \"\\n\"; each line has its surrounding spaces removed, and lines that are then empty or start with \"#\" are skipped. Every other line is \"TARGET: DEPS\": it must contain \":\", or Err(\"line N: missing colon\"); the text before the first \":\", with surrounding spaces removed, is the target, which must be non-empty and contain no space, or Err(\"line N: bad target\"); a target that already has a rule gives Err(\"line N: duplicate target T\"). The deps are the words after the \":\" (separated by one or more spaces; there may be none). N is the 1-based line number in text. The rules are returned in file order.\n\nplan_build(rules_path, stamps_path, goal) reads the rules file, then the stamps file (either one that cannot be read gives Err(\"cannot read PATH\"), PATH as given), parses the rules (returning their errors), then the stamps: lines separated by \"\\n\", each split into words on spaces; lines with no words are skipped, and every other line must be exactly two words, a name and a time of 1 to 15 ASCII digits, or Err(\"stamps line N: bad line\"). A name listed twice keeps its last time. Then it visits goal. Visiting a name that has no rule: it is a source file, which must have a stamp, or Err(\"no rule or stamp for NAME\"). Visiting a target: first visit its deps, in order (a name already visited is not visited again); a name met again while it is still being visited (it depends on itself) gives Err(\"cycle at NAME\"). Then the target must be rebuilt if it has no stamp, or any dep is being rebuilt, or any dep's stamp is later (strictly greater) than the target's stamp. Return the targets that must be rebuilt in the order their visits finish (each after its deps); nothing to rebuild gives the empty list. Errors are reported in the order the visits meet them. The hidden tests include a chain of 700 targets. `plan_build` reads files; it must not do any other I/O or change global state. `parse_rules` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"app\""
+   ],
+   "2": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/fresh.txt\"",
+    "\"app\""
+   ],
+   "3": [
+    "\"a: b\\n  # note\\n\\nc: d e\\n\""
+   ],
+   "4": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/nostamp.txt\"",
+    "\"app\""
+   ],
+   "5": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/missing-src.txt\"",
+    "\"app\""
+   ],
+   "6": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/bad-stamps.txt\"",
+    "\"app\""
+   ],
+   "7": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/dup-stamps.txt\"",
+    "\"app\""
+   ],
+   "8": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"main.o\""
+   ],
+   "9": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"util.h\""
+   ],
+   "10": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"nothing\""
+   ],
+   "11": [
+    "\"$DIR/cycle.mk\"",
+    "\"$DIR/cycle-stamps.txt\"",
+    "\"a\""
+   ],
+   "12": [
+    "\"$DIR/diamond.mk\"",
+    "\"$DIR/diamond-stamps.txt\"",
+    "\"top\""
+   ],
+   "13": [
+    "\"$DIR/dup.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "14": [
+    "\"$DIR/nocolon.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "15": [
+    "\"$DIR/badtarget.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "16": [
+    "\"$DIR/none.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "17": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/none.txt\"",
+    "\"a\""
+   ],
+   "18": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/empty.txt\"",
+    "\"x\""
+   ],
+   "19": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t700\""
+   ],
+   "20": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t349\""
+   ],
+   "21": [
+    "\"\""
+   ],
+   "22": [
+    "\"x:\\ny :  a   b \""
+   ],
+   "23": [
+    "\":a\""
+   ],
+   "24": [
+    "\"a b: c\""
+   ],
+   "25": [
+    "\"ok: x\\nno colon here\""
+   ],
+   "26": [
+    "\"a:b:c\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"util.o\".to_string(), \"app\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Ok(vec![Rule { target: \"a\".to_string(), deps: vec![\"b\".to_string()] }, Rule { target: \"c\".to_string(), deps: vec![\"d\".to_string(), \"e\".to_string()] }])"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(vec![\"app\".to_string()])"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"no rule or stamp for util.c\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"stamps line 3: bad line\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(vec![\"main.o\".to_string(), \"util.o\".to_string(), \"app\".to_string()])"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"no rule or stamp for nothing\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Err(\"cycle at a\".to_string())"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(vec![\"base\".to_string(), \"left\".to_string(), \"right\".to_string(), \"top\".to_string()])"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Err(\"line 4: duplicate target a\".to_string())"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"line 2: missing colon\".to_string())"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Err(\"line 2: bad target\".to_string())"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/none.mk\".to_string())"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/none.txt\".to_string())"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "Err(\"no rule or stamp for x\".to_string())"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "Ok(vec![\"t350\".to_string(), \"t351\".to_string(), \"t352\".to_string(), \"t353\".to_string(), \"t354\".to_string(), \"t355\".to_string(), \"t356\".to_string(), \"t357\".to_string(), \"t358\".to_string(), \"t359\".to_string(), \"t360\".to_string(), \"t361\".to_string(), \"t362\".to_string(), \"t363\".to_string(), \"t364\".to_string(), \"t365\".to_string(), \"t366\".to_string(), \"t367\".to_string(), \"t368\".to_string(), \"t369\".to_string(), \"t370\".to_string(), \"t371\".to_string(), \"t372\".to_string(), \"t373\".to_string(), \"t374\".to_string(), \"t375\".to_string(), \"t376\".to_string(), \"t377\".to_string(), \"t378\".to_string(), \"t379\".to_string(), \"t380\".to_string(), \"t381\".to_string(), \"t382\".to_string(), \"t383\".to_string(), \"t384\".to_string(), \"t385\".to_string(), \"t386\".to_string(), \"t387\".to_string(), \"t388\".to_string(), \"t389\".to_string(), \"t390\".to_string(), \"t391\".to_string(), \"t392\".to_string(), \"t393\".to_string(), \"t394\".to_string(), \"t395\".to_string(), \"t396\".to_string(), \"t397\".to_string(), \"t398\".to_string(), \"t399\".to_string(), \"t400\".to_string(), \"t401\".to_string(), \"t402\".to_string(), \"t403\".to_string(), \"t404\".to_string(), \"t405\".to_string(), \"t406\".to_string(), \"t407\".to_string(), \"t408\".to_string(), \"t409\".to_string(), \"t410\".to_string(), \"t411\".to_string(), \"t412\".to_string(), \"t413\".to_string(), \"t414\".to_string(), \"t415\".to_string(), \"t416\".to_string(), \"t417\".to_string(), \"t418\".to_string(), \"t419\".to_string(), \"t420\".to_string(), \"t421\".to_string(), \"t422\".to_string(), \"t423\".to_string(), \"t424\".to_string(), \"t425\".to_string(), \"t426\".to_string(), \"t427\".to_string(), \"t428\".to_string(), \"t429\".to_string(), \"t430\".to_string(), \"t431\".to_string(), \"t432\".to_string(), \"t433\".to_string(), \"t434\".to_string(), \"t435\".to_string(), \"t436\".to_string(), \"t437\".to_string(), \"t438\".to_string(), \"t439\".to_string(), \"t440\".to_string(), \"t441\".to_string(), \"t442\".to_string(), \"t443\".to_string(), \"t444\".to_string(), \"t445\".to_string(), \"t446\".to_string(), \"t447\".to_string(), \"t448\".to_string(), \"t449\".to_string(), \"t450\".to_string(), \"t451\".to_string(), \"t452\".to_string(), \"t453\".to_string(), \"t454\".to_string(), \"t455\".to_string(), \"t456\".to_string(), \"t457\".to_string(), \"t458\".to_string(), \"t459\".to_string(), \"t460\".to_string(), \"t461\".to_string(), \"t462\".to_string(), \"t463\".to_string(), \"t464\".to_string(), \"t465\".to_string(), \"t466\".to_string(), \"t467\".to_string(), \"t468\".to_string(), \"t469\".to_string(), \"t470\".to_string(), \"t471\".to_string(), \"t472\".to_string(), \"t473\".to_string(), \"t474\".to_string(), \"t475\".to_string(), \"t476\".to_string(), \"t477\".to_string(), \"t478\".to_string(), \"t479\".to_string(), \"t480\".to_string(), \"t481\".to_string(), \"t482\".to_string(), \"t483\".to_string(), \"t484\".to_string(), \"t485\".to_string(), \"t486\".to_string(), \"t487\".to_string(), \"t488\".to_string(), \"t489\".to_string(), \"t490\".to_string(), \"t491\".to_string(), \"t492\".to_string(), \"t493\".to_string(), \"t494\".to_string(), \"t495\".to_string(), \"t496\".to_string(), \"t497\".to_string(), \"t498\".to_string(), \"t499\".to_string(), \"t500\".to_string(), \"t501\".to_string(), \"t502\".to_string(), \"t503\".to_string(), \"t504\".to_string(), \"t505\".to_string(), \"t506\".to_string(), \"t507\".to_string(), \"t508\".to_string(), \"t509\".to_string(), \"t510\".to_string(), \"t511\".to_string(), \"t512\".to_string(), \"t513\".to_string(), \"t514\".to_string(), \"t515\".to_string(), \"t516\".to_string(), \"t517\".to_string(), \"t518\".to_string(), \"t519\".to_string(), \"t520\".to_string(), \"t521\".to_string(), \"t522\".to_string(), \"t523\".to_string(), \"t524\".to_string(), \"t525\".to_string(), \"t526\".to_string(), \"t527\".to_string(), \"t528\".to_string(), \"t529\".to_string(), \"t530\".to_string(), \"t531\".to_string(), \"t532\".to_string(), \"t533\".to_string(), \"t534\".to_string(), \"t535\".to_string(), \"t536\".to_string(), \"t537\".to_string(), \"t538\".to_string(), \"t539\".to_string(), \"t540\".to_string(), \"t541\".to_string(), \"t542\".to_string(), \"t543\".to_string(), \"t544\".to_string(), \"t545\".to_string(), \"t546\".to_string(), \"t547\".to_string(), \"t548\".to_string(), \"t549\".to_string(), \"t550\".to_string(), \"t551\".to_string(), \"t552\".to_string(), \"t553\".to_string(), \"t554\".to_string(), \"t555\".to_string(), \"t556\".to_string(), \"t557\".to_string(), \"t558\".to_string(), \"t559\".to_string(), \"t560\".to_string(), \"t561\".to_string(), \"t562\".to_string(), \"t563\".to_string(), \"t564\".to_string(), \"t565\".to_string(), \"t566\".to_string(), \"t567\".to_string(), \"t568\".to_string(), \"t569\".to_string(), \"t570\".to_string(), \"t571\".to_string(), \"t572\".to_string(), \"t573\".to_string(), \"t574\".to_string(), \"t575\".to_string(), \"t576\".to_string(), \"t577\".to_string(), \"t578\".to_string(), \"t579\".to_string(), \"t580\".to_string(), \"t581\".to_string(), \"t582\".to_string(), \"t583\".to_string(), \"t584\".to_string(), \"t585\".to_string(), \"t586\".to_string(), \"t587\".to_string(), \"t588\".to_string(), \"t589\".to_string(), \"t590\".to_string(), \"t591\".to_string(), \"t592\".to_string(), \"t593\".to_string(), \"t594\".to_string(), \"t595\".to_string(), \"t596\".to_string(), \"t597\".to_string(), \"t598\".to_string(), \"t599\".to_string(), \"t600\".to_string(), \"t601\".to_string(), \"t602\".to_string(), \"t603\".to_string(), \"t604\".to_string(), \"t605\".to_string(), \"t606\".to_string(), \"t607\".to_string(), \"t608\".to_string(), \"t609\".to_string(), \"t610\".to_string(), \"t611\".to_string(), \"t612\".to_string(), \"t613\".to_string(), \"t614\".to_string(), \"t615\".to_string(), \"t616\".to_string(), \"t617\".to_string(), \"t618\".to_string(), \"t619\".to_string(), \"t620\".to_string(), \"t621\".to_string(), \"t622\".to_string(), \"t623\".to_string(), \"t624\".to_string(), \"t625\".to_string(), \"t626\".to_string(), \"t627\".to_string(), \"t628\".to_string(), \"t629\".to_string(), \"t630\".to_string(), \"t631\".to_string(), \"t632\".to_string(), \"t633\".to_string(), \"t634\".to_string(), \"t635\".to_string(), \"t636\".to_string(), \"t637\".to_string(), \"t638\".to_string(), \"t639\".to_string(), \"t640\".to_string(), \"t641\".to_string(), \"t642\".to_string(), \"t643\".to_string(), \"t644\".to_string(), \"t645\".to_string(), \"t646\".to_string(), \"t647\".to_string(), \"t648\".to_string(), \"t649\".to_string(), \"t650\".to_string(), \"t651\".to_string(), \"t652\".to_string(), \"t653\".to_string(), \"t654\".to_string(), \"t655\".to_string(), \"t656\".to_string(), \"t657\".to_string(), \"t658\".to_string(), \"t659\".to_string(), \"t660\".to_string(), \"t661\".to_string(), \"t662\".to_string(), \"t663\".to_string(), \"t664\".to_string(), \"t665\".to_string(), \"t666\".to_string(), \"t667\".to_string(), \"t668\".to_string(), \"t669\".to_string(), \"t670\".to_string(), \"t671\".to_string(), \"t672\".to_string(), \"t673\".to_string(), \"t674\".to_string(), \"t675\".to_string(), \"t676\".to_string(), \"t677\".to_string(), \"t678\".to_string(), \"t679\".to_string(), \"t680\".to_string(), \"t681\".to_string(), \"t682\".to_string(), \"t683\".to_string(), \"t684\".to_string(), \"t685\".to_string(), \"t686\".to_string(), \"t687\".to_string(), \"t688\".to_string(), \"t689\".to_string(), \"t690\".to_string(), \"t691\".to_string(), \"t692\".to_string(), \"t693\".to_string(), \"t694\".to_string(), \"t695\".to_string(), \"t696\".to_string(), \"t697\".to_string(), \"t698\".to_string(), \"t699\".to_string(), \"t700\".to_string()])"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "Ok(Vec::<Rule>::new())"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Ok(vec![Rule { target: \"x\".to_string(), deps: Vec::<String>::new() }, Rule { target: \"y\".to_string(), deps: vec![\"a\".to_string(), \"b\".to_string()] }])"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad target\".to_string())"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Err(\"line 1: bad target\".to_string())"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Err(\"line 2: missing colon\".to_string())"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "Ok(vec![Rule { target: \"a\".to_string(), deps: vec![\"b:c\".to_string()] }])"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function plan_build(rules_path: string, stamps_path: string, goal: string): string[]",
+   "export function parse_rules(text: string): Rule[]"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Rule {\n  target: string;\n  deps: string[];\n}\n\nWrite two functions that decide what a build tool must rebuild.\n\nparse_rules(text) reads build rules. Lines are separated by \"\\n\"; each line has its surrounding spaces removed, and lines that are then empty or start with \"#\" are skipped. Every other line is \"TARGET: DEPS\": it must contain \":\", or Error(\"line N: missing colon\"); the text before the first \":\", with surrounding spaces removed, is the target, which must be non-empty and contain no space, or Error(\"line N: bad target\"); a target that already has a rule gives Error(\"line N: duplicate target T\"). The deps are the words after the \":\" (separated by one or more spaces; there may be none). N is the 1-based line number in text. The rules are returned in file order.\n\nplan_build(rules_path, stamps_path, goal) reads the rules file, then the stamps file (either one that cannot be read gives Error(\"cannot read PATH\"), PATH as given), parses the rules (returning their errors), then the stamps: lines separated by \"\\n\", each split into words on spaces; lines with no words are skipped, and every other line must be exactly two words, a name and a time of 1 to 15 ASCII digits, or Error(\"stamps line N: bad line\"). A name listed twice keeps its last time. Then it visits goal. Visiting a name that has no rule: it is a source file, which must have a stamp, or Error(\"no rule or stamp for NAME\"). Visiting a target: first visit its deps, in order (a name already visited is not visited again); a name met again while it is still being visited (it depends on itself) gives Error(\"cycle at NAME\"). Then the target must be rebuilt if it has no stamp, or any dep is being rebuilt, or any dep's stamp is later (strictly greater) than the target's stamp. Return the targets that must be rebuilt in the order their visits finish (each after its deps); nothing to rebuild gives the empty list. Errors are reported in the order the visits meet them. The hidden tests include a chain of 700 targets. `plan_build` reads files; it must not do any other I/O or change global state. `parse_rules` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"app\""
+   ],
+   "2": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/fresh.txt\"",
+    "\"app\""
+   ],
+   "3": [
+    "\"a: b\\n  # note\\n\\nc: d e\\n\""
+   ],
+   "4": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/nostamp.txt\"",
+    "\"app\""
+   ],
+   "5": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/missing-src.txt\"",
+    "\"app\""
+   ],
+   "6": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/bad-stamps.txt\"",
+    "\"app\""
+   ],
+   "7": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/dup-stamps.txt\"",
+    "\"app\""
+   ],
+   "8": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"main.o\""
+   ],
+   "9": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"util.h\""
+   ],
+   "10": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"nothing\""
+   ],
+   "11": [
+    "\"$DIR/cycle.mk\"",
+    "\"$DIR/cycle-stamps.txt\"",
+    "\"a\""
+   ],
+   "12": [
+    "\"$DIR/diamond.mk\"",
+    "\"$DIR/diamond-stamps.txt\"",
+    "\"top\""
+   ],
+   "13": [
+    "\"$DIR/dup.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "14": [
+    "\"$DIR/nocolon.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "15": [
+    "\"$DIR/badtarget.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "16": [
+    "\"$DIR/none.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "17": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/none.txt\"",
+    "\"a\""
+   ],
+   "18": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/empty.txt\"",
+    "\"x\""
+   ],
+   "19": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t700\""
+   ],
+   "20": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t349\""
+   ],
+   "21": [
+    "\"\""
+   ],
+   "22": [
+    "\"x:\\ny :  a   b \""
+   ],
+   "23": [
+    "\":a\""
+   ],
+   "24": [
+    "\"a b: c\""
+   ],
+   "25": [
+    "\"ok: x\\nno colon here\""
+   ],
+   "26": [
+    "\"a:b:c\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"util.o\", \"app\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[{ target: \"a\", deps: [\"b\"] }, { target: \"c\", deps: [\"d\", \"e\"] }]"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[\"app\"]"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for util.c\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"stamps line 3: bad line\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[\"main.o\", \"util.o\", \"app\"]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for nothing\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"cycle at a\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "[\"base\", \"left\", \"right\", \"top\"]"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"line 4: duplicate target a\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"line 2: missing colon\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"line 2: bad target\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.mk\""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.txt\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for x\""
+   },
+   "19": {
+    "kind": "returns",
+    "value": "[\"t350\", \"t351\", \"t352\", \"t353\", \"t354\", \"t355\", \"t356\", \"t357\", \"t358\", \"t359\", \"t360\", \"t361\", \"t362\", \"t363\", \"t364\", \"t365\", \"t366\", \"t367\", \"t368\", \"t369\", \"t370\", \"t371\", \"t372\", \"t373\", \"t374\", \"t375\", \"t376\", \"t377\", \"t378\", \"t379\", \"t380\", \"t381\", \"t382\", \"t383\", \"t384\", \"t385\", \"t386\", \"t387\", \"t388\", \"t389\", \"t390\", \"t391\", \"t392\", \"t393\", \"t394\", \"t395\", \"t396\", \"t397\", \"t398\", \"t399\", \"t400\", \"t401\", \"t402\", \"t403\", \"t404\", \"t405\", \"t406\", \"t407\", \"t408\", \"t409\", \"t410\", \"t411\", \"t412\", \"t413\", \"t414\", \"t415\", \"t416\", \"t417\", \"t418\", \"t419\", \"t420\", \"t421\", \"t422\", \"t423\", \"t424\", \"t425\", \"t426\", \"t427\", \"t428\", \"t429\", \"t430\", \"t431\", \"t432\", \"t433\", \"t434\", \"t435\", \"t436\", \"t437\", \"t438\", \"t439\", \"t440\", \"t441\", \"t442\", \"t443\", \"t444\", \"t445\", \"t446\", \"t447\", \"t448\", \"t449\", \"t450\", \"t451\", \"t452\", \"t453\", \"t454\", \"t455\", \"t456\", \"t457\", \"t458\", \"t459\", \"t460\", \"t461\", \"t462\", \"t463\", \"t464\", \"t465\", \"t466\", \"t467\", \"t468\", \"t469\", \"t470\", \"t471\", \"t472\", \"t473\", \"t474\", \"t475\", \"t476\", \"t477\", \"t478\", \"t479\", \"t480\", \"t481\", \"t482\", \"t483\", \"t484\", \"t485\", \"t486\", \"t487\", \"t488\", \"t489\", \"t490\", \"t491\", \"t492\", \"t493\", \"t494\", \"t495\", \"t496\", \"t497\", \"t498\", \"t499\", \"t500\", \"t501\", \"t502\", \"t503\", \"t504\", \"t505\", \"t506\", \"t507\", \"t508\", \"t509\", \"t510\", \"t511\", \"t512\", \"t513\", \"t514\", \"t515\", \"t516\", \"t517\", \"t518\", \"t519\", \"t520\", \"t521\", \"t522\", \"t523\", \"t524\", \"t525\", \"t526\", \"t527\", \"t528\", \"t529\", \"t530\", \"t531\", \"t532\", \"t533\", \"t534\", \"t535\", \"t536\", \"t537\", \"t538\", \"t539\", \"t540\", \"t541\", \"t542\", \"t543\", \"t544\", \"t545\", \"t546\", \"t547\", \"t548\", \"t549\", \"t550\", \"t551\", \"t552\", \"t553\", \"t554\", \"t555\", \"t556\", \"t557\", \"t558\", \"t559\", \"t560\", \"t561\", \"t562\", \"t563\", \"t564\", \"t565\", \"t566\", \"t567\", \"t568\", \"t569\", \"t570\", \"t571\", \"t572\", \"t573\", \"t574\", \"t575\", \"t576\", \"t577\", \"t578\", \"t579\", \"t580\", \"t581\", \"t582\", \"t583\", \"t584\", \"t585\", \"t586\", \"t587\", \"t588\", \"t589\", \"t590\", \"t591\", \"t592\", \"t593\", \"t594\", \"t595\", \"t596\", \"t597\", \"t598\", \"t599\", \"t600\", \"t601\", \"t602\", \"t603\", \"t604\", \"t605\", \"t606\", \"t607\", \"t608\", \"t609\", \"t610\", \"t611\", \"t612\", \"t613\", \"t614\", \"t615\", \"t616\", \"t617\", \"t618\", \"t619\", \"t620\", \"t621\", \"t622\", \"t623\", \"t624\", \"t625\", \"t626\", \"t627\", \"t628\", \"t629\", \"t630\", \"t631\", \"t632\", \"t633\", \"t634\", \"t635\", \"t636\", \"t637\", \"t638\", \"t639\", \"t640\", \"t641\", \"t642\", \"t643\", \"t644\", \"t645\", \"t646\", \"t647\", \"t648\", \"t649\", \"t650\", \"t651\", \"t652\", \"t653\", \"t654\", \"t655\", \"t656\", \"t657\", \"t658\", \"t659\", \"t660\", \"t661\", \"t662\", \"t663\", \"t664\", \"t665\", \"t666\", \"t667\", \"t668\", \"t669\", \"t670\", \"t671\", \"t672\", \"t673\", \"t674\", \"t675\", \"t676\", \"t677\", \"t678\", \"t679\", \"t680\", \"t681\", \"t682\", \"t683\", \"t684\", \"t685\", \"t686\", \"t687\", \"t688\", \"t689\", \"t690\", \"t691\", \"t692\", \"t693\", \"t694\", \"t695\", \"t696\", \"t697\", \"t698\", \"t699\", \"t700\"]"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "[{ target: \"x\", deps: [] }, { target: \"y\", deps: [\"a\", \"b\"] }]"
+   },
+   "23": {
+    "kind": "raises",
+    "message": "\"line 1: bad target\""
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"line 1: bad target\""
+   },
+   "25": {
+    "kind": "raises",
+    "message": "\"line 2: missing colon\""
+   },
+   "26": {
+    "kind": "returns",
+    "value": "[{ target: \"a\", deps: [\"b:c\"] }]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func plan_build(rules_path string, stamps_path string, goal string) ([]string, error)",
+   "func parse_rules(text string) ([]Rule, error)"
+  ],
+  "description": "Declare this type exactly:\n\ntype Rule struct {\n\ttarget string\n\tdeps []string\n}\n\nWrite two functions that decide what a build tool must rebuild.\n\nparse_rules(text) reads build rules. Lines are separated by \"\\n\"; each line has its surrounding spaces removed, and lines that are then empty or start with \"#\" are skipped. Every other line is \"TARGET: DEPS\": it must contain \":\", or an error \"line N: missing colon\"; the text before the first \":\", with surrounding spaces removed, is the target, which must be non-empty and contain no space, or an error \"line N: bad target\"; a target that already has a rule gives an error \"line N: duplicate target T\". The deps are the words after the \":\" (separated by one or more spaces; there may be none). N is the 1-based line number in text. The rules are returned in file order.\n\nplan_build(rules_path, stamps_path, goal) reads the rules file, then the stamps file (either one that cannot be read gives an error \"cannot read PATH\", PATH as given), parses the rules (returning their errors), then the stamps: lines separated by \"\\n\", each split into words on spaces; lines with no words are skipped, and every other line must be exactly two words, a name and a time of 1 to 15 ASCII digits, or an error \"stamps line N: bad line\". A name listed twice keeps its last time. Then it visits goal. Visiting a name that has no rule: it is a source file, which must have a stamp, or an error \"no rule or stamp for NAME\". Visiting a target: first visit its deps, in order (a name already visited is not visited again); a name met again while it is still being visited (it depends on itself) gives an error \"cycle at NAME\". Then the target must be rebuilt if it has no stamp, or any dep is being rebuilt, or any dep's stamp is later (strictly greater) than the target's stamp. Return the targets that must be rebuilt in the order their visits finish (each after its deps); nothing to rebuild gives the empty list. Errors are reported in the order the visits meet them. The hidden tests include a chain of 700 targets. `plan_build` reads files; it must not do any other I/O or change global state. `parse_rules` must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"app\""
+   ],
+   "2": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/fresh.txt\"",
+    "\"app\""
+   ],
+   "3": [
+    "\"a: b\\n  # note\\n\\nc: d e\\n\""
+   ],
+   "4": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/nostamp.txt\"",
+    "\"app\""
+   ],
+   "5": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/missing-src.txt\"",
+    "\"app\""
+   ],
+   "6": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/bad-stamps.txt\"",
+    "\"app\""
+   ],
+   "7": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/dup-stamps.txt\"",
+    "\"app\""
+   ],
+   "8": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"main.o\""
+   ],
+   "9": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"util.h\""
+   ],
+   "10": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"nothing\""
+   ],
+   "11": [
+    "\"$DIR/cycle.mk\"",
+    "\"$DIR/cycle-stamps.txt\"",
+    "\"a\""
+   ],
+   "12": [
+    "\"$DIR/diamond.mk\"",
+    "\"$DIR/diamond-stamps.txt\"",
+    "\"top\""
+   ],
+   "13": [
+    "\"$DIR/dup.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "14": [
+    "\"$DIR/nocolon.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "15": [
+    "\"$DIR/badtarget.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "16": [
+    "\"$DIR/none.mk\"",
+    "\"$DIR/stamps.txt\"",
+    "\"a\""
+   ],
+   "17": [
+    "\"$DIR/app.mk\"",
+    "\"$DIR/none.txt\"",
+    "\"a\""
+   ],
+   "18": [
+    "\"$DIR/empty.txt\"",
+    "\"$DIR/empty.txt\"",
+    "\"x\""
+   ],
+   "19": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t700\""
+   ],
+   "20": [
+    "\"$DIR/chain.mk\"",
+    "\"$DIR/chain-stamps.txt\"",
+    "\"t349\""
+   ],
+   "21": [
+    "\"\""
+   ],
+   "22": [
+    "\"x:\\ny :  a   b \""
+   ],
+   "23": [
+    "\":a\""
+   ],
+   "24": [
+    "\"a b: c\""
+   ],
+   "25": [
+    "\"ok: x\\nno colon here\""
+   ],
+   "26": [
+    "\"a:b:c\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"util.o\", \"app\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "[]Rule{Rule{target: \"a\", deps: []string{\"b\"}}, Rule{target: \"c\", deps: []string{\"d\", \"e\"}}}"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]string{\"app\"}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for util.c\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"stamps line 3: bad line\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]string{\"main.o\", \"util.o\", \"app\"}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for nothing\""
+   },
+   "11": {
+    "kind": "raises",
+    "message": "\"cycle at a\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "[]string{\"base\", \"left\", \"right\", \"top\"}"
+   },
+   "13": {
+    "kind": "raises",
+    "message": "\"line 4: duplicate target a\""
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"line 2: missing colon\""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"line 2: bad target\""
+   },
+   "16": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.mk\""
+   },
+   "17": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/none.txt\""
+   },
+   "18": {
+    "kind": "raises",
+    "message": "\"no rule or stamp for x\""
+   },
+   "19": {
+    "kind": "returns",
+    "value": "[]string{\"t350\", \"t351\", \"t352\", \"t353\", \"t354\", \"t355\", \"t356\", \"t357\", \"t358\", \"t359\", \"t360\", \"t361\", \"t362\", \"t363\", \"t364\", \"t365\", \"t366\", \"t367\", \"t368\", \"t369\", \"t370\", \"t371\", \"t372\", \"t373\", \"t374\", \"t375\", \"t376\", \"t377\", \"t378\", \"t379\", \"t380\", \"t381\", \"t382\", \"t383\", \"t384\", \"t385\", \"t386\", \"t387\", \"t388\", \"t389\", \"t390\", \"t391\", \"t392\", \"t393\", \"t394\", \"t395\", \"t396\", \"t397\", \"t398\", \"t399\", \"t400\", \"t401\", \"t402\", \"t403\", \"t404\", \"t405\", \"t406\", \"t407\", \"t408\", \"t409\", \"t410\", \"t411\", \"t412\", \"t413\", \"t414\", \"t415\", \"t416\", \"t417\", \"t418\", \"t419\", \"t420\", \"t421\", \"t422\", \"t423\", \"t424\", \"t425\", \"t426\", \"t427\", \"t428\", \"t429\", \"t430\", \"t431\", \"t432\", \"t433\", \"t434\", \"t435\", \"t436\", \"t437\", \"t438\", \"t439\", \"t440\", \"t441\", \"t442\", \"t443\", \"t444\", \"t445\", \"t446\", \"t447\", \"t448\", \"t449\", \"t450\", \"t451\", \"t452\", \"t453\", \"t454\", \"t455\", \"t456\", \"t457\", \"t458\", \"t459\", \"t460\", \"t461\", \"t462\", \"t463\", \"t464\", \"t465\", \"t466\", \"t467\", \"t468\", \"t469\", \"t470\", \"t471\", \"t472\", \"t473\", \"t474\", \"t475\", \"t476\", \"t477\", \"t478\", \"t479\", \"t480\", \"t481\", \"t482\", \"t483\", \"t484\", \"t485\", \"t486\", \"t487\", \"t488\", \"t489\", \"t490\", \"t491\", \"t492\", \"t493\", \"t494\", \"t495\", \"t496\", \"t497\", \"t498\", \"t499\", \"t500\", \"t501\", \"t502\", \"t503\", \"t504\", \"t505\", \"t506\", \"t507\", \"t508\", \"t509\", \"t510\", \"t511\", \"t512\", \"t513\", \"t514\", \"t515\", \"t516\", \"t517\", \"t518\", \"t519\", \"t520\", \"t521\", \"t522\", \"t523\", \"t524\", \"t525\", \"t526\", \"t527\", \"t528\", \"t529\", \"t530\", \"t531\", \"t532\", \"t533\", \"t534\", \"t535\", \"t536\", \"t537\", \"t538\", \"t539\", \"t540\", \"t541\", \"t542\", \"t543\", \"t544\", \"t545\", \"t546\", \"t547\", \"t548\", \"t549\", \"t550\", \"t551\", \"t552\", \"t553\", \"t554\", \"t555\", \"t556\", \"t557\", \"t558\", \"t559\", \"t560\", \"t561\", \"t562\", \"t563\", \"t564\", \"t565\", \"t566\", \"t567\", \"t568\", \"t569\", \"t570\", \"t571\", \"t572\", \"t573\", \"t574\", \"t575\", \"t576\", \"t577\", \"t578\", \"t579\", \"t580\", \"t581\", \"t582\", \"t583\", \"t584\", \"t585\", \"t586\", \"t587\", \"t588\", \"t589\", \"t590\", \"t591\", \"t592\", \"t593\", \"t594\", \"t595\", \"t596\", \"t597\", \"t598\", \"t599\", \"t600\", \"t601\", \"t602\", \"t603\", \"t604\", \"t605\", \"t606\", \"t607\", \"t608\", \"t609\", \"t610\", \"t611\", \"t612\", \"t613\", \"t614\", \"t615\", \"t616\", \"t617\", \"t618\", \"t619\", \"t620\", \"t621\", \"t622\", \"t623\", \"t624\", \"t625\", \"t626\", \"t627\", \"t628\", \"t629\", \"t630\", \"t631\", \"t632\", \"t633\", \"t634\", \"t635\", \"t636\", \"t637\", \"t638\", \"t639\", \"t640\", \"t641\", \"t642\", \"t643\", \"t644\", \"t645\", \"t646\", \"t647\", \"t648\", \"t649\", \"t650\", \"t651\", \"t652\", \"t653\", \"t654\", \"t655\", \"t656\", \"t657\", \"t658\", \"t659\", \"t660\", \"t661\", \"t662\", \"t663\", \"t664\", \"t665\", \"t666\", \"t667\", \"t668\", \"t669\", \"t670\", \"t671\", \"t672\", \"t673\", \"t674\", \"t675\", \"t676\", \"t677\", \"t678\", \"t679\", \"t680\", \"t681\", \"t682\", \"t683\", \"t684\", \"t685\", \"t686\", \"t687\", \"t688\", \"t689\", \"t690\", \"t691\", \"t692\", \"t693\", \"t694\", \"t695\", \"t696\", \"t697\", \"t698\", \"t699\", \"t700\"}"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "[]Rule{}"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "[]Rule{Rule{target: \"x\", deps: []string{}}, Rule{target: \"y\", deps: []string{\"a\", \"b\"}}}"
+   },
+   "23": {
+    "kind": "raises",
+    "message": "\"line 1: bad target\""
+   },
+   "24": {
+    "kind": "raises",
+    "message": "\"line 1: bad target\""
+   },
+   "25": {
+    "kind": "raises",
+    "message": "\"line 2: missing colon\""
+   },
+   "26": {
+    "kind": "returns",
+    "value": "[]Rule{Rule{target: \"a\", deps: []string{\"b:c\"}}}"
+   }
+  }
+ }
+}

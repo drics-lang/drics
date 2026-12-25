@@ -1,0 +1,174 @@
+// A schedule: for each of minute, hour, day, month and weekday, the set of values it allows.
+fn num2(s: Str) -> Option<Int> {
+    if s.len() < 1 or s.len() > 2 or not s.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+        return None
+    }
+    s.parse_int().ok()
+}
+
+fn field_values(text: Str, lo: Int, hi: Int) -> Option<Set<Int>> {
+    let mut out: Set<Int> = Set()
+    for item in text.split(",") {
+        let mut rng = item
+        let mut step = 1
+        let mut has_step = false
+        if let Some((r, s)) = item.split_once("/") {
+            rng = r
+            step = num2(s)?
+            has_step = true
+            if step == 0 {
+                return None
+            }
+        }
+        let mut a = lo
+        let mut b = hi
+        if rng != "*" {
+            match rng.split_once("-") {
+                Some((x, y)) => {
+                    a = num2(x)?
+                    b = num2(y)?
+                },
+                None => {
+                    a = num2(rng)?
+                    b = if has_step { hi } else { a }
+                },
+            }
+        }
+        if a < lo or b > hi or a > b {
+            return None
+        }
+        let mut v = a
+        while v <= b {
+            out.insert(v)
+            v += step
+        }
+    }
+    Some(out)
+}
+
+fn parse_cron(expr: Str) -> Result<List<Set<Int>>, Str> {
+    let fs = expr.split(" ").filter(fn(w) { w != "" })
+    if fs.len() != 5 {
+        return Err("expected 5 fields")
+    }
+    let names = ["minute", "hour", "day", "month", "weekday"]
+    let ranges = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 6)]
+    let mut sets: List<Set<Int>> = []
+    for k in range(0, 5) {
+        match field_values(fs[k], ranges[k].0, ranges[k].1) {
+            Some(s) => sets.push(s),
+            None => return Err("bad ${names[k]} field"),
+        }
+    }
+    Ok(sets)
+}
+
+// Days since 1970-01-01 (Howard Hinnant's algorithms; years from 1970 on, so no negative eras).
+fn days_from_civil(y0: Int, m: Int, d: Int) -> Int {
+    let y = if m <= 2 { y0 - 1 } else { y0 }
+    let era = y / 400
+    let yoe = y - era * 400
+    let mp = if m > 2 { m - 3 } else { m + 9 }
+    let doy = (153 * mp + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+fn civil_from_days(z0: Int) -> (Int, Int, Int) {
+    let z = z0 + 719468
+    let era = z / 146097
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let y = yoe + era * 400 + (if m <= 2 { 1 } else { 0 })
+    (y, m, d)
+}
+
+fn month_len(y: Int, m: Int) -> Int {
+    if m == 2 {
+        if (y % 4 == 0 and y % 100 != 0) or y % 400 == 0 { 29 } else { 28 }
+    } else if m == 4 or m == 6 or m == 9 or m == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+fn parse_time(s: Str) -> Result<(Int, Int, Int, Int, Int), Str> {
+    let cs = s.chars()
+    if cs.len() != 16 or cs[4] != "-" or cs[7] != "-" or cs[10] != " " or cs[13] != ":" {
+        return Err("bad time")
+    }
+    for k in [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15] {
+        if cs[k] < "0" or cs[k] > "9" {
+            return Err("bad time")
+        }
+    }
+    let num = fn(a: Int, b: Int) -> Int { cs.slice(a, b).join("").parse_int().unwrap_or(0) }
+    let y = num(0, 4)
+    let mo = num(5, 7)
+    let d = num(8, 10)
+    let h = num(11, 13)
+    let mi = num(14, 16)
+    if y < 1970
+        or y > 9990
+        or mo < 1
+        or mo > 12
+        or d < 1
+        or d > month_len(y, mo)
+        or h > 23
+        or mi > 59 {
+        return Err("bad time")
+    }
+    Ok((y, mo, d, h, mi))
+}
+
+fn two(n: Int) -> Str {
+    n.to_str().pad_start(2, "0")
+}
+
+fn cron_next(expr: Str, after: Str) -> Result<Str, Str> {
+    let sets = parse_cron(expr)?
+    let (y, mo, d, h, mi) = parse_time(after)?
+    let day0 = days_from_civil(y, mo, d)
+    let hours = sets[1].to_list()
+    let mins = sets[0].to_list()
+    for k in range(0, 2923) {
+        let z = day0 + k
+        let (yy, mm, dd) = civil_from_days(z)
+        if not sets[2].contains(dd)
+            or not sets[3].contains(mm)
+            or not sets[4].contains((z + 4) % 7) {
+            continue
+        }
+        for hh in hours {
+            for mn in mins {
+                if k == 0 and (hh, mn) <= (h, mi) {
+                    continue
+                }
+                return Ok(
+                    "${yy.to_str().pad_start(4, "0")}-${two(mm)}-${two(dd)} ${two(hh)}:${two(mn)}",
+                )
+            }
+        }
+    }
+    Err("no match")
+}
+
+fn cron_due_now(expr: Str) -> Result<Bool, Str> uses Clock {
+    let sets = parse_cron(expr)?
+    let now = now_ms()
+    let z = now / 86400000
+    let rest = now % 86400000
+    let (_y, m, d) = civil_from_days(z)
+    Ok(
+        sets[0].contains(rest / 60000 % 60)
+            and sets[1].contains(rest / 3600000)
+            and sets[2].contains(d)
+            and sets[3].contains(m)
+            and sets[4].contains((z + 4) % 7),
+    )
+}

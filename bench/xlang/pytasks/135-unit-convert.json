@@ -3,10 +3,10 @@
   "title": "Add and convert quantities with units",
   "difficulty": "hard",
   "tier": 2,
-  "description": "Declare these types exactly:\n\n@dataclass\nclass Unit:\n    dim: Dim\n    scale: int\n\nclass Dim(Enum):\n    LENGTH = auto()\n    MASS = auto()\n    TIME = auto()\n\nWrite three functions.\n\nunit_info(name) gives the unit with that name, or None for an unknown name. The units, with their size in the smallest unit of their dimension: Length: mm 1, cm 10, m 1000, km 1000000; Mass: mg 1, g 1000, kg 1000000; Time: s 1, min 60, h 3600, day 86400.\n\nformat_ratio(num, den) writes num / den as a fraction in lowest terms: \"p\" when it is a whole number, otherwise \"p/q\" with q > 0, the sign (if negative) in front of p. 0 is \"0\". den is never 0.\n\nconvert(src) evaluates a text such as \"3 km + 200 m in cm\". It is split into words on spaces (runs of spaces count as one; leading and trailing spaces are ignored). The form is a term, then any number of `+` or `-` followed by a term, then `in` and a target unit, and nothing after it; a term is an amount (1 to 9 decimal digits, no sign) followed by a unit. The result is the total converted to the target unit, written as format_ratio of the value, a space and the target unit, for example \"3/2 h\". Reading the words left to right, the first problem is reported: a unit word that is not a unit gives ValueError(\"unknown unit X\"); a unit (the target included) whose dimension differs from the first unit's gives ValueError(\"incompatible units A and B\"), A being the first unit and B this one; any other problem (a missing or malformed amount, a missing unit, an operator other than `+`, `-` or `in`, a missing `in` or target, words after the target) gives ValueError(\"syntax error\"). Inputs keep the total, in the smallest unit, within -10^15 to 10^15. Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are reported by raising ValueError with exactly the given message.",
+  "description": "Declare these types exactly:\n\n@dataclass\nclass UnitInfo:\n    dim: Dim\n    scale: int\n\nclass Dim(Enum):\n    LENGTH = auto()\n    MASS = auto()\n    TIME = auto()\n\nWrite three functions.\n\nunit_info(name) gives the unit with that name, or None for an unknown name. The units, with their size in the smallest unit of their dimension: Length: mm 1, cm 10, m 1000, km 1000000; Mass: mg 1, g 1000, kg 1000000; Time: s 1, min 60, h 3600, day 86400.\n\nformat_ratio(num, den) writes num / den as a fraction in lowest terms: \"p\" when it is a whole number, otherwise \"p/q\" with q > 0, the sign (if negative) in front of p. 0 is \"0\". den is never 0.\n\nconvert(src) evaluates a text such as \"3 km + 200 m in cm\". It is split into words on spaces (runs of spaces count as one; leading and trailing spaces are ignored). The form is a term, then any number of `+` or `-` followed by a term, then `in` and a target unit, and nothing after it; a term is an amount (1 to 9 decimal digits, no sign) followed by a unit. The result is the total converted to the target unit, written as format_ratio of the value, a space and the target unit, for example \"3/2 h\". Reading the words left to right, the first problem is reported: a unit word that is not a unit gives ValueError(\"unknown unit X\"); a unit (the target included) whose dimension differs from the first unit's gives ValueError(\"incompatible units A and B\"), A being the first unit and B this one; any other problem (a missing or malformed amount, a missing unit, an operator other than `+`, `-` or `in`, a missing `in` or target, words after the target) gives ValueError(\"syntax error\"). Inputs keep the total, in the smallest unit, within -10^15 to 10^15. Every function must be pure: no I/O (no files, environment variables or printing) and no global state. Errors are reported by raising ValueError with exactly the given message.",
   "signatures": [
     "def convert(src: str) -> str:  # raises ValueError on error",
-    "def unit_info(name: str) -> Unit | None:",
+    "def unit_info(name: str) -> UnitInfo | None:",
     "def format_ratio(num: int, den: int) -> str:"
   ],
   "functions": [
@@ -64,9 +64,9 @@
       ],
       "expect": {
         "kind": "returns",
-        "value": "Unit(dim=Dim.MASS, scale=1000000)"
+        "value": "UnitInfo(dim=Dim.MASS, scale=1000000)"
       },
-      "display": "unit_info('kg') == Unit(dim=Dim.MASS, scale=1000000)"
+      "display": "unit_info('kg') == UnitInfo(dim=Dim.MASS, scale=1000000)"
     },
     {
       "call": "convert",
@@ -297,9 +297,9 @@
       ],
       "expect": {
         "kind": "returns",
-        "value": "Unit(dim=Dim.TIME, scale=60)"
+        "value": "UnitInfo(dim=Dim.TIME, scale=60)"
       },
-      "display": "unit_info('min') == Unit(dim=Dim.TIME, scale=60)"
+      "display": "unit_info('min') == UnitInfo(dim=Dim.TIME, scale=60)"
     },
     {
       "call": "convert",

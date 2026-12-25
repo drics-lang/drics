@@ -1,0 +1,49 @@
+// The value is kept as a list of 7-bit groups, least significant first, so that redundant zero
+// groups never overflow; it is checked against 2^53 - 1 once the number is complete.
+fn group_value(groups: List<Int>) -> Option<Int> {
+    let mut top = groups.len() - 1
+    while top > 0 and groups[top] == 0 {
+        top -= 1
+    }
+    // Nine groups hold 63 bits, so at most nine significant groups always fit in an Int.
+    if top >= 9 {
+        return None
+    }
+    let mut v = 0
+    let mut i = top
+    while i >= 0 {
+        v = v * 128 + groups[i]
+        i -= 1
+    }
+    if v > 9007199254740991 { None } else { Some(v) }
+}
+
+fn leb128_decode(data: List<Int>) -> Result<List<Int>, Str> {
+    for (i, b) in data.enumerate() {
+        if b < 0 or b > 255 {
+            return Err("bad byte at ${i}")
+        }
+    }
+    let mut out: List<Int> = []
+    let mut i = 0
+    while i < data.len() {
+        let start = i
+        let mut groups: List<Int> = []
+        while true {
+            if i >= data.len() {
+                return Err("truncated")
+            }
+            let b = data[i]
+            i += 1
+            groups.push(b % 128)
+            if b < 128 {
+                break
+            }
+        }
+        match group_value(groups) {
+            Some(v) => out.push(v),
+            None => return Err("overflow at ${start}"),
+        }
+    }
+    Ok(out)
+}

@@ -1,0 +1,298 @@
+{
+  "id": "178-chmod-symbolic",
+  "title": "Apply a symbolic chmod",
+  "difficulty": "medium",
+  "tier": 1,
+  "description": "mode is a Unix permission mode, 0 to 511 (octal 000 to 777): bits 256, 128 and 64 are read, write and execute for the owner (u), bits 32, 16 and 8 the same for the group (g), and bits 4, 2 and 1 for others (o). Apply spec, written as in `chmod u+x,go-w`, and return the new mode. spec is a list of clauses separated by \",\"; the clauses are applied left to right, each to the result of the one before. A clause is zero or more class letters (u, g, o or a, which means all three; repeats are allowed), then exactly one operator (+, - or =), then zero or more permission letters (r, w, x; repeats allowed). No class letter means all three classes. For each class of the clause, \"+\" sets the given permissions, \"-\" clears them, and \"=\" sets that class's permissions to exactly the given ones (so \"o=\" clears all three bits of others). A clause that does not have this form (an empty clause, a missing or second operator, any other character, spaces included) gives Error(\"bad clause N\"), where N is its 1-based position; clauses before it are not reported. An empty spec is one empty clause. The function must check the precondition 0 <= mode <= 511 with `assert` from `node:assert`, so that callers who break it get an AssertionError. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "signatures": [
+    "export function apply_chmod(mode: number, spec: string): number"
+  ],
+  "functions": [
+    {
+      "name": "apply_chmod",
+      "nparams": 2,
+      "params": [
+        "mode",
+        "spec"
+      ]
+    }
+  ],
+  "has_types": false,
+  "examples": [
+    {
+      "call": "apply_chmod",
+      "args": [
+        "420",
+        "\"u+x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "484"
+      },
+      "display": "apply_chmod(420, \"u+x\")  // returns 484"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "511",
+        "\"go-w\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "493"
+      },
+      "display": "apply_chmod(511, \"go-w\")  // returns 493"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "420",
+        "\"u+x,,g+w\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 2\""
+      },
+      "display": "apply_chmod(420, \"u+x,,g+w\")  // throws Error(\"bad clause 2\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "384",
+        "\"a=r\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "292"
+      },
+      "display": "apply_chmod(384, \"a=r\")  // returns 292"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "420",
+        "\"u+\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "420"
+      },
+      "display": "apply_chmod(420, \"u+\")  // returns 420"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"+x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "73"
+      },
+      "display": "apply_chmod(0, \"+x\")  // returns 73"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "493",
+        "\"o=\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "488"
+      },
+      "display": "apply_chmod(493, \"o=\")  // returns 488"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 1\""
+      },
+      "display": "apply_chmod(0, \"\")  // throws Error(\"bad clause 1\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"u+x=r\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 1\""
+      },
+      "display": "apply_chmod(0, \"u+x=r\")  // throws Error(\"bad clause 1\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"uu+rr\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "256"
+      },
+      "display": "apply_chmod(0, \"uu+rr\")  // returns 256"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"z+r\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 1\""
+      },
+      "display": "apply_chmod(0, \"z+r\")  // throws Error(\"bad clause 1\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "511",
+        "\"a-rwx,u=rw\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "384"
+      },
+      "display": "apply_chmod(511, \"a-rwx,u=rw\")  // returns 384"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "420",
+        "\"u+x, g+w\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 2\""
+      },
+      "display": "apply_chmod(420, \"u+x, g+w\")  // throws Error(\"bad clause 2\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "83",
+        "\"ug=x,o+rw\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "79"
+      },
+      "display": "apply_chmod(83, \"ug=x,o+rw\")  // returns 79"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "511",
+        "\"=,+w\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "146"
+      },
+      "display": "apply_chmod(511, \"=,+w\")  // returns 146"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "416",
+        "\"g-r,o-x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "384"
+      },
+      "display": "apply_chmod(416, \"g-r,o-x\")  // returns 384"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "365",
+        "\"u-x,ua+w,u+x\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "511"
+      },
+      "display": "apply_chmod(365, \"u-x,ua+w,u+x\")  // returns 511"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"u\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 1\""
+      },
+      "display": "apply_chmod(0, \"u\")  // throws Error(\"bad clause 1\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"-\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "0"
+      },
+      "display": "apply_chmod(0, \"-\")  // returns 0"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "512",
+        "\"u+x\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "apply_chmod(512, \"u+x\")  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "-1",
+        "\"u+x\""
+      ],
+      "expect": {
+        "kind": "precondition"
+      },
+      "display": "apply_chmod(-1, \"u+x\")  // throws AssertionError: precondition broken"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "448",
+        "\"x+u\""
+      ],
+      "expect": {
+        "kind": "raises",
+        "message": "\"bad clause 1\""
+      },
+      "display": "apply_chmod(448, \"x+u\")  // throws Error(\"bad clause 1\")"
+    },
+    {
+      "call": "apply_chmod",
+      "args": [
+        "0",
+        "\"u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r\""
+      ],
+      "expect": {
+        "kind": "returns",
+        "value": "17"
+      },
+      "display": "apply_chmod(0, \"u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r,u+r,g+w,o+x,a-r\")  // returns 17"
+    }
+  ],
+  "spared": []
+}

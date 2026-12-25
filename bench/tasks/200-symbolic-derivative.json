@@ -1,0 +1,321 @@
+{
+  "id": "200-symbolic-derivative",
+  "title": "Symbolic derivatives",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\nenum Expr {\n    Num(Int),\n    Var(Str),\n    Add(Expr, Expr),\n    Mul(Expr, Expr),\n    Pow(Expr, Int),\n}\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: none may declare or use any effects.",
+  "function": {
+    "name": "derivative_text",
+    "params": [
+      {
+        "name": "e",
+        "type": "Expr"
+      },
+      {
+        "name": "v",
+        "type": "Str"
+      }
+    ],
+    "returns": "Str"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "enum Expr {\n    Num(Int),\n    Var(Str),\n    Add(Expr, Expr),\n    Mul(Expr, Expr),\n    Pow(Expr, Int),\n}"
+  ],
+  "also": [
+    {
+      "name": "derive",
+      "params": [
+        {
+          "name": "e",
+          "type": "Expr"
+        },
+        {
+          "name": "v",
+          "type": "Str"
+        }
+      ],
+      "returns": "Expr",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    },
+    {
+      "name": "simplify",
+      "params": [
+        {
+          "name": "e",
+          "type": "Expr"
+        }
+      ],
+      "returns": "Expr",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    },
+    {
+      "name": "to_text",
+      "params": [
+        {
+          "name": "e",
+          "type": "Expr"
+        }
+      ],
+      "returns": "Str",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    }
+  ],
+  "examples": [
+    {
+      "args": [
+        "Add(Pow(Var(\"x\"), 3), Mul(Num(2), Var(\"x\")))",
+        "\"x\""
+      ],
+      "expected": "\"3 * x^2 + 2\""
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Add(Pow(Var(\"x\"), 3), Mul(Num(2), Var(\"x\")))",
+        "\"x\""
+      ],
+      "expected": "Add(Mul(Mul(Num(3), Pow(Var(\"x\"), 2)), Num(1)), Add(Mul(Num(0), Var(\"x\")), Mul(Num(2), Num(1))))"
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(Var(\"x\"), Add(Var(\"y\"), Var(\"z\")))"
+      ],
+      "expected": "\"x + (y + z)\""
+    },
+    {
+      "args": [
+        "Mul(Var(\"x\"), Var(\"y\"))",
+        "\"y\""
+      ],
+      "expected": "\"x\""
+    },
+    {
+      "args": [
+        "Num(7)",
+        "\"x\""
+      ],
+      "expected": "\"0\""
+    },
+    {
+      "args": [
+        "Var(\"y\")",
+        "\"x\""
+      ],
+      "expected": "\"0\""
+    },
+    {
+      "args": [
+        "Var(\"x\")",
+        "\"x\""
+      ],
+      "expected": "\"1\""
+    },
+    {
+      "args": [
+        "Pow(Var(\"x\"), 0)",
+        "\"x\""
+      ],
+      "expected": "\"0\""
+    },
+    {
+      "args": [
+        "Pow(Var(\"x\"), 1)",
+        "\"x\""
+      ],
+      "expected": "\"1\""
+    },
+    {
+      "args": [
+        "Pow(Add(Var(\"x\"), Num(1)), 3)",
+        "\"x\""
+      ],
+      "expected": "\"3 * (x + 1)^2\""
+    },
+    {
+      "args": [
+        "Pow(Var(\"x\"), -1)",
+        "\"x\""
+      ],
+      "expected": "\"(-1) * x^-2\""
+    },
+    {
+      "args": [
+        "Mul(Var(\"x\"), Pow(Var(\"y\"), 2))",
+        "\"y\""
+      ],
+      "expected": "\"x * (2 * y)\""
+    },
+    {
+      "args": [
+        "Mul(Num(-2), Var(\"x\"))",
+        "\"x\""
+      ],
+      "expected": "\"-2\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(Mul(Var(\"x\"), Var(\"y\")), 2)"
+      ],
+      "expected": "\"(x * y)^2\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(Num(-2), Var(\"x\"))"
+      ],
+      "expected": "\"(-2) * x\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(Num(-1), Num(-2))"
+      ],
+      "expected": "\"(-1) + (-2)\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(Num(-3), -2)"
+      ],
+      "expected": "\"(-3)^-2\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(Add(Var(\"x\"), Var(\"y\")), Mul(Var(\"x\"), Var(\"y\")))"
+      ],
+      "expected": "\"(x + y) * (x * y)\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Add(Add(Var(\"x\"), Var(\"y\")), Var(\"x\"))"
+      ],
+      "expected": "\"x + y + x\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Mul(Var(\"x\"), Mul(Var(\"y\"), Var(\"x\")))"
+      ],
+      "expected": "\"x * (y * x)\""
+    },
+    {
+      "call": "to_text",
+      "args": [
+        "Pow(Pow(Var(\"x\"), 2), 3)"
+      ],
+      "expected": "\"(x^2)^3\""
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(Num(2), Num(3))"
+      ],
+      "expected": "Num(5)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Mul(Add(Num(0), Var(\"x\")), Num(1))"
+      ],
+      "expected": "Var(\"x\")"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(Num(2), 10)"
+      ],
+      "expected": "Num(1024)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(Num(0), 0)"
+      ],
+      "expected": "Num(1)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(Var(\"x\"), Num(0))"
+      ],
+      "expected": "Var(\"x\")"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Mul(Num(0), Var(\"q\"))"
+      ],
+      "expected": "Num(0)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Pow(Add(Num(1), Num(1)), -1)"
+      ],
+      "expected": "Pow(Num(2), -1)"
+    },
+    {
+      "call": "simplify",
+      "args": [
+        "Add(Mul(Num(1), Num(1)), Pow(Var(\"x\"), 1))"
+      ],
+      "expected": "Add(Num(1), Var(\"x\"))"
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Pow(Var(\"x\"), 3)",
+        "\"y\""
+      ],
+      "expected": "Mul(Mul(Num(3), Pow(Var(\"x\"), 2)), Num(0))"
+    },
+    {
+      "call": "derive",
+      "args": [
+        "Var(\"q\")",
+        "\"q\""
+      ],
+      "expected": "Num(1)"
+    },
+    {
+      "args": [
+        "Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Var(\"x\"), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1)))",
+        "\"x\""
+      ],
+      "expected": "\"2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4\""
+    },
+    {
+      "args": [
+        "Mul(Mul(Mul(Mul(Mul(Mul(Mul(Mul(Mul(Mul(Mul(Mul(Var(\"x\"), Add(Var(\"x\"), Num(-1))), Add(Var(\"x\"), Num(0))), Add(Var(\"x\"), Num(1))), Add(Var(\"x\"), Num(-1))), Add(Var(\"x\"), Num(0))), Add(Var(\"x\"), Num(1))), Add(Var(\"x\"), Num(-1))), Add(Var(\"x\"), Num(0))), Add(Var(\"x\"), Num(1))), Add(Var(\"x\"), Num(-1))), Add(Var(\"x\"), Num(0))), Add(Var(\"x\"), Num(1)))",
+        "\"x\""
+      ],
+      "expected": "\"(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x\""
+    },
+    {
+      "args": [
+        "Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Add(Var(\"x\"), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1))), Mul(Num(0), Pow(Var(\"x\"), 2))), Mul(Num(1), Pow(Var(\"x\"), 3))), Mul(Num(2), Pow(Var(\"x\"), 0))), Mul(Num(3), Pow(Var(\"x\"), 1))), Mul(Num(4), Pow(Var(\"x\"), 2))), Mul(Num(0), Pow(Var(\"x\"), 3))), Mul(Num(1), Pow(Var(\"x\"), 0))), Mul(Num(2), Pow(Var(\"x\"), 1))), Mul(Num(3), Pow(Var(\"x\"), 2))), Mul(Num(4), Pow(Var(\"x\"), 3))), Mul(Num(0), Pow(Var(\"x\"), 0))), Mul(Num(1), Pow(Var(\"x\"), 1))), Mul(Num(2), Pow(Var(\"x\"), 2))), Mul(Num(3), Pow(Var(\"x\"), 3))), Mul(Num(4), Pow(Var(\"x\"), 0))), Mul(Num(0), Pow(Var(\"x\"), 1))), Mul(Num(1), Pow(Var(\"x\"), 2))), Mul(Num(2), Pow(Var(\"x\"), 3))), Mul(Num(3), Pow(Var(\"x\"), 0))), Mul(Num(4), Pow(Var(\"x\"), 1)))",
+        "\"y\""
+      ],
+      "expected": "\"0\""
+    }
+  ],
+  "tags": [
+    "recursive-enum",
+    "recursion",
+    "symbolic",
+    "formatting"
+  ]
+}

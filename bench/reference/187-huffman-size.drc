@@ -1,0 +1,25 @@
+fn huffman_bits(text: Str) -> Int {
+    let mut counts: Map<Str, Int> = Map()
+    let cs = text.chars()
+    for c in cs {
+        counts[c] = counts.get_or(c, 0) + 1
+    }
+    if counts.len() == 0 {
+        return 0
+    }
+    if counts.len() == 1 {
+        return cs.len()
+    }
+    let mut h: Heap<Int> = Heap()
+    for w in counts.values() {
+        h.push(w)
+    }
+    let mut total = 0
+    while h.len() > 1 {
+        let a = h.pop().unwrap_or(0)
+        let b = h.pop().unwrap_or(0)
+        total += a + b
+        h.push(a + b)
+    }
+    total
+}

@@ -1,4 +1,4 @@
-"""DricsBench 200: one source for tasks 056-170 in five languages.
+"""DricsBench 200: one source for tasks 056-200 in five languages.
 
 Each batch file (sNNN.py in this folder) holds `SPECS`, a list of `task(...)` specs. A spec gives the
 Drics signature and types, one description template, and examples whose inputs are plain Python

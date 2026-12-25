@@ -1,0 +1,58 @@
+fn has_bit(mode: Int, bit: Int) -> Bool {
+    mode / bit % 2 == 1
+}
+
+fn set_bit(mode: Int, bit: Int, on: Bool) -> Int {
+    if has_bit(mode, bit) == on {
+        mode
+    } else if on {
+        mode + bit
+    } else {
+        mode - bit
+    }
+}
+
+fn apply_chmod(mode: Int, spec: Str) -> Result<Int, Str>
+    requires mode >= 0 and mode <= 511
+{
+    let mut m = mode
+    for (k, clause) in spec.split(",").enumerate() {
+        let n = k + 1
+        let cs = clause.chars()
+        let mut i = 0
+        let mut who: List<Str> = []
+        while i < cs.len() and "ugoa".contains(cs[i]) {
+            who.push(cs[i])
+            i += 1
+        }
+        if i >= cs.len() or not "+-=".contains(cs[i]) {
+            return Err("bad clause ${n}")
+        }
+        let op = cs[i]
+        let perms = cs.drop(i + 1)
+        if perms.any(fn(c) { not "rwx".contains(c) }) {
+            return Err("bad clause ${n}")
+        }
+        let all = who.is_empty() or who.contains("a")
+        for (cls, shift) in [("u", 64), ("g", 8), ("o", 1)] {
+            if not all and not who.contains(cls) {
+                continue
+            }
+            for (p, v) in [("r", 4), ("w", 2), ("x", 1)] {
+                let given = perms.contains(p)
+                if op == "+" {
+                    if given {
+                        m = set_bit(m, v * shift, true)
+                    }
+                } else if op == "-" {
+                    if given {
+                        m = set_bit(m, v * shift, false)
+                    }
+                } else {
+                    m = set_bit(m, v * shift, given)
+                }
+            }
+        }
+    }
+    Ok(m)
+}

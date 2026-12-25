@@ -1,0 +1,119 @@
+{
+  "id": "172-parse-hex-color",
+  "title": "Parse a hex colour",
+  "difficulty": "easy",
+  "description": "Declare this type exactly:\n\ntype Rgb {\n    r: Int\n    g: Int\n    b: Int\n}\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or Err(\"missing #\"). What follows the \"#\" must be 3 or 6 characters long, or Err(\"bad length\"), and each of them must be a hex digit (0-9, a-f or A-F), or Err(\"bad digit C\"), where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "parse_hex_color",
+    "params": [
+      {
+        "name": "s",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<Rgb, Str>"
+  },
+  "must_be_pure": true,
+  "required_uses": [],
+  "contracts": [],
+  "types": [
+    "type Rgb {\n    r: Int\n    g: Int\n    b: Int\n}"
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"#ff8000\""
+      ],
+      "expected": "Ok(Rgb { r: 255, g: 128, b: 0 })"
+    },
+    {
+      "args": [
+        "\" #FA0 \""
+      ],
+      "expected": "Ok(Rgb { r: 255, g: 170, b: 0 })"
+    },
+    {
+      "args": [
+        "\"ff8000\""
+      ],
+      "expected": "Err(\"missing #\")"
+    },
+    {
+      "args": [
+        "\"#12345\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"#gg0000\""
+      ],
+      "expected": "Err(\"bad digit g\")"
+    },
+    {
+      "args": [
+        "\"#\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"\""
+      ],
+      "expected": "Err(\"missing #\")"
+    },
+    {
+      "args": [
+        "\"#0aZ\""
+      ],
+      "expected": "Err(\"bad digit Z\")"
+    },
+    {
+      "args": [
+        "\"##fff\""
+      ],
+      "expected": "Err(\"bad length\")"
+    },
+    {
+      "args": [
+        "\"#ÿÿÿ\""
+      ],
+      "expected": "Err(\"bad digit ÿ\")"
+    },
+    {
+      "args": [
+        "\"#000000\""
+      ],
+      "expected": "Ok(Rgb { r: 0, g: 0, b: 0 })"
+    },
+    {
+      "args": [
+        "\"#AbCdEf\""
+      ],
+      "expected": "Ok(Rgb { r: 171, g: 205, b: 239 })"
+    },
+    {
+      "args": [
+        "\"  #123  \""
+      ],
+      "expected": "Ok(Rgb { r: 17, g: 34, b: 51 })"
+    },
+    {
+      "args": [
+        "\"# 12\""
+      ],
+      "expected": "Err(\"bad digit  \")"
+    },
+    {
+      "args": [
+        "\"#1234567\""
+      ],
+      "expected": "Err(\"bad length\")"
+    }
+  ],
+  "tags": [
+    "parsing",
+    "records",
+    "result"
+  ]
+}

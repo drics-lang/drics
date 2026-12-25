@@ -1,0 +1,26 @@
+fn pascal_row(n: Int) -> List<Int>
+    requires n >= 0 and n <= 56
+    ensures result.len() == n + 1
+{
+    let mut row = [1]
+    for k in range(0, n) {
+        // C(n, k + 1) = C(n, k) * (n - k) / (k + 1); divide first by the gcd to stay in range.
+        let c = row[k]
+        let a = n - k
+        let b = k + 1
+        let g = gcd(c, b)
+        row.push((c / g) * (a / (b / g)))
+    }
+    row
+}
+
+fn gcd(a: Int, b: Int) -> Int {
+    let mut x = a
+    let mut y = b
+    while y != 0 {
+        let t = x % y
+        x = y
+        y = t
+    }
+    x
+}

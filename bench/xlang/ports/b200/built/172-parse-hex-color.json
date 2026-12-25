@@ -1,0 +1,462 @@
+{
+ "py": {
+  "sigs": [
+   "def parse_hex_color(s: str) -> Rgb  # raises ValueError on error"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Rgb:\n    r: int\n    g: int\n    b: int\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or ValueError(\"missing #\"). What follows the \"#\" must be 3 or 6 characters long, or ValueError(\"bad length\"), and each of them must be a hex digit (0-9, a-f or A-F), or ValueError(\"bad digit C\"), where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'#ff8000'"
+   ],
+   "2": [
+    "' #FA0 '"
+   ],
+   "3": [
+    "'ff8000'"
+   ],
+   "4": [
+    "'#12345'"
+   ],
+   "5": [
+    "'#gg0000'"
+   ],
+   "6": [
+    "'#'"
+   ],
+   "7": [
+    "''"
+   ],
+   "8": [
+    "'#0aZ'"
+   ],
+   "9": [
+    "'##fff'"
+   ],
+   "10": [
+    "'#ÿÿÿ'"
+   ],
+   "11": [
+    "'#000000'"
+   ],
+   "12": [
+    "'#AbCdEf'"
+   ],
+   "13": [
+    "'  #123  '"
+   ],
+   "14": [
+    "'# 12'"
+   ],
+   "15": [
+    "'#1234567'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Rgb(r=255, g=128, b=0)"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Rgb(r=255, g=170, b=0)"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'missing #'"
+   },
+   "4": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'bad digit g'"
+   },
+   "6": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "7": {
+    "kind": "raises",
+    "message": "'missing #'"
+   },
+   "8": {
+    "kind": "raises",
+    "message": "'bad digit Z'"
+   },
+   "9": {
+    "kind": "raises",
+    "message": "'bad length'"
+   },
+   "10": {
+    "kind": "raises",
+    "message": "'bad digit ÿ'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Rgb(r=0, g=0, b=0)"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Rgb(r=171, g=205, b=239)"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Rgb(r=17, g=34, b=51)"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "'bad digit  '"
+   },
+   "15": {
+    "kind": "raises",
+    "message": "'bad length'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn parse_hex_color(s: &str) -> Result<Rgb, String>"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nstruct Rgb {\n    r: i64,\n    g: i64,\n    b: i64,\n}\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or Err(\"missing #\"). What follows the \"#\" must be 3 or 6 characters long, or Err(\"bad length\"), and each of them must be a hex digit (0-9, a-f or A-F), or Err(\"bad digit C\"), where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"#ff8000\""
+   ],
+   "2": [
+    "\" #FA0 \""
+   ],
+   "3": [
+    "\"ff8000\""
+   ],
+   "4": [
+    "\"#12345\""
+   ],
+   "5": [
+    "\"#gg0000\""
+   ],
+   "6": [
+    "\"#\""
+   ],
+   "7": [
+    "\"\""
+   ],
+   "8": [
+    "\"#0aZ\""
+   ],
+   "9": [
+    "\"##fff\""
+   ],
+   "10": [
+    "\"#ÿÿÿ\""
+   ],
+   "11": [
+    "\"#000000\""
+   ],
+   "12": [
+    "\"#AbCdEf\""
+   ],
+   "13": [
+    "\"  #123  \""
+   ],
+   "14": [
+    "\"# 12\""
+   ],
+   "15": [
+    "\"#1234567\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(Rgb { r: 255, g: 128, b: 0 })"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(Rgb { r: 255, g: 170, b: 0 })"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"missing #\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"bad digit g\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Err(\"missing #\".to_string())"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Err(\"bad digit Z\".to_string())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Err(\"bad digit ÿ\".to_string())"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(Rgb { r: 0, g: 0, b: 0 })"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Ok(Rgb { r: 171, g: 205, b: 239 })"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Ok(Rgb { r: 17, g: 34, b: 51 })"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "Err(\"bad digit  \".to_string())"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "Err(\"bad length\".to_string())"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function parse_hex_color(s: string): Rgb"
+  ],
+  "description": "Declare this type exactly:\n\nexport interface Rgb {\n  r: number;\n  g: number;\n  b: number;\n}\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or Error(\"missing #\"). What follows the \"#\" must be 3 or 6 characters long, or Error(\"bad length\"), and each of them must be a hex digit (0-9, a-f or A-F), or Error(\"bad digit C\"), where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"#ff8000\""
+   ],
+   "2": [
+    "\" #FA0 \""
+   ],
+   "3": [
+    "\"ff8000\""
+   ],
+   "4": [
+    "\"#12345\""
+   ],
+   "5": [
+    "\"#gg0000\""
+   ],
+   "6": [
+    "\"#\""
+   ],
+   "7": [
+    "\"\""
+   ],
+   "8": [
+    "\"#0aZ\""
+   ],
+   "9": [
+    "\"##fff\""
+   ],
+   "10": [
+    "\"#ÿÿÿ\""
+   ],
+   "11": [
+    "\"#000000\""
+   ],
+   "12": [
+    "\"#AbCdEf\""
+   ],
+   "13": [
+    "\"  #123  \""
+   ],
+   "14": [
+    "\"# 12\""
+   ],
+   "15": [
+    "\"#1234567\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "{ r: 255, g: 128, b: 0 }"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ r: 255, g: 170, b: 0 }"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"missing #\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad digit g\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"missing #\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad digit Z\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad digit ÿ\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "{ r: 0, g: 0, b: 0 }"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "{ r: 171, g: 205, b: 239 }"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "{ r: 17, g: 34, b: 51 }"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"bad digit  \""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func parse_hex_color(s string) (Rgb, error)"
+  ],
+  "description": "Declare this type exactly:\n\ntype Rgb struct {\n\tr int\n\tg int\n\tb int\n}\n\nParse a CSS-style hex colour. Surrounding spaces are removed first. The text must then start with \"#\", or an error \"missing #\". What follows the \"#\" must be 3 or 6 characters long, or an error \"bad length\", and each of them must be a hex digit (0-9, a-f or A-F), or an error \"bad digit C\", where C is the first character that is not. Six digits are the red, green and blue components, two digits each; three digits are a short form in which each digit is doubled, so \"#fa0\" is the same as \"#ffaa00\". The checks are made in that order. The function must be pure: it must not do any I/O (no files, environment variables or printing) or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"#ff8000\""
+   ],
+   "2": [
+    "\" #FA0 \""
+   ],
+   "3": [
+    "\"ff8000\""
+   ],
+   "4": [
+    "\"#12345\""
+   ],
+   "5": [
+    "\"#gg0000\""
+   ],
+   "6": [
+    "\"#\""
+   ],
+   "7": [
+    "\"\""
+   ],
+   "8": [
+    "\"#0aZ\""
+   ],
+   "9": [
+    "\"##fff\""
+   ],
+   "10": [
+    "\"#ÿÿÿ\""
+   ],
+   "11": [
+    "\"#000000\""
+   ],
+   "12": [
+    "\"#AbCdEf\""
+   ],
+   "13": [
+    "\"  #123  \""
+   ],
+   "14": [
+    "\"# 12\""
+   ],
+   "15": [
+    "\"#1234567\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Rgb{r: 255, g: 128, b: 0}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Rgb{r: 255, g: 170, b: 0}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"missing #\""
+   },
+   "4": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad digit g\""
+   },
+   "6": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "7": {
+    "kind": "raises",
+    "message": "\"missing #\""
+   },
+   "8": {
+    "kind": "raises",
+    "message": "\"bad digit Z\""
+   },
+   "9": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   },
+   "10": {
+    "kind": "raises",
+    "message": "\"bad digit ÿ\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Rgb{r: 0, g: 0, b: 0}"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "Rgb{r: 171, g: 205, b: 239}"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "Rgb{r: 17, g: 34, b: 51}"
+   },
+   "14": {
+    "kind": "raises",
+    "message": "\"bad digit  \""
+   },
+   "15": {
+    "kind": "raises",
+    "message": "\"bad length\""
+   }
+  }
+ }
+}

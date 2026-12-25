@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build tasks 056-170 from the specs in this folder (see lib200.py). No model calls.
+"""Build tasks 056-200 from the specs in this folder (see lib200.py). No model calls.
 
     python3 -I bench/xlang/ports/b200/build200.py [FIRST-LAST] [--check]
 
@@ -321,7 +321,7 @@ def int_keys(port):
 def main(argv):
     check = "--check" in argv
     argv = [a for a in argv if a != "--check"]
-    lo, hi = 56, 170
+    lo, hi = 56, 200
     if len(argv) > 1:
         lo, hi = (int(x) for x in argv[1].split("-"))
     specs = [s for s in load_specs() if lo <= int(s["id"][:3]) <= hi]

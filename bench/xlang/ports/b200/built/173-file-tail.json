@@ -1,0 +1,394 @@
+{
+ "py": {
+  "sigs": [
+   "def tail_lines(path: str, n: int) -> list[str]  # raises ValueError on error"
+  ],
+  "description": "Return the last n lines of the text file at path, in file order (all of them if the file has n lines or fewer; n = 0 gives the empty list). Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, an empty file has no lines, and a \"\\r\" at the end of a line is removed (so \"a\\r\\nb\" has the lines \"a\" and \"b\"). Errors: n < 0 gives ValueError(\"bad count\") (checked before the file is read); a file that cannot be read gives ValueError(\"cannot read PATH\"), where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are reported by raising ValueError with exactly the given message.",
+  "args": {
+   "1": [
+    "'$DIR/log.txt'",
+    "2"
+   ],
+   "2": [
+    "'$DIR/log.txt'",
+    "10"
+   ],
+   "3": [
+    "'$DIR/nope.txt'",
+    "1"
+   ],
+   "4": [
+    "'$DIR/log.txt'",
+    "0"
+   ],
+   "5": [
+    "'$DIR/nope.txt'",
+    "-1"
+   ],
+   "6": [
+    "'$DIR/crlf.txt'",
+    "5"
+   ],
+   "7": [
+    "'$DIR/noend.txt'",
+    "1"
+   ],
+   "8": [
+    "'$DIR/empty.txt'",
+    "3"
+   ],
+   "9": [
+    "'$DIR/blank.txt'",
+    "2"
+   ],
+   "10": [
+    "'$DIR/inner-cr.txt'",
+    "3"
+   ],
+   "11": [
+    "'$DIR/big.txt'",
+    "3"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "['c', 'd']"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "['a', 'b', 'c', 'd']"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "'cannot read $DIR/nope.txt'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "'bad count'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "['x', 'y', '', 'z']"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "['two']"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "['', '']"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "['a\\rb', 'c\\r']"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "['line 4997', 'line 4998', 'line 4999']"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn tail_lines(path: &str, n: i64) -> Result<Vec<String>, String>"
+  ],
+  "description": "Return the last n lines of the text file at path, in file order (all of them if the file has n lines or fewer; n = 0 gives the empty list). Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, an empty file has no lines, and a \"\\r\" at the end of a line is removed (so \"a\\r\\nb\" has the lines \"a\" and \"b\"). Errors: n < 0 gives Err(\"bad count\") (checked before the file is read); a file that cannot be read gives Err(\"cannot read PATH\"), where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are returned as Err(message), with exactly the given message.",
+  "args": {
+   "1": [
+    "\"$DIR/log.txt\"",
+    "2"
+   ],
+   "2": [
+    "\"$DIR/log.txt\"",
+    "10"
+   ],
+   "3": [
+    "\"$DIR/nope.txt\"",
+    "1"
+   ],
+   "4": [
+    "\"$DIR/log.txt\"",
+    "0"
+   ],
+   "5": [
+    "\"$DIR/nope.txt\"",
+    "-1"
+   ],
+   "6": [
+    "\"$DIR/crlf.txt\"",
+    "5"
+   ],
+   "7": [
+    "\"$DIR/noend.txt\"",
+    "1"
+   ],
+   "8": [
+    "\"$DIR/empty.txt\"",
+    "3"
+   ],
+   "9": [
+    "\"$DIR/blank.txt\"",
+    "2"
+   ],
+   "10": [
+    "\"$DIR/inner-cr.txt\"",
+    "3"
+   ],
+   "11": [
+    "\"$DIR/big.txt\"",
+    "3"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "Ok(vec![\"c\".to_string(), \"d\".to_string()])"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Ok(vec![\"a\".to_string(), \"b\".to_string(), \"c\".to_string(), \"d\".to_string()])"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "Err(\"cannot read $DIR/nope.txt\".to_string())"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "Err(\"bad count\".to_string())"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "Ok(vec![\"x\".to_string(), \"y\".to_string(), \"\".to_string(), \"z\".to_string()])"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "Ok(vec![\"two\".to_string()])"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "Ok(Vec::<String>::new())"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "Ok(vec![\"\".to_string(), \"\".to_string()])"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "Ok(vec![\"a\\rb\".to_string(), \"c\\r\".to_string()])"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "Ok(vec![\"line 4997\".to_string(), \"line 4998\".to_string(), \"line 4999\".to_string()])"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function tail_lines(path: string, n: number): string[]"
+  ],
+  "description": "Return the last n lines of the text file at path, in file order (all of them if the file has n lines or fewer; n = 0 gives the empty list). Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, an empty file has no lines, and a \"\\r\" at the end of a line is removed (so \"a\\r\\nb\" has the lines \"a\" and \"b\"). Errors: n < 0 gives Error(\"bad count\") (checked before the file is read); a file that cannot be read gives Error(\"cannot read PATH\"), where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are reported by throwing an Error whose message is exactly the given text.",
+  "args": {
+   "1": [
+    "\"$DIR/log.txt\"",
+    "2"
+   ],
+   "2": [
+    "\"$DIR/log.txt\"",
+    "10"
+   ],
+   "3": [
+    "\"$DIR/nope.txt\"",
+    "1"
+   ],
+   "4": [
+    "\"$DIR/log.txt\"",
+    "0"
+   ],
+   "5": [
+    "\"$DIR/nope.txt\"",
+    "-1"
+   ],
+   "6": [
+    "\"$DIR/crlf.txt\"",
+    "5"
+   ],
+   "7": [
+    "\"$DIR/noend.txt\"",
+    "1"
+   ],
+   "8": [
+    "\"$DIR/empty.txt\"",
+    "3"
+   ],
+   "9": [
+    "\"$DIR/blank.txt\"",
+    "2"
+   ],
+   "10": [
+    "\"$DIR/inner-cr.txt\"",
+    "3"
+   ],
+   "11": [
+    "\"$DIR/big.txt\"",
+    "3"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[\"c\", \"d\"]"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[\"a\", \"b\", \"c\", \"d\"]"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nope.txt\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad count\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[\"x\", \"y\", \"\", \"z\"]"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[\"two\"]"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[\"\", \"\"]"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[\"a\\rb\", \"c\\r\"]"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "[\"line 4997\", \"line 4998\", \"line 4999\"]"
+   }
+  }
+ },
+ "go": {
+  "sigs": [
+   "func tail_lines(path string, n int) ([]string, error)"
+  ],
+  "description": "Return the last n lines of the text file at path, in file order (all of them if the file has n lines or fewer; n = 0 gives the empty list). Lines are separated by \"\\n\"; a final \"\\n\" does not start another line, an empty file has no lines, and a \"\\r\" at the end of a line is removed (so \"a\\r\\nb\" has the lines \"a\" and \"b\"). Errors: n < 0 gives an error \"bad count\" (checked before the file is read); a file that cannot be read gives an error \"cannot read PATH\", where PATH is the path as given. The function reads files; it must not do any other I/O or change global state. Errors are returned as a non-nil error whose Error() is exactly the given message (for example errors.New(message)); on success the error is nil.",
+  "args": {
+   "1": [
+    "\"$DIR/log.txt\"",
+    "2"
+   ],
+   "2": [
+    "\"$DIR/log.txt\"",
+    "10"
+   ],
+   "3": [
+    "\"$DIR/nope.txt\"",
+    "1"
+   ],
+   "4": [
+    "\"$DIR/log.txt\"",
+    "0"
+   ],
+   "5": [
+    "\"$DIR/nope.txt\"",
+    "-1"
+   ],
+   "6": [
+    "\"$DIR/crlf.txt\"",
+    "5"
+   ],
+   "7": [
+    "\"$DIR/noend.txt\"",
+    "1"
+   ],
+   "8": [
+    "\"$DIR/empty.txt\"",
+    "3"
+   ],
+   "9": [
+    "\"$DIR/blank.txt\"",
+    "2"
+   ],
+   "10": [
+    "\"$DIR/inner-cr.txt\"",
+    "3"
+   ],
+   "11": [
+    "\"$DIR/big.txt\"",
+    "3"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "[]string{\"c\", \"d\"}"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "[]string{\"a\", \"b\", \"c\", \"d\"}"
+   },
+   "3": {
+    "kind": "raises",
+    "message": "\"cannot read $DIR/nope.txt\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "5": {
+    "kind": "raises",
+    "message": "\"bad count\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "[]string{\"x\", \"y\", \"\", \"z\"}"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "[]string{\"two\"}"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "[]string{}"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "[]string{\"\", \"\"}"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "[]string{\"a\\rb\", \"c\\r\"}"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "[]string{\"line 4997\", \"line 4998\", \"line 4999\"}"
+   }
+  }
+ }
+}

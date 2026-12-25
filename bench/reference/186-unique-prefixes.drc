@@ -1,0 +1,24 @@
+fn common_prefix(a: List<Str>, b: List<Str>) -> Int {
+    let mut n = 0
+    while n < a.len() and n < b.len() and a[n] == b[n] {
+        n += 1
+    }
+    n
+}
+
+fn unique_prefixes(words: List<Str>) -> List<Str> {
+    let distinct = words.unique().sort()
+    let cs = distinct.map(fn(w) { w.chars() })
+    let mut best: Map<Str, Str> = Map()
+    for i in range(0, distinct.len()) {
+        let mut m = 0
+        if i > 0 {
+            m = max(m, common_prefix(cs[i], cs[i - 1]))
+        }
+        if i + 1 < distinct.len() {
+            m = max(m, common_prefix(cs[i], cs[i + 1]))
+        }
+        best[distinct[i]] = cs[i].take(min(cs[i].len(), m + 1)).join("")
+    }
+    words.map(fn(w) { best[w] })
+}

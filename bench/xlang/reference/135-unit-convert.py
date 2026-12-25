@@ -9,7 +9,7 @@ class Dim(Enum):
 
 
 @dataclass
-class Unit:
+class UnitInfo:
     dim: Dim
     scale: int
 
@@ -19,11 +19,11 @@ TABLE = {"mm": (Dim.LENGTH, 1), "cm": (Dim.LENGTH, 10), "m": (Dim.LENGTH, 1000),
          "s": (Dim.TIME, 1), "min": (Dim.TIME, 60), "h": (Dim.TIME, 3600), "day": (Dim.TIME, 86400)}
 
 
-def unit_info(name: str) -> Unit | None:
+def unit_info(name: str) -> UnitInfo | None:
     if name not in TABLE:
         return None
     d, s = TABLE[name]
-    return Unit(d, s)
+    return UnitInfo(d, s)
 
 
 def _gcd(a, b):

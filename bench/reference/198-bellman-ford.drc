@@ -1,0 +1,45 @@
+type Edge {
+    src: Int
+    dst: Int
+    cost: Int
+}
+
+fn shortest_paths(n: Int, edges: List<Edge>, source: Int) -> Result<List<Option<Int>>, Str> {
+    if source < 0 or source >= n {
+        return Err("bad source")
+    }
+    for (i, e) in edges.enumerate() {
+        if e.src < 0 or e.src >= n or e.dst < 0 or e.dst >= n {
+            return Err("bad edge ${i}")
+        }
+    }
+    let mut dist: List<Option<Int>> = range(0, n).map(fn(_i) { None })
+    dist[source] = Some(0)
+    let mut rounds = 0
+    let mut changed = true
+    while changed and rounds < n - 1 {
+        changed = false
+        for e in edges {
+            if let Some(du) = dist[e.src] {
+                let cand = du + e.cost
+                let better = match dist[e.dst] { Some(dv) => cand < dv, None => true }
+                if better {
+                    dist[e.dst] = Some(cand)
+                    changed = true
+                }
+            }
+        }
+        rounds += 1
+    }
+    // One more pass: any edge that still relaxes lies on, or after, a reachable negative cycle.
+    for e in edges {
+        if let Some(du) = dist[e.src] {
+            if let Some(dv) = dist[e.dst] {
+                if du + e.cost < dv {
+                    return Err("negative cycle")
+                }
+            }
+        }
+    }
+    Ok(dist)
+}

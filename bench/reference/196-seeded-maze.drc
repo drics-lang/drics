@@ -1,0 +1,42 @@
+fn minstd_next(state: Int) -> Int
+    requires state >= 1 and state < 2147483647
+{
+    state * 48271 % 2147483647
+}
+
+fn generate_maze(width: Int, height: Int, seed: Int) -> List<Str>
+    requires width >= 1 and height >= 1 and width * height <= 10000
+    requires seed >= 1 and seed < 2147483647
+{
+    let cols = 2 * width + 1
+    let mut grid: List<List<Str>> = range(0, 2 * height + 1).map(fn(_r) {
+        range(0, cols).map(fn(_c) { "#" })
+    })
+    let mut seen: List<Bool> = range(0, width * height).map(fn(_i) { false })
+    let mut state = seed
+    seen[0] = true
+    grid[1][1] = " "
+    let mut stack = [(0, 0)]
+    while not stack.is_empty() {
+        let (x, y) = stack[stack.len() - 1]
+        let mut nb: List<(Int, Int)> = []
+        for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+            let nx = x + dx
+            let ny = y + dy
+            if nx >= 0 and nx < width and ny >= 0 and ny < height and not seen[ny * width + nx] {
+                nb.push((nx, ny))
+            }
+        }
+        if nb.is_empty() {
+            stack.pop()
+            continue
+        }
+        state = minstd_next(state)
+        let (nx, ny) = nb[state % nb.len()]
+        seen[ny * width + nx] = true
+        grid[2 * ny + 1][2 * nx + 1] = " "
+        grid[y + ny + 1][x + nx + 1] = " "
+        stack.push((nx, ny))
+    }
+    grid.map(fn(row) { row.join("") })
+}

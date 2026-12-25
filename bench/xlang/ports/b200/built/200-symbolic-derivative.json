@@ -1,0 +1,1114 @@
+{
+ "py": {
+  "sigs": [
+   "def derivative_text(e: Expr, v: str) -> str",
+   "def derive(e: Expr, v: str) -> Expr",
+   "def simplify(e: Expr) -> Expr",
+   "def to_text(e: Expr) -> str"
+  ],
+  "description": "Declare this type exactly:\n\n@dataclass\nclass Num:\n    value: int\n\n@dataclass\nclass Var:\n    name: str\n\n@dataclass\nclass Add:\n    left: Expr\n    right: Expr\n\n@dataclass\nclass Mul:\n    left: Expr\n    right: Expr\n\n@dataclass\nclass Pow:\n    base: Expr\n    exp: int\n\nExpr = Num | Var | Add | Mul | Pow\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x')))",
+    "'x'"
+   ],
+   "2": [
+    "Add(left=Pow(base=Var(name='x'), exp=3), right=Mul(left=Num(value=2), right=Var(name='x')))",
+    "'x'"
+   ],
+   "3": [
+    "Add(left=Var(name='x'), right=Add(left=Var(name='y'), right=Var(name='z')))"
+   ],
+   "4": [
+    "Mul(left=Var(name='x'), right=Var(name='y'))",
+    "'y'"
+   ],
+   "5": [
+    "Num(value=7)",
+    "'x'"
+   ],
+   "6": [
+    "Var(name='y')",
+    "'x'"
+   ],
+   "7": [
+    "Var(name='x')",
+    "'x'"
+   ],
+   "8": [
+    "Pow(base=Var(name='x'), exp=0)",
+    "'x'"
+   ],
+   "9": [
+    "Pow(base=Var(name='x'), exp=1)",
+    "'x'"
+   ],
+   "10": [
+    "Pow(base=Add(left=Var(name='x'), right=Num(value=1)), exp=3)",
+    "'x'"
+   ],
+   "11": [
+    "Pow(base=Var(name='x'), exp=-1)",
+    "'x'"
+   ],
+   "12": [
+    "Mul(left=Var(name='x'), right=Pow(base=Var(name='y'), exp=2))",
+    "'y'"
+   ],
+   "13": [
+    "Mul(left=Num(value=-2), right=Var(name='x'))",
+    "'x'"
+   ],
+   "14": [
+    "Pow(base=Mul(left=Var(name='x'), right=Var(name='y')), exp=2)"
+   ],
+   "15": [
+    "Mul(left=Num(value=-2), right=Var(name='x'))"
+   ],
+   "16": [
+    "Add(left=Num(value=-1), right=Num(value=-2))"
+   ],
+   "17": [
+    "Pow(base=Num(value=-3), exp=-2)"
+   ],
+   "18": [
+    "Mul(left=Add(left=Var(name='x'), right=Var(name='y')), right=Mul(left=Var(name='x'), right=Var(name='y')))"
+   ],
+   "19": [
+    "Add(left=Add(left=Var(name='x'), right=Var(name='y')), right=Var(name='x'))"
+   ],
+   "20": [
+    "Mul(left=Var(name='x'), right=Mul(left=Var(name='y'), right=Var(name='x')))"
+   ],
+   "21": [
+    "Pow(base=Pow(base=Var(name='x'), exp=2), exp=3)"
+   ],
+   "22": [
+    "Add(left=Num(value=2), right=Num(value=3))"
+   ],
+   "23": [
+    "Mul(left=Add(left=Num(value=0), right=Var(name='x')), right=Num(value=1))"
+   ],
+   "24": [
+    "Pow(base=Num(value=2), exp=10)"
+   ],
+   "25": [
+    "Pow(base=Num(value=0), exp=0)"
+   ],
+   "26": [
+    "Add(left=Var(name='x'), right=Num(value=0))"
+   ],
+   "27": [
+    "Mul(left=Num(value=0), right=Var(name='q'))"
+   ],
+   "28": [
+    "Pow(base=Add(left=Num(value=1), right=Num(value=1)), exp=-1)"
+   ],
+   "29": [
+    "Add(left=Mul(left=Num(value=1), right=Num(value=1)), right=Pow(base=Var(name='x'), exp=1))"
+   ],
+   "30": [
+    "Pow(base=Var(name='x'), exp=3)",
+    "'y'"
+   ],
+   "31": [
+    "Var(name='q')",
+    "'q'"
+   ],
+   "32": [
+    "Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1)))",
+    "'x'"
+   ],
+   "33": [
+    "Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Mul(left=Var(name='x'), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1))), right=Add(left=Var(name='x'), right=Num(value=-1))), right=Add(left=Var(name='x'), right=Num(value=0))), right=Add(left=Var(name='x'), right=Num(value=1)))",
+    "'x'"
+   ],
+   "34": [
+    "Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Add(left=Var(name='x'), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=0), right=Pow(base=Var(name='x'), exp=1))), right=Mul(left=Num(value=1), right=Pow(base=Var(name='x'), exp=2))), right=Mul(left=Num(value=2), right=Pow(base=Var(name='x'), exp=3))), right=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=0))), right=Mul(left=Num(value=4), right=Pow(base=Var(name='x'), exp=1)))",
+    "'y'"
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "'3 * x^2 + 2'"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Add(left=Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=1)), right=Add(left=Mul(left=Num(value=0), right=Var(name='x')), right=Mul(left=Num(value=2), right=Num(value=1))))"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "'x + (y + z)'"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "'x'"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "'0'"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "'0'"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "'1'"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "'0'"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "'1'"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "'3 * (x + 1)^2'"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "'(-1) * x^-2'"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "'x * (2 * y)'"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "'-2'"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "'(x * y)^2'"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "'(-2) * x'"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "'(-1) + (-2)'"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "'(-3)^-2'"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "'(x + y) * (x * y)'"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "'x + y + x'"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "'x * (y * x)'"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "'(x^2)^3'"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Num(value=5)"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Var(name='x')"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Num(value=1024)"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Num(value=1)"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "Var(name='x')"
+   },
+   "27": {
+    "kind": "returns",
+    "value": "Num(value=0)"
+   },
+   "28": {
+    "kind": "returns",
+    "value": "Pow(base=Num(value=2), exp=-1)"
+   },
+   "29": {
+    "kind": "returns",
+    "value": "Add(left=Num(value=1), right=Var(name='x'))"
+   },
+   "30": {
+    "kind": "returns",
+    "value": "Mul(left=Mul(left=Num(value=3), right=Pow(base=Var(name='x'), exp=2)), right=Num(value=0))"
+   },
+   "31": {
+    "kind": "returns",
+    "value": "Num(value=1)"
+   },
+   "32": {
+    "kind": "returns",
+    "value": "'2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4'"
+   },
+   "33": {
+    "kind": "returns",
+    "value": "'(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x'"
+   },
+   "34": {
+    "kind": "returns",
+    "value": "'0'"
+   }
+  }
+ },
+ "rs": {
+  "sigs": [
+   "fn derivative_text(e: &Expr, v: &str) -> String",
+   "fn derive(e: &Expr, v: &str) -> Expr",
+   "fn simplify(e: &Expr) -> Expr",
+   "fn to_text(e: &Expr) -> String"
+  ],
+  "description": "Declare this type exactly:\n\n#[derive(Debug, Clone, PartialEq)]\nenum Expr {\n    Num(i64),\n    Var(String),\n    Add(Box<Expr>, Box<Expr>),\n    Mul(Box<Expr>, Box<Expr>),\n    Pow(Box<Expr>, i64),\n}\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "&Expr::Add(Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Var(\"x\".to_string())))))",
+    "\"x\""
+   ],
+   "2": [
+    "&Expr::Add(Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Var(\"x\".to_string())))))",
+    "\"x\""
+   ],
+   "3": [
+    "&Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Add(Box::new(Expr::Var(\"y\".to_string())), Box::new(Expr::Var(\"z\".to_string())))))"
+   ],
+   "4": [
+    "&Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"y\".to_string())))",
+    "\"y\""
+   ],
+   "5": [
+    "&Expr::Num(7)",
+    "\"x\""
+   ],
+   "6": [
+    "&Expr::Var(\"y\".to_string())",
+    "\"x\""
+   ],
+   "7": [
+    "&Expr::Var(\"x\".to_string())",
+    "\"x\""
+   ],
+   "8": [
+    "&Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)",
+    "\"x\""
+   ],
+   "9": [
+    "&Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)",
+    "\"x\""
+   ],
+   "10": [
+    "&Expr::Pow(Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(1)))), 3)",
+    "\"x\""
+   ],
+   "11": [
+    "&Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), -1)",
+    "\"x\""
+   ],
+   "12": [
+    "&Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Pow(Box::new(Expr::Var(\"y\".to_string())), 2)))",
+    "\"y\""
+   ],
+   "13": [
+    "&Expr::Mul(Box::new(Expr::Num(-2)), Box::new(Expr::Var(\"x\".to_string())))",
+    "\"x\""
+   ],
+   "14": [
+    "&Expr::Pow(Box::new(Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"y\".to_string())))), 2)"
+   ],
+   "15": [
+    "&Expr::Mul(Box::new(Expr::Num(-2)), Box::new(Expr::Var(\"x\".to_string())))"
+   ],
+   "16": [
+    "&Expr::Add(Box::new(Expr::Num(-1)), Box::new(Expr::Num(-2)))"
+   ],
+   "17": [
+    "&Expr::Pow(Box::new(Expr::Num(-3)), -2)"
+   ],
+   "18": [
+    "&Expr::Mul(Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"y\".to_string())))), Box::new(Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"y\".to_string())))))"
+   ],
+   "19": [
+    "&Expr::Add(Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Var(\"y\".to_string())))), Box::new(Expr::Var(\"x\".to_string())))"
+   ],
+   "20": [
+    "&Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Mul(Box::new(Expr::Var(\"y\".to_string())), Box::new(Expr::Var(\"x\".to_string())))))"
+   ],
+   "21": [
+    "&Expr::Pow(Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)), 3)"
+   ],
+   "22": [
+    "&Expr::Add(Box::new(Expr::Num(2)), Box::new(Expr::Num(3)))"
+   ],
+   "23": [
+    "&Expr::Mul(Box::new(Expr::Add(Box::new(Expr::Num(0)), Box::new(Expr::Var(\"x\".to_string())))), Box::new(Expr::Num(1)))"
+   ],
+   "24": [
+    "&Expr::Pow(Box::new(Expr::Num(2)), 10)"
+   ],
+   "25": [
+    "&Expr::Pow(Box::new(Expr::Num(0)), 0)"
+   ],
+   "26": [
+    "&Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(0)))"
+   ],
+   "27": [
+    "&Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Var(\"q\".to_string())))"
+   ],
+   "28": [
+    "&Expr::Pow(Box::new(Expr::Add(Box::new(Expr::Num(1)), Box::new(Expr::Num(1)))), -1)"
+   ],
+   "29": [
+    "&Expr::Add(Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Num(1)))), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))"
+   ],
+   "30": [
+    "&Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)",
+    "\"y\""
+   ],
+   "31": [
+    "&Expr::Var(\"q\".to_string())",
+    "\"q\""
+   ],
+   "32": [
+    "&Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))",
+    "\"x\""
+   ],
+   "33": [
+    "&Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(-1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(0)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(-1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(0)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(-1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(0)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(-1)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(0)))))), Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Num(1)))))",
+    "\"x\""
+   ],
+   "34": [
+    "&Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Add(Box::new(Expr::Var(\"x\".to_string())), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))), Box::new(Expr::Mul(Box::new(Expr::Num(1)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 3)))))), Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 0)))))), Box::new(Expr::Mul(Box::new(Expr::Num(4)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 1)))))",
+    "\"y\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"3 * x^2 + 2\".to_string()"
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Expr::Add(Box::new(Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))), Box::new(Expr::Num(1)))), Box::new(Expr::Add(Box::new(Expr::Mul(Box::new(Expr::Num(0)), Box::new(Expr::Var(\"x\".to_string())))), Box::new(Expr::Mul(Box::new(Expr::Num(2)), Box::new(Expr::Num(1)))))))"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "\"x + (y + z)\".to_string()"
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"x\".to_string()"
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\"0\".to_string()"
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"0\".to_string()"
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"1\".to_string()"
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"0\".to_string()"
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"1\".to_string()"
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"3 * (x + 1)^2\".to_string()"
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"(-1) * x^-2\".to_string()"
+   },
+   "12": {
+    "kind": "returns",
+    "value": "\"x * (2 * y)\".to_string()"
+   },
+   "13": {
+    "kind": "returns",
+    "value": "\"-2\".to_string()"
+   },
+   "14": {
+    "kind": "returns",
+    "value": "\"(x * y)^2\".to_string()"
+   },
+   "15": {
+    "kind": "returns",
+    "value": "\"(-2) * x\".to_string()"
+   },
+   "16": {
+    "kind": "returns",
+    "value": "\"(-1) + (-2)\".to_string()"
+   },
+   "17": {
+    "kind": "returns",
+    "value": "\"(-3)^-2\".to_string()"
+   },
+   "18": {
+    "kind": "returns",
+    "value": "\"(x + y) * (x * y)\".to_string()"
+   },
+   "19": {
+    "kind": "returns",
+    "value": "\"x + y + x\".to_string()"
+   },
+   "20": {
+    "kind": "returns",
+    "value": "\"x * (y * x)\".to_string()"
+   },
+   "21": {
+    "kind": "returns",
+    "value": "\"(x^2)^3\".to_string()"
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Expr::Num(5)"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Expr::Var(\"x\".to_string())"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Expr::Num(1024)"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Expr::Num(1)"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "Expr::Var(\"x\".to_string())"
+   },
+   "27": {
+    "kind": "returns",
+    "value": "Expr::Num(0)"
+   },
+   "28": {
+    "kind": "returns",
+    "value": "Expr::Pow(Box::new(Expr::Num(2)), -1)"
+   },
+   "29": {
+    "kind": "returns",
+    "value": "Expr::Add(Box::new(Expr::Num(1)), Box::new(Expr::Var(\"x\".to_string())))"
+   },
+   "30": {
+    "kind": "returns",
+    "value": "Expr::Mul(Box::new(Expr::Mul(Box::new(Expr::Num(3)), Box::new(Expr::Pow(Box::new(Expr::Var(\"x\".to_string())), 2)))), Box::new(Expr::Num(0)))"
+   },
+   "31": {
+    "kind": "returns",
+    "value": "Expr::Num(1)"
+   },
+   "32": {
+    "kind": "returns",
+    "value": "\"2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4\".to_string()"
+   },
+   "33": {
+    "kind": "returns",
+    "value": "\"(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x\".to_string()"
+   },
+   "34": {
+    "kind": "returns",
+    "value": "\"0\".to_string()"
+   }
+  }
+ },
+ "ts": {
+  "sigs": [
+   "export function derivative_text(e: Expr, v: string): string",
+   "export function derive(e: Expr, v: string): Expr",
+   "export function simplify(e: Expr): Expr",
+   "export function to_text(e: Expr): string"
+  ],
+  "description": "Declare this type exactly:\n\nexport type Expr =\n  | { kind: \"Num\"; value: number }\n  | { kind: \"Var\"; name: string }\n  | { kind: \"Add\"; left: Expr; right: Expr }\n  | { kind: \"Mul\"; left: Expr; right: Expr }\n  | { kind: \"Pow\"; base: Expr; exp: number };\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "{ kind: \"Add\", left: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Var\", name: \"x\" } } }",
+    "\"x\""
+   ],
+   "2": [
+    "{ kind: \"Add\", left: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Var\", name: \"x\" } } }",
+    "\"x\""
+   ],
+   "3": [
+    "{ kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"y\" }, right: { kind: \"Var\", name: \"z\" } } }"
+   ],
+   "4": [
+    "{ kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"y\" } }",
+    "\"y\""
+   ],
+   "5": [
+    "{ kind: \"Num\", value: 7 }",
+    "\"x\""
+   ],
+   "6": [
+    "{ kind: \"Var\", name: \"y\" }",
+    "\"x\""
+   ],
+   "7": [
+    "{ kind: \"Var\", name: \"x\" }",
+    "\"x\""
+   ],
+   "8": [
+    "{ kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 }",
+    "\"x\""
+   ],
+   "9": [
+    "{ kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 }",
+    "\"x\""
+   ],
+   "10": [
+    "{ kind: \"Pow\", base: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 1 } }, exp: 3 }",
+    "\"x\""
+   ],
+   "11": [
+    "{ kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: -1 }",
+    "\"x\""
+   ],
+   "12": [
+    "{ kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"y\" }, exp: 2 } }",
+    "\"y\""
+   ],
+   "13": [
+    "{ kind: \"Mul\", left: { kind: \"Num\", value: -2 }, right: { kind: \"Var\", name: \"x\" } }",
+    "\"x\""
+   ],
+   "14": [
+    "{ kind: \"Pow\", base: { kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"y\" } }, exp: 2 }"
+   ],
+   "15": [
+    "{ kind: \"Mul\", left: { kind: \"Num\", value: -2 }, right: { kind: \"Var\", name: \"x\" } }"
+   ],
+   "16": [
+    "{ kind: \"Add\", left: { kind: \"Num\", value: -1 }, right: { kind: \"Num\", value: -2 } }"
+   ],
+   "17": [
+    "{ kind: \"Pow\", base: { kind: \"Num\", value: -3 }, exp: -2 }"
+   ],
+   "18": [
+    "{ kind: \"Mul\", left: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"y\" } }, right: { kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"y\" } } }"
+   ],
+   "19": [
+    "{ kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Var\", name: \"y\" } }, right: { kind: \"Var\", name: \"x\" } }"
+   ],
+   "20": [
+    "{ kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Mul\", left: { kind: \"Var\", name: \"y\" }, right: { kind: \"Var\", name: \"x\" } } }"
+   ],
+   "21": [
+    "{ kind: \"Pow\", base: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 }, exp: 3 }"
+   ],
+   "22": [
+    "{ kind: \"Add\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Num\", value: 3 } }"
+   ],
+   "23": [
+    "{ kind: \"Mul\", left: { kind: \"Add\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Var\", name: \"x\" } }, right: { kind: \"Num\", value: 1 } }"
+   ],
+   "24": [
+    "{ kind: \"Pow\", base: { kind: \"Num\", value: 2 }, exp: 10 }"
+   ],
+   "25": [
+    "{ kind: \"Pow\", base: { kind: \"Num\", value: 0 }, exp: 0 }"
+   ],
+   "26": [
+    "{ kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 0 } }"
+   ],
+   "27": [
+    "{ kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Var\", name: \"q\" } }"
+   ],
+   "28": [
+    "{ kind: \"Pow\", base: { kind: \"Add\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Num\", value: 1 } }, exp: -1 }"
+   ],
+   "29": [
+    "{ kind: \"Add\", left: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Num\", value: 1 } }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } }"
+   ],
+   "30": [
+    "{ kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 }",
+    "\"y\""
+   ],
+   "31": [
+    "{ kind: \"Var\", name: \"q\" }",
+    "\"q\""
+   ],
+   "32": [
+    "{ kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }",
+    "\"x\""
+   ],
+   "33": [
+    "{ kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: -1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 0 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: -1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 0 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: -1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 0 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: -1 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 0 } } }, right: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Num\", value: 1 } } }",
+    "\"x\""
+   ],
+   "34": [
+    "{ kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Add\", left: { kind: \"Var\", name: \"x\" }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 3 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 0 } } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 4 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 1 } } }",
+    "\"y\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"3 * x^2 + 2\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "{ kind: \"Add\", left: { kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } }, right: { kind: \"Num\", value: 1 } }, right: { kind: \"Add\", left: { kind: \"Mul\", left: { kind: \"Num\", value: 0 }, right: { kind: \"Var\", name: \"x\" } }, right: { kind: \"Mul\", left: { kind: \"Num\", value: 2 }, right: { kind: \"Num\", value: 1 } } } }"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "\"x + (y + z)\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"x\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"1\""
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"1\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"3 * (x + 1)^2\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"(-1) * x^-2\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "\"x * (2 * y)\""
+   },
+   "13": {
+    "kind": "returns",
+    "value": "\"-2\""
+   },
+   "14": {
+    "kind": "returns",
+    "value": "\"(x * y)^2\""
+   },
+   "15": {
+    "kind": "returns",
+    "value": "\"(-2) * x\""
+   },
+   "16": {
+    "kind": "returns",
+    "value": "\"(-1) + (-2)\""
+   },
+   "17": {
+    "kind": "returns",
+    "value": "\"(-3)^-2\""
+   },
+   "18": {
+    "kind": "returns",
+    "value": "\"(x + y) * (x * y)\""
+   },
+   "19": {
+    "kind": "returns",
+    "value": "\"x + y + x\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "\"x * (y * x)\""
+   },
+   "21": {
+    "kind": "returns",
+    "value": "\"(x^2)^3\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", value: 5 }"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "{ kind: \"Var\", name: \"x\" }"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", value: 1024 }"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", value: 1 }"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "{ kind: \"Var\", name: \"x\" }"
+   },
+   "27": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", value: 0 }"
+   },
+   "28": {
+    "kind": "returns",
+    "value": "{ kind: \"Pow\", base: { kind: \"Num\", value: 2 }, exp: -1 }"
+   },
+   "29": {
+    "kind": "returns",
+    "value": "{ kind: \"Add\", left: { kind: \"Num\", value: 1 }, right: { kind: \"Var\", name: \"x\" } }"
+   },
+   "30": {
+    "kind": "returns",
+    "value": "{ kind: \"Mul\", left: { kind: \"Mul\", left: { kind: \"Num\", value: 3 }, right: { kind: \"Pow\", base: { kind: \"Var\", name: \"x\" }, exp: 2 } }, right: { kind: \"Num\", value: 0 } }"
+   },
+   "31": {
+    "kind": "returns",
+    "value": "{ kind: \"Num\", value: 1 }"
+   },
+   "32": {
+    "kind": "returns",
+    "value": "\"2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4\""
+   },
+   "33": {
+    "kind": "returns",
+    "value": "\"(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x\""
+   },
+   "34": {
+    "kind": "returns",
+    "value": "\"0\""
+   }
+  },
+  "variant_fields": {
+   "Num": [
+    "value"
+   ],
+   "Var": [
+    "name"
+   ],
+   "Add": [
+    "left",
+    "right"
+   ],
+   "Mul": [
+    "left",
+    "right"
+   ],
+   "Pow": [
+    "base",
+    "exp"
+   ]
+  }
+ },
+ "go": {
+  "sigs": [
+   "func derivative_text(e Expr, v string) string",
+   "func derive(e Expr, v string) Expr",
+   "func simplify(e Expr) Expr",
+   "func to_text(e Expr) string"
+  ],
+  "description": "Declare this type exactly:\n\ntype Expr interface{ isExpr() }\n\ntype Num struct{ value int }\n\ntype Var struct{ name string }\n\ntype Add struct{ left Expr; right Expr }\n\ntype Mul struct{ left Expr; right Expr }\n\ntype Pow struct{ base Expr; exp int }\n\nfunc (Num) isExpr() {}\nfunc (Var) isExpr() {}\nfunc (Add) isExpr() {}\nfunc (Mul) isExpr() {}\nfunc (Pow) isExpr() {}\n\nWrite four functions on algebraic expressions: Num is an integer, Var a variable, Add and Mul a sum and a product of two expressions, and Pow(base, k) is base to the integer power k.\n\nderive(e, v) is the derivative of e with respect to the variable v, built by these rules and not simplified: Num gives Num(0); Var(v) gives Num(1) and any other Var gives Num(0); Add(a, b) gives Add(a', b'); Mul(a, b) gives Add(Mul(a', b), Mul(a, b')); Pow(a, k) gives Mul(Mul(Num(k), Pow(a, k - 1)), a'), where a' and b' are the derivatives of a and b.\n\nsimplify(e) simplifies the children first, then applies the first rule that matches, once: for Add(a, b): two Nums give their sum; a = Num(0) gives b; b = Num(0) gives a; for Mul(a, b): two Nums give their product; a or b = Num(0) gives Num(0); a = Num(1) gives b; b = Num(1) gives a; for Pow(a, k): k = 0 gives Num(1); k = 1 gives a; a Num base with k > 0 gives Num(base^k); otherwise the node is kept, with its simplified children. Num and Var are unchanged.\n\nto_text(e) writes an expression with as few parentheses as this needs: Add(a, b) is A + B, Mul(a, b) is A * B and Pow(a, k) is A^K (K in decimal, possibly negative). The precedences are 1 for Add, 2 for Mul, 3 for Pow, 4 for Var and for a Num of 0 or more, and 0 for a negative Num (written with its minus sign, -5). An operand is put in parentheses when its precedence is lower than this: the left side of an Add 1 and its right side 2; the left side of a Mul 2 and its right side 3; the base of a Pow 4. So Add(x, Add(y, z)) is \"x + (y + z)\", Mul(Num(-2), x) is \"(-2) * x\", and Pow(Mul(x, y), 2) is \"(x * y)^2\".\n\nderivative_text(e, v) is to_text(simplify(derive(e, v))). The hidden tests include expressions 150 levels deep; numbers stay well within 64 bits. Every function must be pure: no I/O (no files, environment variables or printing) and no global state.",
+  "args": {
+   "1": [
+    "Add{left: Pow{base: Var{name: \"x\"}, exp: 3}, right: Mul{left: Num{value: 2}, right: Var{name: \"x\"}}}",
+    "\"x\""
+   ],
+   "2": [
+    "Add{left: Pow{base: Var{name: \"x\"}, exp: 3}, right: Mul{left: Num{value: 2}, right: Var{name: \"x\"}}}",
+    "\"x\""
+   ],
+   "3": [
+    "Add{left: Var{name: \"x\"}, right: Add{left: Var{name: \"y\"}, right: Var{name: \"z\"}}}"
+   ],
+   "4": [
+    "Mul{left: Var{name: \"x\"}, right: Var{name: \"y\"}}",
+    "\"y\""
+   ],
+   "5": [
+    "Num{value: 7}",
+    "\"x\""
+   ],
+   "6": [
+    "Var{name: \"y\"}",
+    "\"x\""
+   ],
+   "7": [
+    "Var{name: \"x\"}",
+    "\"x\""
+   ],
+   "8": [
+    "Pow{base: Var{name: \"x\"}, exp: 0}",
+    "\"x\""
+   ],
+   "9": [
+    "Pow{base: Var{name: \"x\"}, exp: 1}",
+    "\"x\""
+   ],
+   "10": [
+    "Pow{base: Add{left: Var{name: \"x\"}, right: Num{value: 1}}, exp: 3}",
+    "\"x\""
+   ],
+   "11": [
+    "Pow{base: Var{name: \"x\"}, exp: -1}",
+    "\"x\""
+   ],
+   "12": [
+    "Mul{left: Var{name: \"x\"}, right: Pow{base: Var{name: \"y\"}, exp: 2}}",
+    "\"y\""
+   ],
+   "13": [
+    "Mul{left: Num{value: -2}, right: Var{name: \"x\"}}",
+    "\"x\""
+   ],
+   "14": [
+    "Pow{base: Mul{left: Var{name: \"x\"}, right: Var{name: \"y\"}}, exp: 2}"
+   ],
+   "15": [
+    "Mul{left: Num{value: -2}, right: Var{name: \"x\"}}"
+   ],
+   "16": [
+    "Add{left: Num{value: -1}, right: Num{value: -2}}"
+   ],
+   "17": [
+    "Pow{base: Num{value: -3}, exp: -2}"
+   ],
+   "18": [
+    "Mul{left: Add{left: Var{name: \"x\"}, right: Var{name: \"y\"}}, right: Mul{left: Var{name: \"x\"}, right: Var{name: \"y\"}}}"
+   ],
+   "19": [
+    "Add{left: Add{left: Var{name: \"x\"}, right: Var{name: \"y\"}}, right: Var{name: \"x\"}}"
+   ],
+   "20": [
+    "Mul{left: Var{name: \"x\"}, right: Mul{left: Var{name: \"y\"}, right: Var{name: \"x\"}}}"
+   ],
+   "21": [
+    "Pow{base: Pow{base: Var{name: \"x\"}, exp: 2}, exp: 3}"
+   ],
+   "22": [
+    "Add{left: Num{value: 2}, right: Num{value: 3}}"
+   ],
+   "23": [
+    "Mul{left: Add{left: Num{value: 0}, right: Var{name: \"x\"}}, right: Num{value: 1}}"
+   ],
+   "24": [
+    "Pow{base: Num{value: 2}, exp: 10}"
+   ],
+   "25": [
+    "Pow{base: Num{value: 0}, exp: 0}"
+   ],
+   "26": [
+    "Add{left: Var{name: \"x\"}, right: Num{value: 0}}"
+   ],
+   "27": [
+    "Mul{left: Num{value: 0}, right: Var{name: \"q\"}}"
+   ],
+   "28": [
+    "Pow{base: Add{left: Num{value: 1}, right: Num{value: 1}}, exp: -1}"
+   ],
+   "29": [
+    "Add{left: Mul{left: Num{value: 1}, right: Num{value: 1}}, right: Pow{base: Var{name: \"x\"}, exp: 1}}"
+   ],
+   "30": [
+    "Pow{base: Var{name: \"x\"}, exp: 3}",
+    "\"y\""
+   ],
+   "31": [
+    "Var{name: \"q\"}",
+    "\"q\""
+   ],
+   "32": [
+    "Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Var{name: \"x\"}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}",
+    "\"x\""
+   ],
+   "33": [
+    "Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Mul{left: Var{name: \"x\"}, right: Add{left: Var{name: \"x\"}, right: Num{value: -1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 0}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: -1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 0}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: -1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 0}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: -1}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 0}}}, right: Add{left: Var{name: \"x\"}, right: Num{value: 1}}}",
+    "\"x\""
+   ],
+   "34": [
+    "Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Add{left: Var{name: \"x\"}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 0}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}, right: Mul{left: Num{value: 1}, right: Pow{base: Var{name: \"x\"}, exp: 2}}}, right: Mul{left: Num{value: 2}, right: Pow{base: Var{name: \"x\"}, exp: 3}}}, right: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 0}}}, right: Mul{left: Num{value: 4}, right: Pow{base: Var{name: \"x\"}, exp: 1}}}",
+    "\"y\""
+   ]
+  },
+  "expected": {
+   "1": {
+    "kind": "returns",
+    "value": "\"3 * x^2 + 2\""
+   },
+   "2": {
+    "kind": "returns",
+    "value": "Add{left: Mul{left: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}, right: Num{value: 1}}, right: Add{left: Mul{left: Num{value: 0}, right: Var{name: \"x\"}}, right: Mul{left: Num{value: 2}, right: Num{value: 1}}}}"
+   },
+   "3": {
+    "kind": "returns",
+    "value": "\"x + (y + z)\""
+   },
+   "4": {
+    "kind": "returns",
+    "value": "\"x\""
+   },
+   "5": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "6": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "7": {
+    "kind": "returns",
+    "value": "\"1\""
+   },
+   "8": {
+    "kind": "returns",
+    "value": "\"0\""
+   },
+   "9": {
+    "kind": "returns",
+    "value": "\"1\""
+   },
+   "10": {
+    "kind": "returns",
+    "value": "\"3 * (x + 1)^2\""
+   },
+   "11": {
+    "kind": "returns",
+    "value": "\"(-1) * x^-2\""
+   },
+   "12": {
+    "kind": "returns",
+    "value": "\"x * (2 * y)\""
+   },
+   "13": {
+    "kind": "returns",
+    "value": "\"-2\""
+   },
+   "14": {
+    "kind": "returns",
+    "value": "\"(x * y)^2\""
+   },
+   "15": {
+    "kind": "returns",
+    "value": "\"(-2) * x\""
+   },
+   "16": {
+    "kind": "returns",
+    "value": "\"(-1) + (-2)\""
+   },
+   "17": {
+    "kind": "returns",
+    "value": "\"(-3)^-2\""
+   },
+   "18": {
+    "kind": "returns",
+    "value": "\"(x + y) * (x * y)\""
+   },
+   "19": {
+    "kind": "returns",
+    "value": "\"x + y + x\""
+   },
+   "20": {
+    "kind": "returns",
+    "value": "\"x * (y * x)\""
+   },
+   "21": {
+    "kind": "returns",
+    "value": "\"(x^2)^3\""
+   },
+   "22": {
+    "kind": "returns",
+    "value": "Num{value: 5}"
+   },
+   "23": {
+    "kind": "returns",
+    "value": "Var{name: \"x\"}"
+   },
+   "24": {
+    "kind": "returns",
+    "value": "Num{value: 1024}"
+   },
+   "25": {
+    "kind": "returns",
+    "value": "Num{value: 1}"
+   },
+   "26": {
+    "kind": "returns",
+    "value": "Var{name: \"x\"}"
+   },
+   "27": {
+    "kind": "returns",
+    "value": "Num{value: 0}"
+   },
+   "28": {
+    "kind": "returns",
+    "value": "Pow{base: Num{value: 2}, exp: -1}"
+   },
+   "29": {
+    "kind": "returns",
+    "value": "Add{left: Num{value: 1}, right: Var{name: \"x\"}}"
+   },
+   "30": {
+    "kind": "returns",
+    "value": "Mul{left: Mul{left: Num{value: 3}, right: Pow{base: Var{name: \"x\"}, exp: 2}}, right: Num{value: 0}}"
+   },
+   "31": {
+    "kind": "returns",
+    "value": "Num{value: 1}"
+   },
+   "32": {
+    "kind": "returns",
+    "value": "\"2 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4 + 3 * x^2 + 3 + 4 * (2 * x) + 2 + 3 * (2 * x) + 4 * (3 * x^2) + 1 + 2 * (2 * x) + 3 * (3 * x^2) + 2 * x + 2 * (3 * x^2) + 4\""
+   },
+   "33": {
+    "kind": "returns",
+    "value": "\"(((((((((((x + (-1) + x) * x + x * (x + (-1))) * (x + 1) + x * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x) * (x + (-1)) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1)) * x + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1))) * (x + 1) + x * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x * (x + 1) * (x + (-1)) * x\""
+   },
+   "34": {
+    "kind": "returns",
+    "value": "\"0\""
+   }
+  },
+  "variant_fields": {
+   "Num": [
+    "value"
+   ],
+   "Var": [
+    "name"
+   ],
+   "Add": [
+    "left",
+    "right"
+   ],
+   "Mul": [
+    "left",
+    "right"
+   ],
+   "Pow": [
+    "base",
+    "exp"
+   ]
+  }
+ }
+}

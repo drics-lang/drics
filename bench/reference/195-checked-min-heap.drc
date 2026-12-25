@@ -1,0 +1,86 @@
+type PopResult {
+    top: Int
+    rest: List<Int>
+}
+
+fn is_min_heap(xs: List<Int>) -> Bool {
+    range(1, xs.len()).all(fn(i) { xs[(i - 1) / 2] <= xs[i] })
+}
+
+fn heap_push(heap: List<Int>, x: Int) -> List<Int>
+    requires is_min_heap(heap)
+    ensures is_min_heap(result)
+{
+    let mut h = heap
+    h.push(x)
+    let mut i = h.len() - 1
+    while i > 0 and h[(i - 1) / 2] > h[i] {
+        let p = (i - 1) / 2
+        let t = h[p]
+        h[p] = h[i]
+        h[i] = t
+        i = p
+    }
+    h
+}
+
+fn heap_pop(heap: List<Int>) -> PopResult
+    requires heap.len() >= 1 and is_min_heap(heap)
+    ensures is_min_heap(result.rest)
+{
+    let mut h = heap
+    let top = h[0]
+    let last = h.pop().unwrap_or(0)
+    if not h.is_empty() {
+        h[0] = last
+        let mut i = 0
+        while true {
+            let mut c = 2 * i + 1
+            if c >= h.len() {
+                break
+            }
+            if c + 1 < h.len() and h[c + 1] < h[c] {
+                c += 1
+            }
+            if h[c] < h[i] {
+                let t = h[c]
+                h[c] = h[i]
+                h[i] = t
+                i = c
+            } else {
+                break
+            }
+        }
+    }
+    PopResult { top, rest: h }
+}
+
+fn parse_push(op: Str) -> Option<Int> {
+    let arg = op.strip_prefix("push ")?
+    let body = arg.strip_prefix("-").unwrap_or(arg)
+    if body.len() < 1 or body.len() > 12 or not body.chars().all(fn(c) { c >= "0" and c <= "9" }) {
+        return None
+    }
+    arg.parse_int().ok()
+}
+
+fn run_heap(ops: List<Str>) -> Result<List<Int>, Str> {
+    let mut h: List<Int> = []
+    let mut out: List<Int> = []
+    for (i, op) in ops.enumerate() {
+        if op == "pop" {
+            if h.is_empty() {
+                return Err("pop from empty heap at ${i}")
+            }
+            let r = heap_pop(h)
+            out.push(r.top)
+            h = r.rest
+        } else {
+            match parse_push(op) {
+                Some(x) => h = heap_push(h, x),
+                None => return Err("bad op at ${i}"),
+            }
+        }
+    }
+    Ok(out)
+}

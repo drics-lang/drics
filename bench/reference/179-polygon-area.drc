@@ -1,0 +1,26 @@
+type Point {
+    x: Int
+    y: Int
+}
+
+enum Orientation { Clockwise, CounterClockwise, Degenerate }
+
+type PolyInfo {
+    area: Float
+    orientation: Orientation
+}
+
+fn polygon_info(points: List<Point>) -> PolyInfo {
+    let n = points.len()
+    if n < 3 {
+        return PolyInfo { area: 0.0, orientation: Degenerate }
+    }
+    let mut s = 0
+    for i in range(0, n) {
+        let p = points[i]
+        let q = points[(i + 1) % n]
+        s += p.x * q.y - q.x * p.y
+    }
+    let o = if s > 0 { CounterClockwise } else if s < 0 { Clockwise } else { Degenerate }
+    PolyInfo { area: s.abs().to_float() / 2.0, orientation: o }
+}

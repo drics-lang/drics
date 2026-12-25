@@ -1,0 +1,283 @@
+{
+  "id": "194-build-planner",
+  "title": "Plan a build like make",
+  "difficulty": "hard",
+  "tier": 2,
+  "description": "Declare this type exactly:\n\ntype Rule {\n    target: Str\n    deps: List<Str>\n}\n\nWrite two functions that decide what a build tool must rebuild.\n\nparse_rules(text) reads build rules. Lines are separated by \"\\n\"; each line has its surrounding spaces removed, and lines that are then empty or start with \"#\" are skipped. Every other line is \"TARGET: DEPS\": it must contain \":\", or Err(\"line N: missing colon\"); the text before the first \":\", with surrounding spaces removed, is the target, which must be non-empty and contain no space, or Err(\"line N: bad target\"); a target that already has a rule gives Err(\"line N: duplicate target T\"). The deps are the words after the \":\" (separated by one or more spaces; there may be none). N is the 1-based line number in text. The rules are returned in file order.\n\nplan_build(rules_path, stamps_path, goal) reads the rules file, then the stamps file (either one that cannot be read gives Err(\"cannot read PATH\"), PATH as given), parses the rules (returning their errors), then the stamps: lines separated by \"\\n\", each split into words on spaces; lines with no words are skipped, and every other line must be exactly two words, a name and a time of 1 to 15 ASCII digits, or Err(\"stamps line N: bad line\"). A name listed twice keeps its last time. Then it visits goal. Visiting a name that has no rule: it is a source file, which must have a stamp, or Err(\"no rule or stamp for NAME\"). Visiting a target: first visit its deps, in order (a name already visited is not visited again); a name met again while it is still being visited (it depends on itself) gives Err(\"cycle at NAME\"). Then the target must be rebuilt if it has no stamp, or any dep is being rebuilt, or any dep's stamp is later (strictly greater) than the target's stamp. Return the targets that must be rebuilt in the order their visits finish (each after its deps); nothing to rebuild gives the empty list. Errors are reported in the order the visits meet them. The hidden tests include a chain of 700 targets. `plan_build` must declare exactly `uses File` and no other effect: it reads files. `parse_rules` must be pure: it must not declare or use any effects.",
+  "function": {
+    "name": "plan_build",
+    "params": [
+      {
+        "name": "rules_path",
+        "type": "Str"
+      },
+      {
+        "name": "stamps_path",
+        "type": "Str"
+      },
+      {
+        "name": "goal",
+        "type": "Str"
+      }
+    ],
+    "returns": "Result<List<Str>, Str>"
+  },
+  "must_be_pure": false,
+  "required_uses": [
+    "File"
+  ],
+  "contracts": [],
+  "types": [
+    "type Rule {\n    target: Str\n    deps: List<Str>\n}"
+  ],
+  "also": [
+    {
+      "name": "parse_rules",
+      "params": [
+        {
+          "name": "text",
+          "type": "Str"
+        }
+      ],
+      "returns": "Result<List<Rule>, Str>",
+      "must_be_pure": true,
+      "required_uses": [],
+      "contracts": []
+    }
+  ],
+  "examples": [
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"app\""
+      ],
+      "expected": "Ok([\"util.o\", \"app\"])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/fresh.txt\"",
+        "\"app\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"a: b\\n  # note\\n\\nc: d e\\n\""
+      ],
+      "expected": "Ok([Rule { target: \"a\", deps: [\"b\"] }, Rule { target: \"c\", deps: [\"d\", \"e\"] }])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/nostamp.txt\"",
+        "\"app\""
+      ],
+      "expected": "Ok([\"app\"])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/missing-src.txt\"",
+        "\"app\""
+      ],
+      "expected": "Err(\"no rule or stamp for util.c\")"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/bad-stamps.txt\"",
+        "\"app\""
+      ],
+      "expected": "Err(\"stamps line 3: bad line\")"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/dup-stamps.txt\"",
+        "\"app\""
+      ],
+      "expected": "Ok([\"main.o\", \"util.o\", \"app\"])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"main.o\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"util.h\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"nothing\""
+      ],
+      "expected": "Err(\"no rule or stamp for nothing\")"
+    },
+    {
+      "args": [
+        "\"$DIR/cycle.mk\"",
+        "\"$DIR/cycle-stamps.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"cycle at a\")"
+    },
+    {
+      "args": [
+        "\"$DIR/diamond.mk\"",
+        "\"$DIR/diamond-stamps.txt\"",
+        "\"top\""
+      ],
+      "expected": "Ok([\"base\", \"left\", \"right\", \"top\"])"
+    },
+    {
+      "args": [
+        "\"$DIR/dup.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"line 4: duplicate target a\")"
+    },
+    {
+      "args": [
+        "\"$DIR/nocolon.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"line 2: missing colon\")"
+    },
+    {
+      "args": [
+        "\"$DIR/badtarget.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"line 2: bad target\")"
+    },
+    {
+      "args": [
+        "\"$DIR/none.mk\"",
+        "\"$DIR/stamps.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"cannot read $DIR/none.mk\")"
+    },
+    {
+      "args": [
+        "\"$DIR/app.mk\"",
+        "\"$DIR/none.txt\"",
+        "\"a\""
+      ],
+      "expected": "Err(\"cannot read $DIR/none.txt\")"
+    },
+    {
+      "args": [
+        "\"$DIR/empty.txt\"",
+        "\"$DIR/empty.txt\"",
+        "\"x\""
+      ],
+      "expected": "Err(\"no rule or stamp for x\")"
+    },
+    {
+      "args": [
+        "\"$DIR/chain.mk\"",
+        "\"$DIR/chain-stamps.txt\"",
+        "\"t700\""
+      ],
+      "expected": "Ok([\"t350\", \"t351\", \"t352\", \"t353\", \"t354\", \"t355\", \"t356\", \"t357\", \"t358\", \"t359\", \"t360\", \"t361\", \"t362\", \"t363\", \"t364\", \"t365\", \"t366\", \"t367\", \"t368\", \"t369\", \"t370\", \"t371\", \"t372\", \"t373\", \"t374\", \"t375\", \"t376\", \"t377\", \"t378\", \"t379\", \"t380\", \"t381\", \"t382\", \"t383\", \"t384\", \"t385\", \"t386\", \"t387\", \"t388\", \"t389\", \"t390\", \"t391\", \"t392\", \"t393\", \"t394\", \"t395\", \"t396\", \"t397\", \"t398\", \"t399\", \"t400\", \"t401\", \"t402\", \"t403\", \"t404\", \"t405\", \"t406\", \"t407\", \"t408\", \"t409\", \"t410\", \"t411\", \"t412\", \"t413\", \"t414\", \"t415\", \"t416\", \"t417\", \"t418\", \"t419\", \"t420\", \"t421\", \"t422\", \"t423\", \"t424\", \"t425\", \"t426\", \"t427\", \"t428\", \"t429\", \"t430\", \"t431\", \"t432\", \"t433\", \"t434\", \"t435\", \"t436\", \"t437\", \"t438\", \"t439\", \"t440\", \"t441\", \"t442\", \"t443\", \"t444\", \"t445\", \"t446\", \"t447\", \"t448\", \"t449\", \"t450\", \"t451\", \"t452\", \"t453\", \"t454\", \"t455\", \"t456\", \"t457\", \"t458\", \"t459\", \"t460\", \"t461\", \"t462\", \"t463\", \"t464\", \"t465\", \"t466\", \"t467\", \"t468\", \"t469\", \"t470\", \"t471\", \"t472\", \"t473\", \"t474\", \"t475\", \"t476\", \"t477\", \"t478\", \"t479\", \"t480\", \"t481\", \"t482\", \"t483\", \"t484\", \"t485\", \"t486\", \"t487\", \"t488\", \"t489\", \"t490\", \"t491\", \"t492\", \"t493\", \"t494\", \"t495\", \"t496\", \"t497\", \"t498\", \"t499\", \"t500\", \"t501\", \"t502\", \"t503\", \"t504\", \"t505\", \"t506\", \"t507\", \"t508\", \"t509\", \"t510\", \"t511\", \"t512\", \"t513\", \"t514\", \"t515\", \"t516\", \"t517\", \"t518\", \"t519\", \"t520\", \"t521\", \"t522\", \"t523\", \"t524\", \"t525\", \"t526\", \"t527\", \"t528\", \"t529\", \"t530\", \"t531\", \"t532\", \"t533\", \"t534\", \"t535\", \"t536\", \"t537\", \"t538\", \"t539\", \"t540\", \"t541\", \"t542\", \"t543\", \"t544\", \"t545\", \"t546\", \"t547\", \"t548\", \"t549\", \"t550\", \"t551\", \"t552\", \"t553\", \"t554\", \"t555\", \"t556\", \"t557\", \"t558\", \"t559\", \"t560\", \"t561\", \"t562\", \"t563\", \"t564\", \"t565\", \"t566\", \"t567\", \"t568\", \"t569\", \"t570\", \"t571\", \"t572\", \"t573\", \"t574\", \"t575\", \"t576\", \"t577\", \"t578\", \"t579\", \"t580\", \"t581\", \"t582\", \"t583\", \"t584\", \"t585\", \"t586\", \"t587\", \"t588\", \"t589\", \"t590\", \"t591\", \"t592\", \"t593\", \"t594\", \"t595\", \"t596\", \"t597\", \"t598\", \"t599\", \"t600\", \"t601\", \"t602\", \"t603\", \"t604\", \"t605\", \"t606\", \"t607\", \"t608\", \"t609\", \"t610\", \"t611\", \"t612\", \"t613\", \"t614\", \"t615\", \"t616\", \"t617\", \"t618\", \"t619\", \"t620\", \"t621\", \"t622\", \"t623\", \"t624\", \"t625\", \"t626\", \"t627\", \"t628\", \"t629\", \"t630\", \"t631\", \"t632\", \"t633\", \"t634\", \"t635\", \"t636\", \"t637\", \"t638\", \"t639\", \"t640\", \"t641\", \"t642\", \"t643\", \"t644\", \"t645\", \"t646\", \"t647\", \"t648\", \"t649\", \"t650\", \"t651\", \"t652\", \"t653\", \"t654\", \"t655\", \"t656\", \"t657\", \"t658\", \"t659\", \"t660\", \"t661\", \"t662\", \"t663\", \"t664\", \"t665\", \"t666\", \"t667\", \"t668\", \"t669\", \"t670\", \"t671\", \"t672\", \"t673\", \"t674\", \"t675\", \"t676\", \"t677\", \"t678\", \"t679\", \"t680\", \"t681\", \"t682\", \"t683\", \"t684\", \"t685\", \"t686\", \"t687\", \"t688\", \"t689\", \"t690\", \"t691\", \"t692\", \"t693\", \"t694\", \"t695\", \"t696\", \"t697\", \"t698\", \"t699\", \"t700\"])"
+    },
+    {
+      "args": [
+        "\"$DIR/chain.mk\"",
+        "\"$DIR/chain-stamps.txt\"",
+        "\"t349\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"\""
+      ],
+      "expected": "Ok([])"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"x:\\ny :  a   b \""
+      ],
+      "expected": "Ok([Rule { target: \"x\", deps: [] }, Rule { target: \"y\", deps: [\"a\", \"b\"] }])"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\":a\""
+      ],
+      "expected": "Err(\"line 1: bad target\")"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"a b: c\""
+      ],
+      "expected": "Err(\"line 1: bad target\")"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"ok: x\\nno colon here\""
+      ],
+      "expected": "Err(\"line 2: missing colon\")"
+    },
+    {
+      "call": "parse_rules",
+      "args": [
+        "\"a:b:c\""
+      ],
+      "expected": "Ok([Rule { target: \"a\", deps: [\"b:c\"] }])"
+    }
+  ],
+  "tags": [
+    "effects",
+    "file",
+    "pure-core",
+    "graphs",
+    "parsing",
+    "result"
+  ],
+  "files": {
+    "app.mk": "# the app\napp: main.o util.o\nmain.o: main.c util.h\n\nutil.o: util.c util.h\n",
+    "stamps.txt": "app 50\nmain.o 40\nutil.o 40\nmain.c 30\nutil.c 45\nutil.h 10\n",
+    "fresh.txt": "app 50\nmain.o 40\nutil.o 46\nmain.c 30\nutil.c 45\nutil.h 10\n",
+    "nostamp.txt": "main.o 40\nutil.o 46\nmain.c 30\nutil.c 45\nutil.h 10\n",
+    "missing-src.txt": "app 50\nmain.o 40\nutil.o 46\nmain.c 30\nutil.h 10\n",
+    "bad-stamps.txt": "app 50\n\nmain.o forty\n",
+    "dup-stamps.txt": "app 50\nmain.o 40\nutil.o 46\nmain.c 30\nutil.c 45\nutil.h 10\nutil.h  99 \n",
+    "cycle.mk": "a: b\nb: c d\nc: e\nd: a\n",
+    "cycle-stamps.txt": "e 1\n",
+    "diamond.mk": "top: left right\nleft: base\nright: base\nbase: seed\n",
+    "diamond-stamps.txt": "top 9\nleft 8\nright 8\nbase 5\nseed 6\n",
+    "dup.mk": "a: b\n  # fine\nb:\na: c\n",
+    "nocolon.mk": "a: b\nb c\n",
+    "badtarget.mk": "a: b\n two words : x\n",
+    "empty.txt": "",
+    "chain.mk": "# a long chain\nt700: t699 lib.c\nt699: t698 lib.c\nt698: t697 lib.c\nt697: t696 lib.c\nt696: t695 lib.c\nt695: t694 lib.c\nt694: t693 lib.c\nt693: t692 lib.c\nt692: t691 lib.c\nt691: t690 lib.c\nt690: t689 lib.c\nt689: t688 lib.c\nt688: t687 lib.c\nt687: t686 lib.c\nt686: t685 lib.c\nt685: t684 lib.c\nt684: t683 lib.c\nt683: t682 lib.c\nt682: t681 lib.c\nt681: t680 lib.c\nt680: t679 lib.c\nt679: t678 lib.c\nt678: t677 lib.c\nt677: t676 lib.c\nt676: t675 lib.c\nt675: t674 lib.c\nt674: t673 lib.c\nt673: t672 lib.c\nt672: t671 lib.c\nt671: t670 lib.c\nt670: t669 lib.c\nt669: t668 lib.c\nt668: t667 lib.c\nt667: t666 lib.c\nt666: t665 lib.c\nt665: t664 lib.c\nt664: t663 lib.c\nt663: t662 lib.c\nt662: t661 lib.c\nt661: t660 lib.c\nt660: t659 lib.c\nt659: t658 lib.c\nt658: t657 lib.c\nt657: t656 lib.c\nt656: t655 lib.c\nt655: t654 lib.c\nt654: t653 lib.c\nt653: t652 lib.c\nt652: t651 lib.c\nt651: t650 lib.c\nt650: t649 lib.c\nt649: t648 lib.c\nt648: t647 lib.c\nt647: t646 lib.c\nt646: t645 lib.c\nt645: t644 lib.c\nt644: t643 lib.c\nt643: t642 lib.c\nt642: t641 lib.c\nt641: t640 lib.c\nt640: t639 lib.c\nt639: t638 lib.c\nt638: t637 lib.c\nt637: t636 lib.c\nt636: t635 lib.c\nt635: t634 lib.c\nt634: t633 lib.c\nt633: t632 lib.c\nt632: t631 lib.c\nt631: t630 lib.c\nt630: t629 lib.c\nt629: t628 lib.c\nt628: t627 lib.c\nt627: t626 lib.c\nt626: t625 lib.c\nt625: t624 lib.c\nt624: t623 lib.c\nt623: t622 lib.c\nt622: t621 lib.c\nt621: t620 lib.c\nt620: t619 lib.c\nt619: t618 lib.c\nt618: t617 lib.c\nt617: t616 lib.c\nt616: t615 lib.c\nt615: t614 lib.c\nt614: t613 lib.c\nt613: t612 lib.c\nt612: t611 lib.c\nt611: t610 lib.c\nt610: t609 lib.c\nt609: t608 lib.c\nt608: t607 lib.c\nt607: t606 lib.c\nt606: t605 lib.c\nt605: t604 lib.c\nt604: t603 lib.c\nt603: t602 lib.c\nt602: t601 lib.c\nt601: t600 lib.c\nt600: t599 lib.c\nt599: t598 lib.c\nt598: t597 lib.c\nt597: t596 lib.c\nt596: t595 lib.c\nt595: t594 lib.c\nt594: t593 lib.c\nt593: t592 lib.c\nt592: t591 lib.c\nt591: t590 lib.c\nt590: t589 lib.c\nt589: t588 lib.c\nt588: t587 lib.c\nt587: t586 lib.c\nt586: t585 lib.c\nt585: t584 lib.c\nt584: t583 lib.c\nt583: t582 lib.c\nt582: t581 lib.c\nt581: t580 lib.c\nt580: t579 lib.c\nt579: t578 lib.c\nt578: t577 lib.c\nt577: t576 lib.c\nt576: t575 lib.c\nt575: t574 lib.c\nt574: t573 lib.c\nt573: t572 lib.c\nt572: t571 lib.c\nt571: t570 lib.c\nt570: t569 lib.c\nt569: t568 lib.c\nt568: t567 lib.c\nt567: t566 lib.c\nt566: t565 lib.c\nt565: t564 lib.c\nt564: t563 lib.c\nt563: t562 lib.c\nt562: t561 lib.c\nt561: t560 lib.c\nt560: t559 lib.c\nt559: t558 lib.c\nt558: t557 lib.c\nt557: t556 lib.c\nt556: t555 lib.c\nt555: t554 lib.c\nt554: t553 lib.c\nt553: t552 lib.c\nt552: t551 lib.c\nt551: t550 lib.c\nt550: t549 lib.c\nt549: t548 lib.c\nt548: t547 lib.c\nt547: t546 lib.c\nt546: t545 lib.c\nt545: t544 lib.c\nt544: t543 lib.c\nt543: t542 lib.c\nt542: t541 lib.c\nt541: t540 lib.c\nt540: t539 lib.c\nt539: t538 lib.c\nt538: t537 lib.c\nt537: t536 lib.c\nt536: t535 lib.c\nt535: t534 lib.c\nt534: t533 lib.c\nt533: t532 lib.c\nt532: t531 lib.c\nt531: t530 lib.c\nt530: t529 lib.c\nt529: t528 lib.c\nt528: t527 lib.c\nt527: t526 lib.c\nt526: t525 lib.c\nt525: t524 lib.c\nt524: t523 lib.c\nt523: t522 lib.c\nt522: t521 lib.c\nt521: t520 lib.c\nt520: t519 lib.c\nt519: t518 lib.c\nt518: t517 lib.c\nt517: t516 lib.c\nt516: t515 lib.c\nt515: t514 lib.c\nt514: t513 lib.c\nt513: t512 lib.c\nt512: t511 lib.c\nt511: t510 lib.c\nt510: t509 lib.c\nt509: t508 lib.c\nt508: t507 lib.c\nt507: t506 lib.c\nt506: t505 lib.c\nt505: t504 lib.c\nt504: t503 lib.c\nt503: t502 lib.c\nt502: t501 lib.c\nt501: t500 lib.c\nt500: t499 lib.c\nt499: t498 lib.c\nt498: t497 lib.c\nt497: t496 lib.c\nt496: t495 lib.c\nt495: t494 lib.c\nt494: t493 lib.c\nt493: t492 lib.c\nt492: t491 lib.c\nt491: t490 lib.c\nt490: t489 lib.c\nt489: t488 lib.c\nt488: t487 lib.c\nt487: t486 lib.c\nt486: t485 lib.c\nt485: t484 lib.c\nt484: t483 lib.c\nt483: t482 lib.c\nt482: t481 lib.c\nt481: t480 lib.c\nt480: t479 lib.c\nt479: t478 lib.c\nt478: t477 lib.c\nt477: t476 lib.c\nt476: t475 lib.c\nt475: t474 lib.c\nt474: t473 lib.c\nt473: t472 lib.c\nt472: t471 lib.c\nt471: t470 lib.c\nt470: t469 lib.c\nt469: t468 lib.c\nt468: t467 lib.c\nt467: t466 lib.c\nt466: t465 lib.c\nt465: t464 lib.c\nt464: t463 lib.c\nt463: t462 lib.c\nt462: t461 lib.c\nt461: t460 lib.c\nt460: t459 lib.c\nt459: t458 lib.c\nt458: t457 lib.c\nt457: t456 lib.c\nt456: t455 lib.c\nt455: t454 lib.c\nt454: t453 lib.c\nt453: t452 lib.c\nt452: t451 lib.c\nt451: t450 lib.c\nt450: t449 lib.c\nt449: t448 lib.c\nt448: t447 lib.c\nt447: t446 lib.c\nt446: t445 lib.c\nt445: t444 lib.c\nt444: t443 lib.c\nt443: t442 lib.c\nt442: t441 lib.c\nt441: t440 lib.c\nt440: t439 lib.c\nt439: t438 lib.c\nt438: t437 lib.c\nt437: t436 lib.c\nt436: t435 lib.c\nt435: t434 lib.c\nt434: t433 lib.c\nt433: t432 lib.c\nt432: t431 lib.c\nt431: t430 lib.c\nt430: t429 lib.c\nt429: t428 lib.c\nt428: t427 lib.c\nt427: t426 lib.c\nt426: t425 lib.c\nt425: t424 lib.c\nt424: t423 lib.c\nt423: t422 lib.c\nt422: t421 lib.c\nt421: t420 lib.c\nt420: t419 lib.c\nt419: t418 lib.c\nt418: t417 lib.c\nt417: t416 lib.c\nt416: t415 lib.c\nt415: t414 lib.c\nt414: t413 lib.c\nt413: t412 lib.c\nt412: t411 lib.c\nt411: t410 lib.c\nt410: t409 lib.c\nt409: t408 lib.c\nt408: t407 lib.c\nt407: t406 lib.c\nt406: t405 lib.c\nt405: t404 lib.c\nt404: t403 lib.c\nt403: t402 lib.c\nt402: t401 lib.c\nt401: t400 lib.c\nt400: t399 lib.c\nt399: t398 lib.c\nt398: t397 lib.c\nt397: t396 lib.c\nt396: t395 lib.c\nt395: t394 lib.c\nt394: t393 lib.c\nt393: t392 lib.c\nt392: t391 lib.c\nt391: t390 lib.c\nt390: t389 lib.c\nt389: t388 lib.c\nt388: t387 lib.c\nt387: t386 lib.c\nt386: t385 lib.c\nt385: t384 lib.c\nt384: t383 lib.c\nt383: t382 lib.c\nt382: t381 lib.c\nt381: t380 lib.c\nt380: t379 lib.c\nt379: t378 lib.c\nt378: t377 lib.c\nt377: t376 lib.c\nt376: t375 lib.c\nt375: t374 lib.c\nt374: t373 lib.c\nt373: t372 lib.c\nt372: t371 lib.c\nt371: t370 lib.c\nt370: t369 lib.c\nt369: t368 lib.c\nt368: t367 lib.c\nt367: t366 lib.c\nt366: t365 lib.c\nt365: t364 lib.c\nt364: t363 lib.c\nt363: t362 lib.c\nt362: t361 lib.c\nt361: t360 lib.c\nt360: t359 lib.c\nt359: t358 lib.c\nt358: t357 lib.c\nt357: t356 lib.c\nt356: t355 lib.c\nt355: t354 lib.c\nt354: t353 lib.c\nt353: t352 lib.c\nt352: t351 lib.c\nt351: t350 lib.c\nt350: t349 lib.c\nt349: t348 lib.c\nt348: t347 lib.c\nt347: t346 lib.c\nt346: t345 lib.c\nt345: t344 lib.c\nt344: t343 lib.c\nt343: t342 lib.c\nt342: t341 lib.c\nt341: t340 lib.c\nt340: t339 lib.c\nt339: t338 lib.c\nt338: t337 lib.c\nt337: t336 lib.c\nt336: t335 lib.c\nt335: t334 lib.c\nt334: t333 lib.c\nt333: t332 lib.c\nt332: t331 lib.c\nt331: t330 lib.c\nt330: t329 lib.c\nt329: t328 lib.c\nt328: t327 lib.c\nt327: t326 lib.c\nt326: t325 lib.c\nt325: t324 lib.c\nt324: t323 lib.c\nt323: t322 lib.c\nt322: t321 lib.c\nt321: t320 lib.c\nt320: t319 lib.c\nt319: t318 lib.c\nt318: t317 lib.c\nt317: t316 lib.c\nt316: t315 lib.c\nt315: t314 lib.c\nt314: t313 lib.c\nt313: t312 lib.c\nt312: t311 lib.c\nt311: t310 lib.c\nt310: t309 lib.c\nt309: t308 lib.c\nt308: t307 lib.c\nt307: t306 lib.c\nt306: t305 lib.c\nt305: t304 lib.c\nt304: t303 lib.c\nt303: t302 lib.c\nt302: t301 lib.c\nt301: t300 lib.c\nt300: t299 lib.c\nt299: t298 lib.c\nt298: t297 lib.c\nt297: t296 lib.c\nt296: t295 lib.c\nt295: t294 lib.c\nt294: t293 lib.c\nt293: t292 lib.c\nt292: t291 lib.c\nt291: t290 lib.c\nt290: t289 lib.c\nt289: t288 lib.c\nt288: t287 lib.c\nt287: t286 lib.c\nt286: t285 lib.c\nt285: t284 lib.c\nt284: t283 lib.c\nt283: t282 lib.c\nt282: t281 lib.c\nt281: t280 lib.c\nt280: t279 lib.c\nt279: t278 lib.c\nt278: t277 lib.c\nt277: t276 lib.c\nt276: t275 lib.c\nt275: t274 lib.c\nt274: t273 lib.c\nt273: t272 lib.c\nt272: t271 lib.c\nt271: t270 lib.c\nt270: t269 lib.c\nt269: t268 lib.c\nt268: t267 lib.c\nt267: t266 lib.c\nt266: t265 lib.c\nt265: t264 lib.c\nt264: t263 lib.c\nt263: t262 lib.c\nt262: t261 lib.c\nt261: t260 lib.c\nt260: t259 lib.c\nt259: t258 lib.c\nt258: t257 lib.c\nt257: t256 lib.c\nt256: t255 lib.c\nt255: t254 lib.c\nt254: t253 lib.c\nt253: t252 lib.c\nt252: t251 lib.c\nt251: t250 lib.c\nt250: t249 lib.c\nt249: t248 lib.c\nt248: t247 lib.c\nt247: t246 lib.c\nt246: t245 lib.c\nt245: t244 lib.c\nt244: t243 lib.c\nt243: t242 lib.c\nt242: t241 lib.c\nt241: t240 lib.c\nt240: t239 lib.c\nt239: t238 lib.c\nt238: t237 lib.c\nt237: t236 lib.c\nt236: t235 lib.c\nt235: t234 lib.c\nt234: t233 lib.c\nt233: t232 lib.c\nt232: t231 lib.c\nt231: t230 lib.c\nt230: t229 lib.c\nt229: t228 lib.c\nt228: t227 lib.c\nt227: t226 lib.c\nt226: t225 lib.c\nt225: t224 lib.c\nt224: t223 lib.c\nt223: t222 lib.c\nt222: t221 lib.c\nt221: t220 lib.c\nt220: t219 lib.c\nt219: t218 lib.c\nt218: t217 lib.c\nt217: t216 lib.c\nt216: t215 lib.c\nt215: t214 lib.c\nt214: t213 lib.c\nt213: t212 lib.c\nt212: t211 lib.c\nt211: t210 lib.c\nt210: t209 lib.c\nt209: t208 lib.c\nt208: t207 lib.c\nt207: t206 lib.c\nt206: t205 lib.c\nt205: t204 lib.c\nt204: t203 lib.c\nt203: t202 lib.c\nt202: t201 lib.c\nt201: t200 lib.c\nt200: t199 lib.c\nt199: t198 lib.c\nt198: t197 lib.c\nt197: t196 lib.c\nt196: t195 lib.c\nt195: t194 lib.c\nt194: t193 lib.c\nt193: t192 lib.c\nt192: t191 lib.c\nt191: t190 lib.c\nt190: t189 lib.c\nt189: t188 lib.c\nt188: t187 lib.c\nt187: t186 lib.c\nt186: t185 lib.c\nt185: t184 lib.c\nt184: t183 lib.c\nt183: t182 lib.c\nt182: t181 lib.c\nt181: t180 lib.c\nt180: t179 lib.c\nt179: t178 lib.c\nt178: t177 lib.c\nt177: t176 lib.c\nt176: t175 lib.c\nt175: t174 lib.c\nt174: t173 lib.c\nt173: t172 lib.c\nt172: t171 lib.c\nt171: t170 lib.c\nt170: t169 lib.c\nt169: t168 lib.c\nt168: t167 lib.c\nt167: t166 lib.c\nt166: t165 lib.c\nt165: t164 lib.c\nt164: t163 lib.c\nt163: t162 lib.c\nt162: t161 lib.c\nt161: t160 lib.c\nt160: t159 lib.c\nt159: t158 lib.c\nt158: t157 lib.c\nt157: t156 lib.c\nt156: t155 lib.c\nt155: t154 lib.c\nt154: t153 lib.c\nt153: t152 lib.c\nt152: t151 lib.c\nt151: t150 lib.c\nt150: t149 lib.c\nt149: t148 lib.c\nt148: t147 lib.c\nt147: t146 lib.c\nt146: t145 lib.c\nt145: t144 lib.c\nt144: t143 lib.c\nt143: t142 lib.c\nt142: t141 lib.c\nt141: t140 lib.c\nt140: t139 lib.c\nt139: t138 lib.c\nt138: t137 lib.c\nt137: t136 lib.c\nt136: t135 lib.c\nt135: t134 lib.c\nt134: t133 lib.c\nt133: t132 lib.c\nt132: t131 lib.c\nt131: t130 lib.c\nt130: t129 lib.c\nt129: t128 lib.c\nt128: t127 lib.c\nt127: t126 lib.c\nt126: t125 lib.c\nt125: t124 lib.c\nt124: t123 lib.c\nt123: t122 lib.c\nt122: t121 lib.c\nt121: t120 lib.c\nt120: t119 lib.c\nt119: t118 lib.c\nt118: t117 lib.c\nt117: t116 lib.c\nt116: t115 lib.c\nt115: t114 lib.c\nt114: t113 lib.c\nt113: t112 lib.c\nt112: t111 lib.c\nt111: t110 lib.c\nt110: t109 lib.c\nt109: t108 lib.c\nt108: t107 lib.c\nt107: t106 lib.c\nt106: t105 lib.c\nt105: t104 lib.c\nt104: t103 lib.c\nt103: t102 lib.c\nt102: t101 lib.c\nt101: t100 lib.c\nt100: t99 lib.c\nt99: t98 lib.c\nt98: t97 lib.c\nt97: t96 lib.c\nt96: t95 lib.c\nt95: t94 lib.c\nt94: t93 lib.c\nt93: t92 lib.c\nt92: t91 lib.c\nt91: t90 lib.c\nt90: t89 lib.c\nt89: t88 lib.c\nt88: t87 lib.c\nt87: t86 lib.c\nt86: t85 lib.c\nt85: t84 lib.c\nt84: t83 lib.c\nt83: t82 lib.c\nt82: t81 lib.c\nt81: t80 lib.c\nt80: t79 lib.c\nt79: t78 lib.c\nt78: t77 lib.c\nt77: t76 lib.c\nt76: t75 lib.c\nt75: t74 lib.c\nt74: t73 lib.c\nt73: t72 lib.c\nt72: t71 lib.c\nt71: t70 lib.c\nt70: t69 lib.c\nt69: t68 lib.c\nt68: t67 lib.c\nt67: t66 lib.c\nt66: t65 lib.c\nt65: t64 lib.c\nt64: t63 lib.c\nt63: t62 lib.c\nt62: t61 lib.c\nt61: t60 lib.c\nt60: t59 lib.c\nt59: t58 lib.c\nt58: t57 lib.c\nt57: t56 lib.c\nt56: t55 lib.c\nt55: t54 lib.c\nt54: t53 lib.c\nt53: t52 lib.c\nt52: t51 lib.c\nt51: t50 lib.c\nt50: t49 lib.c\nt49: t48 lib.c\nt48: t47 lib.c\nt47: t46 lib.c\nt46: t45 lib.c\nt45: t44 lib.c\nt44: t43 lib.c\nt43: t42 lib.c\nt42: t41 lib.c\nt41: t40 lib.c\nt40: t39 lib.c\nt39: t38 lib.c\nt38: t37 lib.c\nt37: t36 lib.c\nt36: t35 lib.c\nt35: t34 lib.c\nt34: t33 lib.c\nt33: t32 lib.c\nt32: t31 lib.c\nt31: t30 lib.c\nt30: t29 lib.c\nt29: t28 lib.c\nt28: t27 lib.c\nt27: t26 lib.c\nt26: t25 lib.c\nt25: t24 lib.c\nt24: t23 lib.c\nt23: t22 lib.c\nt22: t21 lib.c\nt21: t20 lib.c\nt20: t19 lib.c\nt19: t18 lib.c\nt18: t17 lib.c\nt17: t16 lib.c\nt16: t15 lib.c\nt15: t14 lib.c\nt14: t13 lib.c\nt13: t12 lib.c\nt12: t11 lib.c\nt11: t10 lib.c\nt10: t9 lib.c\nt9: t8 lib.c\nt8: t7 lib.c\nt7: t6 lib.c\nt6: t5 lib.c\nt5: t4 lib.c\nt4: t3 lib.c\nt3: t2 lib.c\nt2: t1 lib.c\nt1: t0 lib.c\n",
+    "chain-stamps.txt": "src 5\nlib.c 3\nt0 10\nt1 101\nt2 102\nt3 103\nt4 104\nt5 105\nt6 106\nt7 107\nt8 108\nt9 109\nt10 110\nt11 111\nt12 112\nt13 113\nt14 114\nt15 115\nt16 116\nt17 117\nt18 118\nt19 119\nt20 120\nt21 121\nt22 122\nt23 123\nt24 124\nt25 125\nt26 126\nt27 127\nt28 128\nt29 129\nt30 130\nt31 131\nt32 132\nt33 133\nt34 134\nt35 135\nt36 136\nt37 137\nt38 138\nt39 139\nt40 140\nt41 141\nt42 142\nt43 143\nt44 144\nt45 145\nt46 146\nt47 147\nt48 148\nt49 149\nt50 150\nt51 151\nt52 152\nt53 153\nt54 154\nt55 155\nt56 156\nt57 157\nt58 158\nt59 159\nt60 160\nt61 161\nt62 162\nt63 163\nt64 164\nt65 165\nt66 166\nt67 167\nt68 168\nt69 169\nt70 170\nt71 171\nt72 172\nt73 173\nt74 174\nt75 175\nt76 176\nt77 177\nt78 178\nt79 179\nt80 180\nt81 181\nt82 182\nt83 183\nt84 184\nt85 185\nt86 186\nt87 187\nt88 188\nt89 189\nt90 190\nt91 191\nt92 192\nt93 193\nt94 194\nt95 195\nt96 196\nt97 197\nt98 198\nt99 199\nt100 200\nt101 201\nt102 202\nt103 203\nt104 204\nt105 205\nt106 206\nt107 207\nt108 208\nt109 209\nt110 210\nt111 211\nt112 212\nt113 213\nt114 214\nt115 215\nt116 216\nt117 217\nt118 218\nt119 219\nt120 220\nt121 221\nt122 222\nt123 223\nt124 224\nt125 225\nt126 226\nt127 227\nt128 228\nt129 229\nt130 230\nt131 231\nt132 232\nt133 233\nt134 234\nt135 235\nt136 236\nt137 237\nt138 238\nt139 239\nt140 240\nt141 241\nt142 242\nt143 243\nt144 244\nt145 245\nt146 246\nt147 247\nt148 248\nt149 249\nt150 250\nt151 251\nt152 252\nt153 253\nt154 254\nt155 255\nt156 256\nt157 257\nt158 258\nt159 259\nt160 260\nt161 261\nt162 262\nt163 263\nt164 264\nt165 265\nt166 266\nt167 267\nt168 268\nt169 269\nt170 270\nt171 271\nt172 272\nt173 273\nt174 274\nt175 275\nt176 276\nt177 277\nt178 278\nt179 279\nt180 280\nt181 281\nt182 282\nt183 283\nt184 284\nt185 285\nt186 286\nt187 287\nt188 288\nt189 289\nt190 290\nt191 291\nt192 292\nt193 293\nt194 294\nt195 295\nt196 296\nt197 297\nt198 298\nt199 299\nt200 300\nt201 301\nt202 302\nt203 303\nt204 304\nt205 305\nt206 306\nt207 307\nt208 308\nt209 309\nt210 310\nt211 311\nt212 312\nt213 313\nt214 314\nt215 315\nt216 316\nt217 317\nt218 318\nt219 319\nt220 320\nt221 321\nt222 322\nt223 323\nt224 324\nt225 325\nt226 326\nt227 327\nt228 328\nt229 329\nt230 330\nt231 331\nt232 332\nt233 333\nt234 334\nt235 335\nt236 336\nt237 337\nt238 338\nt239 339\nt240 340\nt241 341\nt242 342\nt243 343\nt244 344\nt245 345\nt246 346\nt247 347\nt248 348\nt249 349\nt250 350\nt251 351\nt252 352\nt253 353\nt254 354\nt255 355\nt256 356\nt257 357\nt258 358\nt259 359\nt260 360\nt261 361\nt262 362\nt263 363\nt264 364\nt265 365\nt266 366\nt267 367\nt268 368\nt269 369\nt270 370\nt271 371\nt272 372\nt273 373\nt274 374\nt275 375\nt276 376\nt277 377\nt278 378\nt279 379\nt280 380\nt281 381\nt282 382\nt283 383\nt284 384\nt285 385\nt286 386\nt287 387\nt288 388\nt289 389\nt290 390\nt291 391\nt292 392\nt293 393\nt294 394\nt295 395\nt296 396\nt297 397\nt298 398\nt299 399\nt300 400\nt301 401\nt302 402\nt303 403\nt304 404\nt305 405\nt306 406\nt307 407\nt308 408\nt309 409\nt310 410\nt311 411\nt312 412\nt313 413\nt314 414\nt315 415\nt316 416\nt317 417\nt318 418\nt319 419\nt320 420\nt321 421\nt322 422\nt323 423\nt324 424\nt325 425\nt326 426\nt327 427\nt328 428\nt329 429\nt330 430\nt331 431\nt332 432\nt333 433\nt334 434\nt335 435\nt336 436\nt337 437\nt338 438\nt339 439\nt340 440\nt341 441\nt342 442\nt343 443\nt344 444\nt345 445\nt346 446\nt347 447\nt348 448\nt349 449\nt351 451\nt352 452\nt353 453\nt354 454\nt355 455\nt356 456\nt357 457\nt358 458\nt359 459\nt360 460\nt361 461\nt362 462\nt363 463\nt364 464\nt365 465\nt366 466\nt367 467\nt368 468\nt369 469\nt370 470\nt371 471\nt372 472\nt373 473\nt374 474\nt375 475\nt376 476\nt377 477\nt378 478\nt379 479\nt380 480\nt381 481\nt382 482\nt383 483\nt384 484\nt385 485\nt386 486\nt387 487\nt388 488\nt389 489\nt390 490\nt391 491\nt392 492\nt393 493\nt394 494\nt395 495\nt396 496\nt397 497\nt398 498\nt399 499\nt400 500\nt401 501\nt402 502\nt403 503\nt404 504\nt405 505\nt406 506\nt407 507\nt408 508\nt409 509\nt410 510\nt411 511\nt412 512\nt413 513\nt414 514\nt415 515\nt416 516\nt417 517\nt418 518\nt419 519\nt420 520\nt421 521\nt422 522\nt423 523\nt424 524\nt425 525\nt426 526\nt427 527\nt428 528\nt429 529\nt430 530\nt431 531\nt432 532\nt433 533\nt434 534\nt435 535\nt436 536\nt437 537\nt438 538\nt439 539\nt440 540\nt441 541\nt442 542\nt443 543\nt444 544\nt445 545\nt446 546\nt447 547\nt448 548\nt449 549\nt450 550\nt451 551\nt452 552\nt453 553\nt454 554\nt455 555\nt456 556\nt457 557\nt458 558\nt459 559\nt460 560\nt461 561\nt462 562\nt463 563\nt464 564\nt465 565\nt466 566\nt467 567\nt468 568\nt469 569\nt470 570\nt471 571\nt472 572\nt473 573\nt474 574\nt475 575\nt476 576\nt477 577\nt478 578\nt479 579\nt480 580\nt481 581\nt482 582\nt483 583\nt484 584\nt485 585\nt486 586\nt487 587\nt488 588\nt489 589\nt490 590\nt491 591\nt492 592\nt493 593\nt494 594\nt495 595\nt496 596\nt497 597\nt498 598\nt499 599\nt500 600\nt501 601\nt502 602\nt503 603\nt504 604\nt505 605\nt506 606\nt507 607\nt508 608\nt509 609\nt510 610\nt511 611\nt512 612\nt513 613\nt514 614\nt515 615\nt516 616\nt517 617\nt518 618\nt519 619\nt520 620\nt521 621\nt522 622\nt523 623\nt524 624\nt525 625\nt526 626\nt527 627\nt528 628\nt529 629\nt530 630\nt531 631\nt532 632\nt533 633\nt534 634\nt535 635\nt536 636\nt537 637\nt538 638\nt539 639\nt540 640\nt541 641\nt542 642\nt543 643\nt544 644\nt545 645\nt546 646\nt547 647\nt548 648\nt549 649\nt550 650\nt551 651\nt552 652\nt553 653\nt554 654\nt555 655\nt556 656\nt557 657\nt558 658\nt559 659\nt560 660\nt561 661\nt562 662\nt563 663\nt564 664\nt565 665\nt566 666\nt567 667\nt568 668\nt569 669\nt570 670\nt571 671\nt572 672\nt573 673\nt574 674\nt575 675\nt576 676\nt577 677\nt578 678\nt579 679\nt580 680\nt581 681\nt582 682\nt583 683\nt584 684\nt585 685\nt586 686\nt587 687\nt588 688\nt589 689\nt590 690\nt591 691\nt592 692\nt593 693\nt594 694\nt595 695\nt596 696\nt597 697\nt598 698\nt599 699\nt600 700\nt601 701\nt602 702\nt603 703\nt604 704\nt605 705\nt606 706\nt607 707\nt608 708\nt609 709\nt610 710\nt611 711\nt612 712\nt613 713\nt614 714\nt615 715\nt616 716\nt617 717\nt618 718\nt619 719\nt620 720\nt621 721\nt622 722\nt623 723\nt624 724\nt625 725\nt626 726\nt627 727\nt628 728\nt629 729\nt630 730\nt631 731\nt632 732\nt633 733\nt634 734\nt635 735\nt636 736\nt637 737\nt638 738\nt639 739\nt640 740\nt641 741\nt642 742\nt643 743\nt644 744\nt645 745\nt646 746\nt647 747\nt648 748\nt649 749\nt650 750\nt651 751\nt652 752\nt653 753\nt654 754\nt655 755\nt656 756\nt657 757\nt658 758\nt659 759\nt660 760\nt661 761\nt662 762\nt663 763\nt664 764\nt665 765\nt666 766\nt667 767\nt668 768\nt669 769\nt670 770\nt671 771\nt672 772\nt673 773\nt674 774\nt675 775\nt676 776\nt677 777\nt678 778\nt679 779\nt680 780\nt681 781\nt682 782\nt683 783\nt684 784\nt685 785\nt686 786\nt687 787\nt688 788\nt689 789\nt690 790\nt691 791\nt692 792\nt693 793\nt694 794\nt695 795\nt696 796\nt697 797\nt698 798\nt699 799\nt700 800\n"
+  },
+  "shown_files": [
+    "app.mk",
+    "stamps.txt",
+    "fresh.txt"
+  ]
+}

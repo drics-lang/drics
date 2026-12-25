@@ -1,0 +1,35 @@
+fn find_all(text: Str, pattern: Str) -> List<Int> {
+    let t = text.chars()
+    let p = pattern.chars()
+    let m = p.len()
+    if m == 0 {
+        return range(0, t.len() + 1)
+    }
+    // Knuth-Morris-Pratt failure function.
+    let mut fail = [0]
+    let mut k = 0
+    for i in range(1, m) {
+        while k > 0 and p[i] != p[k] {
+            k = fail[k - 1]
+        }
+        if p[i] == p[k] {
+            k += 1
+        }
+        fail.push(k)
+    }
+    let mut out: List<Int> = []
+    let mut q = 0
+    for (i, c) in t.enumerate() {
+        while q > 0 and c != p[q] {
+            q = fail[q - 1]
+        }
+        if c == p[q] {
+            q += 1
+        }
+        if q == m {
+            out.push(i - m + 1)
+            q = fail[q - 1]
+        }
+    }
+    out
+}

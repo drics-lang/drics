@@ -1,0 +1,60 @@
+type Link {
+    a: Int
+    b: Int
+}
+
+fn bridges(n: Int, edges: List<Link>) -> Result<List<Link>, Str> {
+    // adjacency: for each node, (neighbour, edge index); self-loops are left out
+    let mut adj: List<List<(Int, Int)>> = range(0, n).map(fn(_i) { [] })
+    for (i, e) in edges.enumerate() {
+        if e.a < 0 or e.a >= n or e.b < 0 or e.b >= n {
+            return Err("bad edge ${i}")
+        }
+        if e.a != e.b {
+            adj[e.a].push((e.b, i))
+            adj[e.b].push((e.a, i))
+        }
+    }
+    let mut disc: List<Int> = range(0, n).map(fn(_i) { -1 })
+    let mut low: List<Int> = range(0, n).map(fn(_i) { 0 })
+    let mut t = 0
+    let mut out: List<Link> = []
+    for root in range(0, n) {
+        if disc[root] != -1 {
+            continue
+        }
+        disc[root] = t
+        low[root] = t
+        t += 1
+        // frames: (node, edge used to enter it, next neighbour to look at)
+        let mut stack = [(root, -1, 0)]
+        while not stack.is_empty() {
+            let (v, pe, k) = stack[stack.len() - 1]
+            if k < adj[v].len() {
+                stack[stack.len() - 1] = (v, pe, k + 1)
+                let (w, ei) = adj[v][k]
+                if ei == pe {
+                    continue
+                }
+                if disc[w] == -1 {
+                    disc[w] = t
+                    low[w] = t
+                    t += 1
+                    stack.push((w, ei, 0))
+                } else {
+                    low[v] = min(low[v], disc[w])
+                }
+            } else {
+                stack.pop()
+                if not stack.is_empty() {
+                    let u = stack[stack.len() - 1].0
+                    low[u] = min(low[u], low[v])
+                    if low[v] > disc[u] {
+                        out.push(Link { a: min(u, v), b: max(u, v) })
+                    }
+                }
+            }
+        }
+    }
+    Ok(out.sort())
+}

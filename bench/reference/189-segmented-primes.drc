@@ -1,0 +1,33 @@
+fn primes_between(lo: Int, hi: Int) -> List<Int>
+    requires lo >= 0 and lo <= hi and hi <= 10000000000 and hi - lo <= 200000
+{
+    let mut r = 1
+    while (r + 1) * (r + 1) <= hi {
+        r += 1
+    }
+    // Primes up to r = floor(sqrt(hi)) by a plain sieve.
+    let mut base: List<Bool> = range(0, r + 1).map(fn(i) { i >= 2 })
+    let mut i = 2
+    while i * i <= r {
+        if base[i] {
+            let mut m = i * i
+            while m <= r {
+                base[m] = false
+                m += i
+            }
+        }
+        i += 1
+    }
+    let mut seg: List<Bool> = range(lo, hi + 1).map(fn(v) { v >= 2 })
+    for p in range(2, r + 1) {
+        if not base[p] {
+            continue
+        }
+        let mut m = max(p * p, (lo + p - 1) / p * p)
+        while m <= hi {
+            seg[m - lo] = false
+            m += p
+        }
+    }
+    range(0, hi - lo + 1).filter(fn(k) { seg[k] }).map(fn(k) { lo + k })
+}
