@@ -44,24 +44,30 @@ A file holds `import`s first, then only `fn`, `type`, `enum` and `test`: no glob
 ## Differences from Rust, Python, Go
 
 - **Operators**: `and or not`, not `&& || !`. `and`/`or` short-circuit: `i < n and xs[i] == c` is
-  safe. `+= -= *= /=` exist, `++` does not. `+` joins strings and lists. Unary `-x` works anywhere
-  (`(-count, name)`). No implicit conversion: `1 + 2.0` is an error; use `n.to_float()`, `f.to_int()`
-  (toward zero). Int `/` and `%` round toward zero. Int overflow stops the program. No `a < b < c`.
+  safe. `+= -= *= /=` exist (also `m[k] += 1`, `xs[i] -= 1`), `++` does not. `+` joins strings and
+  lists. Unary `-x` works anywhere (`(-count, name)`). No implicit conversion: `1 + 2.0` is an error;
+  use `n.to_float()`, `f.to_int()` (toward zero). Int `/` and `%` round toward zero. Int is 64-bit and
+  overflow stops the program (the smallest Int is written `-9223372036854775807 - 1`); a Float total:
+  `xs.sum_by(fn(x) { x.to_float() })`. No `a < b < c`.
 - **Loops**: `for x in xs`, `for (a, b) in pairs` (names and `_` only), `for i in range(0, n)` (end
   excluded; backwards: `range(0, n).reverse()`), `for (i, x) in xs.enumerate()`, `for k in m` (keys,
   sorted), `for c in s` (characters), `while`, `break`, `continue`. No `loop`, `while let` or C-style `for`.
 - **Functions**: parameter and return types are written, locals inferred. No return type = `Unit`. Literals: `fn(x) { x + 1 }`, not `|x|`. No named `fn` inside a function: `let sq = fn(x: Int) -> Int { x * x }`.
-  Literals capture copies and cannot assign them.
+  Literals capture a copy of each variable they use (`let mut` ones too, as it is when the literal is
+  made) and cannot assign them. Calls nest at most 10000 deep (R009): deeper, use a loop and a list.
 - **Values are copied, never shared.** Methods return new values. Only these change a `let mut`
   variable in place: `push pop insert remove` on lists, `insert remove` on maps, sets and heaps,
   `xs[i] = v`, `m[k] = v`, `t[i][j] = v`, `m[k].push(v)`, `r.field = v`. Parameters are immutable
   (E004): `let mut ys = xs`. No state is shared between calls: a helper that updates a memo takes it
-  and returns it (see Recipes).
+  and returns it (see Recipes). Copies are shared until one changes: passing or copying a list or map
+  is cheap.
 - **Option/Result**: `Some(x) None Ok(x) Err(e)`; use `match`, `if let Some(x) = o { } else { }`, `?`,
   `unwrap_or(d)`, `.map_err(f)`, `.ok_or(e)`, `.ok()`. Convert, then `?`: `m.get(k).ok_or("missing")?`,
   `s.parse_int().map_err(fn(e) { "bad: ${e}" })?`, `read_file(p).or_err("cannot read ${p}")?`.
   `parse_int()` returns `Result<Int, Str>` (match `Ok`/`Err`, not `Some`/`None`); it trims spaces and
-  accepts a sign and leading zeros. To leave a loop on `None`: `let x = match o { Some(v) => v, None => break }`.
+  accepts a sign and leading zeros; anything else, or a value too big for Int, is an `Err` (no crash).
+  No `unwrap()`: if a check already shows the value is there, index it (`xs[xs.len() - 1]`, `m[k]`);
+  `xs.pop()` alone on a line drops the last item. To leave a loop on `None`: `let x = match o { Some(v) => v, None => break }`.
 - **match**: patterns are literals, `_`, names, variants, tuples, `a | b` (no binding). No guards: put
   an `if` in the arm. Variant names are global: two enums cannot share one. An arm may be a statement
   (`return x`, `continue`, `total += n`) or a block.
@@ -71,7 +77,7 @@ A file holds `import`s first, then only `fn`, `type`, `enum` and `test`: no glob
   only `Eq`, `Ord` (`<`, `sort`, `min`), `Key` (map keys: Int, Str, Bool), joined with `+`.
 - **Strings**: `"sum: ${a + b}"`, also with strings inside: `"${xs.join(", ")}"`. Only `${` starts
   interpolation: `"{"`, `"}"` and `"a{b}"` are plain strings, and `\$` is a literal `$`. `s[i]` is a
-  one-character `Str`; compare with `c >= "a"` or `c.code()`.
+  one-character `Str` (fast in a loop over `i`: no need for `chars()` first); compare with `c >= "a"` or `c.code()`.
 - **Line breaks**: a line starting with `-`, `(` or `[` starts a new statement.
 - **Local types are inferred**, even `[]`, `Map()`, `Set()`, `Heap()` and `None` from later use:
   `let mut xs = []` then `xs.push(3)`. Annotate only if nothing fixes the type (W006, E102).
@@ -101,7 +107,7 @@ fn padded(xs: List<Int>) -> List<Int> uses Env {
 | On | Methods (no others exist) |
 |---|---|
 | Str | `len is_empty upper lower trim contains starts_with ends_with index_of slice(a, b) replace repeat split(sep) words lines chars reverse is_digit is_alpha is_space code parse_int parse_float parse_big split_once(sep) slice_from(a) trim_start trim_end strip_prefix strip_suffix pad_start(n, c) pad_end(n, c) bytes to_str` |
-| List | `len is_empty get first last contains index_of slice slice_from(a) reverse sort min max sum join(sep) map filter fold(init, fn(acc, x)) any all find count sort_by(key) zip enumerate take(n) drop(n) chunks(n) windows(n) unique concat flat_map filter_map group_by(key) sum_by(key)`; in place: `push pop insert remove` |
+| List | `len is_empty get first last contains index_of slice slice_from(a) reverse sort min max sum join(sep) map filter fold(init, fn(acc, x)) any all find count sort_by(key) zip enumerate take(n) drop(n) chunks(n) windows(n) unique concat flat_map filter_map group_by(key) sum_by(key)`; in place: `push pop insert remove`; `concat()` flattens a list of lists (two lists: `a + b`) |
 | Map | `len is_empty get get_or(k, d) contains keys values entries`; in place: `insert remove` |
 | Set | `Set()`; `len is_empty contains union intersection difference to_list`; in place: `insert remove` |
 | Int, Float | `abs to_float to_int to_str`; Int: `pow(e) clamp(lo, hi)`; Float: `floor ceil round sqrt pow ln exp sin cos fixed(digits)` |
@@ -111,8 +117,10 @@ fn padded(xs: List<Int>) -> List<Int> uses Env {
 
 `get first last find index_of pop min max peek split_once strip_prefix strip_suffix` return Options;
 `parse_big` and `parse_float` a Result. Lists, tuples and records of `Ord` parts are `Ord` (element by
-element), so `[0, 2] < [0, 3]`. `is_alpha` is Unicode (`"é".is_alpha()`); for ASCII letters test
-`c >= "a" and c <= "z"` or use a regex. `xs[i]`, `m[k]` stop the program if missing.
+element), so `[0, 2] < [0, 3]`. `is_digit` is ASCII `0`-`9` and tests a whole Str (`"2024".is_digit()`;
+`""` is `false`); `is_alpha` and `is_space` are Unicode (`"é".is_alpha()`); for ASCII letters test
+`c >= "a" and c <= "z"` or use a regex. `trim trim_start trim_end` remove whitespace (spaces, tabs).
+`xs[i]`, `m[k]` stop the program if missing.
 
 ## Recipes
 
