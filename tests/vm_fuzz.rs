@@ -20,7 +20,9 @@
 //! generator makes programs in its subset (Int, Float, Bool and Unit, functions, `if`, `while`,
 //! `for ... in range`, `return`, `print`; and since 0.9.6 strings, lists, records flat and boxed,
 //! an enum, tuples, Option, Result, `match`, `if let`, `?`, changes in place and `for` over
-//! collections), and each is built with the system C compiler at `-O0` and at `-O2` and run,
+//! collections; since 0.9.7 functions as values, generics, contracts, `Map`, `BigInt` and
+//! `Heap`; since 0.9.27 `hashmap.HashMap`, so each program starts with `import std.hashmap` and
+//! is loaded as `drics run` loads it), and each is built with the system C compiler at `-O0` and at `-O2` and run,
 //! with the leak check on; stdout, stderr and the exit code must be what `drics run` gives on
 //! the VM, byte for byte. `cargo test` runs a fixed set of seeds when a C compiler is found, and
 //! says so when none is; `DRICS_FUZZ_NATIVE=1` runs the long campaign (10,000 programs, or
@@ -988,6 +990,8 @@ enum STy {
     BInt,
     /// 0.9.7: `Heap<Int>`.
     HInt,
+    /// 0.9.27: `hashmap.HashMap<Str, Int>` (RFC 0013 stage 2), in insertion order.
+    HMap,
 }
 
 const STYPES: &[STy] = &[
@@ -1014,12 +1018,14 @@ const STYPES: &[STy] = &[
     STy::MStr,
     STy::BInt,
     STy::HInt,
+    STy::HMap,
 ];
 
 /// The declarations every generated program starts with, and (0.9.7) the functions that use
 /// what stage 3 added: generic functions (`pick`, `firsts`, `swap`), contracts (`half`, `third`),
-/// function values (`twice`, `inc`, `mix`, `apply2`), an effect variable (`total_by`), maps and heaps.
-const SUBSET_TYPES: &str = "type P { x: Int, s: Str }\n\ntype Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }\n\nenum Sh { A(Int), B(Str, List<Int>), C }\n\n\
+/// function values (`twice`, `inc`, `mix`, `apply2`), an effect variable (`total_by`), maps and heaps,
+/// and (0.9.27) hash maps, whose `mk_hmap` inserts `k` before or after `"z"` so both orders occur.
+const SUBSET_TYPES: &str = "import std.hashmap\n\ntype P { x: Int, s: Str }\n\ntype Big { a: Int, b: Int, c: Int, d: Int, e: Float, name: Str }\n\nenum Sh { A(Int), B(Str, List<Int>), C }\n\n\
 fn pick<T>(c: Bool, a: T, b: T) -> T {\n    if c {\n        a\n    } else {\n        b\n    }\n}\n\n\
 fn firsts<T>(xs: List<T>, d: T) -> T {\n    match xs.first() {\n        Some(v) => v,\n        None => d,\n    }\n}\n\n\
 fn swap<A, B>(t: (A, B)) -> (B, A) {\n    (t.1, t.0)\n}\n\n\
@@ -1031,7 +1037,8 @@ fn mix(a: Int, b: Int) -> Int {\n    (a % 1000) * 3 + b % 1000\n}\n\n\
 fn apply2(f: Fn(Int, Int) -> Int, a: Int, b: Int) -> Int {\n    f(a, b)\n}\n\n\
 fn total_by(xs: List<Int>, f: Fn(Int) -> Int uses e) -> Int uses e {\n    let mut t = 0\n    for x in xs {\n        t = (t + f(x)) % 1000003\n    }\n    t\n}\n\n\
 fn mk_map(k: Str, v: Int) -> Map<Str, Int> {\n    let mut m: Map<Str, Int> = Map()\n    m[k] = v\n    m[\"z\"] = v % 1000\n    m\n}\n\n\
-fn mk_heap(x: Int) -> Heap<Int> {\n    let mut h: Heap<Int> = Heap()\n    h.push(x)\n    h.push(3)\n    h\n}\n\n";
+fn mk_heap(x: Int) -> Heap<Int> {\n    let mut h: Heap<Int> = Heap()\n    h.push(x)\n    h.push(3)\n    h\n}\n\n\
+fn mk_hmap(k: Str, v: Int) -> hashmap.HashMap<Str, Int> {\n    let mut m: hashmap.HashMap<Str, Int> = hashmap.HashMap()\n    if v % 2 == 0 {\n        m[k] = v\n        m[\"z\"] = v % 1000\n    } else {\n        m[\"z\"] = v % 1000\n        m[k] = v\n    }\n    m\n}\n\n";
 
 /// String literals with ASCII and non-ASCII text, separators and digits.
 const STR_LITS: &[&str] = &[
@@ -1065,6 +1072,7 @@ impl STy {
             STy::MStr => "Map<Str, Int>",
             STy::BInt => "BigInt",
             STy::HInt => "Heap<Int>",
+            STy::HMap => "hashmap.HashMap<Str, Int>",
         }
     }
 }
@@ -1212,6 +1220,7 @@ impl SubsetGen {
             STy::MStr => format!("mk_map({}, {})", self.str_lit(), self.leaf(STy::Int)),
             STy::BInt => format!("big({})", self.leaf(STy::Int)),
             STy::HInt => format!("mk_heap({})", self.leaf(STy::Int)),
+            STy::HMap => format!("mk_hmap({}, {})", self.str_lit(), self.leaf(STy::Int)),
         }
     }
 
@@ -1279,12 +1288,12 @@ impl SubsetGen {
                 ),
                 6 => format!(
                     "{}.get_or({}, {})",
-                    self.expr(STy::MStr, d),
+                    self.any_map(d),
                     self.str_lit(),
                     self.expr(STy::Int, d)
                 ),
-                7 => format!("{}.len()", self.expr(STy::MStr, d)),
-                8 => format!("{}[{}]", self.expr(STy::MStr, d), self.str_lit()),
+                7 => format!("{}.len()", self.any_map(d)),
+                8 => format!("{}[{}]", self.any_map(d), self.str_lit()),
                 9 => format!("{}.to_int().unwrap_or(-1)", self.expr(STy::BInt, d)),
                 10 => format!("{}.len()", self.expr(STy::HInt, d)),
                 11 if self.io => format!(
@@ -1314,7 +1323,7 @@ impl SubsetGen {
                 ),
                 _ => format!("{}.peek().unwrap_or(0)", self.expr(STy::HInt, d)),
             },
-            STy::Bool => match self.rng.below(5) {
+            STy::Bool => match self.rng.below(6) {
                 0 => format!(
                     "{}.any({})",
                     self.expr(STy::LInt, d),
@@ -1325,17 +1334,23 @@ impl SubsetGen {
                     self.expr(STy::LInt, d),
                     self.lambda(STy::Bool, d, false)
                 ),
-                2 => format!("{}.contains({})", self.expr(STy::MStr, d), self.str_lit()),
+                2 => format!("{}.contains({})", self.any_map(d), self.str_lit()),
                 3 => format!(
                     "({} < {})",
                     self.expr(STy::BInt, d),
                     self.expr(STy::BInt, d)
                 ),
+                4 if self.rng.chance(50) => format!(
+                    "({} == {})",
+                    self.expr(STy::HMap, d),
+                    self.expr(STy::HMap, d)
+                ),
+                4 => format!("{}.is_empty()", self.any_map(d)),
                 _ => format!("{}.is_empty()", self.expr(STy::HInt, d)),
             },
             STy::Str => match self.rng.below(3) {
                 0 => format!("{}.to_str()", self.expr(STy::BInt, d)),
-                1 => format!("{}.keys().join(\"+\")", self.expr(STy::MStr, d)),
+                1 => format!("{}.keys().join(\"+\")", self.any_map(d)),
                 _ => format!(
                     "swap(({}, {})).0",
                     self.expr(STy::Int, d),
@@ -1360,7 +1375,7 @@ impl SubsetGen {
                     self.lambda(STy::Int, d, false)
                 ),
                 6 => self.ties_sort(),
-                4 => format!("{}.values()", self.expr(STy::MStr, d)),
+                4 => format!("{}.values()", self.any_map(d)),
                 _ => format!(
                     "{}.map({})",
                     self.expr(STy::LInt, d),
@@ -1368,7 +1383,7 @@ impl SubsetGen {
                 ),
             },
             STy::LStr => match self.rng.below(2) {
-                0 => format!("{}.keys()", self.expr(STy::MStr, d)),
+                0 => format!("{}.keys()", self.any_map(d)),
                 _ => format!("{}.sort()", self.expr(STy::LStr, d)),
             },
             STy::Opt => match self.rng.below(4) {
@@ -1382,7 +1397,7 @@ impl SubsetGen {
                     self.expr(STy::Opt, d),
                     self.lambda(STy::Int, d, false)
                 ),
-                2 => format!("{}.get({})", self.expr(STy::MStr, d), self.str_lit()),
+                2 => format!("{}.get({})", self.any_map(d), self.str_lit()),
                 _ => format!("{}.peek()", self.expr(STy::HInt, d)),
             },
             STy::Res => format!(
@@ -1394,8 +1409,17 @@ impl SubsetGen {
                 0 => self.lambda(STy::Int, d, true),
                 _ => "inc".into(),
             },
+            STy::MStr if self.rng.chance(25) => format!("{}.to_map()", self.expr(STy::HMap, d)),
             STy::MStr => format!(
                 "mk_map({}, {})",
+                self.expr(STy::Str, d),
+                self.expr(STy::Int, d)
+            ),
+            STy::HMap if self.rng.chance(25) => {
+                format!("hashmap.from_map({})", self.expr(STy::MStr, d))
+            }
+            STy::HMap => format!(
+                "mk_hmap({}, {})",
                 self.expr(STy::Str, d),
                 self.expr(STy::Int, d)
             ),
@@ -1414,6 +1438,16 @@ impl SubsetGen {
             STy::HInt => format!("mk_heap({})", self.expr(STy::Int, d)),
             _ => return None,
         })
+    }
+
+    /// A `Map<Str, Int>` or a `hashmap.HashMap<Str, Int>`: the reads they share.
+    fn any_map(&mut self, d: usize) -> String {
+        let t = if self.rng.chance(50) {
+            STy::MStr
+        } else {
+            STy::HMap
+        };
+        self.expr(t, d)
     }
 
     /// `.sort_by()` of a literal list with a key that has ties, to see that the sort is stable.
@@ -1726,7 +1760,7 @@ impl SubsetGen {
                 _ => self.match_expr(ty, d),
             },
             STy::Tup => format!("({}, {})", self.expr(STy::Int, d), self.expr(STy::Str, d)),
-            STy::FInt | STy::MStr | STy::BInt | STy::HInt => return None,
+            STy::FInt | STy::MStr | STy::BInt | STy::HInt | STy::HMap => return None,
         })
     }
 
@@ -1774,7 +1808,10 @@ impl SubsetGen {
             let w = self.name("w");
             return format!("({{\n let {v} = {e}\n let {w} = {body}\n {w}\n }})");
         }
-        let stage3 = matches!(ty, STy::FInt | STy::MStr | STy::BInt | STy::HInt);
+        let stage3 = matches!(
+            ty,
+            STy::FInt | STy::MStr | STy::BInt | STy::HInt | STy::HMap
+        );
         if (stage3 || self.rng.chance(20))
             && let Some(e) = self.stage3_expr(ty, d)
         {
@@ -1941,11 +1978,27 @@ impl SubsetGen {
             }
             11 | 12 => {
                 // 0.9.7: a change of a map or a heap in place, or a loop over a map.
-                if let Some(v) = self.mut_var(STy::MStr) {
-                    match self.rng.below(4) {
+                let first = if self.rng.chance(50) {
+                    STy::MStr
+                } else {
+                    STy::HMap
+                };
+                let other = if first == STy::MStr {
+                    STy::HMap
+                } else {
+                    STy::MStr
+                };
+                let map = self.mut_var(first).or_else(|| self.mut_var(other));
+                if let Some(v) = map {
+                    match self.rng.below(5) {
                         0 => {
                             let k = self.str_lit();
                             format!("{pad}{v}[{k}] = {}\n", self.expr(STy::Int, e))
+                        }
+                        // A key that may be missing: R013 on every engine.
+                        3 => {
+                            let k = self.str_lit();
+                            format!("{pad}{v}[{k}] += {}\n", self.expr(STy::Int, e))
                         }
                         1 => {
                             let k = self.expr(STy::Str, e);
@@ -2324,7 +2377,17 @@ struct NativeTally {
 /// Builds and runs one subset program at `-O0` and `-O2`, against the VM.
 fn native_one(cc: &drics::native::Compiler, seed: u64, dir: &std::path::Path, t: &mut NativeTally) {
     let src = SubsetGen::new(seed).program();
-    let (prog, diags) = drics::frontend(&src);
+    // Through the module loader, as `drics run` does, for `import std.hashmap`.
+    let path = dir.join(format!("p{seed}.drc"));
+    if let Err(e) = std::fs::write(&path, &src) {
+        panic!("cannot write {}: {e}", path.display());
+    }
+    let loaded = drics::modules::load(path.to_str().unwrap_or_default());
+    let _ = std::fs::remove_file(&path);
+    let (prog, diags, file) = match loaded {
+        Ok(l) => (l.prog, l.diags, l.file),
+        Err(e) => panic!("seed {seed}: cannot load the program: {e}"),
+    };
     let Some(prog) = prog.filter(|_| diags.iter().all(|d| !d.is_error())) else {
         t.rejected += 1;
         if std::env::var_os("DRICS_FUZZ_SHOW_REJECTED").is_some() {
@@ -2334,7 +2397,9 @@ fn native_one(cc: &drics::native::Compiler, seed: u64, dir: &std::path::Path, t:
         return;
     };
     t.checked += 1;
-    let file = drics::diag::SourceFile::new("fuzz.drc", src.clone());
+    if std::env::var_os("DRICS_FUZZ_PRINT").is_some() {
+        eprintln!("--- seed {seed}\n{src}");
+    }
     let vm = vm_shown(&prog, &file);
     if vm.0 != 0 {
         t.failed_main += 1;
