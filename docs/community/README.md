@@ -10,7 +10,7 @@ are in effect.
 | Phase | When | What | Announced |
 |---|---|---|---|
 | 0. Get ready | December 25–31, 2026 | The contributor kit below | No |
-| 1. Private preview | About January 4–5, 2027: 0.9.26 frozen by December 28, then 7 days of clean fuzz clocks | Hardik invites 5–10 people he trusts to try Drics and open issues and pull requests | No: by invitation |
+| 1. Private preview | About January 4–5, 2027: 0.9.26 frozen by December 28, then 7 days of clean fuzz clocks | Hardik invites 5–10 people he trusts to try Drics and open issues and pull requests; invitation, setup and known gaps drafted in [preview.md](preview.md) | No: by invitation |
 | 2. Public beta | About January 25, 2027: the 30-day checker differential ends and gate G3 is met (1.0.0-beta.1) | Announced (Hacker News, r/ProgrammingLanguages, Lobsters); the documentation site goes up and is registered with Google | Yes |
 
 The dates follow the quality clocks (bench/timers/RUNNING.md), not the calendar: if a clock finds a

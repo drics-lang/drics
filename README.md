@@ -130,7 +130,7 @@ cargo test                                                  # the prototype's ow
 
 | Area | State |
 |---|---|
-| Checker, VM, interpreter | Working; 731 tests in CI on Linux and Windows |
+| Checker, VM, interpreter | Working; 741 tests in CI on Linux and Windows |
 | Native compiler (`drics build`) | Working; checked against the VM by differential fuzzing |
 | Standard library | 16 modules: text, JSON, CSV, regex, time, files, HTTP client and server, TCP, processes and more |
 | Packages | Path and git dependencies, grants, `drics.lock`, vendoring, `add`, `audit`, `semver`; no public registry yet |
