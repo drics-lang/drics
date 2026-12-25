@@ -11,7 +11,7 @@ Where Drics loses, this page says so.
 | How fast is native Drics? | About Go's speed: **1.03× Go**, 1.77× Rust, and about **14× faster than CPython** (geomean of 10 programs) |
 | How fast is the Drics VM (`drics run`)? | About CPython's speed: **1.06× Python** |
 | Do AI models write working Drics? | Yes: **55 of 55 tasks after one fix round, for all three models**, as with Go, Python, Rust and TypeScript; first try 52, 55 and 55 |
-| Does Drics use fewer AI tokens? | **Not yet.** It costs **1.17 to 1.51× Python** and **1.35 to 1.47× Go**, mostly because of the language guide sent with every prompt |
+| Does Drics use fewer AI tokens? | **Not yet.** It costs **1.17 to 1.51× Python** and **1.35 to 1.47× Go**: models *think* 2–2.6 times as long before writing Drics; the code they write is no longer than their Python |
 
 ## 1. Speed
 
@@ -108,9 +108,21 @@ the compiler's or the test's message. It measures what matters for an AI-native 
 - **Correctness:** every model finished every task in Drics after one retry. Haiku's three first-try
   misses were each fixed by `drics check`'s message (`abs(n)` for `n.abs()`; the literal
   `-9223372036854775808`; an unclosed `${` in a string).
-- **Cost:** Drics is the most expensive language here, mostly because of the guide in every prompt,
-  and its source is long: the 55 reference answers are **1.57× Python's tokens** (Rust 1.47×,
-  TypeScript 1.21×). Drics does not yet use fewer tokens than Python or Go, and this page does not
+- **Cost:** Drics is the most expensive language here. Where the cost comes from (Run 10's
+  per-answer records, the same harness; Run 11 kept only totals):
+
+  | Per answer | Python thinking | Drics thinking | Python code | Drics code |
+  |---|---|---|---|---|
+  | haiku | 790 | **2,091** | 711 | 576 |
+  | sonnet | 120 | **308** | 405 | 554 |
+  | opus | 130 | **276** | 717 | 674 |
+
+  The models' **code** is about as long in Drics as in Python (shorter for haiku and opus), and
+  the guide in the system prompt is cached, so its ~3,600 tokens cost about a tenth of their
+  size. The extra cost is **thinking**: 2.1–2.6 times as much before a Drics answer, most of it
+  on the hard tasks with data structures (a regex matcher, big-number RPN, a cheapest path, an
+  LRU cache). (The hand-written reference answers are 1.57× Python's tokens, but models do not
+  write that way.) Drics does not yet use fewer tokens than Python or Go, and this page does not
   claim it does.
 - **Limits:** 55 tasks, one sample each, one vendor's models. The 1.0 goal is 200 tasks.
 
@@ -142,7 +154,7 @@ An outside review of this page (December 25, 2026) asked for a stronger method. 
 | More programs (30 to 50) and more AI tasks (200) | Planned: DricsBench to 200 tasks is a 1.0 gate; more speed programs after it |
 | Faster maps | Open: Drics maps are ordered B-trees; 1.07× Rust's ordered `BTreeMap`, but 2.35× Go's hash map. A hash map in `std` is a candidate RFC (it would be a new type, which needs the maintainer's approval) |
 | Other AI vendors | Not now: the project spends nothing, and other vendors' models cost money to call |
-| Fewer tokens | Two causes, measured separately: the guide sent with every prompt, and Drics source being 1.57× Python's tokens. The guide is the next work; the source length needs language changes, which wait for 1.0's design review |
+| Fewer tokens | Measured: the cost is the models' extra **thinking**, not the guide (cached) or the code's length. Next: read the models' thinking on the hard tasks, find what they are unsure of, and answer it in the guide; then measure again |
 
 First resource numbers (3 runs, the same loaded machine, so indicative only):
 

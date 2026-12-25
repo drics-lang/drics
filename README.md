@@ -68,7 +68,7 @@ From [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with raw data and the commands to
 | Native speed, geomean of 10 programs | **1.03× Go**, 1.77× Rust, about **14× faster than CPython** |
 | VM speed (`drics run`) | about CPython's (1.06×) |
 | AI models (haiku, sonnet, opus), 55 tasks, after one fix round | **55/55** each, as in Go, Python, Rust and TypeScript |
-| AI token cost | 1.17–1.51× Python: **not lower yet**, and the next target |
+| AI token cost | 1.17–1.51× Python: **not lower yet**. The code is as short as Python's; models think longer before writing it, the next target |
 
 ## Quick start
 
