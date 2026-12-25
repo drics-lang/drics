@@ -58,6 +58,7 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics add FILE --path DIR` (0.9.25) | adds a pure package with a grant of nothing, or prints what it uses and the lines a person adds ([mod.add]) | `--json`, `--git URL --rev COMMIT` instead of `--path` ([mod.git]), `--offline` |
 | `drics fetch FILE` (0.9.25) | puts every git dependency in the cache, for `--offline` builds ([mod.offline]) | |
 | `drics remove FILE NAME` (0.9.25) | removes a dependency and its grant ([mod.remove]) | |
+| `drics semver OLD NEW` (0.9.25, proposed) | the API diff of two versions of a package and the version it needs; E288 if NEW's is too small ([mod.semver]) | `--json`, `--offline` |
 | `drics vendor FILE` (0.9.25) | copies every dependency into `vendor/`, which builds then read from ([mod.vendor]) | `--check` ([mod.vendor.check]), `--offline` |
 | `drics update FILE [NAME...]` (0.9.25) | writes drics.lock again, recording the effects the named dependencies came to use ([mod.lock.e271]) | |
 | `drics effects` | lists the effect labels (six since 0.9.14, seven since 0.9.20) and what each means | |

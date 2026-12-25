@@ -68,6 +68,10 @@ usage:
                                                       (~/.drics, or DRICS_HOME) with the system's git;
                                                       `--offline` on check, run, test, capabilities,
                                                       build, vendor, update and add never fetches (E280)
+  drics semver <old.drc> <new.drc> [--json]          compare the `pub` API of two versions of a package
+                                                      (each its entry file): every change, whether it
+                                                      is major, minor or a patch, and the version it
+                                                      needs (E288 if drics.toml's is too small)
   drics vendor <file.drc> [--check]                   copy every dependency into vendor/, which builds
                                                       then read from, checking each copy's hash
                                                       (E275); --check fails unless vendor/ matches
@@ -476,6 +480,7 @@ fn cli_main() -> ExitCode {
         ["update", ..] => only("update", &["--offline"]),
         ["vendor", _] => only("vendor", &["--check", "--offline"]),
         ["fetch", _] => only("fetch", &[]),
+        ["semver", _, _] => only("semver", &["--offline"]),
         ["add", ..] => only("add", &["--path", "--git", "--rev", "--offline"]),
         ["remove", ..] => only("remove", &[]),
         ["doc", ..] => only("doc", &["--format"]),
@@ -517,7 +522,8 @@ fn cli_main() -> ExitCode {
                         | "vendor"
                         | "update"
                         | "add"
-                        | "fetch")
+                        | "fetch"
+                        | "semver")
                 )
             ),
     );
@@ -584,6 +590,7 @@ fn cli_main() -> ExitCode {
         ["update", path, names @ ..] => update(path, names),
         ["vendor", path] => vendor(path, opts.check),
         ["fetch", path] => fetch(path),
+        ["semver", old, new] => drics::semver::command(old, new, opts.json),
         ["add", path] => {
             let source = match (&opts.dep_path, &opts.dep_git, &opts.dep_rev) {
                 (Some(d), None, None) => Some(drics::add::Source::Path(d.clone())),
@@ -690,9 +697,6 @@ fn update(path: &str, names: &[&str]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `drics vendor <file.drc> [--check]` (RFC 0012, A.7 [pkg.vendor]): copies every
-/// dependency into `vendor/`, from which builds then read; with `--check`, fails (E275)
-/// unless `vendor/` matches drics.lock.
 /// `drics fetch FILE` (RFC 0012, A.6): puts every git source the program needs into the
 /// cache, so that `--offline` builds work. Writes only the cache.
 fn fetch(path: &str) -> ExitCode {
@@ -715,6 +719,9 @@ fn fetch(path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `drics vendor <file.drc> [--check]` (RFC 0012, A.7 [pkg.vendor]): copies every
+/// dependency into `vendor/`, from which builds then read; with `--check`, fails (E275)
+/// unless `vendor/` matches drics.lock.
 fn vendor(path: &str, check: bool) -> ExitCode {
     let load = if check {
         drics::modules::load

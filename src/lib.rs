@@ -31,6 +31,7 @@ pub mod props;
 pub mod prove;
 pub mod rt;
 pub mod sandbox;
+pub mod semver;
 pub mod stdcrypto;
 pub mod stdfs;
 pub mod stdhttp;

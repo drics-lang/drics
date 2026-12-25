@@ -1133,6 +1133,21 @@ fn tidy(path: &str) -> String {
     }
 }
 
+/// The module paths of a package's own `.drc` files: those under `root`, a few levels
+/// deep, outside `vendor/` and outside any directory with a `drics.toml` of its own (another
+/// package), sorted.
+pub fn package_modules(root: &Path) -> Vec<String> {
+    let mut out = vec![];
+    scan(root, root, 0, &mut out);
+    out.retain(|m| {
+        let segs: Vec<&str> = m.split('.').collect();
+        (1..segs.len()).all(|i| !root.join(segs[..i].join("/")).join("drics.toml").is_file())
+    });
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The module paths of the `.drc` files under `dir`, a few levels deep.
 fn scan(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
     if depth > 4 {

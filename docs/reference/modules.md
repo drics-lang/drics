@@ -783,3 +783,31 @@ refused and `drics.toml` is put back: "the program still imports `text_utils`: r
 first", with the diagnostics. A name that is not a dependency is refused with a "did you mean".
 With `vendor/`, both commands say to run `drics vendor` again. Tested by
 `remove_takes_out_the_dependency_and_its_grant_unless_it_is_still_imported` (tests/add.rs).
+
+[mod.semver]
+*Proposed for Hardik's approval; RFC 0012 A.4, stage 0.9.(N+5).* `drics semver OLD NEW` compares
+the API of two versions of one package, each named by its entry file (its `lib.drc`), and says
+which version the changes need. The API is every `pub` function, type and enum of the package's
+own modules, those its `lib.drc` does not import included (users can import `geo.shape`
+directly); dependencies and the standard library are not part of it. Both versions must check
+(else exit 2, "OLD does not check, so its API cannot be compared"), and both must be the same
+package (else exit 2, "drics semver compares two versions of one package, but these are `geo` and
+`plane`"). Each change is printed on a line, the largest first: **major** for an item removed,
+made private or renamed, a parameter, return, field or variant type changed, a parameter added or
+removed, type parameters added or removed, a bound added, **an effect added to `uses`**, a
+`requires` added or an `ensures` dropped, and a field or variant added to or removed from a `pub`
+type (callers build records and match enums); **minor** for a new `pub` item, an effect dropped, a
+bound dropped, a `requires` dropped or an `ensures` added; **patch** when only other text changed
+(bodies, private items, comments, tests); and "no change" when no module's text changed.
+Contracts are compared as written, on one line, so a clause rewritten counts as one dropped and
+one added; type parameters are compared by position, so renaming `T` to `U` is a patch. The last
+line is "a major change: it needs 0.4.0 or later, and drics.toml says 0.3.2". For `0.y.z` the
+minor counts as the major, as for dependencies: from 0.3.1 a major change needs 0.4.0 and a minor
+one 0.3.2. If NEW's version is too small, it is **E288** at NEW's `version` line, "version 0.3.2
+is too small: geo: fn gone is removed, or no longer `pub` is a major change, which needs 0.4.0 or
+later (for 0.y.z, the minor counts as the major)", with the fix `version = "0.4.0"`, and exit 1;
+`drics publish` will refuse a version with the same check. `--json` prints `package`, `old`,
+`new`, `needs`, `at_least`, `ok`, `changes` (`bump`, `module`, `item`, `change`) and
+`diagnostics`. Tested by `the_semver_checker_agrees_with_fifty_hand_labelled_pairs` (the stage's
+exit check: 50 pairs labelled by hand) and
+`drics_semver_lists_every_change_and_e288_refuses_a_version_too_small` (tests/semver.rs).
