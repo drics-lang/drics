@@ -50,6 +50,8 @@ noisy (`/bin/true` takes about 10 ms instead of 1). So:
 - The soak restarts with the freeze and runs 72 hours (to about December 31).
 - Prepare, without publishing: the preview invitation text, the install steps, the known gaps
   (map speed, the VM against CPython, the community settings that are done).
+- `std.hashmap` stays on its branch; it merges after the preview starts, as 0.9.27 (Hardik,
+  December 25).
 
 ## About January 4–5: the private preview
 

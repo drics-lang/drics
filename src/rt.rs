@@ -252,6 +252,21 @@ pub extern "C" fn drc_rt_hash_seed() -> u64 {
     h.finish()
 }
 
+/// `.contains(sub)` on a Str: Rust's substring search, as on the VM (0.9.26).
+///
+/// # Safety
+/// As for [`str_of`], for both strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn drc_rt_str_contains(
+    p: *const u8,
+    n: usize,
+    q: *const u8,
+    qn: usize,
+) -> bool {
+    let (s, sub) = unsafe { (str_of(p, n), str_of(q, qn)) };
+    s.contains(sub)
+}
+
 /// `.index_of(sub)` on a Str: the index in characters, or -1.
 ///
 /// # Safety

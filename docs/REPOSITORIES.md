@@ -48,16 +48,25 @@ Whatever has its own audience, its own release rhythm or a costly CI gets its ow
 
 - `drics.github.io` cannot be had: the GitHub name `drics` belongs to an unrelated account
   (created 2017). `drics.org` is registered by someone else (its name servers are at one.com).
-- **`drics.neodrics.com` is the choice.** `neodrics.com` is Hardik's, on Cloudflare, so one
-  `CNAME drics -> drics-lang.github.io` record (DNS only, not proxied) and a `CNAME` file in
-  `drics-website` make GitHub Pages serve it, with HTTPS from GitHub. It costs nothing, and the
-  site can move to a domain of its own later with a redirect.
+- **`https://drics.neodrics.com` is the address** (live since December 25, 2026), also at
+  `https://drics.pages.dev`. `neodrics.com` is Hardik's, on Cloudflare: the record
+  `CNAME drics -> drics.pages.dev` points the name at a **Cloudflare Pages** project, `drics`, with
+  HTTPS from Cloudflare's certificate for `*.neodrics.com`. It costs nothing: the Pages free plan
+  has no charge for a static site and needs no payment method.
+- **Why Cloudflare and not GitHub Pages.** GitHub Pages was the first choice (the repository
+  publishes from its `gh-pages` branch). On December 25 GitHub never started a Pages build for
+  `drics-lang/website`, and connecting Cloudflare to GitHub showed why: the `neodrics` account is
+  flagged by GitHub ("This account is flagged, and therefore cannot authorize a third party
+  application"). Only Hardik can clear that, with GitHub Support. Until then the site is uploaded
+  to Cloudflare by hand (the steps are in the website repository's README). Once the flag is
+  cleared, either connect the Cloudflare project to the repository (a deploy on every push to
+  `main`) or switch to GitHub Pages; the address stays the same.
 - The repositories belong to the organization **`drics-lang`** (created December 24, 2026; GitHub
   Free, $0 budgets with usage blocked, no payment method; owned by `neodrics` and belonging to
-  Neodrics Technologies), as `python` and `rust-lang` hold theirs. Without a custom domain the Pages
-  address would be `drics-lang.github.io/website/`.
-- **Nothing is published yet.** Standing rule 6: no release or announcement until Hardik says so.
-  Pages stays off and the DNS record is not added until then.
+  Neodrics Technologies), as `python` and `rust-lang` hold theirs.
+- **What is published:** the website with the documentation, approved by Hardik on December 25
+  ("make sure we deploy free"; "as a Product owner you can decied what to do and how"). No
+  release, binary or announcement: those still wait for Hardik's own words (standing rule 6).
 
 ## Wikipedia
 

@@ -774,3 +774,62 @@ fn hashmaps_agree_with_the_vm() {
          fn main() uses Io {\n    let mut m: hashmap.HashMap<Str, List<Int>> = hashmap.HashMap()\n    let mut keep = m\n    let mut i = 0\n    while i < 4000 {\n        let k = \"k${(i * 7919) % 613}\"\n        if i % 3 == 0 {\n            m.remove(k)\n        } else if m.contains(k) {\n            m[k].push(i)\n        } else {\n            m[k] = [i]\n        }\n        if i % 997 == 0 {\n            keep = m\n        }\n        i += 1\n    }\n    print(m.len())\n    print(keep.len())\n    print(m.keys().slice(0, 4))\n    print(m.to_map().keys().slice(0, 4))\n    print(keep == m)\n    let mut e: hashmap.HashMap<Int, Int> = hashmap.HashMap()\n    e[1] = 1\n    e.remove(1)\n    e[2] = 2\n    print(e)\n    print(m[\"none\"])\n}\n",
     );
 }
+
+/// `contains` in native code uses Rust's substring search, as the VM does (0.9.26; glibc's
+/// `memmem` was about 8 times slower on a long text without a match). Empty, one-byte,
+/// multi-byte and non-ASCII needles, at the start and the very end, near misses, and needles
+/// longer than the text.
+#[test]
+fn contains_agrees_for_every_kind_of_needle() {
+    agrees(
+        "contains",
+        r#"fn main() uses Io {
+    let s = "ab cd".repeat(2000) + "é€😀xyz"
+    let needles = ["", "a", "z", "é", "😀", "€😀x", "xyz", "xyzz", "ab cdab", "dc", "cd ab", "ab cd".repeat(2001), "😀y", "é€😀xyz", "ab"]
+    for q in needles {
+        print("${q.len()} ${s.contains(q)} ${"".contains(q)} ${"é".contains(q)}")
+    }
+}
+"#,
+    );
+}
+
+/// The run-time library cache, written by many threads of one process at once (the native
+/// fuzzer builds on every core): each must get a whole library. With a temporary name of
+/// the process id alone, the threads wrote one file, and a thread could truncate it after
+/// another had renamed it into place; the first fuzz run after a runtime change then
+/// linked half-written libraries (fixed in 91deb23, December 25, 2026).
+#[test]
+fn threads_writing_the_runtime_cache_at_once_each_get_a_whole_library() {
+    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rt-cache-race");
+    let reference = base.join("reference");
+    let _ = std::fs::remove_dir_all(&base);
+    let whole = std::fs::read(drics::native::runtime_lib_in(&reference).unwrap()).unwrap();
+    for round in 0..4 {
+        let dir = base.join(format!("round{round}"));
+        let bad: Vec<String> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..16)
+                .map(|_| {
+                    s.spawn(|| match drics::native::runtime_lib_in(&dir) {
+                        Ok(p) => match std::fs::read(&p) {
+                            Ok(b) if b == whole => None,
+                            Ok(b) => Some(format!("{} of {} bytes", b.len(), whole.len())),
+                            Err(e) => Some(e.to_string()),
+                        },
+                        Err(d) => Some(d.msg),
+                    })
+                })
+                .collect();
+            hs.into_iter().filter_map(|h| h.join().unwrap()).collect()
+        });
+        assert!(bad.is_empty(), "round {round}: {bad:?}");
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "temporary files left: {left:?}");
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
