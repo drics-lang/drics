@@ -23,9 +23,9 @@ bug, its phase moves.
 | 1 | Code of conduct: the Contributor Covenant 2.1 | [CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) | Done |
 | 2 | Governance: who decides what | [GOVERNANCE.md](../../GOVERNANCE.md) | Done |
 | 3 | Contributor sign-off (DCO) and the rules for AI-assisted pull requests | [CONTRIBUTING.md](../../CONTRIBUTING.md), check `.github/workflows/dco.yml` | Done |
-| 4 | Branch protection on `main`: pull requests only, CI green, his review, no force-push | (a setting) | Security and CI settings |
-| 5 | Require approval before CI runs on a first-time contributor's pull request | (a setting) | Protects the free CI minutes and the runners |
-| 6 | Discussions on, with categories: Q&A, Ideas, Show and tell | (a setting) | A public space |
+| 4 | Branch protection on `main`: pull requests only, CI green, his review, no force-push | Ruleset "Protect main": PR with 1 approval, checks `check (ubuntu-latest)`, `check (windows-latest)`, `capabilities`; no deletion or force-push; bypass: Repository admin and Deploy keys | Done (Dec 25) |
+| 5 | Require approval before CI runs on a first-time contributor's pull request | Settings > Actions; workflow tokens read-only | Done (Dec 25) |
+| 6 | Discussions on, with categories: Q&A, Ideas, Show and tell | Also GitHub's Announcements, General and Polls | Done (Dec 25) |
 | 7 | A "Roadmap to 1.0" project board, from docs/gates/G3.md | (a board) | Public content |
 | 8 | 15–20 issues labelled `good first issue` or `help wanted`, each small and real | 15 texts ready in starter-issues.md; to post | Public content |
 
