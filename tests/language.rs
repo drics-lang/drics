@@ -4951,3 +4951,167 @@ fn the_checker_clock_finding_of_december_24_is_e033() {
     let src = "fn op1(x: Str) -> Str uses Random {\n    x\n}\n\nfn f0(p1: Fn(Fn(Unit) -> Str uses e0) -> Str uses Io, e0) -> Str {\n    \"\"\n}\n\nfn main() uses Io, Random {\n    let r = f0(fn(x5: Fn(Unit) -> Str) -> Str { op1(\"a\") })\n    print(r)\n}\n";
     assert_eq!(check_codes(src), vec!["E033"]);
 }
+
+/// The error codes of a program that imports standard modules, in order.
+fn std_codes(name: &str, src: &str) -> Vec<&'static str> {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lang-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.drc");
+    std::fs::write(&path, src).unwrap();
+    let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+    loaded
+        .diags
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| d.code)
+        .collect()
+}
+
+// ---------- std.hashmap (RFC 0013 stage 2) ----------
+// [std.hashmap] [std.hashmap.eq]: insertion order, the API of `Map`, equality in any order, and
+// the bounds of `hashmap.HashMap`.
+
+#[test]
+fn hashmap_keeps_insertion_order() {
+    let src = "import std.hashmap\n\nfn main() uses Io {\n    let mut m = hashmap.HashMap()\n    m[\"pear\"] = 1\n    m[\"apple\"] = 2\n    m[\"fig\"] = 3\n    m.insert(\"date\", 4)\n    print(m)\n    print(m.keys())\n    print(m.values())\n    print(m.entries())\n    for k in m {\n        print(k)\n    }\n    print(m.to_map())\n}\n";
+    assert_eq!(
+        run_std("hashmap-order", src, None).unwrap(),
+        vec![
+            "{\"pear\": 1, \"apple\": 2, \"fig\": 3, \"date\": 4}",
+            "[\"pear\", \"apple\", \"fig\", \"date\"]",
+            "[1, 2, 3, 4]",
+            "[(\"pear\", 1), (\"apple\", 2), (\"fig\", 3), (\"date\", 4)]",
+            "pear",
+            "apple",
+            "fig",
+            "date",
+            "{\"apple\": 2, \"date\": 4, \"fig\": 3, \"pear\": 1}",
+        ]
+    );
+}
+
+#[test]
+fn hashmap_reassigning_keeps_the_place_and_reinserting_moves_to_the_end() {
+    let src = "import std.hashmap\n\nfn main() uses Io {\n    let mut m: hashmap.HashMap<Int, Int> = hashmap.HashMap()\n    m[3] = 30\n    m[1] = 10\n    m[2] = 20\n    m[3] = 31\n    m[1] += 5\n    m.insert(2, 21)\n    print(m)\n    print(m.remove(3))\n    print(m.remove(3))\n    m[3] = 32\n    print(m)\n    print(m.get(9))\n    print(m.get_or(9, -1))\n    print((m.len(), m.is_empty(), m.contains(1), m.contains(9)))\n}\n";
+    assert_eq!(
+        run_std("hashmap-reinsert", src, None).unwrap(),
+        vec![
+            "{3: 31, 1: 15, 2: 21}",
+            "Some(31)",
+            "None",
+            "{1: 15, 2: 21, 3: 32}",
+            "None",
+            "-1",
+            "(3, false, true, false)",
+        ]
+    );
+}
+
+#[test]
+fn hashmap_equality_ignores_order_and_copies_stay_apart() {
+    let src = "import std.hashmap\n\nfn main() uses Io {\n    let mut a = hashmap.HashMap()\n    a[\"x\"] = [1]\n    a[\"y\"] = [2]\n    let mut b = hashmap.HashMap()\n    b[\"y\"] = [2]\n    b[\"x\"] = [1]\n    print(a == b)\n    print(a.keys() == b.keys())\n    let c = a\n    a[\"x\"].push(9)\n    print(a == b)\n    print(c == b)\n    print(c)\n    print(hashmap.from_map(c.to_map()) == c)\n}\n";
+    assert_eq!(
+        run_std("hashmap-eq", src, None).unwrap(),
+        vec![
+            "true",
+            "false",
+            "false",
+            "true",
+            "{\"x\": [1], \"y\": [2]}",
+            "true"
+        ]
+    );
+}
+
+#[test]
+fn hashmap_missing_key_is_r013_with_maps_message() {
+    let src = "import std.hashmap\n\nfn main() uses Io {\n    let mut m = hashmap.HashMap()\n    m[\"a\"] = 1\n    print(m[\"b\"])\n}\n";
+    let (code, msg) = run_std("hashmap-missing", src, None).unwrap_err();
+    assert_eq!(code, "R013");
+    assert_eq!(msg, "key \"b\" is not in the map");
+    let src = "import std.hashmap\n\nfn main() uses Io {\n    let mut m: hashmap.HashMap<Str, Int> = hashmap.HashMap()\n    m[\"b\"] += 1\n}\n";
+    let (code, msg) = run_std("hashmap-missing-compound", src, None).unwrap_err();
+    assert_eq!(code, "R013");
+    assert_eq!(msg, "key \"b\" is not in the map");
+}
+
+#[test]
+fn hashmap_needs_import_std_hashmap() {
+    assert_eq!(
+        check_codes("fn main() uses Io {\n    let m = hashmap.HashMap()\n    print(m.len())\n}\n"),
+        vec!["E703"]
+    );
+    assert_eq!(
+        check_codes("fn f(m: hashmap.HashMap<Int, Int>) -> Int { m.len() }\n"),
+        vec!["E005"]
+    );
+    // The name the merged program gives it cannot be written by hand either.
+    assert_eq!(
+        check_codes("fn f(m: std.hashmap.HashMap<Int, Int>) -> Int { m.len() }\n"),
+        vec!["E005"]
+    );
+    assert_eq!(
+        std_codes(
+            "hashmap-noimport",
+            "import std.hex\n\nfn f(m: hashmap.HashMap<Int, Int>) -> Int { m.len() }\n\nfn main() uses Io {\n    print(hex.encode(\"a\".bytes()))\n}\n"
+        ),
+        vec!["E616"]
+    );
+}
+
+#[test]
+fn hashmap_is_not_ord_not_key_and_not_a_map() {
+    let with = |name: &str, body: &str| {
+        std_codes(
+            name,
+            &format!(
+                "import std.hashmap\n\nfn main() uses Io {{\n    let a: hashmap.HashMap<Int, Int> = hashmap.HashMap()\n    let b: hashmap.HashMap<Int, Int> = hashmap.HashMap()\n{body}\n}}\n"
+            ),
+        )
+    };
+    assert_eq!(with("hashmap-lt", "    print(a < b)"), vec!["E105"]);
+    assert_eq!(
+        with("hashmap-eq-ok", "    print(a == b)"),
+        Vec::<&str>::new()
+    );
+    assert_eq!(
+        with(
+            "hashmap-key",
+            "    let mut m: Map<hashmap.HashMap<Int, Int>, Int> = Map()\n    print(m.len())"
+        ),
+        vec!["E028"]
+    );
+    assert_eq!(
+        with(
+            "hashmap-key-inferred",
+            "    let mut m = Map()\n    m[a] = 1\n    print(m.len())"
+        ),
+        vec!["E105"]
+    );
+    assert_eq!(
+        with(
+            "hashmap-set",
+            "    let mut s = Set()\n    s.insert(a)\n    print(s)"
+        ),
+        vec!["E105"]
+    );
+    assert_eq!(
+        with(
+            "hashmap-as-map",
+            "    let m: Map<Int, Int> = a\n    print(m)"
+        ),
+        vec!["E101"]
+    );
+    assert_eq!(
+        with(
+            "hashmap-float-key",
+            "    let h: hashmap.HashMap<Float, Int> = hashmap.HashMap()\n    print(h)"
+        ),
+        vec!["E028"]
+    );
+    assert_eq!(
+        with("hashmap-sort", "    print([a, b].sort())"),
+        vec!["E105"]
+    );
+}

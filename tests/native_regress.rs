@@ -43,6 +43,15 @@ fn run(exe: &std::path::Path, sanitized: bool) -> Shown {
 /// Builds `src` natively at `-O0` and `-O2` (and sanitized, when the compiler can) and checks
 /// that each binary shows what the VM shows. `name` names the binaries.
 fn agrees(name: &str, src: &str) {
+    agrees_in(name, src, false)
+}
+
+/// `agrees` for a program with `import` lines: loaded from a file, as `drics build` loads it.
+fn agrees_with_imports(name: &str, src: &str) {
+    agrees_in(name, src, true)
+}
+
+fn agrees_in(name: &str, src: &str, imports: bool) {
     let cc = match drics::native::find_compiler() {
         Ok(cc) => cc,
         Err(d) => {
@@ -53,11 +62,23 @@ fn agrees(name: &str, src: &str) {
             return;
         }
     };
-    let (prog, diags) = drics::frontend(src);
-    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
-    assert!(errors.is_empty(), "{name} does not check: {errors:?}");
-    let prog = prog.expect("the program parses");
-    let file = drics::diag::SourceFile::new(format!("{name}.drc"), src.to_string());
+    let (prog, file) = if imports {
+        let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-regress-src");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{name}.drc"));
+        std::fs::write(&path, src).unwrap();
+        let loaded = drics::modules::load(path.to_str().unwrap()).unwrap();
+        let errors: Vec<_> = loaded.diags.iter().filter(|d| d.is_error()).collect();
+        assert!(errors.is_empty(), "{name} does not check: {errors:?}");
+        (loaded.prog.expect("the program parses"), loaded.file)
+    } else {
+        let (prog, diags) = drics::frontend(src);
+        let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+        assert!(errors.is_empty(), "{name} does not check: {errors:?}");
+        let prog = prog.expect("the program parses");
+        let file = drics::diag::SourceFile::new(format!("{name}.drc"), src.to_string());
+        (prog, file)
+    };
     let vm = vm_shown(&prog, &file);
     let c = drics::interp::emit_c(&prog, &file, false).expect("`drics build` takes the program");
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-regress");
@@ -733,5 +754,23 @@ fn string_indexes_agree_in_every_order() {
     print(s[n])
 }
 "#,
+    );
+}
+
+/// RFC 0013 stage 2: `hashmap.HashMap` natively against the VM, with the leak check and
+/// AddressSanitizer: the index grows, entries are removed (backward-shift deletion) and inserted
+/// again, the entry array is compacted, copies are made on write, and a missing key stops the
+/// program with the VM's R013.
+#[test]
+fn hashmaps_agree_with_the_vm() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/engines/hashmap.drc"),
+    )
+    .unwrap();
+    agrees_with_imports("hashmap_engines", &src);
+    agrees_with_imports(
+        "hashmap_churn",
+        "import std.hashmap\n\n\
+         fn main() uses Io {\n    let mut m: hashmap.HashMap<Str, List<Int>> = hashmap.HashMap()\n    let mut keep = m\n    let mut i = 0\n    while i < 4000 {\n        let k = \"k${(i * 7919) % 613}\"\n        if i % 3 == 0 {\n            m.remove(k)\n        } else if m.contains(k) {\n            m[k].push(i)\n        } else {\n            m[k] = [i]\n        }\n        if i % 997 == 0 {\n            keep = m\n        }\n        i += 1\n    }\n    print(m.len())\n    print(keep.len())\n    print(m.keys().slice(0, 4))\n    print(m.to_map().keys().slice(0, 4))\n    print(keep == m)\n    let mut e: hashmap.HashMap<Int, Int> = hashmap.HashMap()\n    e[1] = 1\n    e.remove(1)\n    e[2] = 2\n    print(e)\n    print(m[\"none\"])\n}\n",
     );
 }

@@ -2052,3 +2052,44 @@ fn shared_characters_are_copied_before_they_change() {
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), want);
 }
+
+/// RFC 0013 stage 2: `hashmap.HashMap` in insertion order, the same on the tree-walker and the
+/// VM (and natively, when a C compiler is found): thousands of inserts, removals and
+/// re-insertions that grow the table through several resizes, Int and Str keys, nested values,
+/// and copies that stay apart after one is changed. The expected lines are what Python's `dict`
+/// gives for the same steps.
+#[test]
+fn hashmap_agrees_on_every_engine() {
+    let (code, out, err) = same(&repo(), &["run", "tests/engines/hashmap.drc"], &[]);
+    assert_eq!(code, 0, "{err}");
+    let want = [
+        "2069 428992496",
+        "[174, 999, 2652, 1701, 586, 2707, 2168, 1513]",
+        "[8684, 18133, 1168, 2810, 18988, 12572, 13136, 8995]",
+        "1380 187509797 true None Some(19133)",
+        "[(2432, 5968), (2752, 5992), (174, -1)]",
+        "1380 1380 false false false",
+        "true",
+        "true false true",
+        "{\"the\": [0, 6, 10], \"quick\": [1], \"brown\": [2], \"fox\": [3], \"jumps\": [4], \"over\": [5], \"lazy\": [7], \"dog\": [8], \"and\": [9], \"cat\": [11]}",
+        "{\"the\": [0, 6, 10, 100], \"quick\": [1], \"brown\": [2], \"jumps\": [4], \"over\": [5], \"lazy\": [7], \"dog\": [8], \"and\": [9], \"cat\": [11], \"fox\": [7], \"new\": [1, 2]}",
+        "{\"the\": [0, 6, 10], \"quick\": [1], \"brown\": [2], \"fox\": [3], \"jumps\": [4], \"over\": [5], \"lazy\": [7], \"dog\": [8], \"and\": [9], \"cat\": [11]}",
+        "[0, 6, 10]",
+        "1578 698283934 [\"k2\", \"k3\", \"k4\", \"k6\", \"k7\"] [\"k0\", \"k10\", \"k1000\", \"k1001\", \"k1003\"]",
+        "true false",
+        "{} true 0",
+    ];
+    assert_eq!(out.lines().collect::<Vec<_>>(), want);
+    let (code, _, err) = drics(
+        &repo(),
+        "vm",
+        &["fmt", "--check", "tests/engines/hashmap.drc"],
+        &[],
+    );
+    assert_eq!(code, 0, "{err}");
+    if have_cc("hashmap_agrees_on_every_engine") {
+        let dir = workdir("hashmap-native");
+        std::fs::copy(repo().join("tests/engines/hashmap.drc"), dir.join("h.drc")).unwrap();
+        native_same(&dir, "h.drc");
+    }
+}

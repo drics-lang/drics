@@ -1,0 +1,95 @@
+// std.hashmap (RFC 0013 stage 2) on every engine: growth through several resizes, removals and
+// re-insertions, Int and Str keys, nested values, and copies that stay apart after a change.
+// tests/engines.rs runs it on the tree-walker and the VM, tests/native_regress.rs natively.
+
+import std.hashmap
+
+fn checksum(m: hashmap.HashMap<Int, Int>) -> Int {
+    let mut s = 0
+    let mut i = 1
+    for k in m {
+        s = (s * 31 + k * i + m[k]) % 1000000007
+        i += 1
+    }
+    s
+}
+
+fn main() uses Io {
+    // Int keys: growth through several resizes, removals and re-insertions.
+    let mut m: hashmap.HashMap<Int, Int> = hashmap.HashMap()
+    let mut seed = 11
+    let mut i = 0
+    while i < 6000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let k = seed % 3000
+        if seed % 5 == 0 { m.remove(k) } else { m[k] = m.get_or(k, 0) + i }
+        i += 1
+    }
+    print("${m.len()} ${checksum(m)}")
+    let ks = m.keys()
+    print(ks.slice(0, 8))
+    print(m.values().slice(0, 8))
+    let mut j = 0
+    while j < ks.len() {
+        if j % 3 == 0 {
+            m.remove(ks[j])
+        }
+        j += 1
+    }
+    m[ks[0]] = -1
+    m[ks[1]] += 1000
+    print("${m.len()} ${checksum(m)} ${m.contains(ks[0])} ${m.get(ks[3])} ${m.get(ks[1])}")
+    print(m.entries().slice(m.len() - 3, m.len()))
+
+    // A copy stays apart from the original after either changes.
+    let mut c = m
+    c[999999] = 1
+    c.remove(ks[1])
+    print("${m.len()} ${c.len()} ${m.contains(999999)} ${c.contains(ks[1])} ${m == c}")
+    let mut d = m
+    print(d == m)
+    d.remove(ks[1])
+    d[ks[1]] = m[ks[1]]
+    print("${d == m} ${d.keys() == m.keys()} ${d.to_map() == m.to_map()}")
+
+    // Str keys and nested values.
+    let mut g: hashmap.HashMap<Str, List<Int>> = hashmap.HashMap()
+    let words = "the quick brown fox jumps over the lazy dog and the cat".split(" ")
+    let mut n = 0
+    for w in words {
+        if not g.contains(w) {
+            g[w] = []
+        }
+        g[w].push(n)
+        n += 1
+    }
+    print(g)
+    let snapshot = g
+    g["the"].push(100)
+    g.remove("fox")
+    g["fox"] = [7]
+    g.insert("new", [1, 2])
+    print(g)
+    print(snapshot)
+    print(snapshot["the"])
+    let mut big: hashmap.HashMap<Str, Int> = hashmap.HashMap()
+    let mut t = 0
+    while t < 3000 {
+        big["k${t % 1700}"] = t
+        if t % 7 == 0 {
+            big.remove("k${(t * 13) % 1700}")
+        }
+        t += 1
+    }
+    let mut acc = 0
+    let mut pos = 0
+    for (k, v) in big.entries() {
+        acc = (acc + v * (pos + 1) + k.len()) % 1000000007
+        pos += 1
+    }
+    print("${big.len()} ${acc} ${big.keys().slice(0, 5)} ${big.to_map().keys().slice(0, 5)}")
+    let h2 = hashmap.from_map(big.to_map())
+    print("${h2 == big} ${h2.keys() == big.keys()}")
+    let e: hashmap.HashMap<Bool, Str> = hashmap.HashMap()
+    print("${e} ${e.is_empty()} ${e.len()}")
+}
