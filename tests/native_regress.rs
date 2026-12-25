@@ -754,3 +754,43 @@ fn contains_agrees_for_every_kind_of_needle() {
 "#,
     );
 }
+
+/// The run-time library cache, written by many threads of one process at once (the native
+/// fuzzer builds on every core): each must get a whole library. With a temporary name of
+/// the process id alone, the threads wrote one file, and a thread could truncate it after
+/// another had renamed it into place; the first fuzz run after a runtime change then
+/// linked half-written libraries (fixed in 91deb23, December 25, 2026).
+#[test]
+fn threads_writing_the_runtime_cache_at_once_each_get_a_whole_library() {
+    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("rt-cache-race");
+    let reference = base.join("reference");
+    let _ = std::fs::remove_dir_all(&base);
+    let whole = std::fs::read(drics::native::runtime_lib_in(&reference).unwrap()).unwrap();
+    for round in 0..4 {
+        let dir = base.join(format!("round{round}"));
+        let bad: Vec<String> = std::thread::scope(|s| {
+            let hs: Vec<_> = (0..16)
+                .map(|_| {
+                    s.spawn(|| match drics::native::runtime_lib_in(&dir) {
+                        Ok(p) => match std::fs::read(&p) {
+                            Ok(b) if b == whole => None,
+                            Ok(b) => Some(format!("{} of {} bytes", b.len(), whole.len())),
+                            Err(e) => Some(e.to_string()),
+                        },
+                        Err(d) => Some(d.msg),
+                    })
+                })
+                .collect();
+            hs.into_iter().filter_map(|h| h.join().unwrap()).collect()
+        });
+        assert!(bad.is_empty(), "round {round}: {bad:?}");
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(left.is_empty(), "temporary files left: {left:?}");
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}

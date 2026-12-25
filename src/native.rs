@@ -260,7 +260,6 @@ pub fn runtime_cache_dir() -> PathBuf {
 /// So `drics build` works from any directory, and from a `drics` copied anywhere on its
 /// own (a frozen copy in `bench/timers/bin/`). E653 when it cannot be written.
 pub fn runtime_lib() -> Result<PathBuf, Diag> {
-    let name = "libdrics_rt.a";
     let mut notes = vec![];
     if let Some(p) = std::env::var_os("DRICS_RT") {
         let p = PathBuf::from(p);
@@ -272,7 +271,17 @@ pub fn runtime_lib() -> Result<PathBuf, Diag> {
             p.display()
         ));
     }
-    let dir = runtime_cache_dir();
+    runtime_lib_at(&runtime_cache_dir(), notes)
+}
+
+/// `runtime_lib` with the cache in `dir`: the library there if it is whole, else written
+/// there. Public for the test that many threads at once each get a whole library.
+pub fn runtime_lib_in(dir: &std::path::Path) -> Result<PathBuf, Diag> {
+    runtime_lib_at(dir, vec![])
+}
+
+fn runtime_lib_at(dir: &std::path::Path, mut notes: Vec<String>) -> Result<PathBuf, Diag> {
+    let name = "libdrics_rt.a";
     let path = dir.join(name);
     if std::fs::read(&path).is_ok_and(|b| sha256_hex(&b) == runtime_sha256()) {
         return Ok(path);
@@ -283,7 +292,7 @@ pub fn runtime_lib() -> Result<PathBuf, Diag> {
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = dir.join(format!("{name}.{}.{n}.tmp", std::process::id()));
-    let written = std::fs::create_dir_all(&dir)
+    let written = std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(&tmp, RUNTIME))
         .and_then(|()| std::fs::rename(&tmp, &path));
     match written {
