@@ -67,6 +67,7 @@ RtBuf drc_rt_str_map(uint32_t kind, const char *p, size_t n);
 RtBuf drc_rt_str_replace(const char *p, size_t n, const char *a, size_t an, const char *b, size_t bn);
 void drc_rt_str_trim(const char *p, size_t n, size_t *out);
 _Bool drc_rt_str_char_at(const char *p, size_t n, int64_t i, size_t *out);
+_Bool drc_rt_str_contains(const char *p, size_t n, const char *q, size_t qn);
 void drc_rt_str_char_range(const char *p, size_t n, int64_t from, int64_t to, size_t *out);
 int64_t drc_rt_str_code(const char *p, size_t n);
 _Bool drc_rt_str_is(uint32_t kind, const char *p, size_t n);
@@ -560,7 +561,10 @@ static inline I drc_str_chars(S s) {
 static inline int drc_str_find(S s, S q) {
     if (q->len == 0) return 1;
     if (q->len > s->len) return 0;
-    return drc_memmem(s->b, (size_t)s->len, q->b, (size_t)q->len) != NULL;
+    /* One byte: memchr. Longer: Rust's search, as on the VM (0.9.26; glibc's memmem was
+     * about 8 times slower on a long text without a match). */
+    if (q->len == 1) return memchr(s->b, q->b[0], (size_t)s->len) != NULL;
+    return drc_rt_str_contains(s->b, (size_t)s->len, q->b, (size_t)q->len);
 }
 
 /* ---------- text buffers, for printing and interpolation ---------- */

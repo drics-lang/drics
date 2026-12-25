@@ -735,3 +735,22 @@ fn string_indexes_agree_in_every_order() {
 "#,
     );
 }
+
+/// `contains` in native code uses Rust's substring search, as the VM does (0.9.26; glibc's
+/// `memmem` was about 8 times slower on a long text without a match). Empty, one-byte,
+/// multi-byte and non-ASCII needles, at the start and the very end, near misses, and needles
+/// longer than the text.
+#[test]
+fn contains_agrees_for_every_kind_of_needle() {
+    agrees(
+        "contains",
+        r#"fn main() uses Io {
+    let s = "ab cd".repeat(2000) + "é€😀xyz"
+    let needles = ["", "a", "z", "é", "😀", "€😀x", "xyz", "xyzz", "ab cdab", "dc", "cd ab", "ab cd".repeat(2001), "😀y", "é€😀xyz", "ab"]
+    for q in needles {
+        print("${q.len()} ${s.contains(q)} ${"".contains(q)} ${"é".contains(q)}")
+    }
+}
+"#,
+    );
+}
