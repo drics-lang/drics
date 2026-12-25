@@ -785,7 +785,7 @@ With `vendor/`, both commands say to run `drics vendor` again. Tested by
 `remove_takes_out_the_dependency_and_its_grant_unless_it_is_still_imported` (tests/add.rs).
 
 [mod.semver]
-*Proposed for Hardik's approval; RFC 0012 A.4, stage 0.9.(N+5).* `drics semver OLD NEW` compares
+*Approved December 25, 2026; RFC 0012 A.4, stage 0.9.(N+5).* `drics semver OLD NEW` compares
 the API of two versions of one package, each named by its entry file (its `lib.drc`), and says
 which version the changes need. The API is every `pub` function, type and enum of the package's
 own modules, those its `lib.drc` does not import included (users can import `geo.shape`
@@ -811,3 +811,24 @@ later (for 0.y.z, the minor counts as the major)", with the fix `version = "0.4.
 `diagnostics`. Tested by `the_semver_checker_agrees_with_fifty_hand_labelled_pairs` (the stage's
 exit check: 50 pairs labelled by hand) and
 `drics_semver_lists_every_change_and_e288_refuses_a_version_too_small` (tests/semver.rs).
+
+[mod.caps.diff]
+*Proposed for Hardik's approval; RFC 0012 A.8, stage 0.9.(N+5).* `drics capabilities FILE --diff
+REV` (or `--diff=REV`) checks the program, reads it again as it was at the git commit REV, and
+prints every effect that was added since, under one of these labels: `[package] effects`, each
+`[modules] "PATTERN"` budget, grant of `K` (the effective grant of each dependency, "(through
+`P`)" for one a dependency names), `K` uses (what the dependency's code uses), and `fn M.NAME`
+and `test "NAME" in M` (each function's and test's `uses`) for the program's own modules. A line
+is "  grew    grant of `util`: + `Io`", with "  (new)" when the label is new, then "  shrank
+`util` uses: - `Io`" for each effect taken away; the last line is "nothing grew" or "N grew: a
+person who reviews drics.toml approves this before it is merged". The exit status is 1 if anything
+grew, else 0, so CI can run it on each change. Effect variables (`uses e`) are left out. If FILE
+did not exist at REV, everything it may do is new ("FILE did not exist at REV: everything it may
+do is new"). The old version is read with the system's `git` from the repository FILE is in: the
+commit's `.drc`, `drics.toml` and `drics.lock` files are copied into a new directory under the
+system's temporary directory and removed afterwards; nothing in the working tree changes. A REV
+that is not a commit is exit 2, "`REV` is not a commit of the repository at DIR", and so is
+`--diff` with no commit ("--diff needs a commit, such as `--diff origin/main`") or with `--deps`.
+`--json` prints `since`, `commit`, `existed`, `grew` and `shrank` (each `what`, `effects`, `new`).
+Tested by `capabilities_diff_lists_every_grant_budget_and_uses_that_grew_since_a_commit`
+(tests/capdiff.rs).

@@ -4,6 +4,7 @@ pub mod add;
 pub mod ast;
 pub mod bigint;
 pub mod builtins;
+pub mod capdiff;
 pub mod checker;
 pub mod coverage;
 pub mod derive;

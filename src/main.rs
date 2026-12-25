@@ -51,6 +51,8 @@ usage:
   drics capabilities <file.drc> [--json]              print the effects `main` and each test need
   drics capabilities <file.drc> --deps [--json]       for each dependency: its grant, what its code
                                                       uses, and the functions that use each effect
+  drics capabilities <file.drc> --diff REV [--json]   every grant, budget and `uses` that grew since
+                                                      the git commit REV (exit 1 if any did), for CI
   drics fix   <file.drc> [--code CODE] [--dry-run] [--check] [--likely]
                                                       apply the checker's safe fixes, then check again;
                                                       --likely also changes other modules' `pub` signatures
@@ -156,6 +158,8 @@ struct Opts {
     dep_rev: Option<String>,
     /// `--offline` (RFC 0012, A.7): never fetch; a git source not in the cache is E280.
     offline: bool,
+    /// `drics capabilities FILE --diff REV` (RFC 0012, A.8): the commit to compare with.
+    diff_rev: Option<String>,
     /// `drics build --release`: the release profile of contracts (RFC 0010, Q7).
     release: bool,
     /// `drics test --verbose`: a line for every test.
@@ -251,6 +255,10 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                 .allow
                 .get_or_insert_with(Vec::new)
                 .push(a["--allow=".len()..].to_string()),
+            _ if a.starts_with("--diff=") => {
+                o.diff = true;
+                o.diff_rev = Some(a["--diff=".len()..].to_string())
+            }
             _ if a.starts_with("--code=") => o.code = Some(a["--code=".len()..].to_string()),
             _ if a.starts_with("-j")
                 && a.len() > 2
@@ -343,6 +351,21 @@ fn cli_main() -> ExitCode {
     if opts.rest.first().is_some_and(|c| c == "run") && opts.rest.len() > 2 {
         let extra: Vec<String> = opts.rest.drain(2..).collect();
         opts.program_args.splice(0..0, extra);
+    }
+    // `drics capabilities app.drc --diff REV`: the word after the file is the commit.
+    if opts.diff
+        && opts.diff_rev.is_none()
+        && opts.rest.first().is_some_and(|c| c == "capabilities")
+        && opts.rest.len() == 3
+    {
+        opts.diff_rev = opts.rest.pop();
+    }
+    if opts.rest.first().is_some_and(|c| c == "capabilities")
+        && opts.diff
+        && opts.diff_rev.is_none()
+    {
+        eprintln!("error: --diff needs a commit, such as `--diff origin/main`\n\n{USAGE}");
+        return ExitCode::from(2);
     }
     if !opts.program_args.is_empty() && opts.rest.first().is_none_or(|c| c != "run") {
         eprintln!("error: only `drics run` takes arguments for the program\n\n{USAGE}");
@@ -476,6 +499,9 @@ fn cli_main() -> ExitCode {
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
         ["build", ..] => only("build", &["--emit-c", "--release", "--locked", "--offline"]),
         ["check", _] => only("check", &["--locked", "--offline"]),
+        ["capabilities", _] if opts.diff => {
+            only("capabilities --diff", &["--diff", "--locked", "--offline"])
+        }
         ["capabilities", _] => only("capabilities", &["--locked", "--deps", "--offline"]),
         ["update", ..] => only("update", &["--offline"]),
         ["vendor", _] => only("vendor", &["--check", "--offline"]),
@@ -925,6 +951,8 @@ fn command(
         loaded.modules.last().map(|m| m.path.clone())
     };
     let dep_rows = (cmd == "capabilities" && opts.deps).then(|| drics::lock::deps_report(&loaded));
+    let caps_now =
+        (cmd == "capabilities" && opts.diff_rev.is_some()).then(|| drics::capdiff::caps(&loaded));
     let lock = loaded.lock;
     let (file, prog, diags) = (loaded.file, loaded.prog, loaded.diags);
     let has_errors = diags.iter().any(|d| d.is_error());
@@ -963,6 +991,9 @@ fn command(
         return ExitCode::FAILURE;
     };
 
+    if let (Some(now), Some(rev)) = (&caps_now, &opts.diff_rev) {
+        return drics::capdiff::command(path, now, rev, json);
+    }
     if let Some(rows) = &dep_rows {
         print_deps(path, rows, json);
         return ExitCode::SUCCESS;

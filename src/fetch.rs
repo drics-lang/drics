@@ -191,7 +191,7 @@ fn fetch_into(
 
 /// `git`, with no terminal prompt, only the transports a manifest may name, and none of
 /// the environment variables that would point it at another repository.
-fn base_command() -> Command {
+pub(crate) fn base_command() -> Command {
     let mut c = Command::new("git");
     c.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ALLOW_PROTOCOL", "https:ssh:file")
@@ -213,7 +213,7 @@ fn base_command() -> Command {
 }
 
 /// Runs `c`: its standard output, or the last line `git` wrote to standard error.
-fn run(mut c: Command, what: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn run(mut c: Command, what: &str) -> Result<Vec<u8>, String> {
     let out = c.output().map_err(|e| {
         format!("cannot run `git` ({e}): git sources use the system's git, so install it or use a `path` source")
     })?;

@@ -47,7 +47,7 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics run FILE [ARGS...] [-- ARGS...]` | checks, then runs `main`; since 0.9.10 the ARGS are the program's `args()` | `--allow`, `--record`, `--json`; since 0.9.14 `--seed`, `--clock`; since 0.9.23 `--profile`, `--profile-out` ([tool.profile]) |
 | `drics test FILE` | checks, then runs every `test` block | `--allow`, `--fakes`, `--props` or `--props=extreme`, `--seed`, `--cases`, `--only`, `--json`, `--verbose` or `--compact` (0.9.1); since 0.9.14 `--clock`; since 0.9.22 `--filter`, `--list`, `-j`, `--coverage`, `--coverage-out` ([tool.test.select], [tool.test.parallel], [tool.test.coverage]) |
 | `drics replay FILE TRACE` | checks, then runs `main` with every effect answered from the trace | `--check`, `--diff`, `--allow`, `--json`; since 0.9.14 `--seed` |
-| `drics capabilities FILE` | checks, then prints the effects `main` and each test need, and, for a program of several modules, each module's budget and effects | `--json`; since 0.9.25 `--deps` ([mod.caps.deps]) |
+| `drics capabilities FILE` | checks, then prints the effects `main` and each test need, and, for a program of several modules, each module's budget and effects | `--json`; since 0.9.25 `--deps` ([mod.caps.deps]) and `--diff REV` ([mod.caps.diff], proposed) |
 | (with dependencies, 0.9.25) | `check`, `run`, `test`, `capabilities` and `build` write drics.lock when it changed ([mod.lock]) | `--locked` ([mod.lock.locked]) |
 | `drics fix FILE` | applies the checker's machine-applicable edits, then checks again | `--code`, `--dry-run`, `--check`, `--likely` (0.9.0); since 0.9.25 `--edition YEAR`, with `--dry-run` and `--check` only ([tool.fix.edition]) |
 | `drics fmt PATH...` | formats files, or every `.drc` file under a directory, in place | `--check`, `--diff` |
@@ -58,7 +58,7 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics add FILE --path DIR` (0.9.25) | adds a pure package with a grant of nothing, or prints what it uses and the lines a person adds ([mod.add]) | `--json`, `--git URL --rev COMMIT` instead of `--path` ([mod.git]), `--offline` |
 | `drics fetch FILE` (0.9.25) | puts every git dependency in the cache, for `--offline` builds ([mod.offline]) | |
 | `drics remove FILE NAME` (0.9.25) | removes a dependency and its grant ([mod.remove]) | |
-| `drics semver OLD NEW` (0.9.25, proposed) | the API diff of two versions of a package and the version it needs; E288 if NEW's is too small ([mod.semver]) | `--json`, `--offline` |
+| `drics semver OLD NEW` (0.9.25) | the API diff of two versions of a package and the version it needs; E288 if NEW's is too small ([mod.semver]) | `--json`, `--offline` |
 | `drics vendor FILE` (0.9.25) | copies every dependency into `vendor/`, which builds then read from ([mod.vendor]) | `--check` ([mod.vendor.check]), `--offline` |
 | `drics update FILE [NAME...]` (0.9.25) | writes drics.lock again, recording the effects the named dependencies came to use ([mod.lock.e271]) | |
 | `drics effects` | lists the effect labels (six since 0.9.14, seven since 0.9.20) and what each means | |
