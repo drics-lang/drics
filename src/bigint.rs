@@ -118,14 +118,24 @@ impl BigInt {
             (&o.mag, &self.mag)
         };
         if let [k] = short[..] {
-            let mut out = Vec::with_capacity(long.len() + 1);
-            let mut carry = 0u64;
-            for &a in long {
-                let t = a as u64 * k as u64 + carry;
-                out.push(t as u32);
+            // Two limbs a step, as one 64-bit word times `k` in 128 bits (0.9.26): half the
+            // steps, about as many as a library with 64-bit limbs takes.
+            let n = long.len();
+            let mut out = vec![0u32; n + 1];
+            let k = k as u128;
+            let mut carry = 0u128;
+            for (o, a) in out.chunks_exact_mut(2).zip(long.chunks_exact(2)) {
+                let t = (a[0] as u128 | (a[1] as u128) << 32) * k + carry;
+                o[0] = t as u32;
+                o[1] = (t >> 32) as u32;
+                carry = t >> 64;
+            }
+            if n % 2 == 1 {
+                let t = long[n - 1] as u128 * k + carry;
+                out[n - 1] = t as u32;
                 carry = t >> 32;
             }
-            out.push(carry as u32);
+            out[n] = carry as u32;
             return Self::make(self.neg != o.neg, out);
         }
         let mut out = vec![0u32; long.len() + short.len()];
@@ -593,5 +603,46 @@ mod tests {
         assert_eq!(b("-9223372036854775808").to_i64(), Some(i64::MIN));
         assert_eq!(b("9223372036854775808").to_i64(), None);
         assert!(BigInt::parse("1_000").is_none() && BigInt::parse("-").is_none());
+    }
+
+    /// The two-limbs-a-step multiply by one limb (0.9.26) against one limb a step, for odd and
+    /// even lengths, all-ones limbs (the largest carries), and both signs.
+    #[test]
+    fn multiplying_by_one_limb_matches_one_limb_a_step() {
+        fn simple(m: &[u32], k: u32) -> Vec<u32> {
+            let mut out = vec![];
+            let mut carry = 0u64;
+            for &a in m {
+                let t = a as u64 * k as u64 + carry;
+                out.push(t as u32);
+                carry = t >> 32;
+            }
+            out.push(carry as u32);
+            while out.last() == Some(&0) {
+                out.pop();
+            }
+            out
+        }
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for len in 1..40 {
+            for k in [1u32, 2, 7, 1_000_000_007, u32::MAX] {
+                for fill in [None, Some(u32::MAX)] {
+                    let m: Vec<u32> = (0..len)
+                        .map(|_| {
+                            seed ^= seed << 13;
+                            seed ^= seed >> 7;
+                            seed ^= seed << 17;
+                            fill.unwrap_or(seed as u32 | 1)
+                        })
+                        .collect();
+                    let x = BigInt::make(len % 3 == 0, m.clone());
+                    let y = BigInt::make(false, vec![k]);
+                    let p = x.mul(&y);
+                    assert_eq!(p.mag, simple(&m, k), "len {len}, k {k}");
+                    assert_eq!(p.neg, len % 3 == 0);
+                    assert_eq!(y.mul(&x), p);
+                }
+            }
+        }
     }
 }
