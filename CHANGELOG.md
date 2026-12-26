@@ -11,7 +11,7 @@ someone using Drics, and links the RFC or issue when there is one.
 
 ## Unreleased: frozen as 0.9.26 on December 28, 2026
 
-Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 → 743.
+Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 → 744.
 
 ### Tools
 
@@ -59,6 +59,9 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 �
 
 ### Docs and project
 
+- DricsBench Run 13, the first on all 200 tasks (5 languages, 3 models, 3,000 answers): Drics is
+  3rd of 5, 598/600 after one retry, first try 99.3% of Go's, cost 1.32× Python's. Gate G3 row 14
+  is met. bench/RESULTS.md, docs/BENCHMARKS.md, the README and docs/RANK-1.md show it.
 - proofs/README.md and FINDINGS.md: items Hardik approved on December 23, 2026 (Amendment B,
   Amendment C1, C2(a), F-16's fixes, F-17) no longer say "pending"; only F-18's target calculus is
   still pending (TASKS.md Q10).

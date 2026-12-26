@@ -292,6 +292,50 @@ Caveats:
 
 Total spend $51.39.
 
+## Run 13: December 26, 2026, all 200 tasks, five languages, three models
+
+The first run on every task in `bench/tasks` (001–200, tiers 1 and 2): Drics, Python, Go, TypeScript and
+Rust, each on haiku (`claude-haiku-5-5`), sonnet (`claude-sonnet-5-6`) and opus (`claude-opus-5-6`), one
+sample, no tools, one retry with the compiler's or the test's message: 3,000 answers. Runner
+`bench/multi2/run_multi2.py`; `drics 0.9.25` (binary sha256
+7997cf8ff04c…, frozen for the run), with `docs/guide/drics-for-models.md` (sha256
+50dd61aaeb46…) in the system prompt. Through the `claude` CLI on Hardik's login, with no API key set;
+the CLI's own cost estimate for all 3,000 answers is $53.91 (an estimate, not a charge). Ranking:
+`python3 -I bench/multi2/ranking.py target/run13/results`.
+
+| Rank | Language | First try | After one retry | First try vs Go | Cost (CLI estimate) | Cost vs Python |
+|---|---|---|---|---|---|---|
+| 1 | Python | 596/600 (99.3%) | 599/600 (99.8%) | 100.5% | $9.47 | 1.00× |
+| 2 | Go | 593/600 (98.8%) | 599/600 (99.8%) | 100.0% | $9.12 | 0.96× |
+| 3 | **Drics** | 589/600 (98.2%) | 598/600 (99.7%) | 99.3% | $12.47 | 1.32× |
+| 4 | TypeScript | 595/600 (99.2%) | 597/600 (99.5%) | 100.3% | $10.16 | 1.07× |
+| 5 | Rust | 582/600 (97.0%) | 584/600 (97.3%) | 98.1% | $12.69 | 1.34× |
+
+| Language | haiku: first / retry | sonnet: first / retry | opus: first / retry | Cost / Python: haiku, sonnet, opus |
+|---|---|---|---|---|
+| Python | 198 / 199 | 199 / 200 | 199 / 200 | 1, 1, 1 |
+| Go | 196 / 199 | 198 / 200 | 199 / 200 | 1.10, 1.13, 0.89 |
+| **Drics** | 194 / 198 | 198 / **200** | 197 / **200** | 1.71, 1.52, 1.22 |
+| TypeScript | 197 / 197 | 199 / 200 | 199 / 200 | 1.31, 1.16, 1.03 |
+| Rust | 193 / 194 | 194 / 194 | 195 / 196 | 1.33, 1.29, 1.36 |
+
+Languages are ranked by passes after the retry, then first-try passes, then cost.
+
+- **Drics misses.** First try: haiku 035, 078, 124, 129, 146, 159; sonnet 078, 129; opus 129, 155, 161.
+  After the retry only haiku's 124 (`pick-sample`) and 129 (`markdown-subset`) still fail. Task 129 is
+  missed by every model on the first try: the next thing to read.
+- **Cost is thinking.** Per answer, Drics against Python: thinking tokens 3,390 / 1,446 (haiku), 462 / 161
+  (sonnet), 380 / 171 (opus), 2.2–2.9×. The guide in the system prompt is read from the cache on every
+  Drics answer (about 7,600 cached tokens), so it costs about a tenth of its size. Guide v2 (TASKS.md A02,
+  branch `guide-next`) answers what the models think about; Run 14 (A03) measures it.
+- **Two corrections made during the run.** (1) The first Drics groups ran with the frozen 0.9.1 guide
+  by mistake; those answers are kept in `target/run13/results-guide091/` and were all run again with
+  the current guide (on haiku the old guide gave 5th place and 2.02× Python's cost). (2) The Rust
+  grader's `rustc -O` used 10–12 GB on three tasks with huge test literals and took the machine down;
+  the grader now caps every rustc at 8 GB and builds those tasks without optimization.
+- **Limits:** one sample per task, one vendor's models, the CLI's cost estimate. Run on a loaded machine
+  (only the grading, not the models' answers, depends on it).
+
 ## Run 12: December 25, 2026, Run 11 again on Drics 1da945c
 
 Runner, tasks, models and languages as Run 11 (`bench/multi2/run_multi2.py`, tasks 001–055, one sample,

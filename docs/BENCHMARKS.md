@@ -10,8 +10,8 @@ Where Drics loses, this page says so.
 |---|---|
 | How fast is native Drics? | About Go's speed: **1.03× Go**, 1.77× Rust, and about **14× faster than CPython** (geomean of 10 programs) |
 | How fast is the Drics VM (`drics run`)? | About CPython's speed: **1.06× Python** |
-| Do AI models write working Drics? | Yes: **55 of 55 tasks after one fix round, for all three models**, as with Go, Python, Rust and TypeScript; first try 52, 55 and 55 |
-| Does Drics use fewer AI tokens? | **Not yet.** It costs **1.17 to 1.51× Python** and **1.35 to 1.47× Go**: models *think* 2–2.6 times as long before writing Drics; the code they write is no longer than their Python |
+| Do AI models write working Drics? | Yes: on all 200 DricsBench tasks, **598 of 600 answers after one fix round** (Go and Python 599, TypeScript 597, Rust 584); first try **99.3% of Go's** (Run 13) |
+| Does Drics use fewer AI tokens? | **Not yet.** It costs **1.32× Python** overall (1.22× on opus, 1.71× on haiku; Run 13): models *think* 2.2–2.9 times as long before writing Drics; the code they write is about as long as their Python |
 
 ## 1. Speed
 
@@ -112,7 +112,29 @@ TypeScript and Go, then runs each answer against hidden tests. A failed answer g
 the compiler's or the test's message. It measures what matters for an AI-native language: the
 **successful tasks per token**, not the shortest syntax.
 
-### Latest run (Run 12, December 25, 2026)
+### Latest run (Run 13, December 26, 2026): all 200 tasks
+
+All 200 tasks (001–200), one sample per task, three models (`claude-haiku-5-5`, `claude-sonnet-5-6`,
+`claude-opus-5-6`), five languages, 3,000 answers; Drics 0.9.25 with its model guide
+([docs/guide/drics-for-models.md](guide/drics-for-models.md)) in the system prompt.
+
+| Rank | Language | First try (of 600) | After one retry | First try vs Go | Cost vs Python (all; haiku, sonnet, opus) |
+|---|---|---|---|---|---|
+| 1 | Python | 596 | 599 | 100.5% | 1.00× |
+| 2 | Go | 593 | 599 | 100.0% | 0.96× (1.10, 1.13, 0.89) |
+| 3 | **Drics** | 589 | **598** | **99.3%** | 1.32× (1.71, 1.52, 1.22) |
+| 4 | TypeScript | 595 | 597 | 100.3% | 1.07× (1.31, 1.16, 1.03) |
+| 5 | Rust | 582 | 584 | 98.1% | 1.34× (1.33, 1.29, 1.36) |
+
+- **Correctness:** sonnet and opus finish all 200 tasks in Drics after one retry; haiku finishes 198.
+  Drics is within 1% of Go on the first try, and ahead of TypeScript and Rust after the retry.
+- **Cost:** Drics is still dearer than Python, Go and TypeScript, and the cause is **thinking**: models
+  think 2.2–2.9 times as long before writing Drics as before writing Python (haiku 3,390 against
+  1,446 tokens per answer, sonnet 462 against 161, opus 380 against 171). The next guide answers what
+  they think about (TASKS.md A02) and Run 14 measures it.
+- **Limits:** one sample per task, one vendor's models, the CLI's cost estimate (not a bill).
+
+### Run 12 (December 25, 2026): tasks 001–055
 
 55 tasks (001–055), one sample per task, three models (`claude-haiku-5-5`, `claude-sonnet-5-5`,
 `claude-opus-5-5`), Drics at commit 1da945c with its model guide

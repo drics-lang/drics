@@ -69,8 +69,8 @@ From [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with raw data and the commands to
 |---|---|
 | Native speed, geomean of 10 programs | **1.03× Go**, 1.77× Rust, about **14× faster than CPython** |
 | VM speed (`drics run`) | about CPython's (1.06×) |
-| AI models (haiku, sonnet, opus), 55 tasks, after one fix round | **55/55** each, as in Go, Python, Rust and TypeScript |
-| AI token cost | 1.03–1.53× Python (Run 12): **not lower yet**. The code is 1.06–1.09× as long as Python's; models think longer before writing it, the next target |
+| AI models (haiku, sonnet, opus), all 200 DricsBench tasks | **3rd of 5**: 598/600 after one fix round (Python and Go 599, TypeScript 597, Rust 584); first try 99.3% of Go's (Run 13) |
+| AI token cost | 1.32× Python (1.22× on opus; Run 13): **not lower yet**. Models think 2.2–2.9× as long before writing it, the next target |
 
 ## Quick start
 

@@ -57,7 +57,7 @@ same). `blocked` tasks are counted as todo.
 | Track | Tasks | Done | Doing / review | Todo | Done % |
 |---|---|---|---|---|---|
 | Q · Quality and releases | 16 | 1 | 1 | 14 | 6% |
-| A · AI benchmark and the guide for models | 11 | 0 | 2 | 9 | 0% |
+| A · AI benchmark and the guide for models | 11 | 1 | 1 | 9 | 9% |
 | B · Backend | 24 | 1 | 0 | 23 | 4% |
 | W · Web frontend | 16 | 0 | 1 | 15 | 0% |
 | D · Developer tools, packages and registry | 10 | 1 | 0 | 9 | 10% |
@@ -69,7 +69,7 @@ same). `blocked` tasks are counted as todo.
 | R · Robotics | 7 | 0 | 0 | 7 | 0% |
 | C · Community and starter tasks | 22 | 0 | 0 | 22 | 0% |
 | X · Bugs | 4 | 3 | 0 | 1 | 75% |
-| **All** | **157** | **6** | **6** | **145** | **4%** |
+| **All** | **157** | **7** | **5** | **145** | **4%** |
 
 This counts only the work still ahead (and today's bug fixes). What Drics already has (the language
 core, the checker, the VM, the native compiler through C at about Go's speed, 16 `std` modules
@@ -198,7 +198,7 @@ website and the version history) is done and is not listed task by task.
 ## A · AI benchmark and the guide for models
 
 ### A01 · Finish Run 13 and publish the overall ranking (G1)
-- **Status:** doing · **Release:** — · **Size:** M · **Depends on:** none · **Approval:** given (run through Hardik's Claude login) · **Issue:** none yet
+- **Status:** done (Dec 26: Drics 3rd of 5, 99.3% of Go first try, 1.32× Python's cost; bench/RESULTS.md Run 13) · **Release:** — · **Size:** M · **Depends on:** none · **Approval:** given (run through Hardik's Claude login) · **Issue:** none yet
 - **Why:** M1 and M2 need a baseline on 200 tasks, 5 languages and 3 models; G3 row 14 needs a 200-task run.
 - **What:** finish the queue in `target/run13/` with the current guide; run `bench/multi2/ranking.py`; write the results.
 - **Done when:** bench RESULTS.md, docs/BENCHMARKS.md, the README and the website show the overall ranking (first-try rate as a share of Go's, cost as a multiple of Python's) per model, with the guide's and the binary's hashes.

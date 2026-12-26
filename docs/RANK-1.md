@@ -25,9 +25,9 @@ A goal is done when its metric reaches the target on a run recorded in the repos
 
 | # | Area | Metric (command) | Drics today | Best today | Target for 1.0 |
 |---|---|---|---|---|---|
-| M1 | AI writes it right | DricsBench first-try pass rate, 200 tasks, 3 models, as a share of Go's (`bench/multi2/ranking.py`) | 96.9% of Go on haiku, **5th of 5** (Run 13 so far, with an old guide by mistake; being rerun) | Python, Go | ≥ 100% of Go, **1st or tied** |
-| M2 | AI writes it cheaply | DricsBench cost, as a multiple of Python's (same command) | 2.02× on haiku (same caveat) | Python 1.00× | ≤ 1.00× |
-| M3 | Why it costs more | Thinking tokens, as a multiple of Python's (records' `thinking_tokens`) | 3.0× on haiku; the code itself is as long as Python's (0.98×) | Python | ≤ 1.2× |
+| M1 | AI writes it right | DricsBench first-try pass rate, 200 tasks, 3 models, as a share of Go's (`bench/multi2/ranking.py`) | **99.3% of Go**, 3 models; **3rd of 5** after the retry (Run 13) | Python, Go | ≥ 100% of Go, **1st or tied** |
+| M2 | AI writes it cheaply | DricsBench cost, as a multiple of Python's (same command) | **1.32×** (haiku 1.71×, sonnet 1.52×, opus 1.22×; Run 13) | Python 1.00× | ≤ 1.00× |
+| M3 | Why it costs more | Thinking tokens, as a multiple of Python's (records' `thinking_tokens`) | 2.3× haiku, 2.9× sonnet, 2.2× opus (Run 13); the code itself is about as long as Python's | Python | ≤ 1.2× |
 | M4 | Native speed | Geomean of the speed suite against Go and Rust (docs/BENCHMARKS.md) | 1.03× Go, 1.77× Rust | Rust | ≤ 1.0× Go, ≤ 1.3× Rust |
 | M5 | Interpreter speed | `drics run` against CPython (docs/BENCHMARKS.md) | 1.06× CPython's time | CPython, Lua | ≤ 0.5× (RFC 0014) |
 | M6 | Small and fast to deploy | Size of a small program: native, WebAssembly (`drics build`, `--target wasi`) | WebAssembly about 90 KB (`wasm` branch) | Go, Rust | published per release, no regression |
@@ -62,7 +62,7 @@ date, never the target.
 
 | # | Goal | Measure: from → to | Steps | Release, date |
 |---|---|---|---|---|
-| G1 | **Finish Run 13** with the current guide, all 3 models and 5 languages; publish the overall ranking | M1, M2 on 3 models: baseline | queue in `target/run13/`; `ranking.py`; RESULTS.md, BENCHMARKS.md, README, website | docs, December 27 |
+| G1 | **Done Dec 26.** **Finish Run 13** with the current guide, all 3 models and 5 languages; publish the overall ranking | M1, M2 on 3 models: baseline | queue in `target/run13/`; `ranking.py`; RESULTS.md, BENCHMARKS.md, README, website | docs, December 27 |
 | G2 | **Guide v2: answer what models think about.** Add recursive types, characters and codes, string ordering, `split` and empty fields, escapes, tuples, collections in functions, `std.random`, `result` reserved; a worked tier-2 example (a small parser) | M3: 3.0× → ≤ 2.0× Python on haiku; M2: ≤ 1.5×; M1: ≥ 98% first try | edit on the `guide-next` branch; then **Run 14**, Drics only, 3 models, 200 tasks, same binary; keep only what helps | docs, January 3 |
 | G3 | **Probe every model**, not only haiku: the same probe on sonnet and opus for the 20 tasks with the most extra thinking | list of guide gaps per model | `target/probe/probe.py` with `--model` | January 3 |
 | G4 | **Fix the fuzz clock's memory run-away** (seed 1000074103 and the December 26 kills) | M7: 0 OOM kills in 7 days | triage outside the clocks with a larger limit; fix the tree-walker or VM; regression test | 0.9.27 or 0.9.28, January 6 |
