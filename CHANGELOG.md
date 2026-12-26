@@ -55,6 +55,10 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Docs and project
 
+- Decisions recorded (December 26, 2026): **no paid items** (the external audit is kept, at no cost
+  to the project; no paid trademark filing or store accounts before 1.0), **Linux x86-64 is the only
+  tier-1 platform** (Windows, ARM64 and macOS are tier 2), and **PostgreSQL is in 1.0**. PRODUCTION.md,
+  PLAN.md, gate G3 and TASKS.md updated.
 - RFCs 0002â€“0006 and PLAN.md's risk table restaged to the 1.0 scope of December 26, 2026: no field
   is left for "2.0" or "3.0"; each RFC names its track in docs/TASKS.md. Designs are unchanged.
 - **docs/TASKS.md**: the master task list to 1.0, 156 tasks in 13 tracks (quality, AI benchmark,

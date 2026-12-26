@@ -289,8 +289,9 @@ Hardik's prelude rule (AGENTS.md). Effort is relative: S (one 0.9.x step), M (tw
 - **P6 and the C toolchain.** Because Drics already compiles through C, bundling SQLite is linking one C
   file, not writing a database driver. It needs the `Unsafe`/FFI grant model (RFC 0003 A4, E273) inside
   `std`, and a fuzz and security review like the HTTP parser's (0.9.24).
-- **PostgreSQL** is deliberately second: SQLite covers the reference app and one-VM deployment; a
-  PostgreSQL wire-protocol client over `std.tcp` follows when a pilot user needs it.
+- **PostgreSQL** is second: SQLite covers the reference app and one-VM deployment first; a
+  PostgreSQL wire-protocol client over `std.tcp` follows, and it is in 1.0 (Hardik's decision of
+  December 26, 2026; TASKS.md B22).
 - **What not to build.** No ORM with its own query language, no GraphQL server, no CSS framework, no
   bundler, no sync engine in 1.0. Each has a large existing answer, and each would multiply the API
   surface an AI must learn.

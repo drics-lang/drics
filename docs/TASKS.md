@@ -119,7 +119,7 @@ website and the version history) is done and is not listed task by task.
 ### Q06 · 72-hour soak clean on every tier-1 platform (row 7)
 - **Status:** todo · **Release:** — · **Size:** S (calendar: 3 days per platform) · **Depends on:** Q02 · **Approval:** no · **Issue:** none yet
 - **Why:** §14 "72-hour runtime soak tests pass on every tier-1 platform".
-- **What:** run soak clock (c) on the frozen binary on Linux x86-64, then on each platform Q13–Q14 make tier 1. A soak cannot pause, so it must not cross a machine move.
+- **What:** run soak clock (c) on the frozen binary on Linux x86-64, the only tier-1 platform. A soak cannot pause, so it must not cross a machine move.
 - **Done when:** G3 row 7 is "met" with 72 h and 0 failures quoted for each tier-1 platform, native RSS flat.
 - **Start here:** bench/timers/RUNNING.md, docs/gates/G3.md row 7.
 
@@ -165,18 +165,18 @@ website and the version history) is done and is not listed task by task.
 - **Done when:** G3 has one row per field, each pointing at task IDs in this file.
 - **Start here:** docs/gates/G3.md, docs/PLAN.md Section 6.
 
-### Q13 · Linux ARM64 and Windows x86-64 as tier 1
-- **Status:** todo · **Release:** next 0.9.x · **Size:** M · **Depends on:** none · **Approval:** yes (CI configuration; the December 23 decision made Linux x86-64 the only tier 1) · **Issue:** none yet
-- **Why:** PRODUCTION §1 and §7 list Linux ARM64 and Windows x86-64 as tier 1 at 1.0.
+### Q13 · Linux ARM64 and Windows x86-64 as tier 2
+- **Status:** todo · **Release:** next 0.9.x · **Size:** M · **Depends on:** none · **Approval:** yes (CI configuration) · **Issue:** none yet
+- **Why:** tier 1 is Linux x86-64 only (Hardik, December 26, 2026); PRODUCTION §1 and §7 list Linux ARM64 and Windows x86-64 as tier 2: built on every change, with official binaries.
 - **What:** add a free Linux ARM64 runner job; on Windows, close the gaps G3 lists (`std.proc` group kill and signals, `fs.walk`'s inode check); run the full suite on both.
-- **Done when:** CI runs `cargo test` and `drics test examples/shop.drc` on Linux ARM64 and Windows x86-64 green on every change; COMPATIBILITY.md's tier table is updated.
+- **Done when:** CI builds on Linux ARM64 and Windows x86-64 on every change, and runs the tests there while free minutes allow; COMPATIBILITY.md's tier table is updated.
 - **Start here:** .github/workflows/, docs/COMPATIBILITY.md, PRODUCTION.md §7.
 
-### Q14 · macOS ARM64 as tier 1
-- **Status:** blocked (no free macOS runner was available; macOS CI was removed) · **Release:** next 0.9.x · **Size:** M · **Depends on:** Q13 · **Approval:** yes (CI) · **Issue:** none yet
-- **Why:** PRODUCTION §7 lists macOS ARM64 as tier 1; iOS work (M04) needs a Mac too.
-- **What:** find a free macOS runner (or a donated machine), restore the macOS job, and fix what fails (starter issue #12 gives the first report).
-- **Done when:** CI runs the full suite on macOS ARM64 green on every change.
+### Q14 · macOS ARM64 built and tested where free (tier 2)
+- **Status:** todo · **Release:** next 0.9.x · **Size:** M · **Depends on:** Q13 · **Approval:** yes (CI) · **Issue:** none yet
+- **Why:** tier 1 is Linux x86-64 only (Hardik, December 26, 2026); macOS is tier 2: built on every change. iOS work (M04) needs a Mac build.
+- **What:** build `drics` for macOS ARM64 on a free standard runner if one is available (GitHub's standard `macos-latest` is free for public repositories); run the tests there when it fits the free minutes; fix what fails (starter issue #12 gives the first report).
+- **Done when:** CI builds macOS ARM64 on every change; PRODUCTION §7 lists it as tier 2.
 - **Start here:** the `ci-macos-optional` branch on origin, C14 (#12).
 
 ### Q15 · Reproducible-build check and signed releases with SLSA provenance (rows 9a, 9b)
@@ -427,7 +427,7 @@ website and the version history) is done and is not listed task by task.
 
 ### B22 · PostgreSQL client over `std.tcp`
 - **Status:** todo · **Release:** next 0.9.x · **Size:** L · **Depends on:** B05, B12 · **Approval:** yes (new `std` module; security; TLS to the server) · **Issue:** none yet
-- **Why:** PRODUCTION §1 and §9 list PostgreSQL in 1.0 (full-stack.md puts it second, after SQLite).
+- **Why:** PostgreSQL is in 1.0 (Hardik, December 26, 2026; PRODUCTION §1 and §9). It comes after SQLite, which the reference app uses first.
 - **What:** the wire protocol (startup, SCRAM auth, extended query with parameters), the same literal-query rule (E238) and row decoding as B05.
 - **Done when:** tests against a local PostgreSQL in CI (free service container); the fuzz target over the message parser runs 24 h clean.
 - **Start here:** full-stack.md Section 7 notes ("PostgreSQL"), B05's code.
@@ -756,18 +756,18 @@ website and the version history) is done and is not listed task by task.
 - **Done when:** bench/timers/PARSER_FUZZ.md lists each target with 24 h and 0 crashes.
 - **Start here:** bench/timers/PARSER_FUZZ.md.
 
-### S07 · External security audit (row 8)
-- **Status:** blocked (it costs money; the project spends nothing; Hardik decides how) · **Release:** — · **Size:** L · **Depends on:** S05, D04 · **Approval:** yes · **Issue:** none yet
-- **Why:** §14 "External audit done and its findings fixed".
-- **What:** Hardik finds a free route (for example an open-source security fund or a volunteer audit) or decides otherwise; agents prepare the scope (runtime, sandbox, `drics mcp`, Net and Proc, std parsers, the registry, the web stack).
-- **Done when:** an audit report exists and every finding is fixed (tasks in X); G3 row 8 "met".
-- **Start here:** docs/gates/G3.md row 8.
+### S07 · External security audit at no cost (row 8)
+- **Status:** todo · **Release:** — · **Size:** L · **Depends on:** S05, D04 · **Approval:** yes · **Issue:** none yet
+- **Why:** §14 "External audit done, at no cost to the project, and its findings fixed". No paid items (Hardik, December 26, 2026); a commercial audit averages about $70,000–75,000 (OSTIF's published figures), so it must be funded from outside or done by volunteers.
+- **What:** agents prepare a scope (runtime, sandbox, `drics mcp`, Net and Proc, std parsers, the registry, the web stack) and the threat model; Hardik applies to the programs that fund audits of open-source projects at no cost to them (OSTIF, OpenSSF Alpha-Omega, the Sovereign Tech Agency) and asks volunteer reviewers; meanwhile OSS-Fuzz (free) runs the fuzz targets.
+- **Done when:** an independent audit report exists and every finding is fixed (tasks in X); G3 row 8 "met".
+- **Start here:** docs/gates/G3.md row 8, docs/security/REVIEW-0.9.24.md.
 
-### S08 · Legal review of the CRA, and the trademark (rows 18a, 18b)
-- **Status:** blocked (Hardik with a lawyer and a trademark attorney) · **Release:** — · **Size:** L (months) · **Depends on:** none · **Approval:** yes · **Issue:** none yet
-- **Why:** §14 Organization row.
-- **What:** whether the CRA applies and the safe-harbour text of SECURITY.md; clearance and filing of "Drics" in classes 9 and 42.
-- **Done when:** G3 rows 18a and 18b "met".
+### S08 · Name protection without paid filing, and the CRA (rows 18a, 18b)
+- **Status:** todo · **Release:** — · **Size:** M · **Depends on:** none · **Approval:** yes · **Issue:** none yet
+- **Why:** §14 Organization row. No paid trademark filing before 1.0 (Hardik, December 26, 2026); filing would cost about ₹4,500 a class in India (small enterprise, online) or $350 a class at the USPTO.
+- **What:** repeat the free searches (WIPO, India, USPTO, EUIPO; classes 9 and 42) and record them in TRADEMARK_SEARCH.md; write and publish a name and logo policy; collect, from free sources, whether the CRA applies to a free open-source language and what SECURITY.md should say.
+- **Done when:** G3 rows 18a and 18b "met" as reworded; the policy is on the website.
 - **Start here:** docs/TRADEMARK_SEARCH.md, PRODUCTION.md §6.5.
 
 ### S09 · Handover plan for keys and accounts filled in (row 18c)
@@ -831,10 +831,10 @@ website and the version history) is done and is not listed task by task.
 - **Start here:** M01's design.
 
 ### M08 · Crew v3 on Android and iOS (Phase 5 exit)
-- **Status:** blocked (store accounts cost money; Apple's yearly fee and Google's one-time fee conflict with the free-only rule; Hardik decides) · **Release:** next 0.9.x · **Size:** L · **Depends on:** M05, M06, W16 · **Approval:** yes · **Issue:** none yet
-- **Why:** PLAN Phase 5 exit: "an app in both stores sharing its logic with the web version".
-- **What:** Crew's model, update and `#[server]` stubs shared with the web version, in both shells.
-- **Done when:** the app passes UI tests on both platforms; it is in both stores, or Hardik records a different exit (for example a public test build).
+- **Status:** todo · **Release:** next 0.9.x · **Size:** L · **Depends on:** M05, M06, W16 · **Approval:** yes · **Issue:** none yet
+- **Why:** PLAN Phase 5 exit, reworded December 26, 2026 (no paid items): an app sharing its logic with the web version, installable on Android and running on iOS, with no paid store accounts (Apple charges $99 a year, Google $25 once).
+- **What:** Crew's model, update and `#[server]` stubs shared with the web version, in both shells; an Android APK on the GitHub release and in F-Droid (free); iOS in the simulator and on a device signed with a free personal team.
+- **Done when:** the app passes UI tests on both platforms; the APK installs from the release page; the iOS build runs in the simulator in CI.
 - **Start here:** full-stack.md Section 9 ("Version 3").
 
 ### M09 · DricsBench mobile tier

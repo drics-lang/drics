@@ -34,7 +34,7 @@ servers-only 1.0 of review A4; PLAN.md, "The 1.0 scope".)
 
 | In 1.0 | Not in 1.0 (later releases) |
 |---|---|
-| Linux, macOS and Windows; x86-64 and ARM64 | Proofs of user contracts (`proved`) |
+| Linux x86-64 fully supported (tier 1); macOS, Windows and ARM64 built (tier 2) | Proofs of user contracts (`proved`) |
 | HTTP server and client, JSON, SQL (PostgreSQL, SQLite), command-line parsing, logging | Self-hosting (the compiler in Drics) |
 | Lightweight tasks, structured concurrency, channels | A REPL with hot reload |
 | C foreign function interface behind `Unsafe` | |
@@ -82,7 +82,7 @@ in production for at least three months before 1.0 is declared.
 | The compiler's checker matches the proved rules | **Differential testing** against the Lean model's executable checker |
 | Backends preserve the IR's meaning | **Differential fuzzing** against the reference interpreter |
 | Memory safety of safe Drics code | Runtime written in Rust, with sanitizers, Miri, fuzzing and leak checks |
-| Memory safety of the runtime itself | Audit of every `unsafe` block, and an external audit before 1.0 |
+| Memory safety of the runtime itself | Audit of every `unsafe` block, and an external audit before 1.0, at no cost to the project |
 
 A fully verified compiler, as in Rattle or CompCert, is out of scope: it would cost several times the
 whole 1.0 budget. Proof is spent where a hole would break Drics's main promise.
@@ -223,7 +223,7 @@ registry has:
 - CVE identifiers are requested through GitHub Security Advisories, since GitHub is itself a CVE
   Numbering Authority. Becoming a separate authority is not worth it for a one-person project.
 - Security fixes are backported to the current stable release and to the LTS release (Section 7).
-- An external security audit of the runtime, the registry and the package manager before 1.0.
+- An external security audit of the runtime, the registry and the package manager before 1.0: an independent audit at no cost to the project: through an open-source security program that funds audits (such as OSTIF, OpenSSF Alpha-Omega or the Sovereign Tech Agency), or by volunteer security reviewers; never paid by the project (decision of December 26, 2026).
 
 ### 6.5 The EU Cyber Resilience Act
 
@@ -251,12 +251,14 @@ each component can do. **This needs a legal review**; the summary here is not le
 
 ### Platform tiers
 
-Rust's tier policy works well and is adopted as is:
+Rust's tier policy works well and is adopted as is. Tier 1 is Linux x86-64 only (Hardik's decision of
+December 26, 2026: the project uses only free CI runners, and a platform is tier 1 only when CI can
+test it fully on every change):
 
 | Tier | Promise | Platforms at 1.0 |
 |---|---|---|
-| **1** | Built and **fully tested** on every change; official binaries | Linux x86-64 and ARM64, macOS ARM64, Windows x86-64 |
-| **2** | **Built** on every change; tests not guaranteed; official binaries | macOS x86-64, Windows ARM64, Linux musl, FreeBSD x86-64 |
+| **1** | Built and **fully tested** on every change; official binaries | Linux x86-64 |
+| **2** | **Built** on every change; tests not guaranteed; official binaries | Windows x86-64 (tested in CI today), Linux ARM64, macOS ARM64 and x86-64, Windows ARM64, Linux musl, FreeBSD x86-64 |
 | **3** | No promises; community maintained | Anything else |
 
 A platform is promoted only when it has named maintainers and CI capacity, and demoted if it stops
@@ -325,9 +327,11 @@ So AI support is a product requirement, not an extra:
   in Neodrics. It replaced "Clear", which another language already uses, and then "Dric", which conflicts
   with a software company in Brazil. A preliminary WIPO Global Brand Database search
   ([TRADEMARK_SEARCH.md](TRADEMARK_SEARCH.md)) found one exact "DRICS" mark, for machinery (class 7) in
-  Japan, and none in software, and web searches found no language with the name. Before any public
-  release, have an attorney clear "Drics" in the trademark registers (the national office, and USPTO and
-  EUIPO for global use, in Nice classes 9 and 42) and register it to Neodrics Technologies.
+  Japan, and none in software, and web searches found no language with the name. No paid filing
+  before 1.0 (decision of December 26, 2026): the free searches of the registers (WIPO, the national
+  office, USPTO, EUIPO, Nice classes 9 and 42) are repeated before each public release, and a name and
+  logo policy is published. Registration (about ₹4,500 a class in India for a small enterprise,
+  $350 a class at the USPTO) waits until the project has free funding or a sponsor for it.
 - **Foundation: deferred.** A foundation only makes sense once other maintainers or companies are
   involved. Revisit at G3.
 - **Code of conduct** from the first public commit, so that outside contributors know the rules.
@@ -396,9 +400,10 @@ AI agents fail in predictable ways. Each one has a mechanical check:
 
 These stay with Hardik, and some need outside help or money:
 
-- Legal work: the trademark search, Cyber Resilience Act review, and contributor terms.
-- **The external security audit** before 1.0. An independent human audit is paid work, and it remains in
-  the 1.0 checklist. AI audits help find issues earlier but don't replace it.
+- Legal work: the trademark search, Cyber Resilience Act review, and contributor terms, with free help
+  only (no paid trademark filing; see the 1.0 checklist).
+- **The external security audit** before 1.0. It stays in the 1.0 checklist, and it must come at no
+  cost to the project: an independent audit at no cost to the project: through an open-source security program that funds audits (such as OSTIF, OpenSSF Alpha-Omega or the Sovereign Tech Agency), or by volunteer security reviewers; never paid by the project (decision of December 26, 2026). AI audits help find issues earlier but don't replace it.
 - Finding and supporting pilot users.
 - Holding signing keys and accounts, and being accountable for security responses.
 
@@ -411,9 +416,10 @@ Instead:
 - **Every 3 months**, a checkpoint records progress toward the next gate, the merged changes per week,
   Hardik's review backlog, and the AI and CI spend. If two checkpoints in a row show no progress toward
   a gate, that gate's "if it fails" column applies.
-- **The main costs** are AI usage, CI compute (fuzzing, performance tests, ecosystem runs on three
-  operating systems), the external audit, and the trademark registration. A monthly budget for AI and
-  CI is set by Hardik and tracked at each checkpoint.
+- **No paid items** (Hardik's decision of December 26, 2026): the project spends nothing. AI work runs
+  on the maintainer's own Claude login, CI only on free standard GitHub-hosted runners, the website on
+  free hosting; the audit, the trademark and app distribution use free routes only (see the 1.0
+  checklist).
 
 ---
 
@@ -479,7 +485,7 @@ Hardik owns every risk.
 - [ ] 72-hour runtime soak tests pass on every tier-1 platform
 
 **Security**
-- [ ] External audit done and its findings fixed
+- [ ] External audit done, at no cost to the project, and its findings fixed
 - [ ] Reproducible, signed releases with SLSA Build Level 3 provenance and SBOMs
 - [ ] SECURITY.md, private vulnerability reporting and a tested advisory process in place
 - [ ] Registry with trusted publishing, effect manifests and malware scanning
@@ -493,7 +499,9 @@ Hardik owns every risk.
 **Organization**
 - [x] License chosen: Apache 2.0
 - [x] Name chosen: Drics
-- [ ] "Drics" trademark registered to Neodrics Technologies, legal review of the CRA done, and a written handover plan for keys and accounts
+- [ ] "Drics" name cleared by a free search of the trademark registers and protected by a published name
+  and logo policy (no paid registration before 1.0: decision of December 26, 2026), legal review of the
+  CRA done, and a written handover plan for keys and accounts
 
 ---
 
