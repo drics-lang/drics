@@ -503,6 +503,34 @@ fn lsp_checks_across_modules_with_unsaved_buffers_and_reports_in_each_file() {
 }
 
 #[test]
+fn lsp_an_edit_keeps_the_diagnostics_of_programs_that_do_not_read_the_edited_file() {
+    // Two open programs that share no file: edits to b.drc re-check only b.drc, and
+    // a.drc's error stays (published once, never cleared). A module edit still re-checks
+    // the programs that import it (the test above).
+    let a = "fn main() uses Io {\n    let n: Int = \"one\"\n    print(n)\n}\n";
+    let b = "fn main() uses Io {\n    print(1)\n}\n";
+    let dir = project("unrelated", &[("a.drc", a), ("b.drc", b)]);
+    let (au, bu) = (uri(&dir.join("a.drc")), uri(&dir.join("b.drc")));
+    let mut s = Session::new("{}");
+    s.open(&au, a);
+    s.open(&bu, b);
+    s.change(&bu, 2, &b.replace("print(1)", "print(1 + \"x\")"));
+    s.change(&bu, 3, b);
+    s.change(&bu, 4, &b.replace("print(1)", "print(2)"));
+    s.end();
+    let out = s.run();
+    let pa = out.published(&au);
+    assert_eq!(pa.len(), 1, "{:?}", pa);
+    assert_eq!(codes(pa[0]), vec!["E101"], "{:?}", pa[0]);
+    let pb = out.published(&bu);
+    assert!(
+        pb[0].is_empty() && !pb[1].is_empty() && pb[2].is_empty(),
+        "{:?}",
+        pb
+    );
+}
+
+#[test]
 fn lsp_reports_a_closed_modules_errors_and_the_budget_in_drics_toml() {
     // cart.drc, not open, prints: E610 against its pure budget, shown in cart.drc.
     let impure = CART.replace("    items.map", "    print(1)\n    items.map");

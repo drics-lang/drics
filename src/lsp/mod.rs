@@ -63,6 +63,13 @@ pub fn serve(input: &mut impl BufRead, output: &mut impl Write) -> u8 {
     }
 }
 
+/// One entry's last check: the URIs of every file its program read, and its diagnostics.
+type Checked = (Vec<String>, Vec<LDiag>);
+
+/// The stack of each thread that checks a program: what `main.rs` gives the command line
+/// (`CLI_STACK_BYTES`). Only the pages used are touched.
+const CHECK_STACK_BYTES: usize = 256 << 20;
+
 #[derive(Default)]
 struct Server {
     initialized: bool,
@@ -76,6 +83,11 @@ struct Server {
     diags: BTreeMap<String, Vec<LDiag>>,
     /// What was last published for each URI, as JSON, so only changes are sent.
     published: BTreeMap<String, String>,
+    /// For each open buffer checked as an entry: the URIs of every file its program read,
+    /// and its diagnostics. An edit re-checks only the entries whose program read the
+    /// edited buffer (TASKS.md D01: with 4 files of a 10,000-line project open, an edit
+    /// re-checked all 4 programs, 170 ms instead of 51).
+    checked: BTreeMap<String, Checked>,
 }
 
 impl Server {
@@ -205,7 +217,7 @@ impl Server {
                         version,
                     },
                 );
-                self.refresh()
+                self.refresh(None)
             }
             "textDocument/didChange" => {
                 let Some(uri) = str_at(params, &["textDocument", "uri"]) else {
@@ -232,13 +244,14 @@ impl Server {
                 if let Some(v) = int_at(params, &["textDocument", "version"]) {
                     doc.version = v;
                 }
-                self.refresh()
+                let uri = uri.to_string();
+                self.refresh(Some(&uri))
             }
             "textDocument/didClose" => {
                 if let Some(uri) = str_at(params, &["textDocument", "uri"]) {
                     self.docs.remove(uri);
                 }
-                self.refresh()
+                self.refresh(None)
             }
             // `initialized`, `didSave`, `$/cancelRequest`, `$/setTrace`, and any
             // other notification: nothing to do.
@@ -317,25 +330,83 @@ impl Server {
     // ---------- diagnostics ----------
 
     /// Checks every open Drics buffer, each as the entry of its program, and
-    /// publishes the diagnostics of every file that changed, open or not.
-    fn refresh(&mut self) -> Vec<Json> {
+    /// publishes the diagnostics of every file that changed, open or not. With
+    /// `edited`, an entry whose program did not read that buffer keeps the
+    /// diagnostics of its last check; without it (a buffer opened or closed), every
+    /// entry is checked again.
+    fn refresh(&mut self, edited: Option<&str>) -> Vec<Json> {
         let mut all: BTreeMap<String, Vec<LDiag>> = BTreeMap::new();
+        let mut checked = BTreeMap::new();
+        // Keep what the edit cannot change; check the rest, each program on its own
+        // thread (they only read the buffers), in the order of the buffers.
+        let mut kept = BTreeMap::new();
+        let mut redo = vec![];
         for uri in self.docs.keys().filter(|u| is_drics(u)) {
+            match (edited, self.checked.remove(uri)) {
+                (Some(e), Some((read, diags))) if !read.iter().any(|r| r == e) => {
+                    kept.insert(uri.clone(), (read, diags));
+                }
+                _ => redo.push(uri.clone()),
+            }
+        }
+        let (docs, enc) = (&self.docs, self.enc);
+        let check = move |uri: &str| {
+            analyze(docs, uri, None).map(|an| (an.uris.clone(), an.diagnostics(enc)))
+        };
+        let fresh: Vec<(String, Option<Checked>)> = if redo.len() < 2 {
+            redo.into_iter()
+                .map(|u| {
+                    let r = check(&u);
+                    (u, r)
+                })
+                .collect()
+        } else {
+            std::thread::scope(|sc| {
+                let jobs: Vec<_> = redo
+                    .into_iter()
+                    .map(|uri| {
+                        // The stack a deep program needs, as on the command line.
+                        let job = std::thread::Builder::new()
+                            .stack_size(CHECK_STACK_BYTES)
+                            .spawn_scoped(sc, {
+                                let uri = uri.clone();
+                                move || check(&uri)
+                            });
+                        (uri, job)
+                    })
+                    .collect();
+                jobs.into_iter()
+                    .map(|(uri, job)| {
+                        let res = match job {
+                            Ok(j) => j.join().expect("a check thread panicked"),
+                            Err(_) => check(&uri),
+                        };
+                        (uri, res)
+                    })
+                    .collect()
+            })
+        };
+        let mut results: BTreeMap<String, Option<Checked>> =
+            kept.into_iter().map(|(u, c)| (u, Some(c))).collect();
+        results.extend(fresh);
+        for (uri, res) in results {
             all.entry(uri.clone()).or_default();
-            let Some(an) = analyze(&self.docs, uri, None) else {
+            let Some((read, diags)) = res else {
                 continue;
             };
-            for d in an.diagnostics(self.enc) {
+            for d in &diags {
                 let list = all.entry(d.uri.clone()).or_default();
                 // The same mistake seen from two entries is shown once.
                 if !list
                     .iter()
                     .any(|x| x.range == d.range && x.code == d.code && x.message == d.message)
                 {
-                    list.push(d);
+                    list.push(d.clone());
                 }
             }
+            checked.insert(uri.clone(), (read, diags));
         }
+        self.checked = checked;
         let mut out = vec![];
         let uris: Vec<String> = all.keys().chain(self.published.keys()).cloned().collect();
         for uri in uris {

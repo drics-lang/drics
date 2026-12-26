@@ -84,6 +84,27 @@ python3 -I bench/perf/run_perf.py --drics target/release/drics --native -O2 --re
     --pin 0-7 --best --runs 10 --summary --langs Drics,Python,Rust,Go,JavaScript
 ```
 
+### Tools on a 10,000-line project (TASKS.md D01)
+
+PLAN.md Section 8 sets two targets: a debug build of a 10,000-line project in under 1 second, and
+under 100 ms from an edit to an error. Measured on December 26, 2026, on the same 12-core Linux machine
+while DricsBench ran (load average 12, so these are upper bounds), with a generated project of 20
+modules and 10,224 lines, each module importing the one before (`bench/perf/gen_big_project.py`):
+
+| What | Time | Target |
+|---|---|---|
+| `drics check main.drc` (the whole program) | 0.06–0.10 s, 21 MB | — |
+| `drics build -g main.drc` (native, debug information) | 0.90 s, 67 MB | under 1 s: **met** |
+| `drics build main.drc` | 0.76 s | — |
+| Editor: edit to diagnostics, one file open (`bench/perf/lsp_edit_time.py`, median of 20) | 5 ms (first module) to 51 ms (`main.drc`) | under 100 ms: **met** |
+| Editor: four files open, editing the module all four import | 77 ms median, 98 ms max (was 127 ms median) | under 100 ms: **met** |
+| Editor: four files open, editing `main.drc` | 65 ms median (was 170 ms) | under 100 ms: **met** |
+
+The editor numbers before the fix are 0.9.25's: it re-checked every open file's program after every
+edit, one after another. It now re-checks only the programs that read the edited file, on one
+thread each, and keeps the others' diagnostics. Incremental checking (RFC 0012, B.3) is therefore
+not needed for these targets yet; it is worth measuring again at 50,000 lines.
+
 ## 2. AI code generation: DricsBench
 
 [DricsBench](../bench/) asks AI models to write the same programs in Drics, Python, Rust,

@@ -60,7 +60,7 @@ same). `blocked` tasks are counted as todo.
 | A · AI benchmark and the guide for models | 11 | 0 | 2 | 9 | 0% |
 | B · Backend | 24 | 1 | 0 | 23 | 4% |
 | W · Web frontend | 16 | 0 | 1 | 15 | 0% |
-| D · Developer tools, packages and registry | 10 | 0 | 0 | 10 | 0% |
+| D · Developer tools, packages and registry | 10 | 1 | 0 | 9 | 10% |
 | P · Performance | 10 | 0 | 1 | 9 | 0% |
 | S · Security | 9 | 0 | 1 | 8 | 0% |
 | M · Mobile and desktop | 9 | 0 | 0 | 9 | 0% |
@@ -68,8 +68,8 @@ same). `blocked` tasks are counted as todo.
 | I · IoT and embedded | 10 | 0 | 0 | 10 | 0% |
 | R · Robotics | 7 | 0 | 0 | 7 | 0% |
 | C · Community and starter tasks | 22 | 0 | 0 | 22 | 0% |
-| X · Bugs | 3 | 3 | 0 | 0 | 100% |
-| **All** | **156** | **5** | **6** | **145** | **3%** |
+| X · Bugs | 4 | 3 | 0 | 1 | 75% |
+| **All** | **157** | **6** | **6** | **145** | **4%** |
 
 This counts only the work still ahead (and today's bug fixes). What Drics already has (the language
 core, the checker, the VM, the native compiler through C at about Go's speed, 16 `std` modules
@@ -567,7 +567,7 @@ website and the version history) is done and is not listed task by task.
 ## D · Developer tools, packages and registry
 
 ### D01 · Check speed on a 10,000-line project
-- **Status:** todo · **Release:** next 0.9.x (if code changes) · **Size:** M · **Depends on:** none · **Approval:** no · **Issue:** none yet
+- **Status:** done (December 26, 2026: all three targets met; docs/BENCHMARKS.md) · **Release:** next 0.9.x (if code changes) · **Size:** M · **Depends on:** none · **Approval:** no · **Issue:** none yet
 - **Why:** PLAN Section 8: debug build under 1 s, edit-to-error under 100 ms; RFC 0012 stage N+3 (incremental checking).
 - **What:** generate a 10,000-line project; measure `drics check`, `drics build` (debug) and an LSP edit; if a target is missed, build incremental checking (RFC 0012 B.3 steps 1–2) with the per-module versus merged differential test.
 - **Done when:** the three numbers are in BENCHMARKS.md and meet the targets, or a task in P says what is left.
@@ -1226,6 +1226,13 @@ Every bug found while working is a task here, with the next free ID, in the pull
 - **What:** run the seed with the fixed generator under a larger limit; if it still grows, find whether the generator or an engine is at fault and fix it with a regression test.
 - **Done when:** the seed runs under 500 MB, with a test, or the cause is recorded here.
 - **Start here:** bench/timers/RUNNING.md, tests/vm_fuzz.rs.
+
+### X04 · `a_background_process_that_closed_its_output_ends_with_the_call` failed once under load
+- **Status:** todo · **Release:** next 0.9.x · **Size:** S · **Depends on:** none · **Approval:** no (unless the fix changes `std.proc`'s behavior) · **Issue:** none yet
+- **Why:** found while doing D01 (December 26, 2026): it failed once in a full `cargo test` with the machine at load 12 (DricsBench running), then passed 5 of 5 times alone and in its file. A test that fails sometimes hides real failures.
+- **What:** find whether the 5-second wait for the background `sleep` to die is too short under load, or whether `std.proc`'s group kill can race with the child's `&`; fix the cause, not the wait, if it is a race.
+- **Done when:** the test passes 200 times in a row under `stress`-like load (for example while `cargo build` runs), or the cause is recorded here.
+- **Start here:** tests/proc.rs (`a_background_process_that_closed_its_output_ends_with_the_call`), src/std/proc.drc and the run-time's process code.
 
 ---
 

@@ -15,6 +15,10 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Tools
 
+- `drics lsp` re-checks after an edit only the open programs that read the edited file, each on its
+  own thread, and keeps the others' diagnostics. On a 10,000-line project with four files open, an
+  edit now shows its error in 65 ms instead of 170 ms (TASKS.md D01; docs/BENCHMARKS.md has the
+  numbers, and the debug build of that project takes 0.9 s, under the 1 s target). Test count 744.
 - Packages, RFC 0012 stage 0.9.(N+4): local dependencies (`[dependencies]` with `path`,
   `[grants]`; **E270**, **E274**, **E281**, **E282**, **E286**), `drics.lock` and `.drcpkg` with
   hashes (**E271**, **E276**, **E289**, **W279**, `--locked`, `drics update`), `drics vendor`
