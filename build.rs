@@ -36,7 +36,7 @@ fn main() {
     .expect("OUT_DIR is writable");
     let lib = out.join("libdrics_rt.a");
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let mut cmd = Command::new(rustc);
+    let mut cmd = Command::new(&rustc);
     cmd.args([
         "--edition=2024",
         "--crate-type=staticlib",
@@ -59,6 +59,51 @@ fn main() {
     let status = cmd.status().expect("rustc runs");
     assert!(status.success(), "building drics_rt failed");
     println!("cargo:rustc-env=DRICS_RT_LIB={}", lib.display());
+    wasi_runtime(&rustc, &src, &out, &root);
+}
+
+/// The same library for `drics build --target wasi` (0.9.29): built for `wasm32-wasip1` when
+/// that target's standard library is installed (`rustup target add wasm32-wasip1`), and
+/// otherwise an empty file, which `drics build --target wasi` reports as E654.
+fn wasi_runtime(
+    rustc: &std::ffi::OsStr,
+    src: &std::path::Path,
+    out: &std::path::Path,
+    root: &std::path::Path,
+) {
+    const TARGET: &str = "wasm32-wasip1";
+    let lib = out.join("libdrics_rt_wasi.a");
+    let installed = Command::new(rustc)
+        .args(["--print", "target-libdir", "--target", TARGET])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
+        .is_some_and(|d| d.is_dir());
+    let built = installed
+        && Command::new(rustc)
+            .args([
+                "--edition=2024",
+                "--crate-type=staticlib",
+                "--crate-name=drics_rt",
+                "-Cpanic=abort",
+                "-Copt-level=2",
+                "-Cdebuginfo=0",
+                "--cap-lints=allow",
+                "--target",
+                TARGET,
+            ])
+            .arg(remap(src, "drics/src"))
+            .arg(remap(out, "drics-out"))
+            .arg("-o")
+            .arg(&lib)
+            .arg(root)
+            .status()
+            .is_ok_and(|s| s.success());
+    if !built {
+        std::fs::write(&lib, b"").expect("OUT_DIR is writable");
+    }
+    println!("cargo:rustc-env=DRICS_RT_WASI_LIB={}", lib.display());
 }
 
 /// `--remap-path-prefix=FROM=TO`, with `FROM` as rustc sees the path.

@@ -345,6 +345,7 @@ signature of another module, is applied only by `drics fix --likely`.
 | `E651` | `drics build` (early stage): the program uses something this stage does not compile yet, such as `Box`, `assert` or a generic function used as a value, in a function that `main` reaches; the message names it and its place, and since 0.9.9 the notes name every other one (ten, then a count). Run it with `drics run` |
 | `E652` | `drics build` (early stage): the C compiler failed on the C that `drics build` made, which is a bug in Drics; the note has the compiler's message |
 | `E653` | `drics build` (early stage): its run-time library `libdrics_rt.a` is not at `DRICS_RT`, next to the `drics` executable, or where `cargo build` put it; the note lists where it looked |
+| `E654` | `drics build --target wasi`: this `drics` was built without the WebAssembly run-time library (`rustup target add wasm32-wasip1`, then build `drics` again) |
 | `R000` | `drics run` (or `drics build`) on a program with no `main` |
 | `R001` / `R002` | A `requires` (caller's fault) / `ensures` (function's fault) was broken. Since 0.9.8 (decision 4A, F-06) also a contract that could not be checked: an error while evaluating it (the message says the contract itself failed, and a note gives the error, such as `inside the contract: error[R004]: division by zero`), or more than 1000000 steps (calls and loop iterations) |
 | `R003` / `R004` / `R005` | Integer overflow / division by zero / index or slice out of bounds |

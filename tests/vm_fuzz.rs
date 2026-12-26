@@ -25,7 +25,9 @@
 //! the VM, byte for byte. `cargo test` runs a fixed set of seeds when a C compiler is found, and
 //! says so when none is; `DRICS_FUZZ_NATIVE=1` runs the long campaign (10,000 programs, or
 //! `DRICS_FUZZ_SEEDS`, from `DRICS_FUZZ_START`), on every core, and `DRICS_FUZZ_SANITIZE=1`
-//! also builds each with AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer.
+//! also builds each with AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer;
+//! `DRICS_FUZZ_WASM=1` also builds each as WebAssembly (`--target wasi`) and runs it with
+//! wasmtime (0.9.29).
 
 use std::fmt::Write;
 
@@ -2311,6 +2313,25 @@ fn native_shown(
     ))
 }
 
+/// Builds `c` as a WebAssembly module (`drics build --target wasi`) and runs it with
+/// wasmtime, as `native_shown` does with a native binary (DRICS_FUZZ_WASM=1, 0.9.29).
+fn wasi_shown(c: &str, wasm: &std::path::Path) -> Result<Shown, String> {
+    let cc = drics::native::find_wasi_compiler().map_err(|d| d.msg)?;
+    cc.compile_wasi(c, wasm, "-O2")
+        .map_err(|d| format!("{d:?}"))?;
+    let o = std::process::Command::new("wasmtime")
+        .args(["run", "-W", "exceptions=y", "--env", "DRICS_LEAK_CHECK=1"])
+        .arg(wasm)
+        .output()
+        .map_err(|e| format!("wasmtime: {e}"))?;
+    let _ = std::fs::remove_file(wasm);
+    Ok((
+        o.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    ))
+}
+
 #[derive(Default)]
 struct NativeTally {
     checked: usize,
@@ -2368,6 +2389,15 @@ fn native_one(cc: &drics::native::Compiler, seed: u64, dir: &std::path::Path, t:
                 "NATIVE MISMATCH for seed {seed} at {opt}\n--- program\n{src}\n--- vm\n{vm:?}\n--- native\n{native:?}"
             );
             t.mismatches.push((seed, opt.to_string()));
+        }
+    }
+    if std::env::var("DRICS_FUZZ_WASM").as_deref() == Ok("1") {
+        let wasi = wasi_shown(&c, &dir.join(format!("p{seed}.wasm")));
+        if wasi.as_ref() != Ok(&vm) {
+            eprintln!(
+                "NATIVE MISMATCH for seed {seed} at wasi\n--- program\n{src}\n--- vm\n{vm:?}\n--- wasi\n{wasi:?}"
+            );
+            t.mismatches.push((seed, "wasi".to_string()));
         }
     }
 }
@@ -2445,8 +2475,13 @@ fn the_native_backend_and_the_vm_agree_on_random_programs() {
     let t0 = std::time::Instant::now();
     let t = native_fuzz(&cc, start..start + n, threads);
     eprintln!(
-        "native fuzz ({}){}: seeds {start}..{}: {} programs checked, built at -O0 and -O2 and run, {} rejected by the checker, {} refused by `drics build`, {} stopped with a run-time error {:?}, {} mismatches, in {:.1} s",
+        "native fuzz ({}){}{}: seeds {start}..{}: {} programs checked, built at -O0 and -O2 and run, {} rejected by the checker, {} refused by `drics build`, {} stopped with a run-time error {:?}, {} mismatches, in {:.1} s",
         cc.name,
+        if std::env::var("DRICS_FUZZ_WASM").as_deref() == Ok("1") {
+            ", and as WebAssembly with wasmtime"
+        } else {
+            ""
+        },
         if std::env::var("DRICS_FUZZ_SANITIZE").as_deref() == Ok("1") {
             ", and those that end normally also with -fsanitize=address,undefined (LeakSanitizer on)"
         } else {

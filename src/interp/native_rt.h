@@ -23,6 +23,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__wasm__)
+/* WebAssembly (`drics build --target wasi`, 0.9.29): `setjmp` and `longjmp` are WebAssembly
+ * exceptions that throw the tag `__c_longjmp`. zig 0.17's WASI C library declares the tag
+ * but does not define it, so it is defined here, weak, so that a C library that defines it
+ * (wasi-sdk's libsetjmp) wins. */
+__asm__(".globl __c_longjmp\n.weak __c_longjmp\n.tagtype __c_longjmp i32\n__c_longjmp:\n");
+#endif
+
 /* `memmem` is a GNU and BSD function, not C11: glibc and musl (with `_GNU_SOURCE`, which the
  * emitted C defines), macOS and the BSDs have it; the Windows C runtime does not. Elsewhere
  * this plain search stands in: `memchr` for the first byte, then `memcmp`. */
@@ -991,6 +999,10 @@ int main(void) {
     static char out[1 << 16];
     setvbuf(stdout, out, _IOFBF, sizeof out);
     drc_ascii_init();
+#if defined(__wasm__)
+    /* No threads in WASI 0.1: `main` runs on the module's own 64 MiB stack (WASI_FLAGS). */
+    drc_main(1);
+#else
     pthread_attr_t a;
     pthread_t t;
     int ok = 0;
@@ -1005,6 +1017,7 @@ int main(void) {
         pthread_join(t, NULL);
     else
         drc_main(1);
+#endif
     fflush(stdout);
     drc_leak_check();
     return drc_status;

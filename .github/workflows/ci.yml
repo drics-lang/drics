@@ -19,6 +19,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.97.1 # the project's Rust version; newer clippy adds new lints
         with:
           components: rustfmt, clippy
+          targets: wasm32-wasip1 # the WebAssembly run-time library of `drics build --target wasi`
+      # tests/wasm.rs builds with zig cc and runs with wasmtime (0.9.29); both are free, and both
+      # actions come from the projects themselves (zig's is the one the Zig project uses).
+      - uses: mlugg/setup-zig@v2
+        if: runner.os != 'Windows'
+        with:
+          version: 0.17.1
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+        if: runner.os != 'Windows'
+        with:
+          version: "52.0.1"
       - name: Formatting
         run: cargo fmt --check
       - name: Lints

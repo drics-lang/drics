@@ -53,7 +53,7 @@ the whole program; `fmt` works on each file it is given. The commands are:
 | `drics fmt PATH...` | formats files, or every `.drc` file under a directory, in place | `--check`, `--diff` |
 | `drics test FILE --doc` (0.9.22) | runs the doc tests of FILE's doc comments; FILE may be `std` or `std.NAME` ([tool.doc.test]) | `--filter`, `--list`, `-j`, `--json`, `--verbose` or `--compact` |
 | `drics doc TARGET...` (0.9.22) | writes API documentation of every `pub` item ([tool.doc]); a TARGET is an entry file, `std` or `std.NAME` | `--format html` or `md`, `-o DIR` |
-| `drics build FILE` | compiles to a native binary through C (RFC 0010, an early stage) | `-o`, `-O0` to `-O3`, `--release`, `--emit-c`; since 0.9.23 `-g` ([tool.build.debug]) |
+| `drics build FILE` | compiles to a native binary through C (RFC 0010, an early stage) | `-o`, `-O0` to `-O3`, `--release`, `--emit-c`; since 0.9.23 `-g` ([tool.build.debug]); since 0.9.29 `--target wasi` ([tool.build.wasi]) |
 | `drics lsp` | a language server on standard input and output (RFC 0012, B.1) | `--stdio`; since 0.9.23 references and rename ([tool.lsp.rename]); since 0.9.25 completion ([tool.lsp.completion]) |
 | `drics add FILE --path DIR` (0.9.25) | adds a pure package with a grant of nothing, or prints what it uses and the lines a person adds ([mod.add]) | `--json`, `--git URL --rev COMMIT` instead of `--path` ([mod.git]), `--offline` |
 | `drics fetch FILE` (0.9.25) | puts every git dependency in the cache, for `--offline` builds ([mod.offline]) | |
@@ -1176,6 +1176,27 @@ in 0.9.22. With or without `-g`, a native run-time error (an R-code) names its f
 column, as on the VM.
 
 Tested by `native_build_with_g_maps_machine_code_to_drc_lines_reproducibly` (tests/tooling.rs).
+
+[tool.build.wasi]
+Since 0.9.29, `drics build FILE --target wasi` builds a WebAssembly module for WASI 0.1
+(`wasm32-wasip1`), written to `FILE.wasm` unless `-o` names another file, from the same C as a
+native build (RFC 0010, Section 1.5, route 1). The C compiler is `DRICS_WASI_CC` when set (a
+command that compiles C for WASI, such as clang with a WASI sysroot), else `zig cc -target
+wasm32-wasi`; with neither it is E650, "`drics build --target wasi` needs a C compiler for
+WebAssembly", with the fix "install zig". The module links `libdrics_rt_wasi.a`, the run-time
+library built for `wasm32-wasip1` and carried inside `drics` like the native one; a `drics` built
+without that Rust target has none, which is E654. `--target native` is the default; another
+target is an error that names the two. `-g` is not supported with `--target wasi`.
+
+The module runs `main` on its own stack of 64 MiB, the smallest stack native code gives it, with
+no thread. A contract that fails while it is being checked is reported as the contract's own
+(R001, R002) through `setjmp` and `longjmp`, which the module runs as WebAssembly exceptions
+(the standard `exnref` form), so an engine needs exception handling: `wasmtime run -W
+exceptions=y FILE.wasm`, or node 26's `node:wasi`. What the program prints, on stdout and stderr,
+and its exit code are those of `drics run`, run-time errors included.
+
+Tested by tests/wasm.rs, and by the native fuzzer with `DRICS_FUZZ_WASM=1`, which builds every
+random program for WASI too and compares it with the VM.
 
 [tool.lsp.rename]
 The language server answers `textDocument/references`, `textDocument/prepareRename` and

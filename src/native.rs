@@ -115,7 +115,91 @@ pub fn find_compiler() -> Result<Compiler, Diag> {
     ))
 }
 
+/// The C compiler of `drics build --target wasi` (0.9.29): `DRICS_WASI_CC` when set (a command
+/// that compiles C for `wasm32-wasi`, such as `clang --target=wasm32-wasip1
+/// --sysroot=/opt/wasi-sdk/share/wasi-sysroot`), else `zig cc -target wasm32-wasi`, since zig
+/// carries the WASI C library. E650 when there is neither.
+pub fn find_wasi_compiler() -> Result<Compiler, Diag> {
+    if let Some(v) = std::env::var_os("DRICS_WASI_CC") {
+        let v = v.to_string_lossy().into_owned();
+        let mut words = v.split_whitespace();
+        let Some(first) = words.next() else {
+            return Err(no_wasi_compiler("DRICS_WASI_CC is set but empty"));
+        };
+        return match which(first) {
+            Some(program) => Ok(Compiler {
+                program,
+                args: words.map(String::from).collect(),
+                name: v.trim().to_string(),
+            }),
+            None => Err(no_wasi_compiler(&format!(
+                "DRICS_WASI_CC is `{}`, and `{first}` is not a program on the PATH",
+                v.trim()
+            ))),
+        };
+    }
+    match which("zig") {
+        Some(program) => Ok(Compiler {
+            program,
+            args: vec!["cc".into(), "-target".into(), "wasm32-wasi".into()],
+            name: "zig cc -target wasm32-wasi".into(),
+        }),
+        None => Err(no_wasi_compiler(
+            "DRICS_WASI_CC is not set, and zig is not on the PATH",
+        )),
+    }
+}
+
+/// E650 for `--target wasi`: no C compiler for WebAssembly.
+fn no_wasi_compiler(tried: &str) -> Diag {
+    Diag::error(
+        "E650",
+        format!(
+            "`drics build --target wasi` needs a C compiler for WebAssembly, and none was found ({tried})"
+        ),
+        0,
+    )
+    .with_fix(
+        "install zig (https://ziglang.org; `brew install zig`, `snap install zig --classic` or `winget install zig.zig`), or set DRICS_WASI_CC to clang with a WASI sysroot",
+    )
+}
+
+/// What `drics build --target wasi` passes the C compiler. `setjmp` and `longjmp`, which the
+/// run-time library uses for a contract that fails while it is checked, need WebAssembly's
+/// exception handling (the standard `exnref` form, which wasmtime and node run); the stack is
+/// 64 MiB, the smallest stack native code gives `main`; `-s` leaves out names.
+const WASI_FLAGS: &[&str] = &[
+    "-mllvm",
+    "-wasm-enable-sjlj",
+    "-mllvm",
+    "-wasm-use-legacy-eh=false",
+    "-mexception-handling",
+    "-Wl,-z,stack-size=67108864",
+    "-s",
+];
+
 impl Compiler {
+    /// Compiles the C source `c` into the WebAssembly module `out` (WASI 0.1), at `opt`.
+    pub fn compile_wasi(&self, c: &str, out: &Path, opt: &str) -> Result<(), Diag> {
+        let rt = wasi_runtime_lib()?;
+        let mut cmd = Command::new(&self.program);
+        cmd.args(&self.args)
+            .args([
+                "-std=c11",
+                opt,
+                "-fno-strict-aliasing",
+                "-ffp-contract=off",
+                "-w",
+            ])
+            .args(WASI_FLAGS)
+            .arg("-o")
+            .arg(out)
+            .args(["-x", "c", "-", "-x", "none"])
+            .arg(&rt)
+            .arg("-lm");
+        self.run(cmd, c)
+    }
+
     /// The first line of `--version`, recorded in the build's output.
     pub fn version(&self) -> String {
         Command::new(&self.program)
@@ -168,8 +252,13 @@ impl Compiler {
                 NATIVE_LIBS
                     .iter()
                     .filter(|a| !debug || !STRIP_DEBUG.contains(a)),
-            )
-            .stdin(Stdio::piped())
+            );
+        self.run(cmd, c)
+    }
+
+    /// Runs `cmd` with the C source on its standard input; E652 when it fails.
+    fn run(&self, mut cmd: Command, c: &str) -> Result<(), Diag> {
+        cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = cmd
@@ -217,6 +306,10 @@ const NATIVE_LIBS: &[&str] = &[
 /// inside `drics` itself (0.9.25, G3 row 9a). Before, `drics` held the absolute path where
 /// cargo had built it, so two builds in two directories made two different binaries.
 static RUNTIME: &[u8] = include_bytes!(env!("DRICS_RT_LIB"));
+
+/// The same library built for `wasm32-wasip1`, for `drics build --target wasi` (0.9.29);
+/// empty when this `drics` was built without that Rust target (build.rs).
+static RUNTIME_WASI: &[u8] = include_bytes!(env!("DRICS_RT_WASI_LIB"));
 
 /// The SHA-256 of `RUNTIME`, in hex, computed once.
 pub fn runtime_sha256() -> &'static str {
@@ -280,10 +373,45 @@ pub fn runtime_lib_in(dir: &std::path::Path) -> Result<PathBuf, Diag> {
     runtime_lib_at(dir, vec![])
 }
 
-fn runtime_lib_at(dir: &std::path::Path, mut notes: Vec<String>) -> Result<PathBuf, Diag> {
-    let name = "libdrics_rt.a";
+fn runtime_lib_at(dir: &std::path::Path, notes: Vec<String>) -> Result<PathBuf, Diag> {
+    library_at(dir, "libdrics_rt.a", RUNTIME, runtime_sha256(), notes)
+}
+
+/// `libdrics_rt_wasi.a`, the run-time library of `drics build --target wasi`, written next to
+/// the native one (the cache directory is named after the native library's hash, and both
+/// come from the same build of `drics`). E654 when this `drics` carries none.
+pub fn wasi_runtime_lib() -> Result<PathBuf, Diag> {
+    if RUNTIME_WASI.is_empty() {
+        return Err(Diag::error(
+            "E654",
+            "this `drics` was built without the WebAssembly run-time library, so `drics build --target wasi` cannot link",
+            0,
+        )
+        .with_fix(
+            "build `drics` again after `rustup target add wasm32-wasip1`, or use a release of `drics` that has it",
+        ));
+    }
+    static HEX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let sha = HEX.get_or_init(|| sha256_hex(RUNTIME_WASI));
+    library_at(
+        &runtime_cache_dir(),
+        "libdrics_rt_wasi.a",
+        RUNTIME_WASI,
+        sha,
+        vec![],
+    )
+}
+
+/// The library `bytes` as `dir/name`: the file there if its SHA-256 is `sha`, else written.
+fn library_at(
+    dir: &std::path::Path,
+    name: &str,
+    bytes: &[u8],
+    sha: &str,
+    mut notes: Vec<String>,
+) -> Result<PathBuf, Diag> {
     let path = dir.join(name);
-    if std::fs::read(&path).is_ok_and(|b| sha256_hex(&b) == runtime_sha256()) {
+    if std::fs::read(&path).is_ok_and(|b| sha256_hex(&b) == sha) {
         return Ok(path);
     }
     // Written under a name of its own, then renamed, so that builds running at the same
@@ -293,7 +421,7 @@ fn runtime_lib_at(dir: &std::path::Path, mut notes: Vec<String>) -> Result<PathB
     let n = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = dir.join(format!("{name}.{}.{n}.tmp", std::process::id()));
     let written = std::fs::create_dir_all(dir)
-        .and_then(|()| std::fs::write(&tmp, RUNTIME))
+        .and_then(|()| std::fs::write(&tmp, bytes))
         .and_then(|()| std::fs::rename(&tmp, &path));
     match written {
         Ok(()) => Ok(path),
@@ -305,7 +433,7 @@ fn runtime_lib_at(dir: &std::path::Path, mut notes: Vec<String>) -> Result<PathB
             ));
             let mut d = Diag::error(
                 "E653",
-                "`drics build` cannot find its run-time library, `libdrics_rt.a`",
+                format!("`drics build` cannot find its run-time library, `{name}`"),
                 0,
             );
             for n in notes {
@@ -348,7 +476,7 @@ fn print_cli(d: &Diag) {
     eprint!("{s}");
 }
 
-/// `drics build <file.drc> [-o OUT] [-O0..-O3] [-g] [--release] [--emit-c]`. `-g` (0.9.23)
+/// `drics build <file.drc> [-o OUT] [-O0..-O3] [-g] [--release] [--emit-c] [--target native|wasi]`. `-g` (0.9.23)
 /// adds `#line` directives to the C and builds with the C compiler's `-g`, so gdb, lldb and
 /// perf show `.drc` files and lines. `args` are the
 /// words after `build`. `--release` is the release profile of contracts (RFC 0010, Section
@@ -359,6 +487,7 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, locked: bool, usage: 
     let mut out = None;
     let mut opt = "-O2";
     let mut debug = false;
+    let mut wasi = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match *a {
@@ -371,6 +500,20 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, locked: bool, usage: 
             },
             o if OPT_LEVELS.contains(&o) => opt = o,
             "-g" => debug = true,
+            "--target" => match it.next() {
+                Some(&"wasi") => wasi = true,
+                Some(&"native") => wasi = false,
+                Some(t) => {
+                    eprintln!(
+                        "error: unknown target `{t}`: the targets are `native` (the default) and `wasi`\n\n{usage}"
+                    );
+                    return ExitCode::from(2);
+                }
+                None => {
+                    eprintln!("error: --target needs a value: `native` or `wasi`\n\n{usage}");
+                    return ExitCode::from(2);
+                }
+            },
             o if o.starts_with('-') && o.len() > 1 => {
                 eprintln!("error: unknown option `{o}`\n\n{usage}");
                 return ExitCode::from(2);
@@ -440,6 +583,29 @@ pub fn command(args: &[&str], emit_c: bool, release: bool, locked: bool, usage: 
             return ExitCode::from(2);
         }
         eprintln!("wrote {out} (C, from `drics build`)");
+        return ExitCode::SUCCESS;
+    }
+    if wasi {
+        if debug {
+            eprintln!("error: `-g` is not supported with `--target wasi` yet\n\n{usage}");
+            return ExitCode::from(2);
+        }
+        let out = out.unwrap_or(format!("{stem}.wasm"));
+        let cc = match find_wasi_compiler() {
+            Ok(cc) => cc,
+            Err(d) => {
+                print_cli(&d);
+                return ExitCode::from(2);
+            }
+        };
+        if let Err(d) = cc.compile_wasi(&c, Path::new(&out), opt) {
+            print_cli(&d);
+            return ExitCode::from(2);
+        }
+        eprintln!(
+            "built {out} (WebAssembly, WASI 0.1; {opt}, with {})",
+            cc.version()
+        );
         return ExitCode::SUCCESS;
     }
     let out = out.unwrap_or(if cfg!(windows) {

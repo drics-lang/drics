@@ -28,6 +28,13 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Native and VM
 
+- **WebAssembly** (0.9.29, on the `wasm` branch): `drics build FILE --target wasi` builds a
+  WASI 0.1 module from the same C, with `zig cc` (or `DRICS_WASI_CC`) and a run-time library
+  built for `wasm32-wasip1`, carried inside `drics`. It prints and exits as `drics run` does, run-time
+  errors and contracts included; about 90 KB for a small program. New error E654 (no
+  WebAssembly run-time library in this `drics`). The native fuzzer compares WebAssembly too
+  (`DRICS_FUZZ_WASM=1`). The first step of the web and edge targets.
+
 - Maps: one walk to insert, B-tree deletion instead of a rebuild (RFC 0013 stage 1).
 - Native: records and tuples of up to eight words are flat structs (was four); records, enum
   values and map nodes up to 128 bytes from free lists; Int printing by hand; strings grown in

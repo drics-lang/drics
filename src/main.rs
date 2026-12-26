@@ -93,6 +93,7 @@ usage:
                                                       capabilities and build fails (E276) if drics.lock
                                                       is missing or would change
   drics build <file.drc> [-o OUT] [-O0|-O1|-O2|-O3] [-g] [--release] [--emit-c]
+              [--target native|wasi]
                                                       early stage (RFC 0010, stage 3): compile to a
                                                       native binary through C, with the C compiler in
                                                       DRICS_CC, else cc, gcc, clang or zig cc; scalars,
@@ -105,7 +106,10 @@ usage:
                                                       -o, else to FILE.c
                                                       -g adds debug information (DWARF) that maps
                                                       the machine code to .drc lines, for gdb,
-                                                      lldb and perf
+                                                      lldb and perf;
+                                                      --target wasi builds a WebAssembly module
+                                                      (WASI 0.1, FILE.wasm) with zig cc or
+                                                      DRICS_WASI_CC, for wasmtime, node and the edge
   drics lsp [--stdio]                                 a language server for editors (LSP on stdin and
                                                       stdout); it never runs or writes anything
   drics mcp [--root DIR] [--write]                    a Model Context Protocol server for AI agents
@@ -156,6 +160,8 @@ struct Opts {
     edition: Option<String>,
     /// `drics build --emit-c`: write the C, do not compile it.
     emit_c: bool,
+    /// `drics build --target native|wasi` (0.9.29).
+    target: Option<String>,
     /// `--locked` (RFC 0012, A.5): drics.lock must exist and not change (E276).
     locked: bool,
     /// `drics capabilities --deps` (RFC 0012, A.6): one row per dependency.
@@ -232,7 +238,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
             }
             "--allow" | "--code" | "--record" | "--fakes" | "--seed" | "--clock" | "--cases"
             | "--only" | "--filter" | "-j" | "--coverage-out" | "--format" | "--profile-out"
-            | "--edition" | "--path" | "--git" | "--rev" | "--advisories" => {
+            | "--edition" | "--path" | "--git" | "--rev" | "--advisories" | "--target" => {
                 let Some(v) = it.next() else {
                     return Err(format!("{a} needs a value"));
                 };
@@ -244,6 +250,7 @@ fn parse_args(args: Vec<String>) -> Result<Opts, String> {
                     "--git" => o.dep_git = Some(v),
                     "--rev" => o.dep_rev = Some(v),
                     "--advisories" => o.advisories = Some(v),
+                    "--target" => o.target = Some(v),
                     "--record" => o.record = Some(v),
                     "--fakes" => o.fakes = Some(v),
                     "--seed" => o.seed = Some(v),
@@ -401,6 +408,7 @@ fn cli_main() -> ExitCode {
             ("--likely", opts.likely),
             ("--edition", opts.edition.is_some()),
             ("--emit-c", opts.emit_c),
+            ("--target", opts.target.is_some()),
             ("--locked", opts.locked),
             ("--deps", opts.deps),
             ("--path", opts.dep_path.is_some()),
@@ -511,7 +519,10 @@ fn cli_main() -> ExitCode {
         }
         ["fix", _] => only("fix", &["--code", "--dry-run", "--check", "--likely"]),
         ["fmt", ..] => only("fmt", &["--check", "--diff"]),
-        ["build", ..] => only("build", &["--emit-c", "--release", "--locked", "--offline"]),
+        ["build", ..] => only(
+            "build",
+            &["--emit-c", "--release", "--locked", "--offline", "--target"],
+        ),
         ["check", _] => only("check", &["--locked", "--offline"]),
         ["capabilities", _] if opts.diff => {
             only("capabilities --diff", &["--diff", "--locked", "--offline"])
@@ -629,7 +640,11 @@ fn cli_main() -> ExitCode {
             opts.likely,
         ),
         ["build", args @ ..] => {
-            drics::native::command(args, opts.emit_c, opts.release, opts.locked, USAGE)
+            let mut args = args.to_vec();
+            if let Some(t) = &opts.target {
+                args.extend(["--target", t.as_str()]);
+            }
+            drics::native::command(&args, opts.emit_c, opts.release, opts.locked, USAGE)
         }
         ["update", path, names @ ..] => update(path, names),
         ["vendor", path] => vendor(path, opts.check),
