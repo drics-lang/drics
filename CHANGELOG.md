@@ -46,6 +46,9 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Fixes
 
+- `std.proc`: when the machine is short of memory, starting the `kill` that ends a finished
+  program's process group could fail, and a background process it started kept running. The
+  start is now tried again (TASKS.md X04).
 - F-19: a label beside an effect variable in a written `uses` no longer hides what the variable
   takes (the Rust checker accepted an ill-typed function literal).
 - A checker crash on a variant starting with a non-ASCII letter.

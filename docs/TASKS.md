@@ -68,8 +68,8 @@ same). `blocked` tasks are counted as todo.
 | I · IoT and embedded | 10 | 0 | 0 | 10 | 0% |
 | R · Robotics | 7 | 0 | 0 | 7 | 0% |
 | C · Community and starter tasks | 22 | 0 | 0 | 22 | 0% |
-| X · Bugs | 4 | 3 | 0 | 1 | 75% |
-| **All** | **157** | **7** | **5** | **145** | **4%** |
+| X · Bugs | 4 | 3 | 1 | 0 | 75% |
+| **All** | **157** | **7** | **6** | **144** | **4%** |
 
 This counts only the work still ahead (and today's bug fixes). What Drics already has (the language
 core, the checker, the VM, the native compiler through C at about Go's speed, 16 `std` modules
@@ -1228,11 +1228,12 @@ Every bug found while working is a task here, with the next free ID, in the pull
 - **Start here:** bench/timers/RUNNING.md, tests/vm_fuzz.rs.
 
 ### X04 · `a_background_process_that_closed_its_output_ends_with_the_call` failed once under load
-- **Status:** todo · **Release:** next 0.9.x · **Size:** S · **Depends on:** none · **Approval:** no (unless the fix changes `std.proc`'s behavior) · **Issue:** none yet
+- **Status:** review (branch `x04-proc-kill`, needs Hardik's approval: security code) · **Release:** next 0.9.x · **Size:** S · **Depends on:** none · **Approval:** yes (`std.proc`'s group kill is security code) · **Issue:** none yet
 - **Why:** found while doing D01 (December 26, 2026): it failed once in a full `cargo test` with the machine at load 12 (DricsBench running), then passed 5 of 5 times alone and in its file. A test that fails sometimes hides real failures.
 - **What:** find whether the 5-second wait for the background `sleep` to die is too short under load, or whether `std.proc`'s group kill can race with the child's `&`; fix the cause, not the wait, if it is a race.
 - **Done when:** the test passes 200 times in a row under `stress`-like load (for example while `cargo build` runs), or the cause is recorded here.
 - **Start here:** tests/proc.rs (`a_background_process_that_closed_its_output_ends_with_the_call`), src/std/proc.drc and the run-time's process code.
+- **Found (Dec 26):** not reproduced: 0 failures in 200 runs of the test one after another with 10 busy CPU loops, and 0 in 60 runs of the whole proc test file. The likely cause is in `kill_group` (src/stdproc.rs): it starts `/bin/kill` to kill the group and ignored a failure to start it; the machine was short of memory that day (171 out-of-memory lines in the kernel log), and a failed start leaves the background process running. Fix on the branch: try starting `kill` up to six times (5 to 160 ms apart). A stronger fix, calling `kill(2)` directly, needs unsafe code: for Hardik to decide.
 
 ---
 

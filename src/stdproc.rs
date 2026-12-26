@@ -305,7 +305,9 @@ pub fn check(c: &Command, grants: Option<&Grants>) -> Result<(), Failure> {
 /// Kills the child's whole process group (it leads one: `process_group(0)`), then the child.
 /// The standard library cannot signal a group, so this runs the system's `kill` by its
 /// absolute path, never through `PATH` or a shell. A group's id is not reused while a member
-/// of it lives, so this cannot reach an unrelated process.
+/// of it lives, so this cannot reach an unrelated process. Starting `kill` can fail when the
+/// machine is short of memory or processes; it is tried again a few times, because a failure
+/// would leave the group running (TASKS.md X04).
 fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     {
@@ -314,13 +316,21 @@ fn kill_group(child: &mut Child) {
             .map(Path::new)
             .find(|p| executable(p))
         {
-            let _ = std::process::Command::new(kill)
-                .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-                .env_clear()
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            let mut pause = Duration::from_millis(5);
+            for _ in 0..6 {
+                let started = std::process::Command::new(kill)
+                    .args(["-s", "KILL", "--", &format!("-{}", child.id())])
+                    .env_clear()
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                if started.is_ok() {
+                    break;
+                }
+                std::thread::sleep(pause);
+                pause *= 2;
+            }
         }
     }
     let _ = child.kill();
