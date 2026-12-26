@@ -556,7 +556,7 @@ def build_prompt(task):
     req = [] if task.get("must_be_pure") else (task.get("required_uses") or [])
     uses = f" uses {', '.join(req)}" if req else ""
     examples = "\n".join(
-        f"    {fn['name']}({', '.join(e['args'])}) == {e['expected']}"
+        example_line(task, e)
         for e in task["examples"][:SHOWN_EXAMPLES] if "$DIR" not in "".join(e["args"]))
     if not examples:
         examples = "    (this task reads files prepared by the test harness; see the description)"

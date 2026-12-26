@@ -1,6 +1,8 @@
 # RFC 0003: Web, UI and package capabilities: one codebase for server, browser and mobile
 
-- **Status:** draft
+- **Status:** draft. **Staging note, December 26, 2026:** 1.0 now covers every field (PLAN.md, "The 1.0
+  scope"), so Parts B and C below are 1.0 work too, in small 0.9.x steps; where this RFC says 2.0, read
+  "after Part A". The order of steps proposed for the web is in docs/research/full-stack.md, Section 8.
 - **Area:** language, standard library, tooling, registry
 - **Edition:** no. Nothing existing changes meaning. The RFC adds a built-in bound (`Wire`), an
   attribute (`#[server]`), standard-library modules (`http`, `sql`, `ui`), manifest fields and error codes.

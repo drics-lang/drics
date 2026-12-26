@@ -66,6 +66,10 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 โ
   frontend, mobile and desktop, AI/ML, IoT, robotics), with few tokens, security and ease of
   learning as goals. Until then releases are small 0.9.x steps and there is no beta. PLAN.md
   ("The 1.0 scope"), PRODUCTION.md ยง1, review A4, gate G3 and the community plan are updated.
+- Research: `docs/research/full-stack.md`, the problems of building and deploying full-stack apps
+  today and 20 proposals for Drics, ranked, with an order of 0.9.x steps and a reference app ("Crew",
+  a small team task tracker). RFC 0003 notes that its Parts B and C are now 1.0 work.
+- DricsBench: the tier-1 prompt shows an example that a contract stops (task 086 crashed before).
 
 ## 0.9.25: December 24, 2026
 
