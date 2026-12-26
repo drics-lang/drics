@@ -42,7 +42,9 @@ test "a basket of one" {
 says `uses Io`, so it may print and nothing else.
 
 > **Status: prototype.** Drics 0.9.25 is for evaluation, not production: there are no releases
-> yet, and the language may change before 1.0. Progress toward 1.0 is tracked in
+> yet, and the language may change before 1.0. Drics 1.0 will cover every field: backend, web
+> frontend, mobile and desktop, AI/ML, IoT and robotics ([PLAN.md](docs/PLAN.md), "The 1.0 scope").
+> Until then releases are small 0.9.x steps, with no beta. Progress is tracked in
 > [docs/gates/G3.md](docs/gates/G3.md).
 
 ## Why Drics
@@ -132,13 +134,15 @@ cargo test                                                  # the prototype's ow
 
 | Area | State |
 |---|---|
-| Checker, VM, interpreter | Working; 741 tests in CI on Linux and Windows |
+| Checker, VM, interpreter | Working; 743 tests in CI on Linux and Windows |
 | Native compiler (`drics build`) | Working; checked against the VM by differential fuzzing |
 | Standard library | 16 modules: text, JSON, CSV, regex, time, files, HTTP client and server, TCP, processes and more |
 | Packages | Path and git dependencies, grants, `drics.lock`, vendoring, `add`, `audit`, `semver`; no public registry yet |
 | Editors and agents | `drics lsp` and `drics mcp` |
 | Formal proofs | The effect system's soundness, proved in Lean ([proofs/](proofs/)) |
-| Toward 1.0 | Long fuzzing and soak runs, an external security audit, a 200-task AI benchmark: [G3](docs/gates/G3.md) |
+| WebAssembly | `drics build --target wasi` works on the `wasm` branch (same output as the VM, about 90 KB for a small program); it ships in 0.9.29, after the private preview |
+| Web, mobile, AI/ML, IoT, robotics | Planned, all for 1.0: the order of steps for full-stack web is in [docs/research/full-stack.md](docs/research/full-stack.md), the designs in RFCs [0003](rfcs/0003-web-and-ui.md) to [0006](rfcs/0006-python-interop-and-tensors.md) |
+| Toward 1.0 | Long fuzzing and soak runs, an external security audit, the 200-task AI benchmark (running), and every field above: [G3](docs/gates/G3.md) |
 
 ## A longer example
 
