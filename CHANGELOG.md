@@ -55,6 +55,10 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Docs and project
 
+- **docs/TASKS.md**: the master task list to 1.0, 156 tasks in 13 tracks (quality, AI benchmark,
+  backend, web, tools, performance, security, mobile, AI/ML, IoT, robotics, community, bugs), each
+  with status, release, size, dependencies, approval, why, what, done-when and where to start. It
+  is the source of truth while GitHub hides issues opened from the maintainer's account.
 - The website, https://drics.neodrics.com, built from these docs by a Drics program.
 - README rewritten as a short front page; the language tour moved to `docs/guide/language.md`;
   `docs/BENCHMARKS.md`; the logo and its guide.

@@ -5,6 +5,8 @@ implement. These rules come from docs/PRODUCTION.md, Section 11. Read that secti
 
 ## Before you change anything
 
+- Work from `docs/TASKS.md`: take the next task in order, set its status in the same change, and
+  add any bug you find as a new task in track X.
 - Find the issue, RFC (`rfcs/`) or plan section that the change implements, and cite it in your summary.
   If there is none and the change is more than a bug fix, draft an RFC from `rfcs/0000-template.md`
   instead of writing code.

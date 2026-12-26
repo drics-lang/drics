@@ -5,6 +5,9 @@ and every rule below exists to keep the language trustworthy.
 
 ## Before you start
 
+- **What to work on:** [docs/TASKS.md](docs/TASKS.md) lists every task to 1.0, in order, with its
+  status and a full description. Take the next `todo` task whose dependencies are done, and follow
+  "How to take a task" there.
 - **Bugs:** open an issue with the bug form. A program of a few lines that shows the problem, and
   the output of `drics --version`, is the most useful thing you can send.
 - **Security problems:** never in a public issue. See [SECURITY.md](SECURITY.md).

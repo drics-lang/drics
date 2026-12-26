@@ -130,6 +130,7 @@ cargo test                                                  # the prototype's ow
 | [Design plan](docs/PLAN.md), [RFCs](rfcs/) | Why the language is the way it is |
 | [Version history](CHANGELOG.md) | What changed in each version |
 | [Making Drics first](docs/RANK-1.md) | The scorecard (how Drics ranks, measured) and the SMART plan to improve it |
+| [Tasks to 1.0](docs/TASKS.md) | Every task to 1.0, with status and description: pick the next one here |
 
 ## Project status
 
