@@ -1,7 +1,7 @@
 # Welcome message for contributors
 
 **Status: draft.** Hardik sends or posts it, at the time Hardik chooses (the private preview, then the
-public beta). Before sending:
+public opening). Before sending:
 
 - **Website:** live at https://drics.neodrics.com (also https://drics.pages.dev) since
   December 25, so the link below works.

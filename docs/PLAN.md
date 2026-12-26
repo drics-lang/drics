@@ -6,12 +6,33 @@
 
 ## 1. Goal
 
-One language for backend, frontend, mobile and desktop apps, command-line tools, AI and machine learning, and robotics (Section 4.8 says what each needs). **Drics 1.0 targets servers and command-line tools**; web and mobile follow in 2.0, and AI/ML and robotics in 3.0 (review A4). The language is:
+One language for backend, frontend, mobile and desktop apps, command-line tools, AI and machine learning, and robotics (Section 4.8 says what each needs). **Drics 1.0 covers all of these fields**: backend and command-line tools, web frontend, mobile and desktop apps, AI and machine learning, IoT and robotics (Hardik's decision of December 26, 2026, which replaces review A4's servers-only 1.0; see "The 1.0 scope" below). Until every field is ready, releases stay small 0.9.x steps (0.9.26, 0.9.27, …), and there is no beta. The language is:
 
 1. **Easy to read and write, for people and for AI.** It has a small grammar, one obvious way to do each thing, and no hidden behavior.
 2. **Fast and light.** It compiles ahead of time to native code or WebAssembly, with no virtual machine, a small runtime, and no stop-the-world pauses.
 3. **Safe by default.** Memory safety, no null, no exceptions, overflow checks, and side effects that are visible in every signature.
 4. **Checkable.** Contracts state what code promises, and the toolchain checks them: at run time at first, and by proof where it matters.
+
+### The 1.0 scope (decision of December 26, 2026)
+
+Hardik's words: "we go in 1.0 when we have a all ready not only backend so till that do not enter in
+beta also keep incression micro steps version". So:
+
+- **One language for every field.** 1.0 ships only when Drics is usable for backend services, web
+  frontends (the work people do today with React, Next.js or Blazor), mobile and desktop apps (today
+  Swift, SwiftUI, Kotlin and Jetpack Compose), AI and machine learning, IoT and embedded devices, and
+  robotics. Phases 1 to 7 below are all 1.0; only Phase 8 (self-hosting, proofs) comes after.
+- **Few tokens.** Code and the messages between Drics and AI models (prompts, tool calls,
+  diagnostics, model APIs) should take as few tokens as possible. DricsBench measures it (cost per
+  task against Python and Go) and every field adds its own tasks.
+- **Secure, compact, easy.** Effects and capabilities on every target, small binaries, one obvious
+  way to do each thing, and a language that people from any of these communities can learn quickly.
+- **Versions.** Every release is one small step: 0.9.26, 0.9.27, … (SemVer allows 0.9.100 and up).
+  No 1.0.0-beta until every field above is ready and Hardik says so. Earlier decisions that named the
+  G3 candidate 1.0.0-beta.1 wait for that point.
+- **The language stays frozen** (no new syntax) except what the standard library or a new field needs
+  and Hardik approves, field by field, through the RFCs: 0003 (web and UI), 0004 (embedded and
+  real-time), 0005 (FFI and robotics), 0006 (Python interop and tensors).
 
 ### Non-goals
 
@@ -113,10 +134,10 @@ The prototype in this folder implements the core of 4.1 to 4.3: since 0.5 that i
 
 | Platform | Output | UI and access |
 |---|---|---|
-| Linux, macOS, Windows (1.0) | Native executable through LLVM; Cranelift for debug builds | Standard library: files, processes, sockets, HTTP |
-| Backend and edge (1.0) | Native, or a WASI 0.3 component | `server` blocks, built-in HTTP and SQL clients |
-| Web (2.0) | Core Wasm through LLVM, plus a generated JavaScript bridge | A `view` UI layer that renders to the DOM |
-| iOS, Android (2.0) | Native library through LLVM | The same `view` layer mapped to SwiftUI and Jetpack Compose, or a custom renderer as in Flutter |
+| Linux, macOS, Windows | Native executable through LLVM; Cranelift for debug builds | Standard library: files, processes, sockets, HTTP |
+| Backend and edge | Native, or a WASI 0.3 component | `server` blocks, built-in HTTP and SQL clients |
+| Web | Core Wasm through LLVM, plus a generated JavaScript bridge | A `view` UI layer that renders to the DOM |
+| iOS, Android | Native library through LLVM | The same `view` layer mapped to SwiftUI and Jetpack Compose, or a custom renderer as in Flutter |
 
 Every platform calls native code through a **C ABI foreign function interface**, which arrives in Phase 2 behind the `Unsafe` effect (review A2). The Swift, Kotlin and JavaScript bridges build on it.
 
@@ -133,10 +154,11 @@ without a garbage collector, and one type system end to end.
 |---|---|---|---|---|
 | **Backend** | Fast I/O, concurrency, databases, HTTP, small deployments | Lightweight tasks, `server` blocks, SQL and HTTP clients, static binaries, WASI components | Effects show which code touches the database or network; capability sandboxing of dependencies | 1.0 |
 | **Command-line tools** | Fast start-up, single binary, files and processes | Native binaries with no runtime to install | No garbage-collector or VM start-up cost | 1.0 |
-| **Frontend (web)** | DOM access, small bundles, fast first load | Wasm through LLVM, generated JavaScript bridge, then the `view` layer | Types and validation shared with the backend, with no duplicated code | 2.0 |
-| **App development (mobile, desktop)** | Native look, battery and memory efficiency, store rules (no JIT on iOS) | Ahead-of-time native code, Swift and Kotlin bindings, then `view` on mobile and desktop | Reference counting gives steady memory use and no collector pauses during animation | 2.0 |
-| **AI and machine learning** | Tensors, GPUs, automatic differentiation, and above all the Python ecosystem | Python interop first (call PyTorch and NumPy, and export Drics functions to Python), then a `Tensor<F32, [B, N]>` type with shapes checked at compile time, automatic differentiation, and GPU kernels through LLVM's NVPTX and AMDGPU targets or MLIR | Shape errors become compile errors; effects keep model code pure and reproducible; production inference ships without a Python runtime | 3.0 (interop in 2.x) |
-| **Robotics** | Real-time control loops, determinism, embedded chips, ROS 2, sensor and unit safety | A real-time profile in which marked functions cannot allocate, lock or block; units of measure (`Meters`, `Seconds`, `Radians`) checked by the compiler; `core` on ARM Cortex-M and RISC-V; ROS 2 bindings through the C FFI | No collector pauses, frees are deterministic, and contracts on control code can be proved | 3.0 |
+| **Frontend (web)** | DOM access, small bundles, fast first load | Wasm through LLVM, generated JavaScript bridge, then the `view` layer | Types and validation shared with the backend, with no duplicated code | 1.0 |
+| **App development (mobile, desktop)** | Native look, battery and memory efficiency, store rules (no JIT on iOS) | Ahead-of-time native code, Swift and Kotlin bindings, then `view` on mobile and desktop | Reference counting gives steady memory use and no collector pauses during animation | 1.0 |
+| **AI and machine learning** | Tensors, GPUs, automatic differentiation, and above all the Python ecosystem | Python interop first (call PyTorch and NumPy, and export Drics functions to Python), then a `Tensor<F32, [B, N]>` type with shapes checked at compile time, automatic differentiation, and GPU kernels through LLVM's NVPTX and AMDGPU targets or MLIR | Shape errors become compile errors; effects keep model code pure and reproducible; production inference ships without a Python runtime | 1.0 |
+| **Robotics** | Real-time control loops, determinism, embedded chips, ROS 2, sensor and unit safety | A real-time profile in which marked functions cannot allocate, lock or block; units of measure (`Meters`, `Seconds`, `Radians`) checked by the compiler; `core` on ARM Cortex-M and RISC-V; ROS 2 bindings through the C FFI | No collector pauses, frees are deterministic, and contracts on control code can be proved | 1.0 |
+| **IoT** | Small devices, low power, secure updates, sensor protocols (MQTT, BLE) | `core` without an allocator on microcontrollers, WASI on gateways, compact messages | Effects show which code talks to the network or the hardware; a device firmware can be denied `Net` entirely | 1.0 |
 | **AI agents and tool use** | Calling model APIs, sandboxing generated code | HTTP and JSON in `std`; effects and capabilities | Code an AI writes can be run with only the capabilities that you grant, such as no `Net` and no `File` | 1.0 |
 
 Three features exist only for these fields, and each is added only when its field's phase starts:
@@ -174,19 +196,19 @@ source ─► lexer ─► parser ─► AST ─► name resolution ─► type 
 ## 6. Roadmap
 
 Drics is built by Hardik with AI agents, so phases have no dates: each ends when its exit criteria are met
-(see [PRODUCTION.md](PRODUCTION.md), Sections 11 and 12). The "Size" column compares phases with each other only. **Phases 1 to 3 are Drics 1.0**; Phases 4 and 5
-are Drics 2.0, and start only if 1.0 has users; Phases 6 and 7 are Drics 3.0 (review A4).
+(see [PRODUCTION.md](PRODUCTION.md), Sections 11 and 12). The "Size" column compares phases with each other only. **Phases 1 to 7 are all Drics 1.0** (decision of December 26, 2026; review A4 had made 1.0
+Phases 1 to 3 only). Phases 4 to 7 can overlap with each other; each ships in small 0.9.x steps.
 
 | Phase | Deliverable | Exit criteria | Size |
 |---|---|---|---|
 | **0. Prototype** (done) | Interpreter: effects, contracts, `Result`/`?`, exhaustive `match`, tests, JSON errors | Examples run; 19 end-to-end tests pass | Done |
 | **1. Real front end** (in progress) | Static types with inference, generics, enums, closures with effect variables (**all done in prototype 0.5**), then fixed-width integers, modules, formatter, basic editor server | The prototype's examples type-check with no type errors left for run time; a 2,000-line program can be written in it | Medium |
 | **2. Native code** | Drics IR and its reference interpreter, Cranelift backend, thread-local reference counting with reuse, C FFI behind `Unsafe`, DWARF, `core`/`alloc`/`std` | Within 3x of Rust; no leaks under a leak checker; differential fuzzing finds no backend mismatch | Large |
-| **3. Backend platform (1.0)** | LLVM release builds, lightweight tasks with guard-paged stacks, structured concurrency, shared reference counts, HTTP server, SQL client, package manager with effect manifests | A REST API with a database, in production at a pilot user; comparable to Go and Swift on a public benchmark set | Large |
-| **4. Web (2.0)** | Wasm through LLVM, JSPI or the state-machine transform, JavaScript bridge, then the `view` layer for the DOM | A full-stack app sharing types between server and browser | Medium |
-| **5. Mobile (2.0)** | LLVM for iOS and Android, generated Swift and Kotlin bindings, then `view` on mobile | An app in both stores sharing its logic with the web version | Large |
-| **6. AI and ML (3.0)** | Python interop (both directions), `Tensor` with checked shapes, automatic differentiation, GPU kernels | A model trained in PyTorch served from a Drics binary with no Python; a small model trained in Drics on a GPU | Large |
-| **7. Robotics and embedded (3.0)** | `core` on ARM Cortex-M and RISC-V, the real-time profile, units of measure, ROS 2 bindings | A control loop that meets a 1 kHz deadline on a microcontroller with no allocation; a ROS 2 node in Drics | Large |
+| **3. Backend platform** | LLVM release builds, lightweight tasks with guard-paged stacks, structured concurrency, shared reference counts, HTTP server, SQL client, package manager with effect manifests | A REST API with a database, in production at a pilot user; comparable to Go and Swift on a public benchmark set | Large |
+| **4. Web** | Wasm through LLVM, JSPI or the state-machine transform, JavaScript bridge, then the `view` layer for the DOM | A full-stack app sharing types between server and browser | Medium |
+| **5. Mobile and desktop** | LLVM for iOS and Android, generated Swift and Kotlin bindings, then `view` on mobile | An app in both stores sharing its logic with the web version | Large |
+| **6. AI and ML** | Python interop (both directions), `Tensor` with checked shapes, automatic differentiation, GPU kernels | A model trained in PyTorch served from a Drics binary with no Python; a small model trained in Drics on a GPU | Large |
+| **7. Robotics, IoT and embedded** | `core` on ARM Cortex-M and RISC-V, the real-time profile, units of measure, ROS 2 bindings | A control loop that meets a 1 kHz deadline on a microcontroller with no allocation; a ROS 2 node in Drics | Large |
 | **8. Mature** | `own`/`borrow` optimizations, `proved` functions with SMT, self-hosted compiler | The compiler compiles itself; a critical library has proven contracts; within 1.5x of Rust with `own`/`borrow` in hot code | Large |
 
 ### The next four weeks

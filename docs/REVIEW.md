@@ -167,6 +167,11 @@ breadth.
 **Change:** **Drics 1.0 targets servers and command-line tools only** (Phases 1 to 3, about 18 to 24
 months). Web and mobile are 2.0. The `view` UI layer is a separate project that starts only if 1.0 has users.
 
+**Superseded on December 26, 2026** by Hardik's decision that 1.0 covers every field (backend, web,
+mobile and desktop, AI/ML, IoT, robotics), with no beta until then and small 0.9.x releases meanwhile
+(PLAN.md, "The 1.0 scope"). The risk this review named, breadth for a very small team, still holds:
+the answer is many small releases, each with its tests, rather than a shorter list.
+
 ### A5. Debugging (Minor)
 
 There is no mention of debuggers, stack traces or profilers.

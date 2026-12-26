@@ -26,18 +26,27 @@ going. [REVIEW.md](REVIEW.md) lists the design problems already fixed, and
 
 ## 1. What 1.0 is
 
-**Positioning.** Drics 1.0 is a language for **back-end services and command-line tools whose code is
-partly written by AI**. In such code you want to see, and limit, what each piece can touch. That is the
-one thing no mainstream language offers today, and effects make it possible.
+**Positioning.** Drics 1.0 is **one language for every field**: back-end services and command-line
+tools, web frontends, mobile and desktop apps, AI and machine learning, IoT and robotics, for code that is
+partly written by AI. In such code you want to see, and limit, what each piece can touch, and effects
+make that possible on every target. (Hardik's decision of December 26, 2026, which replaces the
+servers-only 1.0 of review A4; PLAN.md, "The 1.0 scope".)
 
 | In 1.0 | Not in 1.0 (later releases) |
 |---|---|
-| Linux, macOS and Windows; x86-64 and ARM64 | Web and mobile (2.0) |
-| HTTP server and client, JSON, SQL (PostgreSQL, SQLite), command-line parsing, logging | `view` UI layer (2.0) |
-| Lightweight tasks, structured concurrency, channels | AI/ML tensors, robotics real-time profile (3.0) |
-| C foreign function interface behind `Unsafe` | Proofs of user contracts (`proved`), self-hosting |
-| Package manager and registry with effect manifests | Freestanding and embedded targets |
-| Formatter, editor server, debugger support, test runner, docs generator | A REPL with hot reload |
+| Linux, macOS and Windows; x86-64 and ARM64 | Proofs of user contracts (`proved`) |
+| HTTP server and client, JSON, SQL (PostgreSQL, SQLite), command-line parsing, logging | Self-hosting (the compiler in Drics) |
+| Lightweight tasks, structured concurrency, channels | A REPL with hot reload |
+| C foreign function interface behind `Unsafe` | |
+| Package manager and registry with effect manifests | |
+| Formatter, editor server, debugger support, test runner, docs generator | |
+| Web: Wasm with a JavaScript bridge, the `view` UI layer, `#[server]` functions (RFC 0003) | |
+| Mobile and desktop: iOS and Android libraries, Swift and Kotlin bindings, `view` on mobile | |
+| AI and ML: Python interop, shape-checked tensors (RFC 0006) | |
+| IoT, embedded and robotics: `core` on microcontrollers, the real-time profile, units, ROS 2 (RFCs 0004, 0005) | |
+
+**Releases until then** are small 0.9.x steps (0.9.26, 0.9.27, …). There is no beta until every row
+above is ready and Hardik says so.
 
 **Users at launch.** Three pilot users or projects, found during Phase 2, each running one Drics service
 in production for at least three months before 1.0 is declared.
@@ -293,8 +302,8 @@ So AI support is a product requirement, not an extra:
 - **Libraries the project maintains for 1.0:** HTTP (server and client), JSON, PostgreSQL, SQLite,
   command-line parsing, logging, metrics, testing utilities, time and dates, and cryptography through the
   FFI to a vetted library rather than a new implementation.
-- **Interop:** C first (1.0), then generated bindings for Python (2.x, for AI/ML), Swift, Kotlin and
-  TypeScript (2.0).
+- **Interop:** C first, then generated bindings for Python (for AI/ML), Swift, Kotlin and TypeScript,
+  all in 1.0.
 - **Community:** a forum, a monthly release blog, office hours for pilot users, and a public roadmap.
 
 ---
@@ -448,7 +457,7 @@ Hardik owns every risk.
 | Effect soundness hole | Medium | High | Lean proof stalls; checker disagrees with the model | Simplify the rules; never ship unproved rule changes |
 | Reference counting too slow | Medium | High | Over 3x Rust at G2 | Reuse analysis, `own`/`borrow`, thread-local counts |
 | Supply-chain attack through the registry | Medium | High | Suspicious effect diffs | Effect manifests, trusted publishing, fast advisories |
-| Scope creep to 2.0 and 3.0 fields | High | High | Work started outside the 1.0 list | The 1.0 table in Section 1 is a hard limit |
+| Breadth: 1.0 covers every field (December 26, 2026) | High | High | A field with no tests, or a release step too big to review | Small 0.9.x steps, one field part at a time, each with its RFC and tests; no beta until every field is ready |
 | AI and CI costs exceed the budget | Medium | Medium | Spend over budget at a checkpoint | Cheaper models for routine work, CI caching, nightly-only heavy jobs |
 | Legal: name or CRA | Low | Medium | Trademark search; CRA guidance | Early legal review |
 

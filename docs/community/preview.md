@@ -12,8 +12,8 @@ by an agent. Dates and numbers in brackets are filled in on the day from the rea
 > Subject: Try Drics before anyone else?
 >
 > I'm building Drics, a programming language for people and AI agents working together, and
-> I'd like you to be one of the first [5–10] people to try it, before the public beta at the end
-> of January.
+> I'd like you to be one of the first [5–10] people to try it, before it opens to
+> everyone.
 >
 > What makes it different: every function says what it may do (read files, use the network,
 > run programs), the compiler checks it, and you can run a program with only the permissions
@@ -26,7 +26,7 @@ by an agent. Dates and numbers in brackets are filled in on the day from the rea
 >
 > Start here: https://github.com/drics-lang/drics, and this page: [link to this file on GitHub].
 >
-> Please don't post about it publicly until the beta. Thank you!
+> Please don't post about it publicly until it opens to everyone. Thank you!
 
 ## Setup
 
@@ -68,7 +68,7 @@ is the page to give it.
 - **It's a 0.9 prototype.** The language is frozen until 1.0, but details may still change before
   1.0, and there's no package registry yet (path and git dependencies work).
 - **Interpreter speed:** `drics run` is about Python's speed ([1.17]× CPython's time over 20
-  programs), slower on call-heavy code. A faster interpreter is planned for the beta (RFC 0014).
+  programs), slower on call-heavy code. A faster interpreter is planned (RFC 0014).
   Native code (`drics build`) is about Go's speed ([1.09]× Go's time).
 - **Ordered maps:** `Map` keeps keys sorted, so a program that does little but map lookups runs at
   about [2.4]× Go natively. An insertion-ordered `std.hashmap` follows right after the preview

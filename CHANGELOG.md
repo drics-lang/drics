@@ -62,6 +62,10 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 โ
 - The repositories are public on GitHub, in the `drics-lang` organization; CI on Linux and
   Windows, pinned to Rust 1.97.1; macOS removed (no runner available).
 - This file.
+- **The 1.0 scope** (Hardik's decision, December 26): 1.0 covers every field (backend, web
+  frontend, mobile and desktop, AI/ML, IoT, robotics), with few tokens, security and ease of
+  learning as goals. Until then releases are small 0.9.x steps and there is no beta. PLAN.md
+  ("The 1.0 scope"), PRODUCTION.md ยง1, review A4, gate G3 and the community plan are updated.
 
 ## 0.9.25: December 24, 2026
 
