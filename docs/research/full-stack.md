@@ -323,7 +323,7 @@ numbers continue from 0.9.26, which is frozen, and 0.9.27, the `std.hashmap` mer
 
 | Version | Step | Proposals |
 |---|---|---|
-| 0.9.28 | `Wire` derivation and the language-fixed JSON encoding (E233) | P1 |
+| 0.9.28 | ~~`Wire` derivation and the language-fixed JSON encoding (E233)~~ already there as the `Data` bound (0.9.11); approved December 26 and found done, so the steps below move up one | P1 |
 | 0.9.29 | Typed routes (E231, E232), handler `requires` as 400, `drics routes` (text and `--json`) | P2, P20 (part) |
 | 0.9.30 | `std.html` with escaping and `TrustedHtml` (E237); secure defaults (CSRF origin check, cookie flags, CSP, limits) | P3, P5 |
 | 0.9.31 | Embedded static assets with hashes; `drics new web` layout | P4, P20 |

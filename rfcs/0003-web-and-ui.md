@@ -277,6 +277,13 @@ fn save_todo(t: NewTodo) -> Result<Todo, AppError> uses Db
 
 ### B3. `Wire`: the shared types
 
+**December 26, 2026: `Wire` is `Data`.** The `Data` bound of 0.9.11 (Reference [types.bound.data])
+already is this bound: auto-derived for records and enums whose fields are `Data`, not for functions or
+opaque values, with one JSON encoding fixed by `std.json` (fields in declared order, enums as `"Tag"` or
+`{"Tag": payload}`, a missing `Option` key read as `None`, unknown keys ignored), and E105 naming the
+field that breaks it. So Drics keeps the one name `Data`, and where this RFC says `Wire` or E233, read
+`Data` and E105. What is left of this section is the binary RPC encoding and its hash (Part B).
+
 `Wire` joins the built-in bounds of RFC 0001 (`Eq`, `Ord`, `Key`). It is auto-derived: a record or enum is
 `Wire` if every field is `Wire`. Function types, `Shared<T>`, `Chan<T>`, `Scope` and capability types are
 not. `Wire` values have one JSON encoding, fixed by the language (field names as written; enums as

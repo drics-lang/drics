@@ -69,7 +69,11 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 - Research: `docs/research/full-stack.md`, the problems of building and deploying full-stack apps
   today and 20 proposals for Drics, ranked, with an order of 0.9.x steps and a reference app ("Crew",
   a small team task tracker). RFC 0003 notes that its Parts B and C are now 1.0 work.
+- The shared type of the web plan (`Wire`, approved) is the `Data` bound Drics already has; RFC
+  0003 says so, and no second name is added.
 - DricsBench: the tier-1 prompt shows an example that a contract stops (task 086 crashed before).
+- DricsBench: the Rust grader caps every rustc at 8 GB and builds tasks with huge test literals
+  without optimization (rustc -O used 10-12 GB on three tasks and took the machine down).
 
 ## 0.9.25: December 24, 2026
 
