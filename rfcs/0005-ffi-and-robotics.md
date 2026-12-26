@@ -1,6 +1,8 @@
 # RFC 0005: Effect-checked C interface, ROS 2 interop and robotics safety
 
-- **Status:** draft
+- **Status:** draft. **Staging, December 26, 2026:** 1.0 covers every field (PLAN.md, "The 1.0
+  scope"), so the phases this RFC names are all 1.0 work, in small 0.9.x steps; the tasks are track
+  R of docs/TASKS.md.
 - **Area:** language, standard library, tooling
 - **Edition:** no. Everything here is new: foreign declarations, `unsafe` blocks, three effect
   labels, and an extension of `with`.

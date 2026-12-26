@@ -1,6 +1,8 @@
 # RFC 0002: Concurrency through effects: colourless tasks, scopes, cancellation and supervision
 
-- **Status:** draft
+- **Status:** draft. **Staging, December 26, 2026:** 1.0 covers every field (PLAN.md, "The 1.0
+  scope"), so the phases this RFC names are all 1.0 work, in small 0.9.x steps; the tasks are track
+  B of docs/TASKS.md.
 - **Area:** language, standard library, runtime
 - **Edition:** no. Every program that checks today keeps its meaning. This RFC adds one effect label
   (`Task`), one internal inferred label (`Wait`), standard-library types and five error codes.

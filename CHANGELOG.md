@@ -55,6 +55,8 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Docs and project
 
+- RFCs 0002â€“0006 and PLAN.md's risk table restaged to the 1.0 scope of December 26, 2026: no field
+  is left for "2.0" or "3.0"; each RFC names its track in docs/TASKS.md. Designs are unchanged.
 - **docs/TASKS.md**: the master task list to 1.0, 156 tasks in 13 tracks (quality, AI benchmark,
   backend, web, tools, performance, security, mobile, AI/ML, IoT, robotics, community, bugs), each
   with status, release, size, dependencies, approval, why, what, done-when and where to start. It

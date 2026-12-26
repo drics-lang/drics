@@ -1,8 +1,8 @@
 # RFC 0003: Web, UI and package capabilities: one codebase for server, browser and mobile
 
-- **Status:** draft. **Staging note, December 26, 2026:** 1.0 now covers every field (PLAN.md, "The 1.0
-  scope"), so Parts B and C below are 1.0 work too, in small 0.9.x steps; where this RFC says 2.0, read
-  "after Part A". The order of steps proposed for the web is in docs/research/full-stack.md, Section 8.
+- **Status:** draft. **Staging, December 26, 2026:** 1.0 covers every field (PLAN.md, "The 1.0
+  scope"), so Parts A, B and C are all 1.0 work, in small 0.9.x steps, in that order. The web steps are
+  in docs/research/full-stack.md, Section 8, and the tasks in docs/TASKS.md (tracks B, W and M).
 - **Area:** language, standard library, tooling, registry
 - **Edition:** no. Nothing existing changes meaning. The RFC adds a built-in bound (`Wire`), an
   attribute (`#[server]`), standard-library modules (`http`, `sql`, `ui`), manifest fields and error codes.
@@ -18,11 +18,11 @@ signature, implemented as capabilities**, to fix four problems that every web st
 2. **Package capabilities** (1.0, Phase 3). A dependency cannot use `Net`, `File`, `Env` or `Unsafe` unless
    the application grants it, a grant can be narrowed to hosts or paths, and an upgrade that adds an
    effect fails the build. This is the supply-chain defense in PLAN 4.2, made precise.
-3. **Targets are capability sets** (2.0, Phase 4). Each target (server, web, iOS, Android, WASI) provides
+3. **Targets are capability sets** (1.0, Phase 4). Each target (server, web, iOS, Android, WASI) provides
    a set of effects. A function that uses `Db` cannot be compiled for the browser, and the error says so
    (E234). The same source tree therefore serves backend, browser and mobile, and the compiler, not
    folder conventions, decides what runs where.
-4. **A UI model where views are pure because the effect system proves it** (2.0, Phases 4 and 5). It is
+4. **A UI model where views are pure because the effect system proves it** (1.0, Phases 4 and 5). It is
    the Elm architecture: `view(model) -> View<Msg>` is pure, `update(model, msg)` is pure and returns
    commands as values, and only commands run effects. Pure views give state-preserving hot reload, time
    travel, server-side rendering and deterministic UI tests without extra machinery, and value
@@ -32,9 +32,10 @@ signature, implemented as capabilities**, to fix four problems that every web st
 browser or mobile code compiles to a typed request. Its `requires` contracts run on **both** sides: in the
 client for instant form feedback, and on the server as the security check.
 
-The parts are staged to match review A4: Part A (HTTP, SQL, package capabilities) is 1.0. Part B (Wasm,
-`#[server]`, the `ui` layer on the web) is 2.0, Phase 4. Part C (`ui` on mobile) is 2.0, Phase 5, and
-starts only if Phase 4 has users.
+All three parts are 1.0 (the decision of December 26, 2026, which supersedes review A4's staging),
+built in order: Part A (HTTP, SQL, package capabilities), then Part B (Wasm, `#[server]`, the `ui`
+layer on the web, Phase 4), then Part C (`ui` on mobile, Phase 5). Part C starts once Part B's
+reference app (Crew) runs, so the mobile design is checked against a web app people use.
 
 ## Motivation
 
@@ -220,7 +221,7 @@ Capslock reconstruct per-package authority by analysis or runtime wrapping, and 
 through ambient globals. Drics has no globals and no ambient authority (CORE_CALCULUS.md, Theorem 6),
 so the check is sound by construction, and it is the same check that already enforces `uses`.
 
-## Design, Part B (2.0, Phase 4): targets, Wasm, `#[server]` and the UI model
+## Design, Part B (1.0, Phase 4): targets, Wasm, `#[server]` and the UI model
 
 ### B1. Targets are capability sets
 
@@ -469,7 +470,7 @@ E240 to E269 are reserved for later web and UI features, and E275 to E299 for re
   and value semantics. The TC39 proposal is still early. Reference-counted sharing gives most of the same
   skipping with pure functions.
 - **Components with local state (React, SwiftUI `@State`, Compose `remember`).** Convenient, but hides
-  state in the framework and makes views impure. Rejected for 2.0. Nested `Model`/`Msg` pairs cover
+  state in the framework and makes views impure. Rejected for 1.0. Nested `Model`/`Msg` pairs cover
   reusable components, as in Elm and Lustre.
 - **An own renderer for mobile (Flutter, Compose Multiplatform on iOS).** Pixel-identical on every
   platform, but reimplements accessibility, text input and the native look. Kept as the fallback if the

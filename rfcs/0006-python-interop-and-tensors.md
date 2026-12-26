@@ -1,6 +1,8 @@
 # RFC 0006: Python interop, shape-checked tensors, differentiation and reproducible randomness
 
-- **Status:** draft
+- **Status:** draft. **Staging, December 26, 2026:** 1.0 covers every field (PLAN.md, "The 1.0
+  scope"), so every stage below is 1.0 work, in small 0.9.x steps, in the order given; the tasks are
+  track L of docs/TASKS.md.
 - **Area:** language, standard library, runtime
 - **Edition:** no. Everything here is new syntax or new built-ins; no existing program changes meaning.
   Two built-in effect labels are added (`Python`, `Accel`), which is a trusted-base change (see
@@ -24,7 +26,7 @@ models are researched. Five parts, each usable alone:
    effect is the only source of entropy, and an *effect journal* records every effect result so a
    training run can be replayed.
 
-This is Phase 6 of [PLAN.md](../docs/PLAN.md) (interop in 2.x, tensors in 3.0). It depends on
+This is Phase 6 of [PLAN.md](../docs/PLAN.md) (interop first, then tensors; all of it 1.0). It depends on
 [RFC 0001](0001-static-types.md) (static types and generics) and on the C FFI of Phase 2.
 
 ## Motivation
@@ -393,9 +395,9 @@ This is where Drics can be first. Three paths, in the order they become availabl
 
 | Path | How | Python at run time? | Available |
 |---|---|---|---|
-| A. Call PyTorch | the `Python` effect, embedded | yes | 2.x |
-| B. Load a compiled artifact | AOTInductor's shared library, or ONNX Runtime, through the C FFI (`uses Unsafe`, wrapped once in a reviewed library) | no | 2.x |
-| C. Import the graph | `drics model import model.pt2` reads a `torch.export` program and writes **Drics source**: a `Params` record, a pure `forward` with typed shapes taken from the export's dynamic-shape specification, and a `weights.safetensors` file | no | 3.0 |
+| A. Call PyTorch | the `Python` effect, embedded | yes | 1.0, stage 2 |
+| B. Load a compiled artifact | AOTInductor's shared library, or ONNX Runtime, through the C FFI (`uses Unsafe`, wrapped once in a reviewed library) | no | 1.0, stage 3 |
+| C. Import the graph | `drics model import model.pt2` reads a `torch.export` program and writes **Drics source**: a `Params` record, a pure `forward` with typed shapes taken from the export's dynamic-shape specification, and a `weights.safetensors` file | no | 1.0, stage 4 |
 
 Path C is the long-term answer. The imported model is ordinary, readable, shape-checked Drics, compiled
 by the same compiler, so a reviewer (or an agent) can read the model's code, and `accelerate` can compile
@@ -474,10 +476,10 @@ E414–E439 are reserved for this RFC's follow-ups (data frames, `..` shapes).
 1. **After RFC 0001**: shapes as types in the checker only, behind `--unstable tensors`, with a small CPU
    tensor in the interpreter (matmul, elementwise, reductions, reshape). Test it with new DricsBench
    tasks before building anything else (see Checklist, AI).
-2. **Phase 2.x**: the `Python` effect with the embedded provider on top of the C FFI; `drics py bind`;
+2. **Stage 2 (1.0)**: the `Python` effect with the embedded provider on top of the C FFI; `drics py bind`;
    `#[python]` export; `Key` and `Random.fixed`; the effect journal (it needs only the interpreter).
-3. **Phase 2.x**: the isolated provider on Linux first; path B (AOTInductor or ONNX Runtime via FFI).
-4. **Phase 6 (3.0)**: `grad` on the Drics IR; `accelerate` through MLIR; `drics model import`.
+3. **Stage 3 (1.0)**: the isolated provider on Linux first; path B (AOTInductor or ONNX Runtime via FFI).
+4. **Phase 6, stage 4 (1.0)**: `grad` on the Drics IR; `accelerate` through MLIR; `drics model import`.
 
 ## Checklist (all required before acceptance)
 

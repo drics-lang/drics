@@ -287,7 +287,7 @@ website and the version history) is done and is not listed task by task.
 
 ### B02 · RFC 0003 Part A ready to build
 - **Status:** todo · **Release:** — · **Size:** S · **Depends on:** none · **Approval:** yes (RFC acceptance; FS-P8's route auth rule is a typing rule) · **Issue:** none yet
-- **Why:** RFC 0003 is a draft; its staging still says Part B is 2.0 (full-stack.md Section 10, item 1); FS-P8's rule belongs in A1 as an amendment.
+- **Why:** RFC 0003 is a draft (its version staging was moved to 1.0 on December 26, 2026, Hardik's request); FS-P8's rule belongs in A1 as an amendment.
 - **What:** update the RFC: staging per PLAN Section 1, the FS-P8 amendment with the `public` marker (open question 2), the builder-not-templates choice for HTML, and the codes E231–E239 it reserves. Ask Hardik to accept Part A.
 - **Done when:** APPROVALS.md records Part A accepted; the RFC's status line says so.
 - **Start here:** rfcs/0003-web-and-ui.md, docs/research/full-stack.md Sections 7 and 10.
@@ -494,7 +494,7 @@ website and the version history) is done and is not listed task by task.
 
 ### W07 · RFC 0003 Part B: design finished and accepted
 - **Status:** todo · **Release:** — · **Size:** M · **Depends on:** B02 · **Approval:** yes (RFC acceptance) · **Issue:** none yet
-- **Why:** Part B (targets, browser Wasm, `#[server]`, `ui`) is 1.0 work now but still a 2.0 draft; the native path is C and zig, not LLVM as the RFC assumes.
+- **Why:** Part B (targets, browser Wasm, `#[server]`, `ui`) is 1.0 work now (staging updated December 26, 2026) but still a draft; the native path is C and zig, not LLVM as the RFC assumes.
 - **What:** update B1–B4 to the C/zig path, pick JSPI or the state-machine transform per browser, settle E230–E236, and the Wasm size target.
 - **Done when:** APPROVALS.md records Part B accepted; the RFC's checklist items for Reference and Proof have owners (tasks here).
 - **Start here:** rfcs/0003-web-and-ui.md Part B, rfcs/0010-native-backend.md.
@@ -850,7 +850,7 @@ website and the version history) is done and is not listed task by task.
 
 ### L01 · RFC 0006: stage design finished for 1.0
 - **Status:** todo · **Release:** — · **Size:** M · **Depends on:** none · **Approval:** yes (RFC) · **Issue:** none yet
-- **Why:** RFC 0006 stages AD and accelerators as "Phase 6 (3.0)"; PLAN now puts Phase 6 in 1.0. The rest of this track is refined from it.
+- **Why:** RFC 0006's version staging was moved to 1.0 on December 26, 2026 (Hardik's request), but what each stage contains is still a draft. The rest of this track is refined from it.
 - **What:** restage the RFC for 1.0 (what is in: Python interop both ways, shape-checked tensors, serving a trained model without Python, AD, one GPU path); answer its open questions and conflicts.
 - **Done when:** APPROVALS.md records the restaged RFC accepted; this track's tasks are updated from it.
 - **Start here:** rfcs/0006-python-interop-and-tensors.md ("Implementation plan", "Conflicts").
