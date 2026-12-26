@@ -47,6 +47,11 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 - A checker crash on a variant starting with a non-ASCII letter.
 - The runtime library cache is written under a name unique to each thread, so builds running
   at once never link a half-written library (91deb23), with a test (e67a50f).
+- The tree-vs-VM fuzz clock no longer runs out of memory: its program generator could feed a
+  loop's Str or List back into itself (`v = v + v`, or `push` inside a `for` over a list) and
+  double it each round, to gigabytes (seeds 1030861267, 1032333532, 1021726969; three OOM kills
+  on December 26, 2026). The three batches that died now pass under the clock's 500 MB limit.
+  A test-generator fix only: the language and engines are unchanged.
 
 ### Docs and project
 

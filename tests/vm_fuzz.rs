@@ -143,6 +143,14 @@ struct Gen {
     io: bool,
     /// Inside `${...}`, where a string literal cannot appear.
     no_str: bool,
+    /// While the right side of an assignment to a Str or List inside a loop is made: read only
+    /// immutable Str and List variables, so no loop can feed a value back into itself and
+    /// double it each time round (seed 1030861267 doubled a Str 40 times, to terabytes; the
+    /// tree-vs-VM clock was OOM-killed three times on December 26, 2026).
+    no_grow: bool,
+    /// Inside a `for` over a list: no `push`, since pushing once per element doubles the list
+    /// on every pass of an enclosing loop (seed 1021726969, 25 doublings, December 26, 2026).
+    list_fors: usize,
 }
 
 impl Gen {
@@ -157,6 +165,8 @@ impl Gen {
             ret: None,
             io: false,
             no_str: false,
+            no_grow: false,
+            list_fors: 0,
         }
     }
 
@@ -175,8 +185,9 @@ impl Gen {
     }
 
     fn vars_of(&self, ty: Ty) -> Vec<usize> {
+        let grows = self.no_grow && matches!(ty, Ty::Str | Ty::List);
         (0..self.vars.len())
-            .filter(|&i| self.vars[i].ty == ty)
+            .filter(|&i| self.vars[i].ty == ty && !(grows && self.vars[i].mutable))
             .collect()
     }
 
@@ -527,7 +538,11 @@ impl Gen {
                     let op = ["+=", "-=", "*=", "/="][self.rng.below(4)];
                     format!("{pad}{v} {op} {}\n", self.expr(Ty::Int, e))
                 } else {
-                    format!("{pad}{v} = {}\n", self.expr(t, e))
+                    let saved = self.no_grow;
+                    self.no_grow = saved || (self.loops > 0 && matches!(t, Ty::Str | Ty::List));
+                    let rhs = self.expr(t, e);
+                    self.no_grow = saved;
+                    format!("{pad}{v} = {rhs}\n")
                 }
             }
             7 => {
@@ -551,6 +566,9 @@ impl Gen {
                         let p = self.name("p");
                         self.define(&p, Ty::Opt, false, false);
                         format!("{pad}let {p}: Option<Int> = {v}.pop()\n")
+                    }
+                    _ if self.list_fors > 0 => {
+                        format!("{pad}{v}[0] = {}\n", self.expr(Ty::Int, e))
                     }
                     _ => format!("{pad}{v}.push({})\n", self.expr(Ty::Int, e)),
                 }
@@ -598,18 +616,21 @@ impl Gen {
             }
             12 if d > 0 => {
                 let i = self.name("i");
-                let iter = if self.rng.chance(60) {
-                    format!("range({}, {})", self.rng.below(3), self.rng.below(7))
-                } else {
+                let over_list = !self.rng.chance(60);
+                let iter = if over_list {
                     self.expr(Ty::List, e)
+                } else {
+                    format!("range({}, {})", self.rng.below(3), self.rng.below(7))
                 };
                 let mark = self.vars.len();
                 self.define(&i, Ty::Int, false, true);
                 self.loops += 1;
+                self.list_fors += usize::from(over_list);
                 let body = {
                     let k = 1 + self.rng.below(3);
                     self.block(k, d - 1, ind + 1)
                 };
+                self.list_fors -= usize::from(over_list);
                 self.loops -= 1;
                 self.vars.truncate(mark);
                 self.frozen.truncate(mark);
