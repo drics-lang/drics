@@ -129,6 +129,7 @@ cargo test                                                  # the prototype's ow
 | [Benchmarks](docs/BENCHMARKS.md) | Speed, memory and AI results |
 | [Design plan](docs/PLAN.md), [RFCs](rfcs/) | Why the language is the way it is |
 | [Version history](CHANGELOG.md) | What changed in each version |
+| [Making Drics first](docs/RANK-1.md) | The scorecard (how Drics ranks, measured) and the SMART plan to improve it |
 
 ## Project status
 

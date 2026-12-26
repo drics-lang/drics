@@ -1,5 +1,8 @@
 # Making Drics first: the combined plan (December 22, 2026, revised the same day)
 
+> **December 26, 2026:** the measured scorecard and the current order of work are in
+> [../RANK-1.md](../RANK-1.md). This file keeps the research behind them.
+
 > **Positioning, in one line: "Truss proves what code computes; Drics controls what code can do."**
 
 *Revision 2 (after prototype 0.5 and two more reports):* static types and generics are done (RFC 0001,
