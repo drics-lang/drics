@@ -55,6 +55,9 @@ Everything on `main` since the 0.9.25 commit (b97f522, December 24). Tests 679 â
 
 ### Docs and project
 
+- proofs/README.md and FINDINGS.md: items Hardik approved on December 23, 2026 (Amendment B,
+  Amendment C1, C2(a), F-16's fixes, F-17) no longer say "pending"; only F-18's target calculus is
+  still pending (TASKS.md Q10).
 - Decisions recorded (December 26, 2026): **no paid items** (the external audit is kept, at no cost
   to the project; no paid trademark filing or store accounts before 1.0), **Linux x86-64 is the only
   tier-1 platform** (Windows, ARM64 and macOS are tier 2), and **PostgreSQL is in 1.0**. PRODUCTION.md,

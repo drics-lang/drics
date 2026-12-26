@@ -1,7 +1,7 @@
 # Lean mechanization of the Drics core calculus
 
 This is a Lean 4 model of `docs/CORE_CALCULUS.md` (draft 2 with Amendment A, and the changes 1A–4A
-that Hardik approved on December 23, 2026; it also follows Amendment B, which is pending his review), for gate G1 of `docs/PRODUCTION.md` ("Theorems 1–4 proved in Lean"). It uses only Lean core
+that Hardik approved on December 23, 2026; it also follows Amendment B, which he approved on December 23, 2026), for gate G1 of `docs/PRODUCTION.md` ("Theorems 1–4 proved in Lean"). It uses only Lean core
 and its standard library, with no Mathlib and no other packages.
 
 ## Building
@@ -31,7 +31,7 @@ There are no unfinished files at present.
 | 4(a). Contracts may abort | `theorem4_may_abort` (Purity.lean) | **proved** for `Mode.paper`: for `P : Bool ! ε` with `ε ⊆ {Panic, Div}`, no operation is performed, no infinite reduction exists in the core, and every final term is `true`, `false` or `abort` |
 | 4(b). Purity of contracts | `theorem4_purity` (Purity.lean) | **proved** for `Mode.paper`: for `P : Bool ! ∅`, no operation, no infinite reduction, and every final term is `true` or `false` |
 | 5. Capability elaboration | `theorem5_capability_elaboration`, `theorem5_same_traces` (Theorem5.lean); counterexample `t5_typed`, `t5_all_runs_silent`, `callback_performs_io` | **proved** for programs without `with` (Amendment C2(a), approved), with the target calculus, `Cap` and `⟦·⟧` that the model defines (`Drics/Cap/`, FINDINGS F-18; the definitions are pending Hardik's review for CORE_CALCULUS.md). **False** with the dynamic `with` of B3: a Lean-checked counterexample (F-15) |
-| 6. Sandboxing | `theorem6_sandboxing` (Theorem6.lean) | **proved** for `Mode.paper`, under the reading of FINDINGS F-14 (Amendment C1, pending review): every effect in the exports' types in `E`. The narrow reading (top-level `uses` only) is false: `narrow_reading_false` |
+| 6. Sandboxing | `theorem6_sandboxing` (Theorem6.lean) | **proved** for `Mode.paper`, under the reading of FINDINGS F-14 (Amendment C1, approved December 23, 2026): every effect in the exports' types in `E`. The narrow reading (top-level `uses` only) is false: `narrow_reading_false` |
 | Lemma (Theorem 2, draft 2): bound substitution | `Bnd.subst` (Bounds.lean) | **proved** |
 | 7. Bound soundness | `lemma7_ord`, `lemma7_eq` (Purity.lean) | **proved** for `Mode.paper` |
 | 8. Effects are parametric | `HasType.substT`, `lemma8_parametric` | **proved** for `Mode.paper`, with the bound premise the text has since 2A |
@@ -153,6 +153,10 @@ does); the binary is `.lake/build/bin/drics-core-check`.
 ## Changes to CORE_CALCULUS.md that came from the proofs
 
 On December 23, 2026 Hardik approved 1A (F-04), 2A (F-05), 3A (F-07) and 4A (F-06), which are now in
-the text, and asked for Amendment B (F-01–F-03, F-08–F-13), which is in Section 7 of the text and
-**pending his review**. Theorems 5 and 6 were deferred to before G3 (F-12); Theorem 6 is now proved under proposed Amendment C1 (F-14), Theorem 5 is false with dynamic `with` (F-15) and proved without `with` (C2(a), F-18, with the target calculus pending his review), and the primitive audit is F-16, all pending his review. See `FINDINGS.md` for the
+the text, and Amendment B (F-01–F-03, F-08–F-13), which is in Section 7 of the text, approved the same day.
+Theorems 5 and 6 were deferred to before G3 (F-12); Theorem 6 is proved under Amendment C1 (F-14,
+approved December 23), Theorem 5 is false with dynamic `with` (F-15) and proved without `with` (C2(a),
+approved December 23; F-18), and the primitive audit is F-16, whose fixes M1, M2 and N1 were approved
+and shipped in 0.9.15. Still pending Hardik's review: F-18's target calculus and its text for
+CORE_CALCULUS.md (docs/APPROVALS.md, "Pending"). See `FINDINGS.md` for the
 status of each finding.

@@ -8,7 +8,7 @@ the model proved a counterexample.
 **Status, December 23, 2026.** Hardik decided these findings ("yes continue", docs/APPROVALS.md):
 1A (F-04), 2A (F-05), 3A (F-07), 4A (F-06), and 6 (write Amendment B for F-01–F-03 and F-08–F-13,
 defer Theorems 5–6 to before G3). CORE_CALCULUS.md now has 1A–4A in its rules and theorems, and
-Amendment B (Section 7) **pending Hardik's review**. The Lean model follows the new text:
+Amendment B (Section 7), **approved by Hardik on December 23, 2026** (docs/APPROVALS.md). The Lean model follows the new text:
 
 - `Mode.paper` is the text as changed on December 23. Theorems 1 to 4 and Lemmas 7 and 8 are proved
   for it.
@@ -30,30 +30,30 @@ Contents:
 
 | # | Severity | Summary | Status (December 23, 2026) |
 |---|---|---|---|
-| F-01 | B | Missing syntax: no literals or values for most types; Progress needs inhabited result types | Amendment B, B1 (pending review); Theorems 1 and 4 state the assumption |
-| F-02 | B | `abort` and `⊥` | Amendment B, B2 (pending review) |
-| F-03 | B | `Provider ℓ`, provider values, `eff(p)` and the `with` reduction are undefined | Amendment B, B3 (pending review) |
+| F-01 | B | Missing syntax: no literals or values for most types; Progress needs inhabited result types | Amendment B, B1 (approved December 23, 2026); Theorems 1 and 4 state the assumption |
+| F-02 | B | `abort` and `⊥` | Amendment B, B2 (approved December 23, 2026) |
+| F-03 | B | `Provider ℓ`, provider values, `eff(p)` and the `with` reduction are undefined | Amendment B, B3 (approved December 23, 2026) |
 | F-04 | **A** | `with Panic` (or `with Div`) hides `Panic`, which breaks Theorems 2 and 4 | **Resolved by 1A** in the text; proved |
 | F-05 | **A** | (Eq-Enum) with `ε_eq` is not stable under (TInst), which breaks Theorem 2 and Lemma 8 | **Resolved by 2A** in the text; proved. Checker change done in prototype 0.9.8 (E105) |
 | F-06 | **A** (prototype) | The prototype accepts contracts that can panic, or that do not terminate | **Resolved by 4A** in the text (Theorem 4(a), table row); proved. Run-time change done in prototype 0.9.8 (R001/R002 with the inner error as a note; 1000000-step limit; all engines) |
 | F-07 | **A** | The "effect join of unification" is not two uses of (Sub); the prototype's checker accepts an effect leak | **Resolved by 3A** in the text; model has invariant argument subtyping. Checker change done in prototype 0.9.8 (E033) |
-| F-08 | B | No reduction rule for `==`; (Cmp-Lex) uses meta-level equality | Amendment B, B4 (pending review) |
-| F-09 | B | (Heap-Wf) and the `Key` requirement are not connected to any typing rule | Amendment B, B5 (pending review) |
-| F-10 | B | Subtyping depth is unspecified | Amendment B, B6 (pending review), with 3A |
-| F-11 | B | Recursive types with function fields give non-termination without `Div` | Amendment B, B7 (pending review); the core question is open (Section 6); 4A's step limit covers contracts |
+| F-08 | B | No reduction rule for `==`; (Cmp-Lex) uses meta-level equality | Amendment B, B4 (approved December 23, 2026) |
+| F-09 | B | (Heap-Wf) and the `Key` requirement are not connected to any typing rule | Amendment B, B5 (approved December 23, 2026) |
+| F-10 | B | Subtyping depth is unspecified | Amendment B, B6 (approved December 23, 2026), with 3A |
+| F-11 | B | Recursive types with function fields give non-termination without `Div` | Amendment B, B7 (approved December 23, 2026); the core question is open (Section 6); 4A's step limit covers contracts |
 | F-12 | B | Theorems 5 and 6 are underspecified, and Theorem 5 is probably false with a dynamic `with` | **Deferred to before G3** (decision 6); Section 4 lists what must be defined first |
-| F-13 | C | Smaller points: tuples and projection, well-formedness, `Div`, pure primitives, notation | Amendment B, B1 and B9 (pending review) |
-| F-14 | B | Theorem 6: "every exported function's effects" must count every effect in the exports' types, not only their top-level `uses` | **Pending Hardik's review** (Amendment C, C1). Theorem 6 **proved** under C1 (`theorem6_sandboxing`); the narrow reading is false (`narrow_reading_false`). The prototype's E610 already behaves like C1 |
+| F-13 | C | Smaller points: tuples and projection, well-formedness, `Div`, pure primitives, notation | Amendment B, B1 and B9 (approved December 23, 2026) |
+| F-14 | B | Theorem 6: "every exported function's effects" must count every effect in the exports' types, not only their top-level `uses` | **Approved December 23, 2026** (Amendment C, C1; docs/APPROVALS.md). Theorem 6 **proved** under C1 (`theorem6_sandboxing`); the narrow reading is false (`narrow_reading_false`). The prototype's E610 already behaves like C1 |
 | F-15 | **A** | Theorem 5 is false with the dynamic `with` of B3 | **Decided: C2(a)** (Hardik, December 23, 2026: Theorem 5 excludes `with`). Lean-checked counterexample (`t5_all_runs_silent`). Theorem 5 **proved without `with`**: F-18 |
-| F-16 | B (security) | Audit of every primitive (Theorem 6, Section 4): three intrinsics read more than their label says | **Pending Hardik's review.** No primitive escapes the effect system; three labels are imprecise (M1–M3), one integrity issue (N1). `src/` changes need issues. 0.9.15 (pending approval, docs/APPROVALS.md): N1 fixed (E034, intrinsic calls bind to the built-in), M1 and M2 fixed; M3 and the native `env_vars` filter left as they are |
-| F-17 | **A** (prototype) | The checker differential test (executable checker `Drics/Check`, driver `bench/timers/differential/`) finds that `drics check` 0.9.14 (1) makes record and enum type arguments covariant, which lets a pure function perform an effect; (2) decides `Eq`/`Ord` of a recursive generic record by its name, so `==` at an `Eq` type reaches functions (R006); (3) does not check a function literal's written return type for the latent effects of the function it returns | **Pending Hardik's review.** Found by the first runs; `src/` changes need issues |
+| F-16 | B (security) | Audit of every primitive (Theorem 6, Section 4): three intrinsics read more than their label says | **Fixes approved December 23, 2026.** No primitive escapes the effect system; three labels are imprecise (M1–M3), one integrity issue (N1). `src/` changes need issues. 0.9.15 (approved December 23, 2026, docs/APPROVALS.md): N1 fixed (E034, intrinsic calls bind to the built-in), M1 and M2 fixed; M3 and the native `env_vars` filter left as they are |
+| F-17 | **A** (prototype) | The checker differential test (executable checker `Drics/Check`, driver `bench/timers/differential/`) finds that `drics check` 0.9.14 (1) makes record and enum type arguments covariant, which lets a pure function perform an effect; (2) decides `Eq`/`Ord` of a recursive generic record by its name, so `==` at an `Eq` type reaches functions (R006); (3) does not check a function literal's written return type for the latent effects of the function it returns | **Approved December 23, 2026 (docs/APPROVALS.md), as the 0.9.17 checker changes.** Found by the first runs |
 | F-18 | B | Theorem 5 needs a target calculus, `Cap ℓ` and `⟦·⟧`, which CORE_CALCULUS.md does not define (Section 4, deferral note item (1)) | **Pending Hardik's review of the definitions.** The model defines them (`Drics/Cap/`) and **proves Theorem 5 under C2(a)** (`theorem5_capability_elaboration`, `theorem5_same_traces`). Proposed text for CORE_CALCULUS.md in F-18 |
 
 ---
 
 ## F-01 (B): the grammar has no literals for most types, and Progress needs inhabited result types
 
-**Status: Amendment B, B1 (pending Hardik's review)**: the types without values are opaque in the core; tuple, projection and record rules; base `τ_in` and `τ_out`; user-visible primitive labels (Lean: `Sig.lbl_visible`); Theorems 1 and 4 state the inhabited-result assumption.
+**Status: Amendment B, B1 (approved December 23, 2026)**: the types without values are opaque in the core; tuple, projection and record rules; base `τ_in` and `τ_out`; user-visible primitive labels (Lean: `Sig.lbl_visible`); Theorems 1 and 4 state the inhabited-result assumption.
 
 **Passages.** Section 1:
 
@@ -110,7 +110,7 @@ Theorem 1: "If `∅ ⊢ t : τ ! ε`, then `t` is a value, or `t` steps, or `t =
 
 ## F-02 (B): `abort` and `⊥`
 
-**Status: Amendment B, B2 (pending Hardik's review)**, which is the model's choice below. The Lean rule is `Step.abortF`.
+**Status: Amendment B, B2 (approved December 23, 2026)**, which is the model's choice below. The Lean rule is `Step.abortF`.
 
 **Passage.** Section 3 says "`abort` steps to a stuck **error state** `⊥` that is distinguished from
 being stuck by a type error." Theorem 1 says "… or `t = abort` (when `Panic ∈ ε`)".
@@ -138,7 +138,7 @@ context `E ≠ □`; `abort` is the error state, distinguished from a stuck term
 
 ## F-03 (B): `Provider ℓ`, provider values, `eff(p)` and the `with` reduction are undefined
 
-**Status: Amendment B, B3 (pending Hardik's review)**: `Provider⟨ℓ, ε⟩`, the (Prov) rule, the `with` reduction below, and dynamic handling.
+**Status: Amendment B, B3 (approved December 23, 2026)**: `Provider⟨ℓ, ε⟩`, the (Prov) rule, the `with` reduction below, and dynamic handling.
 
 **Passages.**
 
@@ -360,7 +360,7 @@ make the checker require more effects than a value has, never fewer."
 
 ## F-08 (B): no reduction rule for `==`; (Cmp-Lex) uses meta-level equality
 
-**Status: Amendment B, B4 (pending Hardik's review)**: the `==` rules below, syntactic equality in (Cmp-Lex) and (Cmp-List), and Float NaN left to the Reference.
+**Status: Amendment B, B4 (approved December 23, 2026)**: the `==` rules below, syntactic equality in (Cmp-Lex) and (Cmp-List), and Float NaN left to the Reference.
 
 **Passages.**
 
@@ -393,7 +393,7 @@ syntactic equality, which is decidable because `Tm` derives `DecidableEq`.
 
 ## F-09 (B): (Heap-Wf) and the `Key` requirement are not connected to any typing rule
 
-**Status: Amendment B, B5 (pending Hardik's review)**: no `wf` judgment in the core; (Heap-Wf) and `Key` are checker conditions; the misleading sentence of Amendment A is replaced.
+**Status: Amendment B, B5 (approved December 23, 2026)**: no `wf` judgment in the core; (Heap-Wf) and `Key` are checker conditions; the misleading sentence of Amendment A is replaced.
 
 **Passages.**
 
@@ -425,7 +425,7 @@ syntactic equality, which is decidable because `Tm` derives `DecidableEq`.
 
 ## F-10 (B): subtyping depth is unspecified
 
-**Status: Amendment B, B6 (pending Hardik's review)**, with 3A: (S-Refl) and (S-Arr) only, argument invariant, no depth under other constructors.
+**Status: Amendment B, B6 (approved December 23, 2026)**, with 3A: (S-Refl) and (S-Arr) only, argument invariant, no depth under other constructors.
 
 **Passage.** "Subtyping is only on effects in arrows: `τ₁ →ε τ₂ <: τ₁ →ε' τ₂` when `ε ⊆ ε'`,
 contravariant in the argument and covariant in the result."
@@ -448,7 +448,7 @@ are covariant. Covariance is sound for immutable data and needed by F-07's join 
 
 ## F-11 (B): recursive types with function fields give non-termination without `Div`
 
-**Status: Amendment B, B7 (pending Hardik's review)** records that termination is a statement about the core, which has no field access; 4A's step limit covers contracts. Which correction the core takes is open (CORE_CALCULUS.md Section 6).
+**Status: Amendment B, B7 (approved December 23, 2026)** records that termination is a statement about the core, which has no field access; 4A's step limit covers contracts. Which correction the core takes is open (CORE_CALCULUS.md Section 6).
 
 **Passages.**
 
@@ -480,7 +480,7 @@ are covariant. Covariance is sound for immutable data and needed by F-07's join 
 
 ## F-12 (B): Theorems 5 and 6 are underspecified, and Theorem 5 is probably false with a dynamic `with`
 
-**Status: deferred to before G3 (decision 6, December 23, 2026).** CORE_CALCULUS.md Section 4 now says what must be defined first: the target calculus, `Cap ℓ` and `⟦·⟧`; lexical or dynamic `with`; packages and attribution; no global variables. **Update (December 23, 2026, pending Hardik's review):** Theorem 6 is now stated and proved in the model under the reading of F-14 (attribution by colours, as point 3 of the correction below proposes). Theorem 5's "same traces" is false with the dynamic `with`, Lean-checked (F-15); it is not proved.
+**Status: deferred to before G3 (decision 6, December 23, 2026).** CORE_CALCULUS.md Section 4 now says what must be defined first: the target calculus, `Cap ℓ` and `⟦·⟧`; lexical or dynamic `with`; packages and attribution; no global variables. **Update (December 23, 2026; Amendment C1 approved the same day):** Theorem 6 is now stated and proved in the model under the reading of F-14 (attribution by colours, as point 3 of the correction below proposes). Theorem 5's "same traces" is false with the dynamic `with`, Lean-checked (F-15); it is not proved.
 
 **Passages.**
 
@@ -527,7 +527,7 @@ above.
 
 ## F-13 (C): smaller points
 
-**Status: Amendment B, B1 (tuples, projection, pure primitives) and B9 (the rest), pending Hardik's review.** Point 6: Theorem 2 holds with `ε' = ε` for `Mode.paper`. Point 7: Theorem 3 is proved for `Mode.paper` only.
+**Status: Amendment B, B1 (tuples, projection, pure primitives) and B9 (the rest), approved December 23, 2026.** Point 6: Theorem 2 holds with `ε' = ε` for `Mode.paper`. Point 7: Theorem 3 is proved for `Mode.paper` only.
 
 1. **Tuples and projection.** These have no typing rules. The model gives every component a common
    `ε`, which is equivalent to the union by (Sub), and counts `t.i` from 0.
@@ -553,7 +553,7 @@ above.
 
 ## F-14 (B): Theorem 6 needs every effect in the exports' types, not only their `uses`
 
-**Status: pending Hardik's review (proposed Amendment C, C1).** Theorem 6 is proved under C1:
+**Status: approved December 23, 2026 (Amendment C, C1; docs/APPROVALS.md).** Theorem 6 is proved under C1:
 `theorem6_sandboxing` (`Drics/Theorem6.lean`). The narrow reading is false: `narrow_reading_false`.
 
 **Passage.** Theorem 6: "If a package's code type-checks with every exported function's effects in
@@ -635,7 +635,7 @@ only `uses`, which is the narrow reading; that is a display issue, not a soundne
 
 ## F-15 (A): Theorem 5 is false with the dynamic `with` of B3
 
-**Status: pending Hardik's review (proposed Amendment C, C2).** The counterexample is Lean-checked
+**Status: decided December 23, 2026: Hardik chose (a) (Amendment C, C2; docs/APPROVALS.md).** The counterexample is Lean-checked
 (`Drics/Theorem5.lean`). Theorem 5 is **not proved** under any of the options below.
 **Update (December 24, 2026):** Hardik chose (a) (docs/APPROVALS.md, December 23). Theorem 5 is
 now proved for programs without `with`; see F-18.
@@ -684,7 +684,7 @@ and a simulation proof. It is not done.
 
 ## F-16 (B, security): audit of every primitive against the model
 
-**Status: pending Hardik's review.** These are findings about `src/`. Fixing them needs issues.
+**Status: the fixes M1, M2 and N1 were approved on December 23, 2026 and shipped in 0.9.15 (docs/APPROVALS.md); M3 and the native `env_vars` filter are left as they are.**
 
 Theorem 6 holds for the model's primitives, each of which has one label (`Sig.lbl`). So it holds for
 the prototype only if every primitive's label in `src/builtins.rs` covers everything that the

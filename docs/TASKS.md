@@ -56,7 +56,7 @@ same). `blocked` tasks are counted as todo.
 
 | Track | Tasks | Done | Doing / review | Todo | Done % |
 |---|---|---|---|---|---|
-| Q · Quality and releases | 16 | 0 | 1 | 15 | 0% |
+| Q · Quality and releases | 16 | 1 | 1 | 14 | 6% |
 | A · AI benchmark and the guide for models | 11 | 0 | 2 | 9 | 0% |
 | B · Backend | 24 | 1 | 0 | 23 | 4% |
 | W · Web frontend | 16 | 0 | 1 | 15 | 0% |
@@ -69,7 +69,7 @@ same). `blocked` tasks are counted as todo.
 | R · Robotics | 7 | 0 | 0 | 7 | 0% |
 | C · Community and starter tasks | 22 | 0 | 0 | 22 | 0% |
 | X · Bugs | 3 | 3 | 0 | 0 | 100% |
-| **All** | **156** | **4** | **6** | **146** | **3%** |
+| **All** | **156** | **5** | **6** | **145** | **3%** |
 
 This counts only the work still ahead (and today's bug fixes). What Drics already has (the language
 core, the checker, the VM, the native compiler through C at about Go's speed, 16 `std` modules
@@ -145,7 +145,7 @@ website and the version history) is done and is not listed task by task.
 - **Start here:** docs/gates/G3.md row 4, proofs/FINDINGS.md, tests/native_regress.rs.
 
 ### Q10 · Proof documents brought up to date (row 2a)
-- **Status:** todo · **Release:** — · **Size:** S · **Depends on:** none · **Approval:** no · **Issue:** none yet
+- **Status:** done · **Release:** — · **Size:** S · **Depends on:** none · **Approval:** no · **Issue:** none yet
 - **Why:** proofs/README.md and FINDINGS.md still call Amendment B, C1 and F-17 "pending", though they are approved (G3 row 2a).
 - **What:** correct the status words; link each approval in APPROVALS.md.
 - **Done when:** `proofs/check.sh` prints "OK: all checks passed" and no approved item is called pending.
